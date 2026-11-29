@@ -11,3 +11,7 @@ Version `3.0.0-rc.2-vns.2` adds a mandatory physical-subject construction and re
 ## P001.1 — structure-first evaluation
 
 Version `3.0.0-rc.2-vns.3` requires an inspected neutral structure study before finished physical-subject artwork where pose/support depends on depth. Paper adds the opt-in `art.structureStudy` helper on the existing world camera, with named world anchors, shared projected faces, declared point-contact measurements and a diagnostic wireframe. No new dependencies; no renderer or narration replacement. The existing cabin study was front-like despite an oblique description; the new study must demonstrate actual visible seating geometry. Geometry tests are not evidence of artistic improvement. Run the packaged `test-paper-world.mjs` and review actual Antigravity frames before advancing.
+
+## P001.2 — artwork feasibility
+
+Version `3.0.0-rc.2-vns.4` adds an original SVG seated-character specimen, its deterministic local topic adapter, and an independent artwork experiment. The specimen was rasterized and visually inspected outside Antigravity (CairoSVG, 900x960); it is a simplified contour illustration, not professional artistic acceptance, shared-world accuracy, a rig or a motion test. Native renderer compatibility and agent-generated artwork quality remain unverified. Runtime engine and dependencies are unchanged. See [P001.2 instructions](skills/video-creator/references/paper-character-artwork.md).

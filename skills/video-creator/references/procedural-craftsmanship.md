@@ -31,6 +31,10 @@ When a focal physical subject relies on a pose, support or contact in depth, do 
 
 For a P001.1 subject-study-only test, deliver the neutral study, optional overlay, final whole frame, native crop, shared source and review note. Use a genuinely comparable cabin scene for the current benchmark; do not apply aircraft-specific constraints to unrelated subjects. A changed viewpoint is a confounder for strict A/B scoring; record it. Do not claim that a static study validates motion or physics.
 
+### P001.2 — Test finished character artwork
+
+For focal Paper characters, follow [organic contour construction and the independent artwork experiment](paper-character-artwork.md). Build pose-specific authored contours from the structural study; check silhouette and meaningful occlusions before material finish. A numerical contact pass, extra detail or a stock puppet is not enough. P001.2 isolates one subject instead of expanding a failed cabin scene. Other styles continue to use their own construction techniques.
+
 ### 3. Prove the subject with actual rendered artwork
 
 Before duplicating the hero or constructing the remaining scenes, render a representative subject study through the real selected style backend at delivery aspect ratio, with its intended immediate environment and camera scale. Use the existing keyframe/diagnostic rendering path (see rendering.md) and existing verified timing if a renderer requires it; do not claim a still proves motion. Inspect both the whole frame at phone size and a crop of the same rendered subject at native available resolution. Inspect the image itself, not only source markup, geometry checks or a description. Do not fabricate observations if the host cannot see the images.

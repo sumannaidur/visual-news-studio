@@ -55,6 +55,8 @@ Observed in professional layered cut-paper illustration (for example Owen Gilder
 
 ### Characters
 
+For a focal human use [P001.2 organic contour construction](../paper-character-artwork.md): custom pose-specific forms, not the default appearance of a rig or tapered limb helper. The static reference specimen is a diagnostic example only, never a topic asset library or a claim of animation readiness.
+
 - Build characters with `art.parts` as a paper puppet: head, torso, upper and lower arms, and simple eyes or brows on their own layers, so poses change on cue.
 - Prefer three-quarter views that show the face at key moments. Simple cut-paper features (dot eyes, a curved mouth, raised brows) are enough to show curiosity, surprise and understanding.
 - Give a returning character a new pose, expression or position each time.

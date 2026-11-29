@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 640" width="900" height="960">
+<defs>
+ <linearGradient id="p12-seat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#78999c"/><stop offset="1" stop-color="#355761"/></linearGradient>
+ <linearGradient id="p12-coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dba36e"/><stop offset="1" stop-color="#ad633f"/></linearGradient>
+ <linearGradient id="p12-skin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e9ba91"/><stop offset="1" stop-color="#b97d5b"/></linearGradient>
+ <linearGradient id="p12-denim" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#526d78"/><stop offset="1" stop-color="#34454f"/></linearGradient>
+</defs>
+<!-- One oblique seat study, not a cabin scene. Side profile of support and knee bend remain visible. -->
+<rect width="600" height="640" fill="#f2e7d4"/>
+<path d="M0 510L600 470V640H0Z" fill="#ded1bb"/>
+<ellipse cx="299" cy="561" rx="194" ry="23" fill="#665d51" opacity=".14"/>
+<!-- seat back and base, far side first -->
+<path d="M113 148Q112 130 132 124L175 120Q188 122 193 143L237 360L385 344Q408 345 416 364L411 389L242 424L155 395Z" fill="#2e4952"/>
+<path d="M101 148Q98 132 116 128L146 124Q162 124 167 145L205 349Q210 361 227 362L375 347Q395 347 402 366L399 384L220 413L151 391Z" fill="url(#p12-seat)"/>
+<path d="M116 157Q111 144 128 141L144 138Q153 139 156 152L187 310Q189 325 177 329L146 333Z" fill="#a4b7b1"/>
+<path d="M157 339Q187 351 208 373L378 354L387 373L220 402L167 382Z" fill="#5e7e83"/>
+<path d="M171 400L194 417L186 537L163 542L164 415Z M344 398L364 392L365 522L344 527Z" fill="#515b59"/>
+<path d="M162 541L187 536L208 541L183 548L156 547Z M336 526L363 519L383 523L354 532Z" fill="#343f40"/>
+<!-- far leg; thigh and calf one shaped contour -->
+<path d="M234 339C258 332 287 340 324 349L398 366Q415 374 414 392C408 431 403 480 398 525L365 528C366 482 371 434 374 401C330 402 280 395 245 386Q225 377 234 339Z" fill="#344953"/>
+<path d="M366 522Q381 519 397 520L410 533Q430 535 447 544Q451 554 435 556L369 554Q359 550 366 522Z" fill="#414443"/>
+<path d="M365 549L440 550Q448 550 445 555L369 558Z" fill="#c2b4a1"/>
+<!-- near leg with rounded knee, calf taper and folded fabric -->
+<path d="M205 340C231 334 255 340 289 350C322 360 354 369 370 384C386 401 377 422 371 449C362 482 357 508 351 539L312 539C313 505 323 462 325 420C287 416 241 410 217 395C198 383 192 362 205 340Z" fill="url(#p12-denim)"/>
+<path d="M217 365C244 377 273 381 310 387Q342 393 351 408M329 426Q343 431 360 425M317 515Q334 519 353 514" fill="none" stroke="#93a4a2" stroke-opacity=".42" stroke-width="3" stroke-linecap="round"/>
+<path d="M316 538Q332 532 351 536L365 549Q390 550 405 561Q411 573 391 576L316 575Q302 572 306 557Z" fill="#353a3b"/>
+<path d="M309 568Q356 571 402 568L401 575Q353 580 313 576Z" fill="#d5c6ae"/>
+<path d="M350 548L367 552M346 553L362 557" stroke="#b8b3a4" stroke-width="2" stroke-linecap="round"/>
+<!-- neck and head; authored asymmetric three-quarter profile -->
+<path d="M207 191C219 186 238 187 247 179L255 211Q267 220 272 230L239 254L207 227Z" fill="#b77c59"/>
+<path d="M186 105C185 72 209 56 242 61C271 65 292 87 294 117L290 136Q297 150 307 157Q311 164 300 169L290 171Q291 181 286 192C278 209 258 218 241 212C216 204 203 189 197 170L185 150Z" fill="url(#p12-skin)"/>
+<path d="M192 154C167 145 168 111 176 89C182 65 207 48 235 50C257 50 284 61 294 82Q302 98 293 112C281 100 269 93 255 92C238 107 219 111 203 105C198 124 198 140 192 154Z" fill="#443a32"/>
+<path d="M181 104Q187 75 212 68Q244 60 267 76M190 116Q205 95 224 97" fill="none" stroke="#7e6650" stroke-width="4" stroke-linecap="round"/>
+<path d="M196 147C180 139 179 155 187 168Q193 176 203 170L204 160" fill="#cb926d"/>
+<path d="M190 153Q197 151 199 161" stroke="#9f614c" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M258 126Q269 120 280 126M222 128Q233 122 244 126" fill="none" stroke="#574035" stroke-width="3" stroke-linecap="round"/>
+<path d="M259 135Q269 129 279 136Q269 142 259 135Z M224 137Q234 132 244 138Q233 143 224 137Z" fill="#f8e8cd"/>
+<ellipse cx="272" cy="135" rx="3.6" ry="4.2" fill="#3c3530"/><ellipse cx="237" cy="137" rx="3.7" ry="4.2" fill="#3c3530"/>
+<path d="M281 139Q284 152 292 159L286 162" fill="none" stroke="#a76d52" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M264 181Q278 184 286 177" fill="none" stroke="#844c42" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M250 191Q263 195 275 190" stroke="#bd7d60" fill="none" stroke-width="2" stroke-linecap="round"/>
+<!-- far sleeve and hand behind ticket -->
+<path d="M263 223C285 219 300 237 307 257L318 290Q340 296 362 283L372 302C350 322 321 328 304 317C285 309 275 278 265 259Z" fill="#a86445"/>
+<path d="M354 287Q362 276 371 273L386 265Q390 266 388 272L380 279L393 274Q399 274 396 280L385 289Q390 288 390 292L376 304Q365 308 356 301Z" fill="#c88b66"/>
+<!-- torso volume follows seated lean; collar overlaps the neck -->
+<path d="M205 215C183 215 168 234 170 259C174 288 186 322 198 350C214 365 242 367 270 353C282 333 282 308 276 284L272 249C268 230 261 222 254 215L238 236Z" fill="url(#p12-coat)"/>
+<path d="M209 215L238 236L250 217L261 226L241 254L218 243L201 231Z" fill="#f4dfb9"/>
+<path d="M238 251Q246 293 245 337M202 340Q228 347 255 340" stroke="#8f503a" fill="none" stroke-width="3" stroke-linecap="round"/>
+<path d="M205 278Q216 301 218 320M265 275Q271 294 272 315" fill="none" stroke="#f1bd83" stroke-opacity=".75" stroke-width="3" stroke-linecap="round"/>
+<!-- ticket lies in the plane of the fingers, then near hand overlaps -->
+<path d="M340 255L400 246L405 280L345 289Z" fill="#f9f2df" stroke="#a89b82" stroke-width="1.5"/>
+<path d="M344 262L396 254L397 259L345 267Z" fill="#4c7b7b"/><path d="M348 273L375 269M349 279L366 276" stroke="#9e9b8d" stroke-width="2"/>
+<!-- near sleeve: rounded shoulder, shaped elbow and cuff, then fingers -->
+<path d="M192 233C170 229 159 246 162 267C166 286 179 312 199 326C213 336 230 332 249 322L326 288L315 265L234 293Q224 297 219 285L210 252C207 240 201 235 192 233Z" fill="#bd784e"/>
+<path d="M177 249Q179 276 197 303Q204 312 220 312M242 309Q275 297 301 284" stroke="#e5aa75" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M310 266L327 260L337 285L321 292Z" fill="#f0d9b0"/>
+<path d="M327 263Q336 252 347 251L360 246Q365 247 361 252L350 259L370 256Q375 256 373 261L357 267L374 264Q378 266 373 270L358 276L368 275Q373 277 368 281L348 288Q338 288 332 282Z" fill="url(#p12-skin)"/>
+<path d="M345 262L357 260M349 269L361 266M351 276L361 273" fill="none" stroke="#af7256" stroke-width="1.4" stroke-linecap="round"/>
+<!-- near armrest/support in foreground; lap and shoes remain visible -->
+<path d="M152 331L174 326L191 334L192 394L181 402L169 397L166 350L151 347Z" fill="#3f575b"/>
+<path d="M147 326Q150 320 162 319L218 307Q230 305 236 313L235 321L164 337Q150 340 147 332Z" fill="#6b8587"/>
+<path d="M151 328L229 312" stroke="#b8c1b2" stroke-width="2" stroke-linecap="round"/>
+</svg>
