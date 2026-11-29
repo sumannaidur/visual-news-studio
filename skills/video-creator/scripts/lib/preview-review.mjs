@@ -1,0 +1,75 @@
+// P042.5A: integrity and coverage of a declared preview review, not an automatic artistic judge.
+import {realpath,stat,readFile} from 'node:fs/promises';
+import {resolve,relative,isAbsolute,sep} from 'node:path';
+const fail=message=>{throw Object.assign(new Error(message),{code:'preview-review-invalid'});};
+const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=4000;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Production intent is persisted at project initialization; legacy projects and
+// window/keyframe/validation diagnostics keep their old behavior.
+export async function requireProductionPreview(args){
+  let manifest;
+  try{manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));}
+  catch(e){if(e.code==='ENOENT')return;throw e;}
+  if(manifest.production_policy!==undefined&&manifest.production_policy!=='preview-review-v1')fail('unknown production review policy');
+  if(manifest.production_policy==='preview-review-v1'&&args.scale===1&&!args.window&&!args['keys-only']&&!args['validate-only']&&(!args['preview-review']||!args.preflight))
+    fail('production requires --preview-review and --preflight before full-scale rendering');
+}
+export async function verifyPreviewReview({project,reviewFile,expected,bindingFor,hashFile}){
+  const root=await realpath(project);
+  const inside=path=>{const r=relative(root,path);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep);};
+  const file=async p=>{
+    if(typeof p!=='string'||!p||p.includes('\0'))fail('invalid artifact path');
+    const candidate=resolve(root,p);
+    if(!inside(candidate))fail('artifact must be inside project');
+    let real,info;
+    try{real=await realpath(candidate);info=await stat(real);}catch{fail('review artifact is missing: '+p);}
+    if(!inside(real)||!info.isFile())fail('review artifact must be a project file');
+    return {path:real,size:info.size};
+  };
+  const json=async p=>{
+    const f=await file(p);
+    if(f.size>16*2**20)fail('review JSON exceeds 16 MiB');
+    try{return {doc:JSON.parse(await readFile(f.path,'utf8')),path:f.path};}
+    catch{fail('invalid review JSON: '+p);}
+  };
+  const {doc:r,path:reviewPath}=await json(reviewFile);
+  if(!r||r.schema!=='video-creator.preview-review'||r.version!==1||r.status!=='passed'||
+    r.method!=='continuous-playback'||!note(r.reviewer)||!note(r.summary)||
+    !Array.isArray(r.placeholders)||r.placeholders.length||
+    !['reviewed','unreviewed'].includes(r.audioReview))fail('review must declare passed whole-sequence playback, reviewer, summary, audio status and no placeholders');
+  if(!expected.preflight?.binding||!sha(expected.preflight.binding))fail('final render requires passed matching preflight');
+  if(!sha(r.evidence?.sha256)||!sha(r.video?.sha256))fail('review must pin preview evidence and media hashes');
+  const {doc:p,path:evPath}=await json(r.evidence.path);
+  if(await hashFile(evPath)!==r.evidence.sha256)fail('preview evidence hash mismatch');
+  if(!p||p.window!==undefined||p.batch!==undefined||!Array.isArray(p.failures)||p.failures.length||
+    p.validation?.status!=='passed'||p.preflight?.binding!==expected.preflight.binding||
+    typeof p.settings?.scale!=='number'||!(p.settings.scale>0&&p.settings.scale<1)||
+    p.browser!==expected.browser||!p.inputs||!same(p.output,[expected.settings.width*p.settings.scale,expected.settings.height*p.settings.scale]))fail('preview must be a complete passed lower-resolution render with matching preflight and browser');
+  if(bindingFor(p)!==expected.preflight.binding)fail('preview source or configuration is stale');
+  const shots=expected.shots;
+  if(!Array.isArray(shots)||!shots.length||!Array.isArray(p.shots)||
+    !same(p.shots.map(s=>[s.id,s.start,s.end]),shots.map(s=>[s.id,s.start,s.end]))||
+    !Array.isArray(p.shotsSeen)||p.shotsSeen.length!==shots.length||
+    !shots.every(s=>p.shotsSeen.includes(s.id)))fail('preview must cover every current shot');
+  const total=Math.ceil(expected.duration*expected.settings.fps);
+  if(!Number.isSafeInteger(total)||total<=0||p.frames!==total||
+    p.media?.decodeErrors!==null||p.media?.video?.codec_name!=='h264'||p.media?.audio?.codec_name!=='aac'||
+    Number(p.media?.video?.nb_read_frames)!==total||p.media?.video?.width!==p.output[0]||p.media?.video?.height!==p.output[1]||
+    p.media?.video?.r_frame_rate!==expected.settings.fps+'/1'||p.media?.sha256!==r.video.sha256)
+    fail('preview media evidence is incomplete or not bound to reviewed video');
+  const v=await file(r.video.path);
+  if(v.size!==p.media.bytes||await hashFile(v.path)!==r.video.sha256)fail('reviewed preview video hash or size mismatch');
+  const rows=r.shots,joins=r.joins;
+  if(!Array.isArray(rows)||rows.length!==shots.length||rows.some((s,i)=>s?.id!==shots[i].id||s.status!=='passed'||
+      !note(s.visibleAction)||!note(s.meaning)||!note(s.observation)))
+    fail('each shot needs a passed visible action, meaning and observation in sequence order');
+  if(!Array.isArray(joins)||joins.length!==shots.length-1||joins.some((j,i)=>j?.from!==shots[i].id||
+      j.to!==shots[i+1].id||j.status!=='passed'||!note(j.observation)))
+    fail('each adjacent shot pair needs a passed continuity observation in sequence order');
+  return {schema:r.schema,version:r.version,status:'declared-passed',method:r.method,reviewer:r.reviewer,
+    audioReview:r.audioReview,reviewPath:relative(root,reviewPath).split(sep).join('/'),
+    evidencePath:relative(root,evPath).split(sep).join('/'),videoPath:relative(root,v.path).split(sep).join('/'),
+    reviewSha256:await hashFile(reviewPath),evidenceSha256:r.evidence.sha256,
+    videoSha256:r.video.sha256,binding:expected.preflight.binding,shots:rows.length,joins:joins.length};
+}

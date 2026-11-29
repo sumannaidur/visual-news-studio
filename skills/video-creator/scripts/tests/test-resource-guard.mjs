@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { createResourceGuard, resourceSample } from '../lib/resource-guard.mjs';
+const readings=[{availableMemoryBytes:100,freeDiskBytes:200},{availableMemoryBytes:49,freeDiskBytes:200},{availableMemoryBytes:80,freeDiskBytes:99}];
+const guard=createResourceGuard({dir:'.',minMemoryBytes:50,minDiskBytes:100,sample:async()=>readings.shift()});
+assert.equal(await guard.check('start'),true);
+assert.equal(await guard.check('frame'),false);
+assert.equal(guard.summary.pause.reason,'memory');
+assert.equal(await guard.check('frame'),false);
+assert.equal(guard.summary.pause.reason,'disk');
+assert.equal(guard.summary.minObservedMemoryBytes,49);
+assert.equal(guard.summary.minObservedDiskBytes,99);
+assert.equal(await guard.check('unknown'),false);
+assert.equal(guard.summary.pause.reason,'measurement-unavailable');
+const live=await resourceSample('.');
+assert.ok(live.availableMemoryBytes>=0 && live.freeDiskBytes>=0);
+console.log('PASS resource guard thresholds, minima, unavailable counters and live sample');

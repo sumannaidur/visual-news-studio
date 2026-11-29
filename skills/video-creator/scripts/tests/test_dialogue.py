@@ -1,0 +1,75 @@
+"""P035.1 structural dialogue tests, no model/runtime required."""
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "narration"))
+from stage import validate_script, speaker_routes, speaker_turns, StageError
+
+DEFAULT = dict(locale="hi-IN", provider="kokoro-onnx", voice="hf_alpha")
+CFG = dict(locale="hi-IN", narration=dict(provider="kokoro-onnx", voice="hf_alpha"))
+SCRIPT = dict(schema="video-creator.script", version=1, locale="hi-IN",
+              speakers={"guide": {"provider": "kokoro-onnx", "voice": "hf_alpha"},
+                        "visitor": {"provider": "mithi", "voice": "charvi"}},
+              segments=[dict(id="a", role="hook", text="नमस्ते", speaker="guide"),
+                        dict(id="b", role="example", text="धन्यवाद", speaker="visitor"),
+                        dict(id="c", role="resolution", text="ठीक है", speaker="guide")])
+
+
+class DialogueTests(unittest.TestCase):
+    def validate(self, script):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            path = root / "script.json"
+            path.write_text(json.dumps(script), encoding="utf-8")
+            return validate_script(root, {"stages": {"research": {"outputs": []}}}, CFG, path)
+
+    def test_routes_and_turns(self):
+        script, _, default = self.validate(SCRIPT)
+        routes = speaker_routes(script, default)
+        self.assertEqual(routes["guide"], DEFAULT)
+        self.assertEqual(routes["visitor"]["provider"], "mithi")
+        combined = {"segments": [{"id": "a", "offset_samples": 0, "sample_count": 100},
+                                 {"id": "b", "offset_samples": 120, "sample_count": 90},
+                                 {"id": "c", "offset_samples": 230, "sample_count": 70}]}
+        turns = speaker_turns(script, routes, combined)
+        self.assertEqual([(t["speaker"], t["start"], t["end"]) for t in turns],
+                         [("guide", 0, 100), ("visitor", 120, 210), ("guide", 230, 300)])
+        self.assertEqual(turns[0]["voice"], turns[2]["voice"])
+        with self.assertRaises(StageError):
+            speaker_turns(script, routes, {"segments": list(reversed(combined["segments"]))})
+
+    def test_legacy(self):
+        script = copy.deepcopy(SCRIPT)
+        del script["speakers"]
+        for seg in script["segments"]:
+            del seg["speaker"]
+        self.validate(script)
+        self.assertEqual(speaker_routes(script, DEFAULT), {})
+        self.assertEqual(speaker_turns(script, {}, {}), [])
+
+    def test_bad_speakers(self):
+        for spec in [None, {}, {"guide": {"provider": "auto", "voice": "auto"}},
+                     {"guide": {"provider": "mithi", "voice": "unknown"}},
+                     {"guide": SCRIPT["speakers"]["guide"], "visitor": SCRIPT["speakers"]["guide"]}]:
+            with self.subTest(spec=spec), self.assertRaises(StageError):
+                self.validate(dict(SCRIPT, speakers=spec))
+        for seg in [dict(SCRIPT["segments"][0], speaker="missing"), dict(SCRIPT["segments"][0], speaker=None)]:
+            with self.assertRaises(StageError):
+                self.validate(dict(SCRIPT, segments=[seg, SCRIPT["segments"][1]]))
+
+    def test_per_provider_limit(self):
+        script = copy.deepcopy(SCRIPT)
+        script["segments"][1]["text"] = "परीक्षण " * 45
+        self.validate(script)  # Mithi has a model-piece limit, not Kokoro's char limit.
+        script["segments"][1]["speaker"] = "guide"
+        with self.assertRaisesRegex(StageError, "segment-too-long"):
+            self.validate(script)
+
+
+if __name__ == "__main__":
+    unittest.main()

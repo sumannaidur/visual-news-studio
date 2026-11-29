@@ -1,0 +1,48 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {preserveSources} from '../lib/source-snapshot.mjs';
+const hash=b=>createHash('sha256').update(b).digest('hex');
+async function fixture(t){
+ const root=await mkdtemp(join(tmpdir(),'vc-source-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const packageRoot=join(root,'package'),project=join(root,'project'),out=join(project,'render');
+ await mkdir(packageRoot);await mkdir(out,{recursive:true});
+ const path=join(packageRoot,'renderer.mjs');await writeFile(path,'source');
+ const inputs={renderer:{path,sha256:hash('source')},audio:{path:'not copied',sha256:'unused'}};
+ return {out,inputs,packageRoot,project};
+}
+test('preserves exact bytes and reuses snapshot',async t=>{
+ const f=await fixture(t),a=await preserveSources(f);
+ const doc=JSON.parse(await readFile(join(f.out,a.path),'utf8'));
+ assert.equal(doc.inputs.length,1);
+ assert.equal(await readFile(join(f.out,a.path,'..',doc.inputs[0].path),'utf8'),'source');
+ assert.deepEqual(await preserveSources(f),a);
+});
+test('changed input refuses original pin',async t=>{
+ const f=await fixture(t);await writeFile(f.inputs.renderer.path,'changed');
+ await assert.rejects(preserveSources(f),/hash mismatch/);
+});
+test('existing corrupt snapshot is not replaced',async t=>{
+ const f=await fixture(t),a=await preserveSources(f);
+ const p=join(f.out,a.path,'..','package','renderer.mjs');
+ await writeFile(p,'corrupt');
+ await assert.rejects(preserveSources(f),/hash mismatch/);
+ assert.equal(await readFile(p,'utf8'),'corrupt');
+});
+test('unsupported binary refuses',async t=>{
+ const f=await fixture(t),p=join(f.project,'asset.png');await writeFile(p,'image');
+ f.inputs.asset={path:p,sha256:hash('image')};
+ await assert.rejects(preserveSources(f),/unsupported/);
+});
+test('changed configuration preserves earlier snapshot',async t=>{
+ const f=await fixture(t),a=await preserveSources(f);
+ await writeFile(f.inputs.renderer.path,'new');
+ f.inputs.renderer.sha256=hash('new');
+ const b=await preserveSources(f);
+ assert.notEqual(a.sha256,b.sha256);
+ assert.equal(await readFile(join(f.out,a.path,'..','package','renderer.mjs'),'utf8'),'source');
+});
