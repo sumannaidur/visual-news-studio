@@ -216,6 +216,17 @@ For a physical setting with a level one-point view, `art.groundPlane({cx,horizon
 
 Example: `const g = art.groundPlane({cx:800,horizon:320,focal:650,eyeHeight:1.7});` Then design meaningful scenery, structural faces, footpaths and placements for the actual subject. Use coherent depth, varied silhouettes and appropriate detail. Avoid uniform rows or scatter as a substitute for art direction. Use existing layers, sky, haze, foliage, masonry and piece helpers selectively; separate movable parts from static plates. This is not genuine 3D, does not perform clipping or automatic occlusion and assumes a level camera. A new viewpoint requires its own authored composition. No new dependency.
 
+### Shared structure study (P001.1)
+
+`art.structureStudy({camera,anchors,segments,surfaces,contacts})` is an optional geometry authoring helper on top of `art.worldCamera`. Pass named world points as `anchors: {name:[x,z,h],...}`, with common world units and lowercase hyphenated IDs. Segments are pairs of names; surfaces are ordered lists of 3–32 distinct names (caller chooses visible faces/order); contacts are `{a,b,tolerance}` pairs of explicitly authored surface anchors. Positive height is up. The helper projects every anchor using the supplied camera and provides:
+
+- `point(name)`: projected `{x,y,scale}` for final authored contours/parts; `world(name)`: original point; `distance(a,b)`: world-space distance.
+- `face(names)`: projected polygon SVG path data. Use the same names for supporting faces in neutral and finished studies.
+- `contactChecks()`: declared 3D point gaps and pass/fail against author-selected tolerance in the same world units.
+- `wireframe()`: deterministic neutral SVG lines, surface outlines and contact markers (green/pass, red/fail). Combine with neutral body/volume shapes before inspection; do not use as finished artwork.
+
+This is not a body generator, automatic 3D renderer, physics engine, surface collision checker, or artistic judge. It does not infer anatomy, camera choice, legitimate tolerances, limb thickness, support, hidden surfaces or depth ordering. A named contact can pass even if visible artwork is wrong; inspect the actual neutral and finished frames. Use real shared geometry for both, not a decorative skeleton superimposed on unrelated art. Keep the world camera and anchors constant between corresponding studies.
+
 ### Grounded lighting (P033.2)
 
 `g.shadow(x,z,{radius,height,direction,lengthPerHeight,softness,opacity,color})` returns four filter-free SVG paths on the same ground plane as `g.upright`. Radius and height are world units. Direction is the horizontal direction away from the light, [dx,dz], not the screen-space `art.light().dir`. Length equals height times lengthPerHeight; softness 0..1 controls the layered footprint edges. Color is six-digit hex. Use height:0 for contact only. Draw before the object and ensure the entire footprint stays beyond the near plane; caller handles surface clipping, obstacles, slopes and depth order. The capsule is a stylized approximation for upright objects, not a shadow of an arbitrary silhouette. For complex objects draw the actual projected footprint yourself. Do not cast a shadow through walls or off the platform.

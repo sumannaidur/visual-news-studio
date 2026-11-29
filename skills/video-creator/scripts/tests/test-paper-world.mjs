@@ -548,3 +548,26 @@ assert.throws(()=>stock.headAt({mouthOpen:NaN},{id:'test-face'}),/number/);
 assert.throws(()=>stock.headAt({}),/unique id/);
 assert.ok(stock.head.includes('M160 84Q170 78 182 84'));
 console.log('Paper stock figure expressive head: passed');
+
+ 
+// P001.1: use the real world camera for shared pose/support geometry.
+const studyCamera = camera({cx:500,horizon:200,focal:400,eyeHeight:1.5,x:0,z:0,yaw:15});
+const studyAnchors={hip:[0,4,.5],knee:[0,3.6,.5],ankle:[0,3.6,.05],sole:[0,3.6,0],floor:[0,3.6,0],seat:[0,4,.5],left:[-.3,4,.5],right:[.3,4,.5],front:[.3,3.6,.5]};
+const study=sandbox.paperKit.art.structureStudy({camera:studyCamera,anchors:studyAnchors,segments:[['hip','knee'],['knee','ankle']],surfaces:[['left','right','front']],contacts:[{a:'hip',b:'seat',tolerance:.001},{a:'sole',b:'floor',tolerance:0},{a:'ankle',b:'floor',tolerance:.01}]});
+close(study.point('hip').x,studyCamera.project(0,4,.5).x);
+close(study.point('hip').y,studyCamera.project(0,4,.5).y);
+close(study.distance('hip','knee'),.4);
+assert.notEqual(study.point('hip').y,study.point('knee').y);
+assert.equal(JSON.stringify(study.contactChecks().map(c=>c.passed)),'[true,true,false]');
+assert.ok(study.wireframe().includes('#c93636')&&study.wireframe().includes('#147d64'));
+assert.equal(study.wireframe(),study.wireframe());
+assert.equal(study.face(['left','right','front']),studyCamera.face([studyAnchors.left,studyAnchors.right,studyAnchors.front]));
+studyAnchors.hip[0]=9;study.point('hip').x=0;study.contactChecks()[0].passed=false;
+assert.equal(study.world('hip')[0],0);
+assert.equal(study.contactChecks()[0].passed,true);
+assert.throws(()=>study.point('missing'),/unknown anchor/);
+assert.throws(()=>sandbox.paperKit.art.structureStudy({camera:studyCamera,anchors:{a:[0,0,0]}}),/near plane/);
+assert.throws(()=>sandbox.paperKit.art.structureStudy({camera:studyCamera,anchors:{a:[0,4,NaN]}}),/invalid anchor/);
+assert.throws(()=>sandbox.paperKit.art.structureStudy({camera:studyCamera,anchors:{a:[0,4,0]},segments:[['a','a']]}),/invalid segments/);
+assert.throws(()=>sandbox.paperKit.art.structureStudy({camera:studyCamera,anchors:{a:[0,4,0],b:[1,4,0]},contacts:[{a:'a',b:'b',tolerance:-1}]}),/invalid contact/);
+console.log('P001.1 shared structure study: passed (geometry only)');

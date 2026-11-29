@@ -7,3 +7,7 @@ Install or load `skills/video-creator/SKILL.md` using a compatible agent host; s
 ## P001 — subject craftsmanship evaluation
 
 Version `3.0.0-rc.2-vns.2` adds a mandatory physical-subject construction and rendered-study gate, including static character appearance, functional components and visible support. Runtime code is unchanged. The flight-ticket evaluation identified icon-like passengers and unsupported aircraft artwork; actual improvement remains unverified. Use a subject-study-only request for the next Antigravity test and review the real frames before expanding production. See [P001 procedure](skills/video-creator/references/procedural-craftsmanship.md#p001-subject-construction-gate).
+
+## P001.1 — structure-first evaluation
+
+Version `3.0.0-rc.2-vns.3` requires an inspected neutral structure study before finished physical-subject artwork where pose/support depends on depth. Paper adds the opt-in `art.structureStudy` helper on the existing world camera, with named world anchors, shared projected faces, declared point-contact measurements and a diagnostic wireframe. No new dependencies; no renderer or narration replacement. The existing cabin study was front-like despite an oblique description; the new study must demonstrate actual visible seating geometry. Geometry tests are not evidence of artistic improvement. Run the packaged `test-paper-world.mjs` and review actual Antigravity frames before advancing.

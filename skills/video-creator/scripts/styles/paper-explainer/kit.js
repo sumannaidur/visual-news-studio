@@ -1242,6 +1242,52 @@
     return '<path d="'+path+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+strokeWidth+'" stroke-linejoin="round"/>';
   };
 
+  // P001.1: named shared world geometry, diagnostic wireframe and point-contact checks.
+  function structureStudy({camera,anchors,segments=[],surfaces=[],contacts=[]}={}) {
+    const fail = message => { throw new Error('Paper kit: structureStudy '+message); };
+    const finite = v => typeof v==='number' && Number.isFinite(v);
+    const id = v => typeof v==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(v);
+    if(!camera || typeof camera.project!=='function') fail('needs a worldCamera');
+    if(!anchors || typeof anchors!=='object' || Array.isArray(anchors)) fail('needs named anchors');
+    const entries=Object.entries(anchors);
+    if(!entries.length || entries.length>256) fail('needs 1..256 anchors');
+    const points=new Map();
+    const projected=new Map();
+    for(const [name,p] of entries){
+      if(!id(name)||!Array.isArray(p)||p.length!==3||!p.every(finite)) fail('invalid anchor: '+name);
+      const world=p.slice();
+      const q=camera.project(...world);
+      if(!q || ![q.x,q.y,q.scale].every(finite)||q.scale<=0) fail('invalid projected anchor: '+name);
+      points.set(name,world);
+      projected.set(name,{x:q.x,y:q.y,scale:q.scale});
+    }
+    const get=(name,map)=>{if(!points.has(name))fail('unknown anchor: '+name);return map.get(name);};
+    const point=name=>({...get(name,projected)});
+    const world=name=>get(name,points).slice();
+    const distance=(a,b)=>{const p=world(a),q=world(b);return Math.hypot(...p.map((v,i)=>v-q[i]));};
+    const pair=(p)=>Array.isArray(p)&&p.length===2&&p.every(n=>points.has(n))&&p[0]!==p[1];
+    if(!Array.isArray(segments)||segments.length>512||!segments.every(pair))fail('invalid segments');
+    if(!Array.isArray(surfaces)||surfaces.length>128||!surfaces.every(s=>Array.isArray(s)&&s.length>=3&&s.length<=32&&new Set(s).size===s.length&&s.every(n=>points.has(n))))fail('invalid surfaces');
+    if(!Array.isArray(contacts)||contacts.length>128)fail('invalid contacts');
+    const checks=contacts.map(c=>{
+      if(!c||!pair([c.a,c.b])||!finite(c.tolerance)||c.tolerance<0)fail('invalid contact');
+      const gap=distance(c.a,c.b);
+      return {a:c.a,b:c.b,gap,tolerance:c.tolerance,passed:gap<=c.tolerance};
+    });
+    const fmt=n=>String(Number(n.toFixed(4)));
+    const xy=n=>{const p=point(n);return fmt(p.x)+' '+fmt(p.y);};
+    const face=names=>{
+      if(!Array.isArray(names)||names.length<3||names.length>32||new Set(names).size!==names.length)fail('invalid face');
+      return 'M'+names.map(xy).join('L')+'Z';
+    };
+    // Store only immutable SVG strings, not references to mutable caller arrays.
+    const surfaceArt=surfaces.map(s=>'<path d="'+face(s)+'" fill="#d1d5db" fill-opacity=".25" stroke="#667085" stroke-width="2"/>').join('');
+    const lineArt=segments.map(([a,b])=>'<path d="M'+xy(a)+'L'+xy(b)+'" fill="none" stroke="#344054" stroke-width="3" stroke-linecap="round"/>').join('');
+    const markerArt=entries.map(([name])=>{const p=point(name);return '<circle cx="'+fmt(p.x)+'" cy="'+fmt(p.y)+'" r="3" fill="#344054"/>';}).join('');
+    const contactArt=checks.map(c=>'<path d="M'+xy(c.a)+'L'+xy(c.b)+'" fill="none" stroke="'+(c.passed?'#147d64':'#c93636')+'" stroke-width="5"/>'+[c.a,c.b].map(n=>{const p=point(n);return '<circle cx="'+fmt(p.x)+'" cy="'+fmt(p.y)+'" r="5" fill="none" stroke="'+(c.passed?'#147d64':'#c93636')+'" stroke-width="2"/>';}).join('')).join('');
+    return {point,world,distance,face,contactChecks:()=>checks.map(c=>({...c})),wireframe:()=>surfaceArt+lineArt+markerArt+contactArt};
+  }
+
   // ---------- label treatments (object option labelStyle; CSS below, include kit.css in topic.css) ----------
   const LABEL_STYLES = ['tag', 'accent', 'plain', 'chip'];
   const css = `
@@ -1311,5 +1357,5 @@
   }
 
   globalThis.paperKit = {art: {fibres, sheet, layered, castShadow, ring, connector, tileTexture, parts,
-    light, mix, cut, gouache, wave, ridge, strata, sky, haze, textures, groundPlane, worldCamera, cameraPath, rig2D, twoBoneIK, characterRig, walkCycle, characterPerformance, speechPerformance, characterIdentity, limbContour, masonry, facade, foliage, water, profileBands, flowPath, radialMorph, figure, deckle, penumbra, piece, folded, vellum, recede}, css, LABEL_STYLES, motion};
+    light, mix, cut, gouache, wave, ridge, strata, sky, haze, textures, groundPlane, worldCamera, cameraPath, rig2D, twoBoneIK, characterRig, walkCycle, characterPerformance, speechPerformance, characterIdentity, limbContour, structureStudy, masonry, facade, foliage, water, profileBands, flowPath, radialMorph, figure, deckle, penumbra, piece, folded, vellum, recede}, css, LABEL_STYLES, motion};
 })();

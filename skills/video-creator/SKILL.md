@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-vns.2
+  version: 3.0.0-rc.2-vns.3
   status: V3 evaluation candidate; nine styles and five locale routes; single-style narrated workflow; full V3 acceptance and Antigravity execution unverified
   contract: skill-contract v0.1
 ---
@@ -29,6 +29,7 @@ Read [creative acceptance](references/creative-acceptance.md) immediately after 
 
 - Before synthesis, choose a topic-specific visual premise by contrasting two genuinely different explanatory approaches. Make the spoken and visual beats fit the selected approach; do not lock narration around artwork you cannot construct.
 - For any depicted physical subject, including a stationary or partially occluded character, read [procedural craftsmanship — subject construction gate](references/procedural-craftsmanship.md#p001-subject-construction-gate) before detailed artwork. Make the subject structurally recognizable at its actual shot scale, inspect a rendered subject study, and resolve missing visible anatomy, functional parts, perspective or support before expanding. A static-pose exception waives motion analysis only, never appearance review. Deliberate symbols in an explicitly schematic explanation remain valid.
+- For a focal physical subject whose pose or support depends on depth, follow the P001.1 structure-first procedure in procedural-craftsmanship.md. Author shared world anchors, inspect a rendered untextured structure before finished art, and derive the finished contours and contact surfaces from those same anchors. Paper provides art.structureStudy on top of worldCamera; do not substitute a front-view planar rig for an oblique pose. Missing or failed structure evidence blocks subject acceptance.
 - If the owner requests a subject-study-only test, use the P001 diagnostic procedure in that reference and stop for owner review; do not render a whole film, complete production stages on diagnostic evidence, or publish.
 - Before multiplying shots, build the most difficult essential explanatory beat as a rough time-based prototype in the actual style backend and delivery framing. Inspect its rendered start, change and result; inspect motion when the idea depends on it. Do not accept a plan, cue registration, attractive still or fixture as proof.
 - Before authoring remaining shots, compare observed prototype evidence with the creative acceptance checklist. Correct the highest-impact failure within the approved budget, or stop. Do not replicate a failed construction.
