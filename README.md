@@ -15,3 +15,7 @@ Version `3.0.0-rc.2-vns.3` requires an inspected neutral structure study before 
 ## P001.2 — artwork feasibility
 
 Version `3.0.0-rc.2-vns.4` adds an original SVG seated-character specimen, its deterministic local topic adapter, and an independent artwork experiment. The specimen was rasterized and visually inspected outside Antigravity (CairoSVG, 900x960); it is a simplified contour illustration, not professional artistic acceptance, shared-world accuracy, a rig or a motion test. Native renderer compatibility and agent-generated artwork quality remain unverified. Runtime engine and dependencies are unchanged. See [P001.2 instructions](skills/video-creator/references/paper-character-artwork.md).
+
+## P001.3 — modular character feasibility
+
+Version `3.0.0-rc.2-vns.5` adds a bounded fixed-view modular specimen built from P001.2 original SVG layers, one independently redrawn arm/ticket pose, and an alternate authored head/palette. The specimen is a diagnostic, not a reusable approved production character, rig or 3D model. Its source assembly was checked in isolation; actual native artwork and independent authoring remain unverified. Core runtime unchanged. See [P001.3 protocol](skills/video-creator/references/modular-character-experiment.md).

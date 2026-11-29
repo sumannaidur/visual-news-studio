@@ -21,3 +21,7 @@ The P001.1 cabin experiment improved joint locations and point-contact measureme
 ## Native specimen adapter
 
 Run the local Node adapter in examples/ with a new project-local topic path. It embeds the bundled SVG exactly (no network or external files during browser evaluation) and fits it within the actual stage, preserving aspect ratio. Use the existing Paper diagnostic keys-only command and a valid diagnostic timeline covering the 1.5-second keyframe; retain keys evidence. The adapter refuses an existing output file. Do not overwrite the candidate source with the specimen. No new dependencies or paid services.
+
+## P001.3 follow-up
+
+The P001.2 native specimen rendered faithfully in the owner's diagnostic; the independent candidate remained below the desired artistic quality. For the explicitly requested modular test, use [modular character experiment](modular-character-experiment.md). It is a fixed-view static construction test, not a substitute for the existing character performance gate or registered asset review.
