@@ -2,6 +2,40 @@
 
 Read when constructing important original artwork. This is a practical drawing method, not a style, scene template, mandatory detail count or new renderer. Work within the chosen backend. A sophisticated plan is not evidence of sophisticated artwork.
 
+## P001 subject construction gate
+
+This is the Visual News Studio subject-artwork evaluation procedure. Apply it to all nine styles when representing a physical person, animal, object or location; it does not turn abstract diagrams, typography or intentionally symbolic data marks into realistic scenes. Style means treatment of the subject, not permission to erase its recognizable structure. A stationary person must still look physically plausible.
+
+### 1. Decide representation before drawing
+
+For each focal physical subject, record in the existing creative-decisions note: its role and view, physical support or intentional airborne state, characteristic silhouette/proportions, visible functional or anatomical components, important occlusions and material/light treatment. Name the reference principle or trustworthy subject-specific factual source used when needed, without downloading or copying assets unless authorized. If the subject is instead an abstract symbol, state the abstraction and why a realistic depiction would not help the explanation. Do not classify a cabin, runway or human scene as schematic merely to excuse missing artwork.
+
+### 2. Construct from structure rather than decoration
+
+- **Physical object:** choose a coherent view and shared scale; block major volumes and identify visible parts that distinguish the object and explain how it works. Place components at their actual interfaces. A parked vehicle needs its visible supports/wheels and surface contact; a flying one needs a clearly motivated airborne state. Do not place a detached shape near an object and count it as an attached functional part.
+- **Human or animal:** start with head/body masses, neck/shoulder or anatomical attachment, limb lengths and joint locations, weight-bearing or seated pose, and visible hands/feet where the framing permits. Develop a coherent silhouette, hair or other identifying features, face and clothing/material where legible. Occluded anatomy need not be drawn, but explain what hides it and inspect the visible boundaries. A head circle, torso blob and dots alone are not a convincing focal human in a physical scene. For Paper, inspect the selected style's figure/characterRig/characterIdentity/limbContour guidance where useful; custom original paths and a coherent static pose are also valid. Do not animate unnecessarily or require a rig for a genuinely static subject.
+- **Support and projection:** establish eye level, ground, seat, table or other support before placing objects. Draw shared projected axes, believable overlap and near/far ordering. Use contact shadows where the support is visible. The shape and location of the contact matter more than adding a general drop shadow.
+- **Material and scale:** distinguish major lit and shaded planes, relevant seams, contours and distinctive parts. Add purposeful detail only at the scale the audience can see. Uniform texture, outlines and extra decoration cannot repair wrong proportions or missing parts.
+
+For example, a passenger in a cabin should read as a seated person rather than an icon pasted over a seat; a parked airliner should show the visible landing gear meeting the apron in the chosen view. These are illustrative failure cases from the evaluation, not required content or fixed templates for unrelated topics.
+
+### 3. Prove the subject with actual rendered artwork
+
+Before duplicating the hero or constructing the remaining scenes, render a representative subject study through the real selected style backend at delivery aspect ratio, with its intended immediate environment and camera scale. Use the existing keyframe/diagnostic rendering path (see rendering.md) and existing verified timing if a renderer requires it; do not claim a still proves motion. Inspect both the whole frame at phone size and a crop of the same rendered subject at native available resolution. Inspect the image itself, not only source markup, geometry checks or a description. Do not fabricate observations if the host cannot see the images.
+
+For each focal subject in that study record the exact image path, source identity/hash, frame/time, visible features, planned versus actual construction, and ready/revise/unreviewed decisions for:
+
+1. Recognizability and proportions.
+2. Visible anatomy or functional structure.
+3. Support, contact, perspective and occlusion.
+4. Material, light and visual hierarchy at intended scale.
+
+A missing visible essential part, physically unsupported object, implausible focal character or materially different planned subject is revise, not ready. A deliberate and correctly labelled schematic is evaluated for its own accuracy rather than photorealism. Name the highest-impact flaw and correct the construction within the existing budget; render the affected study again. Stop if it remains defective or cannot be inspected. Do not multiply a failed subject. Apply the same checks to newly introduced focal subjects at existing keyframe review, without forcing an extra render when suitable current evidence already exists.
+
+### 4. P001 evaluation: subject-study-only
+
+When explicitly requested by the owner, stop at one representative subject study after the above review and any permitted correction. Keep the project separate from baseline, use the same style, framing, locale and local tools where practical, and record actual invocation and settings. A still-only request does not authorize a full film or a new dependency. If a verified timing artifact is needed, use the existing supported diagnostic path or report the prerequisite; do not fabricate production evidence. Deliver the actual frame(s), source and review notes, including failed attempts, for human comparison with the baseline. Owner judges subject craftsmanship before any subsequent production expansion. Do not infer artistic improvement from a technical pass, or use the diagnostic to complete a production ledger stage.
+
 ## 1. Construct a visible object, not its name
 
 Start with the object's intended view, relative dimensions, characteristic silhouette and actual functional structure. For a mechanism, identify the fixed housing, moving parts, their axes, order, contacts and hidden volumes; use sourced facts or disclose simplification. For an organic subject, start with mass, gesture, branching and contours. Decide what must remain recognizable at delivery size. Sketch the silhouette and major volumes first; then build the distinctive components and joints, then surface detail. Keep important moving pieces separate from fixed art.

@@ -14,6 +14,8 @@ This instruction is mandatory for new skill-directed films in Visual News Studio
 
 After narration and the resolved creative plan, construct the highest-risk essential action as the first project-local topic module diagnostic. Use the actual style renderer, aspect ratio and scene/camera geometry. Produce start, critical intermediate and result keyframes, plus a bounded motion sample when the idea depends on motion. Do not use benchmark fixtures as evidence for the new topic. Explicitly mark out-of-window placeholder shots and retain source, render and review identities in existing notes. Follow the existing diagnostic, resource and production boundaries.
 
+For a physical-world shot, the [P001 subject construction gate](procedural-craftsmanship.md#p001-subject-construction-gate) is a prerequisite to accepting the subject artwork. If the hardest explanatory action is abstract, test the highest-risk focal physical subject separately using existing keyframe evidence. Static characters are not exempt. In the existing notes reconcile planned visible components against the actual rendered scene; an unsupported claim of construction or a missing essential component blocks acceptance.
+
 Inspect the images at delivery and phone scale. For time-dependent action, inspect actual playback. Cover these questions with concrete observations:
 
 - **First read:** What recognizable subject is noticed first? Where is it in the frame? Is important detail readable without zooming?
