@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-svg.5
+  version: 3.0.0-rc.2-svg.6
   status: V3 evaluation candidate; nine styles and five locale routes; original-artwork single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -45,6 +45,8 @@ At any stage where earlier verified content changes, follow ledger invalidation 
 ## Draw, inspect, repair
 
 Use the actual project's view and local coordinate system. Build coherent silhouettes, functional parts and support geometry before finishing materials. For people author individual anatomy and action-specific contours; solve reachable joints and verify actual hand/object and foot/seat contact. Animate through shared state and resolved narration cues. Plan the environment, camera, light and sound as a coherent scene, not a succession of labeled nouns. Optional [scene geometry](references/executable-scene.md) helps with placement and timing but draws no subject.
+
+**Physical-world scenes:** execute the [living scene procedure](references/svg-construction-method.md#h-execute-a-living-physical-scene) inside the actual production. Observe the real location, functional subject and operation first. Author a common projected world, individual contours, reachable anatomy, shared causal machine state and speaker/listener performances. No variable-length limb shortcuts, independently oscillating dependent parts, circle hands at key contacts, empty dialogue timing, or nominal shot changes that do not implement the intended detail view. Confirm native APIs: Paper build(ctx) has no ctx.narration; serialize actual verified speaker turns and sample rate from narration evidence into the current topic source. Inspect the hardest real action and the actual result, repair material defects before the full render, and retain the existing evidence. No prebuilt artwork, new dependencies or additional user checkpoints.
 
 In the existing plan/keyframe reviews, inspect rendered whole frames at delivery aspect and phone size, plus contact/face/detail crops and essential motion where relevant. Compare against actual intended appearance and causal action; correct the underlying shape, scale, joint, surface, projection, layer or timing, not merely decoration. Do not expand known bad artwork. Use the native visual preflight across all frame times and actual whole-sequence lower-scale playback; keep `visual/preview-review.json` and its matching pins. Never invent continuous playback or declare uninspected motion passed. Full render requires matching preflight and preview review. Technical validity is not artistic quality.
 

@@ -106,6 +106,8 @@ Keep art independent of narration word order and label length. Bind motion to re
 
 ## Creative-plan review gate (V3 development, before detailed artwork)
 
+For physical stories apply [living scene construction](svg-construction-method.md#h-execute-a-living-physical-scene). In the existing creative note record inspected reference relationships, common spatial layout, actual functional component graph and material path, reachable actor support/contact and speaker/listener intentions, plus cue-linked action/visible-result and camera decisions. "Natural elbow bend", "machine works" and "closer view" alone do not establish a feasible construction. If the source differs from the plan, correct the source or honestly revise and review the plan; do not claim an unrealized action.
+
 A schema-valid or resolved plan is a technical checkpoint, not permission to construct the film. Review the actual authored plan, resolved narration intervals and story-role map together. Make a compact visual storyboard in the existing creative-decisions note: rough spatial layouts (simple sketches, boxes or thumbnails are sufficient) in the requested aspect ratio, in shot order. Show the opening, mechanism changes and payoff, not just a list of objects or adjectives. No full render is needed for this review.
 
 Retain a review section in that note, identifying the exact creative-plan and resolved-plan paths and SHA-256 hashes, narration timeline hash, delivery dimensions and selected style reference. Review the following against those inputs:

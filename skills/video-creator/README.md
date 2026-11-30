@@ -1,4 +1,4 @@
-# Video Creator: Agent Skill, 3.0.0-rc.2-svg.5
+# Video Creator: Agent Skill, 3.0.0-rc.2-svg.6
 
 Video Creator is an Agent Skill that turns a topic into a **sourced, narrated, animated explainer video**. Everything runs with free, local, CPU-first tools; no paid service or API is required.
 

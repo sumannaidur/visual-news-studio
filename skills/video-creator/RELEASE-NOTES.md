@@ -1,5 +1,9 @@
 # Release notes
 
+## Living scene correction — svg.6
+
+Observation-led environments, mechanical topology and causal action state, fixed-length anatomy, two-person dialogue performance using actual embedded speaker turns, actual camera implementation and source/render review. Instruction-only; no fixed subject art, runtime changes, dependencies or additional owner gates. Native quality unverified.
+
 ## Original-artwork branch — svg.5
 
 This is an instruction-driven evaluation candidate, not a validated stable release. The branch has no bundled production object/character artwork, requires current-project original construction, retains all nine native runtimes and consolidates its guidance. Historical releases and validation records below remain for context; legacy Blender, stock artwork and external art workflows are inactive for new productions. Installer required-file checks cover the active instruction paths. Windows install, native end-to-end execution and artistic improvement remain unverified.

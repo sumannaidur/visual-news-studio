@@ -41,3 +41,7 @@ For future productions apply the same gate even without a user reminder. Reuse t
 ### Original expressive heads
 
 Author the head, facial contours and feature geometry for the current character and view. Keep feature transforms tied to the actual head pose. Use generic performance/viseme channels and actual measured speech turns to drive the authored features; do not use fixed figure() head or body shells. Inspect head poses, gaze and visible speech at delivery scale. Model-predicted mouth shapes do not establish lip-sync accuracy.
+
+### Real two-person exchanges and measured speech
+
+Apply [living scene construction](svg-construction-method.md#h-execute-a-living-physical-scene). Read actual narration-evidence.json in the authoring host; verify nonempty speaker_turns, speaker_turn_sample_rate and matching actor IDs, serialize the needed data into topic source and retain the evidence hash. Paper build(ctx) has no ctx.narration property. Do not silently default to empty turns. Inspect real active speaker, listener gaze/reaction and pause/turn hand-off at visible face scale. Author expression contours, head/eye direction, purposeful gestures and posture, with operating hands maintaining contact. The native planar IK helper clamps impossible targets: check reachable and the independent rendered grip, never treat clamping as a successful contact. Arbitrary midpoint elbows and changing limb lengths fail. Approximate model-timed speech is not verified acoustic lip sync.
