@@ -1,5 +1,9 @@
 # Release notes
 
+## Content-to-scene execution — svg.7
+
+News source verification, narrative-first creative direction, observable state changes, quantitative geometry and uncertainty, native caption grouping within existing builder limits, event-linked sound and independent editorial/semantic acceptance. Shared across all nine styles, no added schema, dependencies, artwork or runtime changes. Technical preflight and human publication approval remain separate. Native production quality remains unverified.
+
 ## Living scene correction — svg.6
 
 Observation-led environments, mechanical topology and causal action state, fixed-length anatomy, two-person dialogue performance using actual embedded speaker turns, actual camera implementation and source/render review. Instruction-only; no fixed subject art, runtime changes, dependencies or additional owner gates. Native quality unverified.

@@ -13,6 +13,12 @@ Choose narrative structure according to the content and audience. The following 
 
 Split the script into **segments**, one to three sentences each. Give each segment a role: hook, mechanism, contrast, example or resolution. These segments become the units for synthesis and timing.
 
+## News narration and visual beats
+
+Open with the verified surprising event, question or evidence in the first few seconds; do not spend the hook reciting a full date, long list of names or filler. Give the audience a reason to keep watching, then establish necessary context, show the problem, discovery/change or evidence, and answer why it matters with the correct current status. Do not invent suspense, dialogue by real people, private actions, quotes or a causal story not supported by evidence. Use native conversational language, explain uncommon units or jargon concisely, say estimates as estimates and attribute reporting without turning its date into the event date. Choose one narrator unless a genuine question/answer or character interaction adds value; do not force multiple voices or artificial "yes!" exchanges. Do not add characters simply because an agent can draw them.
+
+Before locking speech, compare achievable treatments for the actual content (physical demonstration, visual investigation, quantitative comparison, illustrative reconstruction, typography, etc.). Choose by audience understanding, visual truth, selected backend capability and budget. An abstract or data story can be compelling without a room or people. For each essential beat map what the viewer will witness, not merely the label that will appear: initial evidence or condition, meaningful change/relation, observable result, and essential uncertainty. Use fewer claims if that gives the central explanation room; do not merely compress a list of statistics. Align the ending with the hook and the verified status. Apply [content-to-scene execution](creative-direction.md#content-to-scene-execution).
+
 ## Story-role map (write before the creative plan)
 
 For each segment, record:
@@ -21,7 +27,7 @@ For each segment, record:
 - The question it opens or the promise it pays off.
 - The single idea the viewer should keep from it.
 
-For each segment, also sketch what the viewer sees change, what establishes context and what can be understood without words. Develop this alongside the spoken text before synthesis; revise together if the visual argument is weak. This map drives shot planning later. For connected mechanisms or comparisons, apply [explanatory continuity](explanatory-continuity.md): a shot should reveal information, establish a meaningful condition, show a change or pay off the question; preserve evolving state across views. Do not turn every sentence into a separate illustration. The map was the most useful decision aid in P013, where the conclusion paid off a «?» from the mid-video turn.
+For each segment, also sketch what the viewer sees change, what establishes context and what can be understood without words. Explicitly distinguish a visible event from a title/label, a real observation from an illustrative reconstruction, and a quantitative comparison from a not-to-scale schematic. Record claim IDs, visual proof and key uncertainty in the existing note. Develop this alongside the spoken text before synthesis; revise together if the visual argument is weak. This map drives shot planning later. For connected mechanisms or comparisons, apply [explanatory continuity](explanatory-continuity.md): a shot should reveal information, establish a meaningful condition, show a change or pay off the question; preserve evolving state across views. Do not turn every sentence into a separate illustration. The map was the most useful decision aid in P013, where the conclusion paid off a «?» from the mid-video turn.
 
 ## Duration control
 
@@ -38,7 +44,8 @@ The narration stage (`scripts/narration/stage.py run`; see [narration](narration
 Check the script against these questions before synthesis:
 
 - Is every claim in the ledger?
-- Does the hook get answered?
+- Does the first spoken line create immediate interest and does the hook get answered without overstating certainty?
+- Does each essential beat have a visible result or relationship that can actually be implemented, and does dialogue add value?
 - Would a native speaker say it this way?
 - Are any terms ambiguous to the ear?
 - Does it fit the length target?

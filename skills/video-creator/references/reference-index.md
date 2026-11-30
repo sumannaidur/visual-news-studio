@@ -7,7 +7,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Setup/resume | [capabilities](capabilities.md), [preferences](preferences.md), [projects](projects.md), [resources](resources.md) |
 | Research/script | [research](research.md), [narrative](narrative.md) |
 | Narration | [narration](narration.md), one locale below, [captions](captions.md) |
-| Creative plan | [SVG construction](svg-construction-method.md), [creative-direction contract](creative-direction.md), one style below |
+| Creative plan | [SVG construction](svg-construction-method.md), [creative-direction contract and content-to-scene execution](creative-direction.md#content-to-scene-execution), one style below |
 | Visual production | [visual-production](visual-production.md), [rendering](rendering.md), selected style API, [character-performance-review](character-performance-review.md) where applicable |
 | Sound | [sound-design](sound-design.md) |
 | Delivery | [quality-review](quality-review.md) |

@@ -1,6 +1,6 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.6.
+Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.7.
 
 A separate development line for agent-authored original artwork. The agent creates its own subjects, environments, objects, characters and motion for each new topic. No prebuilt object/character library, fixed visual templates or cross-project artwork imports. Existing local narration, nine native style routes, rendering, audio and QA infrastructure remain. The older asset-library direction and experiments remain on main. Technical capability is not evidence of artistic quality. The practical construction manual covers SVG contour design, projection, human posing, materials, animation and repair without supplying any finished visual assets.
 
@@ -25,3 +25,7 @@ The branch preserves all 104 non-test script files from main at de84681e3308af5a
 ## Living physical scenes (svg.6)
 
 The Antigravity weaving run recorded svg.5 and a technical pass, but the supplied frames/source exposed weak anatomical construction, arbitrary reaching, independent machine cycles, repeated wide framing and an absent Paper ctx.narration property. This revision strengthens original scene construction, causal mechanical state, supported poses, measured speaker-data wiring and actual visual correction in existing gates. No runtime or artwork added. A new native production and human review are required; no artistic improvement is yet verified.
+
+## Content-to-scene execution (svg.7)
+
+The dwarf-planet flat-science production completed all stages, but source/frame review found a static survey and filtering proxy, non-traversing orbit marker, inaccurate proportional geometry, overly certain verification imagery and awkward caption grouping. This instruction-only revision requires source-backed news dates/status, native storytelling, explicit claim-to-visible-state mapping, data-derived geometry, actual source/render comparison and honest editorial acceptance across nine styles. Existing technical tooling remains unchanged. No new artwork or runtime. Artistic quality awaits actual native production and human review.

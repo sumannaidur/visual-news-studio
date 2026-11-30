@@ -68,6 +68,10 @@ When a topic opts into the full-bleed presentation ([rendering](rendering.md#pre
   - the caption overlaps a visible label (outside transitions);
   - the caption box moved or resized within its cue.
 
+## Native-language phrase grouping in production
+
+Before preview, actually read every cue in order, inspect the exact current timeline text and render representative long and short captions. Keep multiword technical terms, number-unit pairs, names and grammatical clauses together where practical; avoid an isolated trailing verb, conjunction or dependent word when its preceding phrase can fit. Preserve Kannada compounds and meaningful pauses (apply equivalent judgment in other locales). Choose grouping for native readability, not a universally fixed character count. The existing builder groups within the provider's phrase records; changing limits or mode cannot merge across those boundaries. Try supported build options with the current timeline and check resulting captions and phone-sized layout; if a provider phrase boundary or wording remains awkward, improve script phrasing and re-synthesize affected segments when worth the cost, re-resolving dependent plan/render artifacts. Do not manually edit the verified timeline, caption JSON, SRT/VTT or their hashes to manufacture a pass. If a minor language weakness cannot be fixed by supported grouping within budget, retain it explicitly for native human review; a material readability defect must be corrected or reported as a blocker. Never claim acoustic timing or native-reader approval from model timing or the geometry checker.
+
 ## Not proven by these checks
 
 Technical validity is not language quality. Native-reader review of wording, line breaks, readability and reading speed stays a human gate for every locale. The tests use synthetic typography timelines in kn, hi, te, ta and en-IN; they do **not** show that narration exists or sounds natural in those languages. Fonts are system fonts (Nirmala UI, Segoe UI on the test machine) and are still under licensing review.

@@ -8,6 +8,10 @@
 - **Effects:** use them sparingly, tied to visual events that already exist (transitions, reveals, the resolution). Keep short taps 20 dB or more below speech. Avoid effects on stressed words.
 - **Shape:** fade the bed in at the opening, fade it out at the end, and keep an optional subtle resolve cue.
 
+## Editorial truth and action-driven sound
+
+Read the actual implemented scene state as well as the plan; place effects on real visible events, not simply every narration cue. If a planned contact/scan/filter did not happen on screen, correct the animation or remove its misleading effect. Do not use triumphant chimes, official-sounding confirmations or other cues implying certainty beyond the evidence; distinguish provisional evidence from final confirmation. Use one narrator or motivated sequential dialogue according to the content, and appropriate listening perspective. An abstract non-diegetic music bed is acceptable, but do not present space ambience or synthesized reconstruction sounds as recordings of real events. Preserve the existing loudness, mix and provenance checks and human listening requirements.
+
 ## Assets and provenance
 
 Use only assets with known rights: original procedural audio generated with FFmpeg, or licensed files whose license and source appear in the asset manifest. The mixer refuses any file whose hash is not in the manifest.

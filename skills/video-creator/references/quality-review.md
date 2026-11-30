@@ -47,6 +47,10 @@ Each check is `passed`, `failed`, `missing`, `stale` or `unsupported`. Anything 
 
 The tools never approve artistic quality, native-language quality, acoustic timing accuracy or licensing.
 
+## Agent content and editorial acceptance (all styles)
+
+Before scale-1 render and again at delivery, review the current [content-to-scene evidence](creative-direction.md#content-to-scene-execution): verified event/report dates and current status; actual claim-to-visual mapping; source-derived numeric geometry; implemented rather than merely declared actions; truthful schematic/illustration labels; meaningful hook and payoff; clear captions; and sound consistent with the scene and uncertainty. Require observed before/change/result or accurate comparison evidence at relevant times, with source and plan/preview identities. A material failed or unreviewed essential visual/semantic check blocks the agent's artistic acceptance even when automated QA passes; follow existing correction/blocked-candidate rules. This is an instruction-level review, not an added automated gate or schema. Report technical, editorial/semantic and human/publication states separately in the delivery note, including unresolved native listening, timing and licensing checks. Never mark human or publication approval yourself.
+
 ## Agent character-action evidence (when applicable)
 
 Before advancing or delivering, check the [character performance gate](character-performance-review.md) evidence against the current source and preview. Missing, stale, unreviewed or unresolved material pose/contact defects prevent claiming character-action acceptance. Deliver only an explicitly labeled review candidate when blocked; do not mark visual production complete on the basis of numerical results alone. This is an additional agent workflow obligation; qa.py does not yet enforce the evidence schema or judge the rendered anatomy. Human review remains separate.
