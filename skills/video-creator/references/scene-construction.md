@@ -25,3 +25,7 @@ If A renders faithfully, construct a new original water mill scene in a separate
 ## Acceptance
 
 A must preserve recognizable original artwork, scale and layering while showing an intelligible connected action. B must independently demonstrate an understandable mechanism in a coherent environment. A hash or successful keyframe cannot prove artistic or motion quality. Stop for human review; no new dependencies, Blender, full production, renderer replacement, publication or asset promotion.
+
+## P002.2 follow-up
+
+Apply [composition and atmosphere](composition-atmosphere.md) to native scene development. The P002.1 airport and revised mill were reported rendered; independent acceptance of the final variants remains pending. Do not count subsequent static studies as closure of P002.1.

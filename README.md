@@ -27,3 +27,7 @@ Version `3.0.0-rc.2-vns.7` cancels P001.4 and restores the P001.3 tree except fo
 ## P002.1 — complete scene construction
 
 Version `3.0.0-rc.2-vns.8` records the owner's eight [final capability requirements](skills/video-creator/references/capability-charter.md), adds a coherent-scene construction method and bounded native port of the accepted standalone preview's original SVG assets. Exact SVG files must be extracted from the previously supplied ZIP, not duplicated in the package. Native rendering and independent transfer remain pending. No new dependencies, renderer changes or Blender. See [P002.1 protocol](skills/video-creator/references/scene-construction.md).
+
+## P002.2 — composition and atmosphere
+
+Version `3.0.0-rc.2-vns.9` adds a self-contained paired lighthouse composition specimen, native Paper adapter, source-assembly test and independent scene study protocol. Existing runtime and no-Blender policy unchanged. Source checks are not visual acceptance; native rendering and independent transfer are pending. P002.1 final visual review remains open. See [P002.2 protocol](skills/video-creator/references/composition-atmosphere.md).
