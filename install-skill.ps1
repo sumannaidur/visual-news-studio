@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot 'skills\video-creator'
-$required = @('SKILL.md','scripts\doctor.py','scripts\render.mjs','scripts\narration\stage.py','references\scene-first.md','references\visual-library\kitchen-scene.mjs')
+$required = @('SKILL.md','scripts\doctor.py','scripts\render.mjs','scripts\narration\stage.py','references\scene-first.md','references\original-svg-craftsmanship.md')
 foreach ($file in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) {
         throw "Incomplete checkout: missing $file"

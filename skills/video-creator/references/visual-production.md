@@ -6,19 +6,19 @@ Before authoring detailed artwork in a new V3 production, check the [creative-pl
 
 ## Original construction and adaptive detail
 
-Follow [complete scene construction](scene-construction.md) for visual argument, coherent set, reusable artwork and independently moving components. Apply it at existing creative-plan and visual-production gates; do not add another ledger or fixed template.
+Follow [original SVG craftsmanship](original-svg-craftsmanship.md) for visual argument, construction, anatomy, material and contact. This is the controlling method; historical scene-construction experiments are archived and not production procedures. Apply it at existing creative-plan and visual-production gates; no additional ledger or fixed template.
 
-For important artwork, apply [procedural craftsmanship](procedural-craftsmanship.md): establish projection, structural components, material and lighting, spatial relationships and visible action. Prioritize a representative hero frame before multiplying weak artwork across shots.
+For important artwork, establish projection, structural components, material and lighting, spatial relationships and visible action using the new craftsmanship method. Prioritize a representative hero frame before multiplying weak artwork across shots.
 
 Build important objects from recognizable structure, not generic placeholders. Identify functional parts, proportions, view, material, attachment points and how the object interacts with its surroundings. Use existing SVG paths, gradients, symbols, procedural textures and motion helpers; for genuine 3D use existing WebGL geometry. Construct independent moving components and explicit contact anchors where the action needs them. Keep reusable functions parameterized where useful; use scoped IDs and seeded variation. Do not introduce a framework or a universal rig for a single shot.
 
 Compose the environment as a coherent layout: ground or support plane, appropriate architecture and props, foreground occlusion, background depth, coherent lighting and shadows. Match the level of detail to delivery size: silhouette and broad tonal masses for distant objects; functional construction, surface variation and joints for close focal objects. Prefer inexpensive repeated symbols and selective detail over large filters or thousands of invisible elements. A close-up may require distinct artwork, not simply enlarging a wide shot. For diagrams and typography, precision and legibility take priority over decorative scenery.
 
-Keep scene code editable, separate reusable construction from project placement and timing, and preserve source in the project. The existing project retention contract remains in force until safe cleanup is implemented. Do not delete intermediate files manually as part of this phase.
+Keep scene code editable, separate newly authored project-local construction from placement and timing, and preserve source in the project. No cross-project visual assets. The existing project retention contract remains in force until safe cleanup is implemented. Do not delete intermediate files manually as part of this phase.
 
 ## Character action gate (required when applicable)
 
-Follow [character performance review](character-performance-review.md) for every character action, including reused assets and revisions. Plan the view, anatomy, support and interaction poses before drawing, validate actual artwork anchors and scene geometry in addition to rig anchors, and inspect the rendered action at the intended framing. Correct pose, anchor, staging or layer order rather than changing appearance to hide the defect. Record the review and correction outcome before advancing to Full HD; if unavailable or unresolved, stop with a review candidate. This is an agent-executed gate, not a new automated renderer check.
+Follow [character performance review](character-performance-review.md) for every character action, including repeated instances within the same project and revisions. Plan the view, anatomy, support and interaction poses before drawing, validate actual artwork anchors and scene geometry in addition to rig anchors, and inspect the rendered action at the intended framing. Correct pose, anchor, staging or layer order rather than changing appearance to hide the defect. Record the review and correction outcome before advancing to Full HD; if unavailable or unresolved, stop with a review candidate. This is an agent-executed gate, not a new automated renderer check.
 
 ## Topic module contract (as implemented by the experimental engine)
 

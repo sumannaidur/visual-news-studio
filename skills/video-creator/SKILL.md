@@ -4,15 +4,14 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-vns.17
+  version: 3.0.0-rc.2-svg.1
   status: V3 evaluation candidate; nine styles and five locale routes; scene-first single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
 
 # Video Creator
 
-Create a complete original animated video from a topic using free local tools. **Act as the director.** Understand the subject, imagine its world, design recognizable people and functional objects, direct meaningful action, camera, distinct voices and environmental sound. Read [scene-first direction](references/scene-first.md) and [editable scene sources](references/visual-library/README.md) first; use [executable scene construction](references/executable-scene.md) for shared physical scene state and applicable Paper production; it applies to all nine styles and is the normal production workflow. Do not run historical P001–P002.4A diagnostic projects unless explicitly requested. Use existing creative direction, visual production and character-performance guidance inside the actual film. No Blender (including diagnostics or pre-rendered assets), new models, paid services or unapproved asset downloads. Do not substitute another style, language or voice silently.
-
+Create a complete original animated video from a topic using free local tools. Act as the director AND illustrator. Read [original SVG craftsmanship](references/original-svg-craftsmanship.md) and [scene-first direction](references/scene-first.md) before production. **Author all topic-specific objects, environments, characters, contours, poses and visual assets yourself inside this project's source.** No bundled or previously authored object/character/scene templates, stock visual assets, external artwork imports, or cross-project asset lookup/checkout for ordinary new productions. General-purpose SVG primitives, projection, geometry, rigs, motion, texture, camera and rendering tools are allowed: they supply techniques, not finished subjects. Reuse the agent's newly authored components within the same project for continuity; learn general techniques from past work without copying its visual assets. Historical experimental protocols and test fixtures are not production assets or instructions. No Blender, new models, paid services or unapproved downloads. Keep the selected style's own visual grammar and disclose unsupported capabilities. Do not substitute language, voice or style silently.
 A plain topic is enough. Honor style-qualified requests and saved preferences; ask once only for missing essential first-use choices. Slash invocation is host-specific. In existing qa/invocation.json record request, route evidence, skill version, effective config and overrides. Keep the project outside the skill. Before script lock choose the actual visual world, causal story, cast and scene sound. Use the existing script speakers map for meaningful dialogue with distinct installed voices; use actual sample timing for performance and captions. A separate provider per speaker is not required. If a required voice is unavailable, report it rather than fake it.
 
 Normal production follows the seven stages below in one autonomous run. Keep the existing cinematic plan, preflight, source rights, resource checks and actual preview gates. Inspect actual production scene frames and essential motion/contact before expansion; no compulsory separate character studies, benchmark fixtures or owner approvals of intermediate diagnostic tests in autonomous mode. Correct material defects within existing budget. A technical pass is not artistic approval. Keep existing guided/checkpoint modes if explicitly chosen; otherwise deliver the best verified final review candidate and stop for human approval, never publish automatically. If playback cannot be inspected, preserve the checkpoint and state the limitation rather than invent a pass.
@@ -33,11 +32,11 @@ Load each reference only when you reach its stage. For V3 productions, consult [
 
 | # | Stage | You (agent) | Tools | Reference |
 |---|---|---|---|---|
-| 1 | Research | Gather evidence, build a claim ledger, flag uncertainty | none required | [research](references/research.md) |
+| 1 | Research | Gather factual and visual reference evidence; identify real structure, proportions, setting and action; build a claim ledger | none required | [research](references/research.md) |
 | 2 | Script | Develop complete scenes and spoken story together; assign distinct speaker routes for dialogue where useful | duration measurement (after stage 3) | [narrative](references/narrative.md) |
 | 3 | Narration | Choose available provider/voice per speaker; revise speech when measured length is off target | `scripts/narration/stage.py` synthesizes and joins clips, resolves model-predicted timing, measures audio duration and updates the ledger. Human acoustic alignment review is separate. | [narration](references/narration.md), locale file |
 | 4 | Creative plan | Design the visual world, art direction and visual argument before detailed artwork; choose purposeful shots, viewpoints and actions. Use the cinematic shot contract; record cues and claim guardrails. Apply the creative-plan review gate before detailed artwork; a valid resolved plan is not a creative pass. | `scripts/plan.py` (validate, resolve); `render.mjs --plan` | [creative direction](references/creative-direction.md) |
-| 5 | Visual production | Build topic-specific artwork and motion. Apply the keyframe review gate, then the whole-sequence preview and structured review gate before full-scale rendering. | shot engine, visual preflight, checkpointed renderer, frame validation | [visual production](references/visual-production.md), style file |
+| 5 | Visual production | Construct original subject-specific SVG (native geometry for 3D), following the craftsmanship method; inspect and correct actual scene geometry and action at the keyframe gate, then whole-sequence preview review before full-scale rendering. | shot engine, visual preflight, checkpointed renderer, frame validation | [visual production](references/visual-production.md), style file |
 | 6 | Sound | Direct dialogue, background conversation, environmental ambience and synchronized Foley; measure, mix and review | procedural assets, audio profiler, mix preflight, mixer, sync check | [sound design](references/sound-design.md) |
 | 7 | Review and delivery | Run all gates, assemble the review packet, report honestly | `scripts/qa.py` (unified QA report, delivery report, human review checklist), `scripts/captions.py` (SRT/VTT) | [quality review](references/quality-review.md) |
 
@@ -53,7 +52,7 @@ Every mode keeps the human gates in [quality review](references/quality-review.m
 
 ## V3 candidate boundaries
 
-The supported production path is a single implemented style with verified local narration. Mixed-style timelines, fully narration-free production, automatic translated subtitles, dedicated persistent brand profiles and general reference-free localized frame reuse are not established production capabilities. Report an unsupported request explicitly; do not simulate support by silently choosing one style, generating fake speech or changing language. Use the existing source and knowledge registries only with their review and provenance requirements. Use the delivery/retention tools with explicit authorization; never delete original assets or automatically publish. See [quality review](references/quality-review.md).
+The supported production path is a single implemented style with verified local narration. Mixed-style timelines, fully narration-free production, automatic translated subtitles, dedicated persistent brand profiles and general reference-free localized frame reuse are not established production capabilities. Report an unsupported request explicitly; do not simulate support by silently choosing one style, generating fake speech or changing language. Use contextual knowledge only for general techniques; do not retrieve old artwork for a new production. Use the delivery/retention tools with explicit authorization; never delete original assets or automatically publish. See [quality review](references/quality-review.md).
 
 ## Stop conditions
 
@@ -68,9 +67,9 @@ Stop and report (stage, reason, evidence path, how to recover) when:
 
 Never fabricate sources, quotations, statistics, licenses or evaluation results.
 
-## Experimental V3 source reuse
+## Original source policy
 
-When constructing reusable original artwork, consult [shared source assets](references/source-assets.md). During creative planning search reviewed source first, inspect compatibility and pinned dependencies, checkout exact source into the project and record manifest/source outputs in the ledger; verify before visual production and customize separate project-local copies, and keep new source as a candidate until actual review. The registry is optional during development; it does not execute assets or replace the project ledger. Do not automatically promote benchmark artwork.
+Cross-project artwork reuse, registry checkout and bundled examples are disabled by this branch's production policy. The underlying registry and source-integrity tools remain for existing projects and backward compatibility, not for supplying ready-made artwork to new productions. Use project-local reusable source authored for the current topic; retain exact source and evidence. Capture general craftsmanship lessons, not prefabricated objects. If a reference or older instruction conflicts, this policy and original-svg-craftsmanship.md take precedence.
 
 ## Extensibility
 
