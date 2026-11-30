@@ -25,3 +25,7 @@ Run the local Node adapter in examples/ with a new project-local topic path. It 
 ## P001.3 follow-up
 
 The P001.2 native specimen rendered faithfully in the owner's diagnostic; the independent candidate remained below the desired artistic quality. For the explicitly requested modular test, use [modular character experiment](modular-character-experiment.md). It is a fixed-view static construction test, not a substitute for the existing character performance gate or registered asset review.
+
+## P002.4A follow-up
+
+For the explicitly requested fixed-view rig-local reusable artwork study, follow [reusable character artwork](reusable-character-artwork.md). Do not treat the unreviewed candidate as a production library.
