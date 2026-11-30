@@ -1,8 +1,8 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.1.
+Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.2.
 
-A separate development line for agent-authored original artwork. The agent creates its own subjects, environments, objects, characters and motion for each new topic. No prebuilt object/character library, fixed visual templates or cross-project artwork imports. Existing local narration, nine native style routes, rendering, audio and QA infrastructure remain. The older asset-library direction and experiments remain on main. Technical capability is not evidence of artistic quality.
+A separate development line for agent-authored original artwork. The agent creates its own subjects, environments, objects, characters and motion for each new topic. No prebuilt object/character library, fixed visual templates or cross-project artwork imports. Existing local narration, nine native style routes, rendering, audio and QA infrastructure remain. The older asset-library direction and experiments remain on main. Technical capability is not evidence of artistic quality. The practical construction manual covers SVG contour design, projection, human posing, materials, animation and repair without supplying any finished visual assets.
 
 Read [SKILL.md](skills/video-creator/SKILL.md) and [original SVG craftsmanship](skills/video-creator/references/original-svg-craftsmanship.md). Windows Codex/Claude Code install (after closing active sessions):
 

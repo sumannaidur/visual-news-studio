@@ -1,5 +1,7 @@
 # Shared source assets (P032.1)
 
+**Legacy reconstruction only on original-svg-craftsmanship.** New productions must not search, checkout, copy or promote artwork as reusable assets. For source assembly use independently authored current-project modules; see [practical SVG construction](svg-construction-method.md). The following historical registry commands remain for existing projects and tests.
+
 The experimental registry stores original editable JS source and compact metadata outside the installed Skill. It does not execute, import, render, or approve code. Existing projects retain their own source; automatic reuse and renderer integration are later work.
 
 Default location: the same per-user configuration base as preferences, under video-creator/source-assets. Both native hosts can use it, or set VC_ASSETS to the same external directory. Use an explicit shared path when hosts have different environment roots. Do not use an installed Skill directory or repository.
