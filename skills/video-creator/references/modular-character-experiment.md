@@ -30,3 +30,7 @@ Use one versioned source factory for neutral structural and finished frames; gen
 ## C. Acceptance and stop
 
 Inspect A and B at delivery and crop scale. Require identity continuity, clearly different believable upper-body poses, connected organic contours, convincing seat/hand/sole contacts, correct perspective and a genuinely distinct alternate face. Record observations with image paths and visible defects. A source assembly pass or same-file hashes cannot establish artistry. If A is acceptable and B is not, distinguish authored asset quality from renderer capability; do not prescribe more generic geometry automatically. If A fails, inspect the actual artwork and seams, not just the renderer. Keep all results pending owner review and stop before animation or further integration. A static study cannot establish motion, sound or physics over time.
+
+## P001.4 follow-up
+
+The modular experiment retained identity but independent contours remained weak and declared forearm lengths changed across poses. An explicitly approved [bounded Blender diagnostic](blender-character-experiment.md) is the next feasibility test only; do not reinterpret this P001.3 procedure as general Blender authorization.

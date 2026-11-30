@@ -19,3 +19,7 @@ Version `3.0.0-rc.2-vns.4` adds an original SVG seated-character specimen, its d
 ## P001.3 — modular character feasibility
 
 Version `3.0.0-rc.2-vns.5` adds a bounded fixed-view modular specimen built from P001.2 original SVG layers, one independently redrawn arm/ticket pose, and an alternate authored head/palette. The specimen is a diagnostic, not a reusable approved production character, rig or 3D model. Its source assembly was checked in isolation; actual native artwork and independent authoring remain unverified. Core runtime unchanged. See [P001.3 protocol](skills/video-creator/references/modular-character-experiment.md).
+
+## P001.4 — local 3D-assisted feasibility
+
+Version `3.0.0-rc.2-vns.6` adds an explicitly authorized static Blender diagnostic, an original procedural seated-character scene with analytic fixed-length arm joints, and a bounded CPU launcher. It preserves the no-Blender default for production, existing renderer, asset restrictions and ledger. No new dependencies. Local Blender execution, appearance, true surface contacts, and performance remain unverified. See [P001.4 protocol](skills/video-creator/references/blender-character-experiment.md).
