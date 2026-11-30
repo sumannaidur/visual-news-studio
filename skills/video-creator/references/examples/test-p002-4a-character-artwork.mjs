@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {characterArtwork} from './p002-4a-character-artwork.mjs';
-const sandbox={};
+// Match test-paper-world.mjs: kit.js expects Paper's shared formatter before loading.
+// No browser or DOM is needed for these rig/source assertions.
+const sandbox={paperShotArt:{f:n=>String(Number(n.toFixed(4)))}};
 runInNewContext(readFileSync(new URL('../../scripts/styles/paper-explainer/kit.js',import.meta.url),'utf8'),sandbox);
 const art=sandbox.paperKit.art;
 for(const identity of ['cook','maker']){
