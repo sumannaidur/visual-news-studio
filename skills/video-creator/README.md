@@ -1,4 +1,4 @@
-# Video Creator: Agent Skill, v3.0.0-rc.2
+# Video Creator: Agent Skill, 3.0.0-rc.2-svg.5
 
 Video Creator is an Agent Skill that turns a topic into a **sourced, narrated, animated explainer video**. Everything runs with free, local, CPU-first tools; no paid service or API is required.
 
@@ -6,7 +6,7 @@ The agent makes the editorial and creative decisions: research, script, art dire
 
 > **Permanent quality objective:** meet or exceed professional animation references through original, topic-specific artistic direction. The V3 candidate does **not** claim that level yet; see [Known limitations](#known-limitations).
 
-**V3 evaluation candidate:** not a stable release. The historical capability evidence below does not prove V3 acceptance. Original procedural artwork is the V3 default; legacy Blender and external-asset references do not authorize new use. Existing saved preferences are preserved; unset review mode defaults to autonomous with all review gates intact. RC.1 direct Antigravity execution was technically demonstrated; RC.2 native activation and production quality remain unverified. RC.2 adds opt-in Paper construction helpers and requires a complete reviewed preview for marked new productions. See visual-production.md. Single-style narration remains the supported production path; mixed-style and narration-free delivery are not established.
+**V3 evaluation candidate:** not a stable release. The historical capability evidence below does not prove V3 acceptance. The original-artwork branch requires independently authored current-project visual subjects. No ready-made objects, stock characters, imported visual assets, cross-project artwork or Blender. See [practical SVG construction](references/svg-construction-method.md) and [reference index](references/reference-index.md). The historical evidence below predates this branch and is not new acceptance. Existing saved preferences are preserved; unset review mode defaults to autonomous with all review gates intact. RC.1 direct Antigravity execution was technically demonstrated; RC.2 native activation and production quality remain unverified. RC.2 adds opt-in Paper construction helpers and requires a complete reviewed preview for marked new productions. See visual-production.md. Single-style narration remains the supported production path; mixed-style and narration-free delivery are not established.
 
 ## Contents
 
@@ -18,7 +18,7 @@ The agent makes the editorial and creative decisions: research, script, art dire
   - `plan.py`, `captions.py`.
   - Renderer `render.mjs` (with pre-render validation, keyframe composition checks and exact short `--window` renders), visual `preflight.mjs` and nine style backends.
   - Narration duration estimator `narration/estimate.py`.
-  - Optional Blender artwork layers `blender_layers.py` (Blender is never required).
+  - Legacy Blender script retained for older-project compatibility only; not used in new production.
   - Audio mixer and procedural audio.
   - Unified `qa.py`.
 - `scripts/tests/`: optional, self-contained validation suites. Each copies the package to a temporary folder first.
@@ -39,7 +39,7 @@ The agent makes the editorial and creative decisions: research, script, art dire
 | **Output** | 1080×1920 or 1920×1080 at 24/25/30/60 fps, H.264 and AAC MP4. Checkpointed, resumable rendering; exact short windows sharing the full-render checkpoint | Technically validated |
 | **Checks before capture** | Pre-render validation (duplicate IDs, canvas, cue/keyframe/transition timing, project paths); keyframe composition checks (protected regions, label overlap, crops, contrast; unsupported cases reported) | Technically validated on fixtures and E39–E42 |
 | **Duration estimate** | Per-voice measured speaking rates before synthesis | en-IN moderate confidence (held-out script error −4.3 % to +5.9 %); Indic voices low confidence; Kokoro unmeasured |
-| **Rich artwork (optional)** | Blender static layers and verified CC0 or public-domain assets, with provenance (`references/visual-production.md`) | Blender 5.2.2 verified on Windows 11 (E26, E41, E42). WebGL 3D has no texture or model import |
+| **Original artwork** | Agent-authored SVG/native WebGL using generic mathematical and drawing helpers | Instruction-driven candidate; actual new artwork quality unverified. No Blender or external art imports; WebGL has no texture or model import |
 
 ### Host compatibility
 
@@ -57,7 +57,7 @@ The agent makes the editorial and creative decisions: research, script, art dire
 - Agent Skill host with shell access (verified: Claude Code).
 - Node.js 22+, Python 3.10+, FFmpeg and FFprobe on PATH.
 - A local Chromium browser: Chrome, Edge or Chromium, found automatically or given with `--chrome`.
-- Optional: Blender (verified 5.2.2) for pre-rendered artwork layers. `doctor.py` reports it as not required; without it the styles use their own renderers.
+- No Blender or additional visual models are permitted for new productions on this branch. A legacy optional Blender probe is not a production requirement.
 - At least one narration runtime, configured **outside** the package:
   - **Mithi v2 Flash** (te, kn, ta, en, hi): a WSL2 Linux Python environment plus the pinned model folder, which is checked against `scripts/narration/providers/mithi-v2-flash.manifest.json`.
   - **Kokoro ONNX** (hi-IN): a Python environment with the ONNX model and voices files.
@@ -168,7 +168,7 @@ Optional: also remove the saved preferences with `Remove-Item -Recurse "$env:APP
 | Narration duration off target | The stage reports revision hints. The agent revises the script; speech speed is never changed |
 | Headless `claude -p` says "Not logged in" | Run `claude /login` for that CLI |
 | `[validation]` or `Composition at …` before rendering | Fix the named object, time or region in the topic; intentional crops and overlaps need an `allow` entry with a reason |
-| `[blender-unavailable]` | Blender is optional; install it or keep the style's own renderer |
+| `[blender-unavailable]` | A legacy path was invoked. Use the supported original SVG/native WebGL route; do not install Blender |
 | Slow 3D Explainer renders | It runs WebGL on the CPU, about 0.6 s per 1080×1920 frame. Use previews (`--scale 0.5`) before Full HD |
 
 ## Known limitations

@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-svg.4
+  version: 3.0.0-rc.2-svg.5
   status: V3 evaluation candidate; nine styles and five locale routes; original-artwork single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---

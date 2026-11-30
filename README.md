@@ -1,6 +1,6 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.4.
+Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.5.
 
 A separate development line for agent-authored original artwork. The agent creates its own subjects, environments, objects, characters and motion for each new topic. No prebuilt object/character library, fixed visual templates or cross-project artwork imports. Existing local narration, nine native style routes, rendering, audio and QA infrastructure remain. The older asset-library direction and experiments remain on main. Technical capability is not evidence of artistic quality. The practical construction manual covers SVG contour design, projection, human posing, materials, animation and repair without supplying any finished visual assets.
 
@@ -17,3 +17,7 @@ This replaces the existing video-creator installation for the selected agents, w
 All nine native styles now have explicit original-artwork construction and review procedures. The style runtimes remain unchanged; no cross-style artistic parity or native acceptance has yet been established.
 
 The production entry point is now a compact seven-stage workflow. Read the [reference index](skills/video-creator/references/reference-index.md) for active versus legacy guidance. The detailed drawing method remains in svg-construction-method.md. No rendering/runtime changes in this revision.
+
+## Candidate audit
+
+The branch preserves all 104 non-test script files from main at de84681e3308af5ad15f4e53b0b666937406b3c2, with matching Git blob hashes. Installer required-file checks now include the governing method, index, nine style guides/backends and five locale guides. Static compatibility does not establish Windows install, native runtime or artistic acceptance. Evaluate a complete original production on an unfamiliar topic with the same preferences in both hosts, and keep actual visual/audio evidence. No additional models or dependency downloads are required by this revision.

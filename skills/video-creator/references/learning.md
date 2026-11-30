@@ -4,7 +4,7 @@ Use the local knowledge registry as evidence-backed advisory memory, not as a so
 
 ## Retrieve before decisions
 
-Before the first creative decision in a stage, form normalized context tokens from actual known production facts: locale, style, subject mechanism, technique, constraints and relevant failure modes. Do not invent context to make a lesson match. Search again only when material context changes; reuse the pinned result during a resumed verified stage.
+When a concrete decision could benefit from prior general technique evidence, form normalized context tokens from actual known production facts: locale, style, subject mechanism, technique, constraints and relevant failure modes. Do not invent context to make a lesson match. Search again only when material context changes; reuse the pinned result during a resumed verified stage. Searching every stage is not required on this branch, and prior visual artwork is never a source for new production.
 
 ```
 python -I scripts/knowledge.py search --stage sound --context audio.spatial --context locale.hi-in --limit 10

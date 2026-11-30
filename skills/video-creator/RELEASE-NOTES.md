@@ -1,5 +1,9 @@
 # Release notes
 
+## Original-artwork branch — svg.5
+
+This is an instruction-driven evaluation candidate, not a validated stable release. The branch has no bundled production object/character artwork, requires current-project original construction, retains all nine native runtimes and consolidates its guidance. Historical releases and validation records below remain for context; legacy Blender, stock artwork and external art workflows are inactive for new productions. Installer required-file checks cover the active instruction paths. Windows install, native end-to-end execution and artistic improvement remain unverified.
+
 ## v0.2.1-beta (maintenance release candidate, 2026-11-28)
 
 No new features or styles. Rendering behaviour is unchanged.

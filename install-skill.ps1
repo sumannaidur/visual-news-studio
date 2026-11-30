@@ -11,7 +11,44 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot 'skills\video-creator'
-$required = @('SKILL.md','scripts\doctor.py','scripts\render.mjs','scripts\narration\stage.py','references\scene-first.md','references\original-svg-craftsmanship.md')
+$required = @(
+    'SKILL.md',
+    'scripts\doctor.py',
+    'scripts\render.mjs',
+    'scripts\preflight.mjs',
+    'scripts\preferences.py',
+    'scripts\project.py',
+    'scripts\plan.py',
+    'scripts\qa.py',
+    'scripts\narration\stage.py',
+    'references\scene-first.md',
+    'references\original-svg-craftsmanship.md',
+    'references\svg-construction-method.md',
+    'references\reference-index.md',
+    'references\styles\paper-explainer.md',
+    'references\styles\whiteboard.md',
+    'references\styles\flat-science.md',
+    'references\styles\tech-explainer.md',
+    'references\styles\data-storytelling.md',
+    'references\styles\kinetic-typography.md',
+    'references\styles\x-ray-explainer.md',
+    'references\styles\documentary.md',
+    'references\styles\3d-explainer.md',
+    'references\locales\hi-IN.md',
+    'references\locales\kn-IN.md',
+    'references\locales\te-IN.md',
+    'references\locales\ta-IN.md',
+    'references\locales\en-IN.md',
+    'scripts\styles\paper-explainer\backend.mjs',
+    'scripts\styles\whiteboard\backend.mjs',
+    'scripts\styles\flat-science\backend.mjs',
+    'scripts\styles\tech-explainer\backend.mjs',
+    'scripts\styles\data-storytelling\backend.mjs',
+    'scripts\styles\kinetic-typography\backend.mjs',
+    'scripts\styles\x-ray-explainer\backend.mjs',
+    'scripts\styles\documentary\backend.mjs',
+    'scripts\styles\3d-explainer\backend.mjs'
+)
 foreach ($file in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) {
         throw "Incomplete checkout: missing $file"
