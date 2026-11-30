@@ -2,6 +2,17 @@
 
 Genuine three-dimensional explanation: real meshes in perspective, lit by a key light that casts real shadows, a camera that orbits and dollies, parts that rotate, separate into exploded views and glow when they matter. It is not isometric SVG, and it is not a video game: it is a calm product-visualisation studio for mechanisms. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to 3D.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure (native 3D geometry)
+
+Read the [practical SVG construction method](../svg-construction-method.md). For true 3D use the existing WebGL2 backend rather than pretend skewed SVG is a mesh. Author the subject's actual dimensions, component topology, profiles, axes, connection points and placement in a shared 3D coordinate system. Compose the generic mesh.box/cylinder/plane/sphere/lathe/extrude/gear operations using independently determined parameters and contours; these are mathematical primitives, not completed subject models. Use actual native API constraints (for example extrude's supported outline) and do not claim arbitrary imported mesh or skinned character support. No Blender, ready-made models or external asset downloads.
+
+Establish surface support and orientation, visible thickness, material roughness/metalness, consistent light and a camera with adequate framing. Design each important component for the actual viewpoint and physical function rather than creating a stack of unconnected primitives. Use original profiles for recognizable rounded solids and distinctive silhouette; if the existing mesh functions cannot faithfully represent a required form or a human performance, simplify only when scientifically and artistically honest or report the limitation. Do not manufacture a claim of capable 3D humans from a few cylinders.
+
+Anchor rotation and translation to the real joint or mechanical axis; preserve dimensions and intended contacts through animation and inspection/exploded views. Use native k3d transforms, resolved planOrbit and real projected-node proxies for essential visibility. Check camera extremes for clipping, near/far order, support, connection continuity, materials and readable scale; review the actual rendered motion, not just the proxy bounds. Respect measured CPU/memory headroom, use the existing resource checks and compact mesh complexity. Preserve requested delivery settings or report the genuine blocker, never change style silently.
+
 ## Rendering approach (P017.8 decision)
 
 - **Engine:** the kit's own compact WebGL2 renderer, with no third-party library. Chromium's WebGL2 runs on CPU through the bundled **SwiftShader**, pinned by the backend's flags (`--disable-gpu --use-angle=swiftshader --enable-unsafe-swiftshader`, recorded in the render configuration). No GPU, driver, download or paid service is needed. On the reference host, both the Microsoft Basic Render Driver and SwiftShader exposed WebGL2; SwiftShader was chosen because it ships with Chromium and behaves the same on every host.

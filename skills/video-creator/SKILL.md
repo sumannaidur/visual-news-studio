@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-svg.2
+  version: 3.0.0-rc.2-svg.3
   status: V3 evaluation candidate; nine styles and five locale routes; scene-first single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -70,6 +70,10 @@ Never fabricate sources, quotations, statistics, licenses or evaluation results.
 ## Original source policy
 
 Cross-project artwork reuse, registry checkout and bundled examples are disabled by this branch's production policy. The underlying registry and source-integrity tools remain for existing projects and backward compatibility, not for supplying ready-made artwork to new productions. Use project-local reusable source authored for the current topic; retain exact source and evidence. Capture general craftsmanship lessons, not prefabricated objects. If a reference or older instruction conflicts, this policy and original-svg-craftsmanship.md take precedence.
+
+## Style-specific original construction
+
+All nine style references now begin with an original-construction procedure and branch artwork policy. At creative planning and construction, read the selected style's procedure and use its actual native capabilities. Do not treat the shared SVG method as a requirement to use Paper aesthetics everywhere. Legacy Blender instructions and imported documentary media are inactive for new productions on this branch; use agent-authored native artwork, and disclose any unsupported authentic-media or 3D character requirement. Generic geometric, chart, rig and rendering primitives remain permitted; no fixed subject assets or prior-project artwork.
 
 ## Extensibility
 

@@ -2,6 +2,17 @@
 
 Premium editorial data visualisation. Charts build themselves from the true numbers, the one figure that matters is highlighted against muted context, and every graphic carries its units and its source. It reads like a quality newsroom's explainer, not a dashboard or a slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to data.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md). Choose the editorial question and the sourced data relationship before drawing. Author the specific dataset, chart arrangement, annotations and original contextual visuals in the current project. Use native dataKit chart functions as numerical geometry calculators, not preselected story layouts. Derive position, length, area and axis mapping from actual values; keep an explicit unit and comparable scale, never draw marks by eye. Where qualitative illustrations are helpful, create original silhouettes based on the real subject, clearly separated from quantitative marks; do not use icon sizes or counts that falsely imply magnitude.
+
+Establish visual reading order with headline, primary evidence, labels, source and relevant context. Show the real-world consequence where appropriate with independently authored diagrams or people/objects, but do not force human illustrations into purely quantitative scenes. Keep important comparisons together and avoid decorative 3D distortion. Design portrait and landscape composition from the actual stage dimensions and measure label space.
+
+For transitions preserve each mark's identity, numerical meaning and baseline. Use native chart build/count with non-overshooting data curves, and pin motion to the resolved speech clock. Check the start, intermediate and final states for honest scale, units, data values, source attribution, overlap and readability. If the chart misrepresents data, correct the mapping and narrative rather than recoloring or resizing a misleading mark. Review actual rendered figures at intended delivery size.
+
 ## Integrity rules (non-negotiable)
 
 - **Data from sources only:** every number comes from the research claim ledger. Show a **source line** (`labelStyle: 'source'`) in every shot that shows data. Label synthetic, illustrative or estimated data as such on screen.

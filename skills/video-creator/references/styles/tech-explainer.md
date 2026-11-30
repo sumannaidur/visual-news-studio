@@ -2,6 +2,17 @@
 
 A calm, studio-lit technology lab. Clean isometric objects stand on a seamless sweep under one soft overhead light. Signals travel as precise lines and capsules, and every surface is matte and believable. It is the visual language of a premium product explainer: no sci-fi dashboards, no neon, no glowing hexagons. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to this style.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md). Determine whether the scene explains a tangible product, a signal route, a user workflow or an abstract system. For physical devices, identify housing dimensions, visible face planes, ports, control surfaces, connections and moving components. Author the actual housing and parts from local coordinates and a single coherent projection; generic iso/isoBox/isoCylinder/poly mathematics can build the surfaces, but do not use the kit's fixed device artwork as the product. For an unfamiliar subject draw its distinctive silhouette and functional structure rather than placing a standard box with its name.
+
+Give objects actual footprints and contact shadows on a shared studio plane. Place connectors at independently authored ports, route signals through the correct endpoints, and distinguish visual state from real physical movement. Use consistent edge thickness, matte body planes, selectively reflective glass, and sparse meaningful indicators; no arbitrary glow. For a human user, draw an original pose and hand/device contact at the intended view, with consistent proportions and unobstructed interaction. Use front views for genuine UI readability, and native isometric views for coherent spatial relationships, not a mixture of incompatible projections.
+
+Build the action timeline from resolved cues and physical/semantic state. Trace a signal because the connection carries it; animate parts around real axes and joints. Review the actual frame for recognizable device identity, depth, supported placement, port alignment, route continuity, state changes and captions. Correct source geometry and logic first. No Blender, stock product layers, external artwork imports or ready-made devices are permitted on this branch.
+
 ## Visual identity
 
 | Token | Value | Use |
@@ -110,7 +121,9 @@ Any topic's objects, networks, devices, layouts or cue times. The P017.1 fixture
 
 **Status:** P017.1. Validated on a compact synthetic fixture only: portrait and landscape keyframes, preflight, a 6 s preview and cue/camera checks. No full production or human artistic review yet. Fonts are system fonts, and their licensing review is pending.
 
-## Pre-rendered product layers (optional, P023.6)
+## Legacy pre-rendered product layers (P023.6 — inactive on this branch)
+
+The historical Blender procedure below is retained solely for reconstruction documentation. Do not execute it for new production on this branch.
 
 - **When:** a product's materials (brushed metal, mirror, glass) carry the explanation, and SVG can't make them convincing. Render static layers once with `scripts/blender_layers.py render` (Blender EEVEE, about 10 s per layer at 810×1440 on the reference laptop), embed them with `blender_layers.py pack`, and composite them with `techKit.art.raster(vcLayers.<name>, w, h)`. Keep SVG for mechanisms, overlays and text.
 - **Moving parts:** render them as separate transparent layers with an orthographic camera aligned to their rotation axis. The engine's 2D rotation about the rendered pivot is then physically exact. Solve positions from the render's geometry, never by eye.

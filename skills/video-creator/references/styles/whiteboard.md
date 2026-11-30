@@ -2,6 +2,17 @@
 
 A hand-drawn explanation on a real whiteboard. The viewer watches ideas being drawn, written, connected, rubbed out and redrawn as the narrator speaks. It is a drawing that thinks, not clip art on a white slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to whiteboards.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md). Choose the argument and board layout before drawing. Sketch the actual subject from visual landmarks and proportional axes, then write original paths or point sequences for its silhouette and essential internal parts. Use thicker deliberate contours, thinner structural marks, sparse directional hatching and restrained accent ink; the native hand/brush/ink helpers implement strokes, not subject design. A human should have a recognizable action silhouette, head, body, joint bends and useful hand gesture; simplify only details that the board scale cannot convey. Do not use traced images, stock doodles or fixed icon characters.
+
+Establish readable spatial relationships and contact even in flat drawings. Compose the complete board argument, leaving room for the next meaningful mark, annotation and caption; maintain coherent scale when two drawings compare quantities or parts. Draw structural strokes in intelligible order, then details and selective fill; the viewer must understand the intermediate state, not watch a meaningless line reveal. Use erasure/redrawing to demonstrate an actual change. Derive both drawn states from the same subject construction so its identity and position persist. A generic pen, arrows, loops and marker primitives are tools, not the hero artwork.
+
+At review inspect the finished board and intermediate stroke order, contour clarity, label placement, stroke contrast, actual native ink legibility, camera crop and transitions. If a shape is unrecognizable, redraw the underlying silhouette; if the board is confusing, repair composition and drawing sequence before adding decorative marks.
+
 ## Visual identity
 
 - **Board:** a glossy off-white board (`#fbfbf8`) in an aluminium frame on a pale wall. It carries a soft gloss streak and faint ghosting from earlier erasures. Drawings are flat ink with **no drop shadows**.

@@ -2,6 +2,17 @@
 
 Text is the picture. Bold editorial type fills the frame, each word arriving exactly when it is spoken, composed with dynamic scale, position and masking so that rhythm and emphasis become visible. It is not animated subtitles: the composition, not the caption strip, carries the story. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to type.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md), applying composition and timing primarily to type rather than forcing realistic scene imagery. Select the actual spoken words that carry the idea, determine reading order, primary and secondary emphasis, and plan the spatial composition for each phrase. Each displayed word must come from the narration and have the native resolved cue required by the style. Use real shaped browser text; do not turn Indic characters into disconnected SVG fragments or individually animate combining marks. Measure actual shaped word width with kineticKit.fit and reserve headroom for transform extremes.
+
+Construct all supporting shapes, masks and visual metaphors anew from the topic; generic fields, discs and slabs are geometric primitives, not a stock story. A meaningful contour or shape should reinforce the spoken idea without competing with type. Do not insert literal scene illustration when the backend cannot support it clearly; disclose a limitation if the requested visual action is incompatible with this style. Preserve readable negative space, purposeful size and value contrast, and coherent word alignment.
+
+Author the timing and trajectories from resolved speech cues; hold enough time for reading, let meaningful pauses remain quiet, and avoid gratuitous motion or simultaneous word collisions. At the actual keyframe and preview review inspect shaping, clipping, safe bounds at motion extrema, reading order, word cue correspondence and pacing. Fix the composition, measured font size or timing before adding emphasis effects. Do not fabricate words or silently substitute a different style.
+
 ## Rules (enforced by the kit)
 
 - **Words come from the narration only.** `kineticKit.word(ctx, text)` refuses anything that is not a whitespace token of the narration phrases (`ctx.phrases`). Trailing punctuation is dropped for display, and compounds stay whole.

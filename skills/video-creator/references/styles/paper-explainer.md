@@ -6,6 +6,17 @@ A handcrafted paper-diorama look: layered cut paper, organic edges, subtle grain
 
 "One clear visual job" means one focal idea, **not** a sparse picture. Picture a miniature set built by a paper artist and lit for a camera, not a flat infographic. The universal principles in [creative direction](../creative-direction.md) apply first; this file adds what is specific to paper.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md). Establish a single projected world and support planes. Author the focal subject's actual silhouette and visible faces from proportions and landmarks. Draw the near/far component contours and their joint or grip positions before adding cut-paper thickness. For a new human, establish the body pose, head construction, shoulder/pelvis axes, reachable limb lengths and independent hand/object contact; write original pose-specific outlines, not the built-in figure. Use paperKit's general projection, rig, IK, contact and timing functions with these independently authored contours. Do not use fixed subject silhouettes, including facade or foliage patterns as replacements for the actual architecture or plant geometry; generic geometry, edge and material operations remain useful.
+
+Choose paper stock, overlapping layers, cut edge and cast shadow from the actual surface and scene light. Apply offsets to a coherent silhouette; don't offset separate strokes until they look disconnected. Keep the key action in a common projected coordinate system rather than assigning separate parallax speeds to interacting pieces. Show the object in context, its functional change and visible result. For close views redraw the required silhouette or parts at that view, preserving identity and physical scale. Use native planCamera and resolved cues, with actual reviewed contact before, during and after the action.
+
+At the existing keyframe gate inspect the unlabeled subject, complete environment, anatomical silhouette, grip/support, layered edges, shadow receiving surface and contrast at intended phone size. Repair geometry and perspective before paper decoration. If the action or scene is not readable, fix its source rather than adding labels or grain. Do not certify illustration quality from a rig test or correct SVG syntax alone.
+
 ## Visual DNA
 
 | Token | Value | Use |

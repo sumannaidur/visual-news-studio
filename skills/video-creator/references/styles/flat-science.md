@@ -2,6 +2,17 @@
 
 Expressive flat vector science. It is a world of organic shapes, coded colour and visible mechanisms, where the viewer zooms from the everyday into the invisible and watches the process happen. It is not a textbook diagram, a slide or a recoloured paper scene. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to Flat Science.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md). Start with verified physical or biological structure: the subject's outside, internal organization, relative scales, actual directions of movement and the visible consequence. Write original silhouettes and internal shapes from these relationships; do not substitute the kit's generic blob or sphere for a distinctive organ, organism or mechanism. Build contours with continuous curves, intentional thickness and layered occlusion. Use a single-step shadow or sheen only to clarify volume; retain the native flat aesthetic. Generic particle, section and flow helpers are allowed as mathematical marks driven by the agent's own structure, not preauthored scientific subjects.
+
+When magnifying, choose the real region of interest and map its location to the inner view; don't imply a literal size relationship that isn't supported. In a section, identify cut plane, visible wall thickness, cavities and boundaries; preserve the intact object's outline and internal orientation. Mark not-to-scale/schematic cases. Human context, where genuinely useful, requires independently authored silhouettes and physically readable gestures. Keep color meanings consistent across changes, reserve saturation for the mechanism, and avoid identical arbitrary decorative blobs.
+
+Show the mechanism's before state, cause, intermediate flow or transformation and resulting state using the resolved action clock. Check source-backed direction, containment, relative proportions, occlusion, semantic color and the actual magnification target. Reject a visually attractive but scientifically false transformation. Repair the mechanism geometry rather than masking it with effects or explanatory text.
+
 ## Visual identity
 
 - **Field:** a calm mint field (`#e8f3f1` → `#d7ebe8`) around a stage with rounded corners. Deep indigo (`#1f2a5a`) is the "inside" colour, seen only through the magnify lens.

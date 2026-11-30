@@ -2,6 +2,17 @@
 
 See inside things. Opaque shells give way to an X-ray window or turn to glass, cut faces show their section, and the parts inside are lit one at a time while they work. It is the language of a precise technical cutaway, not a medical scan, a sci-fi HUD or a slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to cutaways.
 
+
+**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+
+## Original construction procedure
+
+Read the [practical SVG construction method](../svg-construction-method.md). Establish the intact subject and its actual component relationships before drawing the reveal. Author the exterior silhouette, thickness, cut plane, openings and each essential internal part from verified structural observations or honestly simplified geometry. Use local component origins, axes and shared projection; generic gear/sprocket/chain or section functions are mathematical constructions driven by actual agent-selected dimensions, not a finished mechanism. Do not take a prefabricated cutaway or gear assembly from a fixture. For biological interiors, preserve orientation and functional relationships, clearly mark simplification and do not imply diagnostic imaging.
+
+Separate shell, real cut surfaces and contained structures; use the same spatial model for opaque, transparent, sectional and exploded states. Create the hatch only on the actual cut wall, not inside empty cavities. Place rotating components at true centers and supports, use dimensions and direction/ratio checks for known mechanical relationships, and keep parts continuous across the reveal. Distinguish an illustrative transparency change from actual opening/disassembly. Use selective illumination and restrained technical color to focus the viewer.
+
+Inspect actual frames for the intact subject's recognizability, shell and interior alignment, correct relative scale, inter-part support, motion/gear consistency, cut-face correctness and disclaimer visibility. Review the intermediate window or exploded transition so no detached or duplicated part appears by accident. Correct the actual geometry or mechanism before effects. Never portray the illustrative render as a real scan.
+
 ## Honesty rules
 
 - **Illustrative, never imaging:** these effects imitate no real X-ray, CT, MRI or industrial imaging. Every video in this style shows a `disclaimer` label (for example «illustration only, not a real scan») in each shot that uses a see-through effect. Never present the style as diagnostic or as real inspection data.
