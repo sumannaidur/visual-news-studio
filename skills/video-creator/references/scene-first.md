@@ -57,3 +57,7 @@ Use the compact original [visual library](visual-library/README.md) and existing
 ## Executable scene construction (vns.16)
 
 At creative planning and actual visual production use [executable scene construction](executable-scene.md) for authored 2D placement, support, handovers, speaker windows and action-linked sound. It supplies a deterministic evaluator and native Paper adapter rather than another diagnostic procedure. Use actual source and resolved cue times, independently authored contact geometry, and rendered scene review. It does not create art, solve human anatomy or implement 3D/all-style adapters. No extra owner checkpoint or separate benchmark project.
+
+## Reusable authored objects and environments (vns.17)
+
+Use the new original craft components and composed sets in [visual library](visual-library/README.md) when appropriate. Prefer compatible, editable, independently anchored artwork to recreating basic symbols from scratch. These Paper candidates supply environment and object construction, not solved human performance or a general artwork generator. Do not use the example sets as unrelated topic templates or skip actual native scene review.

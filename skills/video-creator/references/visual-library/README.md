@@ -34,3 +34,33 @@ Copy selected self-contained original factory files into a project (not inside t
 Run `node scripts/assemble-topic.mjs <project> visual/scene-source.json visual/topic.js`. The assembler checks local paths, declared hashes, source size, unique export names and assembled syntax; writes a new file only, never runs source. Each asset exports a single self-contained named function; no ES imports or external runtime dependencies. It is not a sandbox: only trusted inspected original source. Record source manifest, module files, author topic and assembled topic in the existing production evidence; renderer receives the single assembled JS with no new dependency. Assemble again into a new path when source changes, and use the normal plan/preflight and preview gates. Do not bypass source/rights/registry review or retain redundant frame caches in delivery copies.
 
 Research basis: professional layout/posing and cut-out workflows separate backgrounds, overlays, key poses and scene setup from animation and compositing (https://learn.toonboom.com/modules/layout-cleanup/topic/what-is-layout-posing ; https://learn.toonboom.com/modules/animation-workflow/topic/cut-out-animation-workflow). The original native engine already supports deterministic scene functions. No external software, art, paid tools, Blender or runtime downloads are required by this revision.
+
+## Authored craft components and sets (vns.17)
+
+Phase 2 adds two small original source modules, not a universal generator or fixed video template. `craft-artwork.mjs` exports `craftArtwork(kind,{id,variant,width,height,phase})` returning local SVG body, independently authored anchors and local bounds. Eleven kinds: jar (round/tall/bowl), bench, shelf, wheel (phase in turns for visible wheel marks), kiln, kettle, cup (empty or tea), stove (lit variant), sack, workshop backdrop and tea-stall backdrop. The backdrops use projected flooring, structural details, windows, and exterior depth. Materials are drawn with original contours, layered value gradients and selective texture marks. These are Paper candidates, not reviewed registry assets. Namespaces must be unique per visible instance to prevent SVG gradient collisions. No external image or filter required.
+
+`craft-set.mjs` exports `craftSet(craftArtwork,{kind,width,height})`. Its workshop and tea-stall set layouts create project-local candidate entities and drawer functions for the shared evaluator and Paper adapter. They are static environment/object layouts (the wheel marks can rotate), not complete stories. They intentionally do not include a character, speech or sound. The actual production must independently author people, action and appropriate framing. Choose a relevant component, adapt dimensions/view and inspect actual rendered art; do not shoehorn every topic into these sets.
+
+For an applicable Paper scene, copy the exact four self-contained modules into the project, pin them using assemble-topic.mjs, then in the topic's build(ctx) use:
+
+```js
+const A=vcSceneAssets;
+const set=A.craftSet(A.craftArtwork,{
+ kind:"workshop",width:720,height:720/ctx.stage.ratio
+});
+const spec=set.worldSpec(ctx.duration);
+// Author the actual cast, poses, action tracks, and sound events here.
+// Replace static support contacts when a pot is picked up or moved.
+const world=A.createSceneWorld(spec,{
+ duration:ctx.duration,cue:id=>ctx.cue(id),shot:id=>ctx.shot(id),
+ turns:measuredSpeakerWindows
+});
+const built=A.paperSceneBuild(ctx,world,{
+ background:set.background,drawers:set.drawers,
+ shots:authoredShotConfig
+});
+```
+
+Use the exact current resolved shot IDs, authored camera views and appropriate visible entity lists; match the top-level Paper topic's shots and scene IDs as documented in executable-scene.md. World units match the actual stage ratio. A prop's visible base and target surface have their own local coordinates, so scaling and placement should use those anchors instead of guessed screen percentages. For a production action, use authored tracks and bindings, and inspect the actual physical contact, perspective and occlusion. The set's static support contacts are not a substitute for dynamic character review. All nine styles may reuse semantic roles and support relationships, but only the Paper SVG artwork and adapter are supplied here. Other styles need native art/adapters.
+
+Run `node scripts/tests/test-craft-artwork.mjs` for source determinism, unique gradient namespaces, bounded native SVG and declared support alignment. Technical/source tests do not establish visual quality. Native Chromium execution, pixel review, character integration and full video acceptance are pending. No dependency/model download, Blender or extra owner checkpoint.
