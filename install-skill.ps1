@@ -1,0 +1,87 @@
+# Install or update the same local Video Creator skill in Codex and/or Claude Code.
+# Run from a trusted checkout of visual-news-studio. No model or tool downloads.
+[CmdletBinding()]
+param(
+    [ValidateSet('Both','Codex','Claude')]
+    [string]$Agent = 'Both',
+    [ValidateSet('User','Project')]
+    [string]$Scope = 'User',
+    [string]$ProjectPath = (Get-Location).Path,
+    [switch]$Check
+)
+$ErrorActionPreference = 'Stop'
+$source = Join-Path $PSScriptRoot 'skills\video-creator'
+$required = @('SKILL.md','scripts\doctor.py','scripts\render.mjs','scripts\narration\stage.py','references\scene-first.md','references\visual-library\kitchen-scene.mjs')
+foreach ($file in $required) {
+    if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) {
+        throw "Incomplete checkout: missing $file"
+    }
+}
+$versionLine = Select-String -LiteralPath (Join-Path $source 'SKILL.md') -Pattern '^\s+version:\s*(.+)$' | Select-Object -First 1
+if (-not $versionLine) { throw 'Missing skill version' }
+$version = $versionLine.Matches[0].Groups[1].Value.Trim()
+$base = if ($Scope -eq 'User') { $HOME } else { (Resolve-Path -LiteralPath $ProjectPath).Path }
+if (-not (Test-Path -LiteralPath $base -PathType Container)) { throw 'Invalid installation base' }
+$agents = if ($Agent -eq 'Both') { @('Codex','Claude') } else { @($Agent) }
+$backupRoot = Join-Path $HOME '.video-creator-install-backups'
+$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+$sourceFiles = @(Get-ChildItem -LiteralPath $source -File -Recurse -Force)
+$sourceHashes = @{}
+foreach ($file in $sourceFiles) {
+    if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected linked source: $($file.FullName)" }
+    $rel = $file.FullName.Substring($source.Length).TrimStart('\','/')
+    $sourceHashes[$rel] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+}
+$installed = @()
+foreach ($name in $agents) {
+    $hostDir = if ($name -eq 'Codex') { '.agents\skills' } else { '.claude\skills' }
+    $parent = Join-Path $base $hostDir
+    $target = Join-Path $parent 'video-creator'
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    if (Test-Path -LiteralPath $target) {
+        $existing = Get-Item -LiteralPath $target -Force
+        if (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to replace non-directory or linked installation: $target"
+        }
+    }
+    $staged = Join-Path $parent ('.vc-stage-' + $stamp)
+    $backup = Join-Path $backupRoot ($stamp + '-' + $name + '-' + $Scope)
+    $movedOld = $false
+    try {
+        Copy-Item -LiteralPath $source -Destination $staged -Recurse -Force
+        $stagedFiles = @(Get-ChildItem -LiteralPath $staged -File -Recurse -Force)
+        if ($stagedFiles.Count -ne $sourceFiles.Count) { throw 'Staged package file count mismatch' }
+        foreach ($rel in $sourceHashes.Keys) {
+            $p = Join-Path $staged $rel
+            if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing copied file: $rel" }
+            if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -ne $sourceHashes[$rel]) {
+                throw "Copied file hash mismatch: $rel"
+            }
+        }
+        if (Test-Path -LiteralPath $target) {
+            New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+            Move-Item -LiteralPath $target -Destination $backup
+            $movedOld = $true
+        }
+        Move-Item -LiteralPath $staged -Destination $target
+    } catch {
+        if ($movedOld -and -not (Test-Path -LiteralPath $target)) {
+            Move-Item -LiteralPath $backup -Destination $target
+        }
+        throw
+    } finally {
+        if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
+    }
+    Write-Host "$name installed: $target ($version)"
+    if ($movedOld) { Write-Host "Previous skill backed up: $backup" }
+    $installed += $target
+}
+Write-Host 'Start a new agent session. Existing runtimes, preferences and projects were not modified.'
+if ($Check) {
+    if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Skill installed, but Python was not found for the runtime check.' }
+    foreach ($target in $installed) {
+        Write-Host "Runtime check: $target"
+        & python -I (Join-Path $target 'scripts\doctor.py')
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Skill installed; doctor reports a runtime blocker. Follow its reported remedy.' }
+    }
+}

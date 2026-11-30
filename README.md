@@ -1,3 +1,15 @@
+## Install for Codex and Claude Code (Windows)
+
+Clone this repository, then run its installer in PowerShell. The default installs both agents globally for the current Windows user. Existing installations are backed up outside skill discovery directories. The package is hash-checked before replacement. Models, runtime configuration, saved preferences, projects and Antigravity are not changed.
+
+```powershell
+git clone --depth 1 --branch main https://github.com/sumannaidur/visual-news-studio.git
+Set-Location visual-news-studio
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-skill.ps1 -Agent Both -Check
+```
+
+For one host use `-Agent Codex` or `-Agent Claude`; omit `-Check` to skip the read-only doctor report. For a project-local install use `-Scope Project -ProjectPath D:\video`. To update, run `git pull --ff-only` from the checkout and repeat the installer. Start new sessions and invoke `$video-creator` in Codex or `/video-creator` in Claude Code. Native Windows installations are the target; WSL hosts have separate home/config paths. This installer does not install the agents or dependencies, bypass host permissions, certify runtime readiness or automatically publish. The installer still needs actual Windows execution verification.
+
 ## Current owner workflow — scene-first (vns.14)
 
 Use a topic-only invocation with saved preferences. [Scene-first direction](skills/video-creator/references/scene-first.md) replaces routine isolated diagnostic experiments with complete native scene production across the nine style routes. Existing narration supports sequential speaker turns; added Mithi voice candidates require actual pinned runtime verification and are not certified synthesis results. Existing ambience mixer can place separately synthesized background lines with verified provenance. No Blender, new dependencies or paid services. Previous experiments below are historical, not normal workflow instructions. Full quality and all-style execution remain unverified.
