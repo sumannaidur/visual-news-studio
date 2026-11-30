@@ -18,3 +18,7 @@ Owner-defined objectives, not achieved capabilities. Apply to the complete skill
 P002.1 complete scene construction and native transfer; P002.2 composition and spatial atmosphere; P002.3 explanatory action and storytelling; P002.4 performance, physical motion, camera and editing; P002.5 environmental sound and mix; P003 reusable craftsmanship and cross-topic learning; P004 measured resource and retention validation; P005 complete native multi-topic production acceptance.
 
 This replaces the pending manufactured-object-only proposal. P001 studies remain diagnostic evidence; independent human anatomy remains unresolved. Each implementation must be bounded and evaluated using actual rendered output before proceeding. Do not require photorealism or elaborate humans where intentional stylization works better. Exercise existing registries and resource/retention mechanisms before adding new infrastructure. Code changes and test counts do not establish final capability. Publication remains pending human acceptance.
+
+### Evidence status entering P002.3
+
+P002.1 independent mill v1 inspected; airport transfer and mill v2 render reports received, actual revised outputs still pending independent review. P002.2 independently inspected native tea-stall A/B artwork shows improved atmosphere and focal hierarchy but weak structural craftsmanship; lighthouse output not independently inspected. P002.3 moves to an independent short narrated native preview, not another supplied artwork fixture. No capability is certified by this revision.

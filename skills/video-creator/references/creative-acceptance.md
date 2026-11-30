@@ -8,7 +8,7 @@ This instruction is mandatory for new skill-directed films in Visual News Studio
 2. Compare two topic-specific approaches that differ in staging or visual argument, not merely palette. For each, sketch opening, critical change and outcome in the delivery aspect ratio; identify the hardest asset or action, the supported backend feature that makes it feasible, and the risk of a generic or misleading scene.
 3. Select the stronger achievable approach and record why the other lost. Choose a deliberately coherent stylization rather than attempting realism the available tools cannot deliver.
 4. Map every essential explanatory beat to a visible subject, starting state, meaningful change, end state, inference and narration anchor. A beat may legitimately be narration-only if it is not essential to the visual mechanism. Cut redundant speech or decorative shots rather than adding them to meet a duration.
-5. Only then lock the script for synthesis. Revisit the map if timing forces a script revision.
+5. Trace the evolving subject/world state through essential beats and cuts. Identify what the audience observes, what is inferred, and which relevant conditions remain fixed. Use [explanatory continuity](explanatory-continuity.md) for causal/comparative staging and cross-view consistency. Only then lock the script for synthesis. Revisit the map if timing forces a script revision.
 
 ## B. Before production expansion: prove the hardest beat
 

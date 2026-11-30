@@ -31,3 +31,7 @@ Version `3.0.0-rc.2-vns.8` records the owner's eight [final capability requireme
 ## P002.2 — composition and atmosphere
 
 Version `3.0.0-rc.2-vns.9` adds a self-contained paired lighthouse composition specimen, native Paper adapter, source-assembly test and independent scene study protocol. Existing runtime and no-Blender policy unchanged. Source checks are not visual acceptance; native rendering and independent transfer are pending. P002.1 final visual review remains open. See [P002.2 protocol](skills/video-creator/references/composition-atmosphere.md).
+
+## P002.3 — creative intelligence and explanatory continuity
+
+Version `3.0.0-rc.2-vns.10` integrates evolving world state, causal visual storytelling and purposeful cuts into existing narrative and creative acceptance guidance. The explicit benchmark is an independently authored, sourced pressure-cooker explainer, using actual local narration and existing native preview gates, stopping before full-resolution sequence rendering or final mix. No supplied cooker artwork, new runtime code/dependencies, Blender or external assets. See [P002.3 protocol](skills/video-creator/references/explanatory-continuity.md). Native execution remains pending; P002.1/P002.2 open review findings are preserved.
