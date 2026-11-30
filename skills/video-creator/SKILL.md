@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-vns.7
+  version: 3.0.0-rc.2-vns.8
   status: V3 evaluation candidate; nine styles and five locale routes; single-style narrated workflow; full V3 acceptance and Antigravity execution unverified
   contract: skill-contract v0.1
 ---
@@ -24,6 +24,8 @@ Before creative planning and before visual preflight, compare the effective sett
 Autonomous means that you supply the creative decisions without additional owner direction; it does not waive the existing keyframe and whole-sequence preview reviews or scoped execution boundaries. If the host cannot inspect the necessary rendered evidence, or a required review is incomplete, preserve the checkpoint and report the missing review. A bounded preview may diagnose a specific issue but is not a whole-sequence review. Do not advance merely because geometry checks pass.
 
 ## Quality-first execution contract (Visual News Studio evaluation)
+
+The [final capability charter](references/capability-charter.md) defines the owner's eight end-state requirements; none is certified merely by code changes. Follow [complete scene construction](references/scene-construction.md) at creative planning and visual production. Prioritize coherent visual worlds and explanatory action over isolated artwork tests. For an explicitly requested P002.1 native-transfer diagnostic follow its bounded procedure and stop for owner review.
 
 Read [creative acceptance](references/creative-acceptance.md) immediately after resolving preferences, before writing the script. This is a required decision procedure, not optional inspiration. It adds no dependencies and does not replace the existing stage ledger, source checks, production preflight or human approvals.
 

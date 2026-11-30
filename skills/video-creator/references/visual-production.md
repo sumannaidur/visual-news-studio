@@ -6,6 +6,8 @@ Before authoring detailed artwork in a new V3 production, check the [creative-pl
 
 ## Original construction and adaptive detail
 
+Follow [complete scene construction](scene-construction.md) for visual argument, coherent set, reusable artwork and independently moving components. Apply it at existing creative-plan and visual-production gates; do not add another ledger or fixed template.
+
 For important artwork, apply [procedural craftsmanship](procedural-craftsmanship.md): establish projection, structural components, material and lighting, spatial relationships and visible action. Prioritize a representative hero frame before multiplying weak artwork across shots.
 
 Build important objects from recognizable structure, not generic placeholders. Identify functional parts, proportions, view, material, attachment points and how the object interacts with its surroundings. Use existing SVG paths, gradients, symbols, procedural textures and motion helpers; for genuine 3D use existing WebGL geometry. Construct independent moving components and explicit contact anchors where the action needs them. Keep reusable functions parameterized where useful; use scoped IDs and seeded variation. Do not introduce a framework or a universal rig for a single shot.

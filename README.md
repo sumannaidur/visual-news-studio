@@ -23,3 +23,7 @@ Version `3.0.0-rc.2-vns.5` adds a bounded fixed-view modular specimen built from
 ## Owner decision — no Blender
 
 Version `3.0.0-rc.2-vns.7` cancels P001.4 and restores the P001.3 tree except for this note and the stricter skill policy/version. Do not use Blender in any evaluation or production task, including diagnostics and pre-rendered layers. Existing upstream optional tools are retained solely for compatibility and are not part of the authorized workflow. No replacement experiment has been approved or implemented.
+
+## P002.1 — complete scene construction
+
+Version `3.0.0-rc.2-vns.8` records the owner's eight [final capability requirements](skills/video-creator/references/capability-charter.md), adds a coherent-scene construction method and bounded native port of the accepted standalone preview's original SVG assets. Exact SVG files must be extracted from the previously supplied ZIP, not duplicated in the package. Native rendering and independent transfer remain pending. No new dependencies, renderer changes or Blender. See [P002.1 protocol](skills/video-creator/references/scene-construction.md).
