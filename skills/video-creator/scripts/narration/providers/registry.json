@@ -1,19 +1,35 @@
 {
   "_contract": "See references/narration.md. A provider receives UTF-8 text and returns a mono PCM16 WAV plus a version-1 sample timeline with word and phrase records. Provider-specific timing evidence (for example phoneme durations) stays in its own sidecar files.",
-  "_target_locales": ["kn-IN", "hi-IN", "te-IN", "ta-IN", "en-IN"],
+  "_target_locales": [
+    "kn-IN",
+    "hi-IN",
+    "te-IN",
+    "ta-IN",
+    "en-IN"
+  ],
   "kokoro-onnx": {
     "status": "experimentally-validated",
     "implementation": "kokoro_provider.py",
     "runtime": "python-environment",
     "timing_method": "native_durations",
     "timing_review": "model-predicted; not human-validated",
-    "segment_limits": {"max_chars": 300, "reason": "one Kokoro inference batch per segment (the provider rejects longer input)"},
+    "segment_limits": {
+      "max_chars": 300,
+      "reason": "one Kokoro inference batch per segment (the provider rejects longer input)"
+    },
     "locales": {
       "hi-IN": {
-        "voices": ["hf_alpha"],
+        "voices": [
+          "hf_alpha"
+        ],
         "kokoro_lang": "hi",
         "espeak_lang": "hi",
-        "script_ranges": [["0900", "097F"]],
+        "script_ranges": [
+          [
+            "0900",
+            "097F"
+          ]
+        ],
         "status": "experimentally validated; native listening and human timing review pending"
       }
     }
@@ -22,23 +38,132 @@
     "status": "experimentally-validated",
     "implementation": "mithi_provider.py",
     "runtime": "wsl-python-environment",
-    "runtime_paths": {"model": "dir"},
+    "runtime_paths": {
+      "model": "dir"
+    },
     "timing_method": "native_durations",
     "word_timing": true,
     "timing_review": "model-predicted; not human-validated",
-    "segment_limits": {"max_pieces": 1, "reason": "one model piece (at most 400 phonemes) per segment; the provider rejects longer input"},
+    "segment_limits": {
+      "max_pieces": 1,
+      "reason": "one model piece (at most 400 phonemes) per segment; the provider rejects longer input"
+    },
     "locales": {
       "te-IN": {
-        "voices": ["ahana"],
+        "voices": [
+          "ahana",
+          "anirban",
+          "satvik"
+        ],
         "lang": "te",
-        "script_ranges": [["0C00", "0C7F"]],
-        "status": "synthesis (P015.2A) and native word/phrase timing (P015.2B) technically validated; native listening and word-boundary review pending"
+        "script_ranges": [
+          [
+            "0C00",
+            "0C7F"
+          ]
+        ],
+        "status": "synthesis (P015.2A) and native word/phrase timing (P015.2B) technically validated; native listening and word-boundary review pending; added candidate voices require installed bundle check and actual synthesis/timing/listening review; not previously validated",
+        "validated_voices": [
+          "ahana"
+        ],
+        "candidate_voices": [
+          "anirban",
+          "satvik"
+        ]
       },
-      "kn-IN": {"voices": ["vaidehi"], "lang": "kn", "script_ranges": [["0C80", "0CFF"]], "status": "synthesis and native word/phrase timing technically validated (P016); native listening and word-boundary review pending"},
-      "ta-IN": {"voices": ["malini"], "lang": "ta", "script_ranges": [["0B80", "0BFF"]], "status": "synthesis and native word/phrase timing technically validated (P016); native listening and word-boundary review pending"},
-      "en-IN": {"voices": ["anirban"], "lang": "en", "script_ranges": [["0041", "005A"], ["0061", "007A"]], "status": "synthesis and native word/phrase timing technically validated (P016; apostrophe contractions use group reconciliation); Indian English accent, listening and word-boundary review pending"},
-      "hi-IN": {"voices": ["charvi"], "lang": "hi", "script_ranges": [["0900", "097F"]], "status": "synthesis and native word/phrase timing technically validated (P016) as an alternative to kokoro-onnx; native listening and word-boundary review pending"}
+      "kn-IN": {
+        "voices": [
+          "vaidehi",
+          "anirban",
+          "satvik"
+        ],
+        "lang": "kn",
+        "script_ranges": [
+          [
+            "0C80",
+            "0CFF"
+          ]
+        ],
+        "status": "synthesis and native word/phrase timing technically validated (P016); native listening and word-boundary review pending; added candidate voices require installed bundle check and actual synthesis/timing/listening review; not previously validated",
+        "validated_voices": [
+          "vaidehi"
+        ],
+        "candidate_voices": [
+          "anirban",
+          "satvik"
+        ]
+      },
+      "ta-IN": {
+        "voices": [
+          "malini",
+          "anirban",
+          "satvik"
+        ],
+        "lang": "ta",
+        "script_ranges": [
+          [
+            "0B80",
+            "0BFF"
+          ]
+        ],
+        "status": "synthesis and native word/phrase timing technically validated (P016); native listening and word-boundary review pending; added candidate voices require installed bundle check and actual synthesis/timing/listening review; not previously validated",
+        "validated_voices": [
+          "malini"
+        ],
+        "candidate_voices": [
+          "anirban",
+          "satvik"
+        ]
+      },
+      "en-IN": {
+        "voices": [
+          "anirban",
+          "vaidehi",
+          "satvik"
+        ],
+        "lang": "en",
+        "script_ranges": [
+          [
+            "0041",
+            "005A"
+          ],
+          [
+            "0061",
+            "007A"
+          ]
+        ],
+        "status": "synthesis and native word/phrase timing technically validated (P016; apostrophe contractions use group reconciliation); Indian English accent, listening and word-boundary review pending; added candidate voices require installed bundle check and actual synthesis/timing/listening review; not previously validated",
+        "validated_voices": [
+          "anirban"
+        ],
+        "candidate_voices": [
+          "vaidehi",
+          "satvik"
+        ]
+      },
+      "hi-IN": {
+        "voices": [
+          "charvi",
+          "anirban",
+          "satvik"
+        ],
+        "lang": "hi",
+        "script_ranges": [
+          [
+            "0900",
+            "097F"
+          ]
+        ],
+        "status": "synthesis and native word/phrase timing technically validated (P016) as an alternative to kokoro-onnx; native listening and word-boundary review pending; added candidate voices require installed bundle check and actual synthesis/timing/listening review; not previously validated",
+        "validated_voices": [
+          "charvi"
+        ],
+        "candidate_voices": [
+          "anirban",
+          "satvik"
+        ]
+      }
     },
-    "note": "Mithi v2 Flash (pinned revision) on CPU inside WSL2. Words and phrases are timed from the model's own token durations and token-to-word ownership (mithi_mapping.py); inconsistent mappings are rejected, never estimated. Locales te-IN, kn-IN, ta-IN, en-IN and hi-IN are each validated through this provider on their own samples; further Mithi languages need their own entry and validation."
+    "note": "Mithi v2 Flash (pinned revision) on CPU inside WSL2. Words and phrases are timed from the model's own token durations and token-to-word ownership (mithi_mapping.py); inconsistent mappings are rejected, never estimated. Locales te-IN, kn-IN, ta-IN, en-IN and hi-IN are each validated through this provider on their own samples; further Mithi languages need their own entry and validation. Additional candidate routes are based on published Mithi voice names; doctor checks pinned bundle metadata, provider checks actual engine voices, and each synthesis validates timing. Only validated_voices are previously technically exercised; candidate routes are not certified."
   }
 }

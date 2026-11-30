@@ -43,6 +43,22 @@ class DialogueTests(unittest.TestCase):
         with self.assertRaises(StageError):
             speaker_turns(script, routes, {"segments": list(reversed(combined["segments"]))})
 
+    def test_candidate_same_provider_routes(self):
+        # Registry/turn structure only. Does not certify model presence, audio or language quality.
+        primary = {"kn-IN": "vaidehi", "te-IN": "ahana", "ta-IN": "malini",
+                   "en-IN": "anirban", "hi-IN": "charvi"}
+        for locale, voice in primary.items():
+            with self.subTest(locale=locale):
+                second = "vaidehi" if locale == "en-IN" else "anirban"
+                script = copy.deepcopy(SCRIPT)
+                script["locale"] = locale
+                script["speakers"] = {"guide": {"provider": "mithi", "voice": voice},
+                                      "visitor": {"provider": "mithi", "voice": second}}
+                routes = speaker_routes(script, dict(locale=locale, provider="mithi", voice=voice))
+                self.assertEqual(routes["guide"]["voice"], voice)
+                self.assertNotEqual(routes["guide"]["voice"], routes["visitor"]["voice"])
+                self.assertEqual(routes["visitor"]["locale"], locale)
+
     def test_legacy(self):
         script = copy.deepcopy(SCRIPT)
         del script["speakers"]

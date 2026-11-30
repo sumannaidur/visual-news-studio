@@ -1,3 +1,7 @@
+## Current owner workflow — scene-first (vns.14)
+
+Use a topic-only invocation with saved preferences. [Scene-first direction](skills/video-creator/references/scene-first.md) replaces routine isolated diagnostic experiments with complete native scene production across the nine style routes. Existing narration supports sequential speaker turns; added Mithi voice candidates require actual pinned runtime verification and are not certified synthesis results. Existing ambience mixer can place separately synthesized background lines with verified provenance. No Blender, new dependencies or paid services. Previous experiments below are historical, not normal workflow instructions. Full quality and all-style execution remain unverified.
+
 # Visual News Studio
 
 Experimental test repository for the Video Creator Agent Skill.
