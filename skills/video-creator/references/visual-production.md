@@ -62,44 +62,9 @@ Before declaring the whole-sequence review passed, examine the first-read subjec
 3. **Before the preview, run the visual preflight** (`scripts/preflight.mjs`; see [rendering](rendering.md)). It inspects every output frame time, including mid-move frames that keyframes miss (such as a label still visible while the camera pans away), without capturing images. Fix every defect; then render with `--preflight <out>/preflight.json`. Mark art that must stay fully in frame with `required: true`; undeclared art may bleed or move off-screen on purpose.
 4. Render a low-resolution preview at delivery aspect ratio. Review the whole sequence in order, with narration and intended sound where available: pacing, physical contacts, continuity, camera moves and transitions. Record untested sound or motion as unreviewed, not passed. Fix material problems within the correction budget before Full HD, checkpointed, with one writer per checkpoint folder.
 
-## Rich artwork: technique selection (P024.16B)
+## Original artwork and rights
 
-For V3 use the cheapest original local procedural technique that meets the artistic need. If review reveals weak art, refine construction, composition or choose a more achievable stylized approach within existing capabilities; do not escalate to Blender, OpenVINO, new dependencies or downloaded artwork. The following legacy technique table documents historical capabilities and measurements only; it does not authorize their use in V3. Keep labels, captions, cues and moving explanatory parts in the style's own renderer.
-
-| Technique | Use when | Measured cost (reference laptop) | Limits |
-|---|---|---|---|
-| **Native procedural** (SVG styles; WebGL for 3D) | Default. Mechanisms, motion, diagrams, labels | WebGL about 0.7 s per frame at 540×960. SVG preflight about 5 s for about 900 frames | Gradient and flat materials. WebGL has no textures, HDRIs or model import |
-| **Blender static layers** (`scripts/blender_layers.py render` + `pack`, then `techKit.art.raster`) | Materials carry the explanation: a product, metal or glass (E26) | About 10 s per layer at 810×1440 | Parts move only by 2D transforms; use an orthographic, axis-aligned camera. Verified in Tech Explainer only |
-| **Blender with verified external assets** (CC0 HDRI, scanned models, textures, plus your own geometry) | An environment carries the story and procedural art failed review (E41: the WebGL coast read as a pale floor) | E41 hero, 540×960, EEVEE at 64 samples: 24.5 s render, 30.5 s wall, 2.57 GB peak for about 42 MB of 1k assets | Delivered as a static still or backdrop layer. Per-frame animated Blender renders are untested; budget about 25 s per frame before trying |
-| **Verified photographs** | Real events and places | — | Documentary only, through its enforced asset manifest |
-
-**Selection:**
-- **Artistic quality:** decide from keyframes, not expectations.
-- **Factual accuracy:** a rendered scene with real assets is still an illustration unless it depicts a specific sourced record, so never present it as a photograph.
-- **Rights:** only verified licences are allowed.
-- **Cost:** check memory and render time against the budget, close Blender before rendering video, and run long renders as reproducible terminal commands.
-
-**Genuine 3D:** the 3D Explainer's explanatory parts stay real geometry (WebGL meshes). For V3 construct surroundings procedurally within supported capabilities; report limitations rather than substituting Blender layers.
-
-**Rights and provenance:**
-- For V3, original local artwork is the default; only explicitly authorized user media is permitted as an exception. The following provenance requirements apply to authorized media; legacy download guidance is not permission to download assets.
-- Check the licence on each asset's own page, not the site in general.
-- Ask the owner before every download, giving the files, source, size and licence.
-- Keep the files inside the project (for example `assets/`).
-- Record `assets/provenance.json`: for each asset, the id, licence, source page, authors, and every file's URL, bytes and SHA-256 (the format used in E41).
-- Name the source assets in the scene script's header, because rendered layers inherit their provenance.
-- Documentary images additionally go through the enforced `video-creator.assets` manifest.
-- Unclear rights mean the asset is not used.
-
-**Formats:**
-- **Verified:**
-  - Blender 5.2.2 imports glTF 2.0 (`.gltf` + `.bin` + JPEG textures) and Radiance `.hdr` environments (E41).
-  - `blender_layers.py` outputs PNG and JPEG layers as data URIs.
-  - Documentary renders PNG, JPEG or WebP from its manifest.
-- **Not verified here** (Blender supports them, but they haven't been tested): FBX, OBJ, USD, Alembic, EXR environments, `.blend` libraries, and raster layers in styles other than Tech.
-- **Unsupported:**
-  - Model, texture or HDRI import in the WebGL 3D engine.
-  - Direct video files; use frame sequences, in Documentary only.
+Use agent-authored current-project SVG or native WebGL geometry. General-purpose primitives, procedural textures generated from current-project instructions and mathematical helpers are permitted. No prewritten subject artwork, prior-project asset checkout, stock/third-party artwork import, Blender or new dependencies. Documentary native media manifests, when needed, may describe only actual agent-authored project-local illustrations/frames with accurate provenance and authenticity. Retain source, rights and hashes. Do not claim an illustration is a photograph. Legacy media imports and Blender workflows are inactive on this branch. For resource limits consult [resources](resources.md) and report capability blockers honestly.
 
 ## Layout rules learned so far
 
@@ -108,4 +73,4 @@ For V3 use the cheapest original local procedural technique that meets the artis
 - **Font clearance:** Devanagari marks and large numerals need line-height ≥ 1.4 in labels.
 - **Duplicate helpers:** watch for duplicate helper names when one module holds several scenes.
 
-Artwork must be original or listed in a rights manifest with source, license and attribution. *Asset rights manifests for visuals are missing*; procedural SVG drawn in the module counts as original work.
+All topic-specific artwork must be original to the current project. Preserve editable source and applicable provenance/license records. Existing manifest tools remain for technical verification and legacy reconstruction.

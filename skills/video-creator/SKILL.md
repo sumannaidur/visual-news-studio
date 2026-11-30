@@ -4,82 +4,54 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-svg.3
-  status: V3 evaluation candidate; nine styles and five locale routes; scene-first single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
+  version: 3.0.0-rc.2-svg.4
+  status: V3 evaluation candidate; nine styles and five locale routes; original-artwork single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
 
 # Video Creator
 
-Create a complete original animated video from a topic using free local tools. Act as the director AND illustrator. Read [original SVG craftsmanship](references/original-svg-craftsmanship.md) and [scene-first direction](references/scene-first.md) before production. At creative planning and visual production apply [practical SVG construction](references/svg-construction-method.md) to the actual scene, including contours, projection, anatomy, contact and repair. Do not use stock-figure helpers or copy test fixture visuals. **Author all topic-specific objects, environments, characters, contours, poses and visual assets yourself inside this project's source.** No bundled or previously authored object/character/scene templates, stock visual assets, external artwork imports, or cross-project asset lookup/checkout for ordinary new productions. General-purpose SVG primitives, projection, geometry, rigs, motion, texture, camera and rendering tools are allowed: they supply techniques, not finished subjects. Reuse the agent's newly authored components within the same project for continuity; learn general techniques from past work without copying its visual assets. Historical experimental protocols and test fixtures are not production assets or instructions. No Blender, new models, paid services or unapproved downloads. Keep the selected style's own visual grammar and disclose unsupported capabilities. Do not substitute language, voice or style silently.
-A plain topic is enough. Honor style-qualified requests and saved preferences; ask once only for missing essential first-use choices. Slash invocation is host-specific. In existing qa/invocation.json record request, route evidence, skill version, effective config and overrides. Keep the project outside the skill. Before script lock choose the actual visual world, causal story, cast and scene sound. Use the existing script speakers map for meaningful dialogue with distinct installed voices; use actual sample timing for performance and captions. A separate provider per speaker is not required. If a required voice is unavailable, report it rather than fake it.
+Create a complete original narrated animated video from a topic. Act as its researcher, illustrator, animator and director. A plain topic is sufficient.
 
-Normal production follows the seven stages below in one autonomous run. Keep the existing cinematic plan, preflight, source rights, resource checks and actual preview gates. Inspect actual production scene frames and essential motion/contact before expansion; no compulsory separate character studies, benchmark fixtures or owner approvals of intermediate diagnostic tests in autonomous mode. Correct material defects within existing budget. A technical pass is not artistic approval. Keep existing guided/checkpoint modes if explicitly chosen; otherwise deliver the best verified final review candidate and stop for human approval, never publish automatically. If playback cannot be inspected, preserve the checkpoint and state the limitation rather than invent a pass.
+## Non-negotiable policy
 
-## Before starting
+- Author every topic-specific visual subject, environment, object, character, contour and pose in the current project. Use general-purpose mathematical, SVG, rig, projection, motion, chart and native rendering primitives, not prewritten subjects. Reuse your own current-project art across shots for continuity. No fixed figures/devices, bundled example art, stock visuals, cross-project artwork, tracing or external artwork imports. For native 3D author geometry instead of pretending SVG is 3D.
+- Use free existing local tools only. No Blender, new models, paid services or unapproved downloads. Respect the chosen style, locale and voice; never substitute silently.
+- [Practical SVG construction](references/svg-construction-method.md) is the sole detailed craftsmanship method. Read it before creative planning, then consult relevant sections as you draw and repair the actual scene. Read only the selected style guide and locale guide, plus the technical reference needed for the current stage. Historical experiments, fixtures and legacy sections are not production instructions. See [reference index](references/reference-index.md).
+- Keep source and evidence outside the installed skill. Do not modify the skill, delete originals, bypass technical checks, invent reviews or publish automatically.
 
-1. Run the read-only preflight: `python scripts/doctor.py --runtime <provider>=<runtime.json> --locale <locale> --style <style|omit for auto> --json <project>/qa/capabilities.json`. See [capabilities](references/capabilities.md). Report what it finds as available, installed, planned or missing. **If it reports NOT READY, or a stage's packaged tool is missing, stop before that stage** and give the reported code, the missing item and the remedy. Never substitute another language, voice, provider or style.
-2. Resolve preferences: `python scripts/preferences.py resolve [key=value ...] --check --runtime <provider>=<runtime.json> --json <project>/qa/config.json`. See [preferences](references/preferences.md). The request overrides saved preferences, which override defaults; request values are never saved. On first use, ask once and save with `init`. There is no default language. `presentation=full-bleed` selects the full-bleed presentation for every style (`framed` forces the original framed layout; the default `auto` lets the topic decide). `auto` style, provider or voice means **you** choose among the available options the check lists, and record why. An unsupported choice is reported, never substituted.
-3. Create the project outside this Skill directory: `python scripts/project.py init --root <projects folder> --topic "..." --config <resolve.json> --capabilities <doctor.json> --production`. See [projects](references/projects.md). For each stage, call `start`, do the work, then `complete` it with its artifacts and passing evidence; use `fail` or `block` with a reason otherwise. Use `next` to resume: verified stages are reused, never repeated. Keep every artifact, and never write into the Skill package.
+## Start or resume
 
-## Resource-aware execution (V3 development)
+1. Run `python scripts/doctor.py --runtime <provider>=<runtime.json> --locale <locale> --style <style|omit for auto> --json <capabilities.json>`. See [capabilities](references/capabilities.md). Report actual missing/unsupported prerequisites; stop before the affected stage if not ready.
+2. Run `python scripts/preferences.py resolve [key=value ...] --check --runtime <provider>=<runtime.json> --json <config.json>`. See [preferences](references/preferences.md). Explicit request > saved preferences > defaults. On first use ask once for missing essential choices (no default language); save with init only as intended. For auto style/provider/voice, select a supported available option and record why. Presentation may be framed, full-bleed or auto.
+3. Initialize `python scripts/project.py init --root <projects folder> --topic "..." --config <config.json> --capabilities <capabilities.json> --production`. Record actual invocation, skill version, effective choices and overrides in `qa/invocation.json`. For an existing project use `project.py next` and verify current artifacts; do not repeat valid stages. See [projects](references/projects.md) for ledger commands. Before heavy work use [resource planning](references/resources.md), measure local headroom and keep output settings distinct from execution budget.
 
-Use [resource planning](references/resources.md) before heavy work. Keep artistic intent, final output settings and execution budget separate. Measure current host and actual runtime headroom; record assumptions, use bounded representative trials for unknown demand, execute heavy stages sequentially and retain compatible checkpoints. Stop on insufficient resources rather than silently changing final quality or bypassing a gate. A budget estimate is not production acceptance.
+## One production run
 
-## Stages
+Use the seven existing ledger stages. Start each stage, create its actual artifacts, validate and complete it with evidence (or fail/block with reason). Stage-specific tools that manage the ledger do so according to their reference. Work autonomously within the authorized correction and resource budget; no separate diagnostic project or routine user checkpoint.
 
-Load each reference only when you reach its stage. For V3 productions, consult [contextual learning](references/learning.md) before stage decisions: retrieve applicable supported lessons, pin selected evidence, record applied or declined decisions, and capture reusable findings after meaningful validation or feedback. Treat knowledge as advisory, never as a replacement for current evidence or quality gates.
+| Stage | What to do | Read / use |
+|---|---|---|
+| 1. research | Verify central claims and observe actual visual structure, proportions, setting and action. Record sources and uncertainty; use authorized research access only. | [Research](references/research.md) |
+| 2. script | Design the world, story, cast, visible cause/result and intended sound together before locking speech. Write natural narration/dialogue; choose distinct installed speaker routes when the story calls for them. | [Narrative](references/narrative.md) |
+| 3. narration | Synthesize actual speech, measure duration and revise if needed. Resolve timeline, speaker windows and captions using measured audio. Do not infer native listening/alignment approval from timings. | [Narration](references/narration.md), selected locale, `scripts/narration/stage.py`, [captions](references/captions.md) |
+| 4. creative-plan | Choose actual scene layout, visual identity, subject geometry, action, composition, shot boundaries, camera, cues, sound and continuity. Author `cinematic:true` plan; validate and resolve. Review coverage and feasibility before detailed art. | [SVG construction](references/svg-construction-method.md), selected style, [creative plan contract](references/creative-direction.md), `scripts/plan.py` |
+| 5. visual-production | Build original art and action using the method and native style API. Inspect hardest actual scene first, then every shot; repair source. Run full visual preflight, whole-sequence preview and truthful structured review before scale-1 render. | [Visual production](references/visual-production.md), [rendering commands](references/rendering.md), [character contact review](references/character-performance-review.md) when relevant |
+| 6. sound | Use actual dialogue, appropriate ambience and action-linked Foley. Mix and verify balance/sync with existing tools. | [Sound design](references/sound-design.md) |
+| 7. review-delivery | Run unified QA, verify hashes, clean decode, captions, sync and final settings; provide video, editable source and review evidence. Human review stays pending. | [Quality review](references/quality-review.md), `scripts/qa.py report --complete` |
 
-| # | Stage | You (agent) | Tools | Reference |
-|---|---|---|---|---|
-| 1 | Research | Gather factual and visual reference evidence; identify real structure, proportions, setting and action; build a claim ledger | none required | [research](references/research.md) |
-| 2 | Script | Develop complete scenes and spoken story together; assign distinct speaker routes for dialogue where useful | duration measurement (after stage 3) | [narrative](references/narrative.md) |
-| 3 | Narration | Choose available provider/voice per speaker; revise speech when measured length is off target | `scripts/narration/stage.py` synthesizes and joins clips, resolves model-predicted timing, measures audio duration and updates the ledger. Human acoustic alignment review is separate. | [narration](references/narration.md), locale file |
-| 4 | Creative plan | Design the visual world, art direction and visual argument before detailed artwork; choose purposeful shots, viewpoints and actions. Use the cinematic shot contract; record cues and claim guardrails. Apply the creative-plan review gate before detailed artwork; a valid resolved plan is not a creative pass. | `scripts/plan.py` (validate, resolve); `render.mjs --plan` | [creative direction](references/creative-direction.md) |
-| 5 | Visual production | Construct original subject-specific SVG (native geometry for 3D), following the craftsmanship method; inspect and correct actual scene geometry and action at the keyframe gate, then whole-sequence preview review before full-scale rendering. | shot engine, visual preflight, checkpointed renderer, frame validation | [visual production](references/visual-production.md), style file |
-| 6 | Sound | Direct dialogue, background conversation, environmental ambience and synchronized Foley; measure, mix and review | procedural assets, audio profiler, mix preflight, mixer, sync check | [sound design](references/sound-design.md) |
-| 7 | Review and delivery | Run all gates, assemble the review packet, report honestly | `scripts/qa.py` (unified QA report, delivery report, human review checklist), `scripts/captions.py` (SRT/VTT) | [quality review](references/quality-review.md) |
+At any stage where earlier verified content changes, follow ledger invalidation and revalidate its dependents. Use [contextual learning](references/learning.md) only when applicable to a concrete construction or correction decision; general technique lessons are advisory, never imported artwork. Record pinned evidence when used; no obligatory registry search or lesson creation for every stage.
 
-Iterate between stages when evidence requires it: duration off target, an unverifiable claim, an unclear visual. Record why each iteration happened. Ledger stage names: `research`, `script`, `narration`, `creative-plan`, `visual-production`, `sound`, `review-delivery`. Technical completion is not approval: human review and publication are separate gates recorded with `project.py approve`.
+## Draw, inspect, repair
 
-## Review modes
+Use the actual project's view and local coordinate system. Build coherent silhouettes, functional parts and support geometry before finishing materials. For people author individual anatomy and action-specific contours; solve reachable joints and verify actual hand/object and foot/seat contact. Animate through shared state and resolved narration cues. Plan the environment, camera, light and sound as a coherent scene, not a succession of labeled nouns. Optional [scene geometry](references/executable-scene.md) helps with placement and timing but draws no subject.
 
-- **guided**: stop for user approval after research, script, narration, creative plan, keyframes and the preview.
-- **checkpoint**: stop after the script and after the preview.
-- **autonomous** (default for unset preferences): run through to the final render only when all required agent reviews and technical checks pass within the approved budget, then stop for human review. Saved and explicit review modes still override this default.
+In the existing plan/keyframe reviews, inspect rendered whole frames at delivery aspect and phone size, plus contact/face/detail crops and essential motion where relevant. Compare against actual intended appearance and causal action; correct the underlying shape, scale, joint, surface, projection, layer or timing, not merely decoration. Do not expand known bad artwork. Use the native visual preflight across all frame times and actual whole-sequence lower-scale playback; keep `visual/preview-review.json` and its matching pins. Never invent continuous playback or declare uninspected motion passed. Full render requires matching preflight and preview review. Technical validity is not artistic quality.
 
-Every mode keeps the human gates in [quality review](references/quality-review.md) open. Autonomous mode never skips automated checks and never publishes.
+## Review and stop rules
 
-## V3 candidate boundaries
+Default review mode is autonomous unless saved or requested otherwise. Guided stops after research, script, narration, creative plan, keyframes and preview. Checkpoint stops after script and preview. All modes retain technical and human review gates; never approve publication on the user's behalf. Stop with the real stage, reason, evidence path, best verified candidate and recovery step if a required capability/voice/style is unavailable, a central claim cannot be verified or accepted as uncertain, rights are unclear, resources are insufficient, required inspection is unavailable, a material defect remains after the budgeted correction, or the review mode requires approval. No fabricated facts, sources, licenses, timing, observations or success.
 
-The supported production path is a single implemented style with verified local narration. Mixed-style timelines, fully narration-free production, automatic translated subtitles, dedicated persistent brand profiles and general reference-free localized frame reuse are not established production capabilities. Report an unsupported request explicitly; do not simulate support by silently choosing one style, generating fake speech or changing language. Use contextual knowledge only for general techniques; do not retrieve old artwork for a new production. Use the delivery/retention tools with explicit authorization; never delete original assets or automatically publish. See [quality review](references/quality-review.md).
+## Scope
 
-## Stop conditions
-
-Stop and report (stage, reason, evidence path, how to recover) when:
-
-- A required capability or packaged tool is missing.
-- A claim cannot be sourced and the user hasn't accepted it as uncertain.
-- The requested locale or voice is unavailable. Never switch language or voice silently.
-- An asset's rights are unknown.
-- A validation check fails after your one budgeted correction.
-- The user's review mode requires approval.
-
-Never fabricate sources, quotations, statistics, licenses or evaluation results.
-
-## Original source policy
-
-Cross-project artwork reuse, registry checkout and bundled examples are disabled by this branch's production policy. The underlying registry and source-integrity tools remain for existing projects and backward compatibility, not for supplying ready-made artwork to new productions. Use project-local reusable source authored for the current topic; retain exact source and evidence. Capture general craftsmanship lessons, not prefabricated objects. If a reference or older instruction conflicts, this policy and original-svg-craftsmanship.md take precedence.
-
-## Style-specific original construction
-
-All nine style references now begin with an original-construction procedure and branch artwork policy. At creative planning and construction, read the selected style's procedure and use its actual native capabilities. Do not treat the shared SVG method as a requirement to use Paper aesthetics everywhere. Legacy Blender instructions and imported documentary media are inactive for new productions on this branch; use agent-authored native artwork, and disclose any unsupported authentic-media or 3D character requirement. Generic geometric, chart, rig and rendering primitives remain permitted; no fixed subject assets or prior-project artwork.
-
-## Extensibility
-
-The workflow is independent of language and style.
-
-- **Styles:** each style has a reference file in `references/styles/` (design DNA, illustration, motion, quality criteria) and a rendering backend in `scripts/styles/<name>/`. See [rendering](references/rendering.md). [Paper Explainer](references/styles/paper-explainer.md), [Tech Explainer](references/styles/tech-explainer.md), [Whiteboard](references/styles/whiteboard.md), [Flat Science](references/styles/flat-science.md), [Data Storytelling](references/styles/data-storytelling.md), [Kinetic Typography](references/styles/kinetic-typography.md), [X-Ray Explainer](references/styles/x-ray-explainer.md), [Documentary](references/styles/documentary.md) and [3D Explainer](references/styles/3d-explainer.md) are implemented. Production evidence so far: Paper Explainer (P013); Tech Explainer (one technically passed development Full HD production, E42); the other seven have only development keyframes or short preview windows. No production has passed human review; any other style name fails with `unsupported-style`.
-- **Locales:** each locale has a file in `references/locales/` covering narration, pronunciation, alignment, typography and captions. All five target locales have technically validated routes: [hi-IN](references/locales/hi-IN.md) (Kokoro, or Mithi as an alternative), [te-IN](references/locales/te-IN.md), [kn-IN](references/locales/kn-IN.md), [ta-IN](references/locales/ta-IN.md) and [en-IN](references/locales/en-IN.md) (Mithi). None of them has been human-reviewed for quality.
-
-Add a style or locale with new files, never by editing this workflow, and never fall back silently to another one.
+One native style per speech-led video. Nine native backends and five locale routes exist; support and artistic quality are not equivalent. The [reference index](references/reference-index.md) lists their paths and limitations. Mixed-style timelines, fully narration-free production, automatic translated subtitles, dedicated persistent brand profiles and general localized frame reuse are not established. Report unsupported requirements explicitly. Keep historical reconstruction APIs available for existing projects only.

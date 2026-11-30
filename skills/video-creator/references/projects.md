@@ -6,7 +6,7 @@
 
 ```
 python scripts/project.py init --root <projects folder> (--topic "<text>" | --topic-file <file>) \
-       --config <resolve.json> [--capabilities <doctor-or-resolve.json>] [--id <id>]
+       --config <resolve.json> [--capabilities <doctor-or-resolve.json>] [--id <id>] --production
 python scripts/project.py show <project>
 python scripts/project.py next <project>
 python scripts/project.py start <project> <stage> [--input <file> ...]
@@ -18,6 +18,7 @@ python scripts/project.py verify <project>
 python scripts/project.py approve <project> human-review|publication --by "<name>" [--notes "<text>"] [--reject]
 ```
 
+- **`--production`:** mandatory for all new skill-directed productions; retains the production preview-review policy. Legacy reconstruction commands remain available for existing projects.
 - **`--config`:** the JSON written by `preferences.py resolve --json`. It holds the effective values and where each came from.
 - **Exit codes:** `0` ok, `1` refused or invalid, `2` usage.
 
