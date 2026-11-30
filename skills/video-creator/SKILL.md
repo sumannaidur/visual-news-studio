@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-vns.10
+  version: 3.0.0-rc.2-vns.11
   status: V3 evaluation candidate; nine styles and five locale routes; single-style narrated workflow; full V3 acceptance and Antigravity execution unverified
   contract: skill-contract v0.1
 ---
@@ -30,6 +30,8 @@ The [final capability charter](references/capability-charter.md) defines the own
 Use [composition and atmosphere](references/composition-atmosphere.md) when directing the visual world and reviewing representative frames. An explicit P002.2 diagnostic uses its paired native static studies and stops for owner review; it does not authorize production stage completion.
 
 Use [explanatory continuity](references/explanatory-continuity.md) when developing the narrative and visual argument: preserve evolving world state, show the mechanism and its consequence, and choose cuts that reveal information. For an explicit P002.3 test, follow its bounded native narrated preview protocol and stop before full-scale rendering or final mixing.
+
+Apply [human performance and execution correction](references/human-performance-execution.md) at narrative and visual development. Consider meaningful human presence, honor explicit character requests, apply existing performance gates. For an explicit P002.3.1 revision follow its native preview protocol and stop for owner review.
 
 Read [creative acceptance](references/creative-acceptance.md) immediately after resolving preferences, before writing the script. This is a required decision procedure, not optional inspiration. It adds no dependencies and does not replace the existing stage ledger, source checks, production preflight or human approvals.
 

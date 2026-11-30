@@ -193,6 +193,22 @@ for name, bad in [
     code, out, err = run_plan(P, bad)
     check("rejects cinematic " + name, code == 1 and "[invalid-direction]" in err, err=err[-120:])
 
+# Production routing only: set the flag in an isolated synthetic fixture, then restore it.
+manifest_path = P / "project.json"
+original_manifest = manifest_path.read_bytes()
+fixture_manifest = json.loads(original_manifest)
+fixture_manifest["production_policy"] = "preview-review-v1"
+write(P, "project.json", fixture_manifest)
+try:
+    for name, doc in [("omitted", plan(tl, [dict(id="x", purpose="p")])), ("false", cin | {"cinematic": False})]:
+        code, out, err = run_plan(P, doc)
+        check("production refuses cinematic " + name, code == 1 and "[invalid-direction]" in err)
+    code, out, err = run_plan(P, cin)
+    check("production accepts valid cinematic plan", code == 0, err=err[-120:])
+finally:
+    manifest_path.write_bytes(original_manifest)
+    write(P, "plan/creative-plan.json", cin)
+
 # Stale narration: a plan written against another narration, and narration changing after the plan completed.
 stale = plan(tl, three) | {"narration": dict(timeline="narration/narration.timeline.json", sha256="0" * 64)}
 code, out, err = run_plan(P, stale)

@@ -12,8 +12,10 @@ export async function requireProductionPreview(args){
   try{manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')return;throw e;}
   if(manifest.production_policy!==undefined&&manifest.production_policy!=='preview-review-v1')fail('unknown production review policy');
-  if(manifest.production_policy==='preview-review-v1'&&args.scale===1&&!args.window&&!args['keys-only']&&!args['validate-only']&&(!args['preview-review']||!args.preflight))
-    fail('production requires --preview-review and --preflight before full-scale rendering');
+  if(manifest.production_policy==='preview-review-v1'&&!args.window&&!args['keys-only']&&!args['validate-only']){
+    if(!args.plan||!args.preflight)fail('production requires --plan and --preflight before complete sequence rendering');
+    if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
+  }
 }
 export async function verifyPreviewReview({project,reviewFile,expected,bindingFor,hashFile}){
   const root=await realpath(project);

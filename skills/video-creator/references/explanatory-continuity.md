@@ -41,3 +41,7 @@ Package a compact review ZIP (do not delete the original project or checkpoint):
 ## Independent transfer and final evaluation
 
 A single cooker preview can demonstrate progress, not generalized intelligence. At P005 compare complete native topic-only productions across distinct unfamiliar subjects using the owner's eight capability requirements and existing technical/human gates. Keep previous benchmarks and unresolved defects separate from new evidence.
+
+## P002.3.1 revision
+
+For the explicit revision benchmark, [human performance and execution correction](human-performance-execution.md) supersedes the earlier no-obligatory-character allowance and requires a meaningful safe human action. For other topics choose human presence purposefully; explicit owner requests take precedence. Complete production sequence renders now require both resolved plan and preflight. Baseline evidence remains preserved.

@@ -33,6 +33,8 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
   // 2. It was resolved against exactly this narration, which is still the verified narration output.
   const r = resolved.resolution ?? fail('invalid-plan', 'resolved plan has no resolution block; run plan.py resolve');
   if (resolved.schema !== 'video-creator.creative-plan' || resolved.version !== 1) fail('invalid-plan', 'unsupported creative-plan schema or version');
+  if (ledger.production_policy === 'preview-review-v1' && resolved.cinematic !== true)
+    fail('invalid-direction', 'production resolved plan requires cinematic: true; revise and re-resolve the plan');
   const timelineHash = await sha(timelineFile);
   if (r.timeline_sha256 !== timelineHash) fail('stale-plan', `the plan was resolved against another narration timeline (plan ${String(r.timeline_sha256).slice(0, 12)}, --timeline ${timelineHash.slice(0, 12)}); re-resolve the plan`);
   if (r.audio_sha256 !== timeline.audio.sha256 || r.sample_rate !== timeline.audio.sample_rate || r.sample_count !== timeline.audio.sample_count)

@@ -41,11 +41,15 @@ try{
  await assert.rejects(verify(),/video hash or size/);
  await put('project.json',{production_policy:'preview-review-v1'});
  await assert.rejects(requireProductionPreview({project,scale:1}),/production requires/);
- await requireProductionPreview({project,scale:1,'preview-review':'review.json',preflight:'preflight.json'});
- await requireProductionPreview({project,scale:.5});
+ await assert.rejects(requireProductionPreview({project,scale:.5}),/production requires --plan and --preflight/);
+ await assert.rejects(requireProductionPreview({project,scale:.5,plan:'plan.json'}),/production requires --plan and --preflight/);
+ await assert.rejects(requireProductionPreview({project,scale:.5,preflight:'preflight.json'}),/production requires --plan and --preflight/);
+ await assert.rejects(requireProductionPreview({project,scale:1,plan:'plan.json',preflight:'preflight.json'}),/production requires --preview-review/);
+ await requireProductionPreview({project,scale:1,plan:'plan.json','preview-review':'review.json',preflight:'preflight.json'});
+ await requireProductionPreview({project,scale:.5,plan:'plan.json',preflight:'preflight.json'});
  await requireProductionPreview({project,scale:1,'keys-only':true});
  await requireProductionPreview({project,scale:1,window:[0,1]});
  await put('project.json',{});
  await requireProductionPreview({project,scale:1});
- console.log('Preview review contract and production routing: 19/19 passed');
+ console.log('Preview review contract and production routing: 23/23 passed');
 }finally{await rm(project,{recursive:true,force:true});}
