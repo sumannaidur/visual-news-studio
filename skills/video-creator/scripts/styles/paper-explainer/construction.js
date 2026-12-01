@@ -193,6 +193,17 @@
     }
     return {at,events,draw:t=>{const s=at(t);return actor.draw(s.pose,s.expression)}};
   };
+  // Front-view chair generator, with separate back and front seat layers.
+  const chair=({x,seatY,ground,width,backHeight,wood,frame}={})=>{
+    if(![x,seatY,ground,width,backHeight].every(Number.isFinite)||width<=0||backHeight<=0||ground-seatY<25)fail('invalid chair geometry');
+    [wood,frame].forEach(color);
+    const l=x-width/2,r=x+width/2,thick=8,leg=Math.max(4,width*.07);
+    const dark=A.mix(frame,'#26343b',.27);
+    const back=rect(l+leg,seatY-backHeight,leg,ground-seatY+backHeight,dark,1)+rect(r-2*leg,seatY-backHeight,leg,ground-seatY+backHeight,dark,1)+
+      rect(l,seatY-backHeight,width,backHeight*.55,wood,5)+rect(l,seatY-3,width,thick,wood,2);
+    const front=rect(l+leg,seatY+thick-3,leg,ground-seatY-thick+3,frame,1)+rect(r-2*leg,seatY+thick-3,leg,ground-seatY-thick+3,frame,1);
+    return {x,seatY,ground,seatWidth:width,back,front};
+  };
   // Front-view seated pose on a real authored support plane. The knees are
   // spread in this projected view; no unsupported profile/foreshortening claims.
   const seated=({actor,x,seatY,ground,seatWidth}={})=>{
@@ -226,7 +237,7 @@
       return people.map((p,i)=>{
         const active=turn?.speaker===p.id,other=people[1-i],gaze=Math.sign(other.seat.support.x-p.seat.support.x)*.8;
         const u=active?(t-turn.start)/(turn.end-turn.start):0,gesture=active?Math.sin(Math.PI*u)**2:0;
-        const pose={...p.seat.pose,head:{angle:gaze*(active?5:3)},torso:{angle:gaze*2*gesture}};
+        const pose={...p.seat.pose,head:{angle:gaze*(3+2*gesture)},torso:{angle:gaze*2*gesture}};
         // One modest explanatory gesture directed toward the listener.
         const side=gaze>0?'left':'right',sign=gaze>0?1:-1;
         pose[side+'-upper-arm']={angle:-sign*(12+26*gesture)};
@@ -261,5 +272,5 @@
     if(spec.verb==='walk')return walk({...params,...times});
     return conversation({...params,...times});
   };
-  globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer,walk,seated,conversation,compileAction};
+  globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction};
 })();
