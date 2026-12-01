@@ -1,0 +1,38 @@
+name: Native transfer diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/transfer-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check free local tools
+        run: |
+          node --version
+          python3 --version
+          command -v google-chrome
+          if ! command -v espeak && ! command -v espeak-ng; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends espeak-ng; fi
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+      - name: Native narrated transfer diagnostic
+        run: python3 skills/video-creator/scripts/benchmarks/run_transfer.py "$RUNNER_TEMP/transfer-diagnostic"
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: transfer-diagnostic
+          path: |
+            ${{ runner.temp }}/transfer-diagnostic/*.mp4
+            ${{ runner.temp }}/transfer-diagnostic/*.json
+            ${{ runner.temp }}/transfer-diagnostic/storyboard/
+          if-no-files-found: warn
+          retention-days: 7
