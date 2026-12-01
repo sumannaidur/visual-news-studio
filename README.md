@@ -1,6 +1,8 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: adaptive-hybrid-dev. Skill version: 3.0.0-rc.2-adaptive-hybrid.2.
+Branch: adaptive-hybrid-dev. Skill version: 3.0.0-rc.2-adaptive-hybrid.4.
+
+**Narration-led choreography candidate:** continuous speech-beat direction, shared deterministic motion/state helpers and original scene construction. Native integration and visual acceptance remain pending. See [speech choreography](skills/video-creator/references/speech-choreography.md).
 
 **Adaptive Hybrid candidate:** multi-native-style scenes, a shared global timeline, scene environments, content-driven cast and verified authentic evidence stills. New production ledgers require a pinned preview motion audit and resolved interval review before full render and final QA. This is evidence coverage, not automatic aesthetic approval. Native tests pending.
 
