@@ -120,9 +120,9 @@
     for(const u of [.28,.62])out+=line([x+depth*u,y-depth*.65*u],[x+width+depth*u,y-depth*.65*u],A.mix(wood,'#8c6a48',.24),.8);
     return {draw:()=>out,supportY:y,span:[x,x+width]};
   };
-  const boxProp=({width,height,wood,edge}={})=>{
-    [width,height].forEach(positive);[wood,edge].forEach(color);const w=width/2,h=height/2;
-    return {width,height,grips:[[-w,0],[w,0]],draw:([x,y])=>'<g transform="translate('+pt([x,y])+')">'+rect(-w,-h,width,height,wood,2)+path('M'+(-w)+' '+(-h)+' L'+(-w+9)+' '+(-h-8)+' H'+(w+9)+' L'+w+' '+(-h)+'Z',A.mix(wood,'#ffffff',.22),edge,1.3)+path('M'+w+' '+(-h)+' L'+(w+9)+' '+(-h-8)+' V'+(h-8)+' L'+w+' '+h+'Z',A.mix(wood,'#263239',.23),edge,1.2)+rect(-w,-h,width,5,edge)+rect(-w,h-5,width,5,edge)+line([-w+7,0],[w-7,0],edge,1.2)+line([-w+5,-h+4],[-w+5,h-4],edge,2)+line([w-5,-h+4],[w-5,h-4],edge,2)+'</g>'};
+  const boxProp=({width,height,wood,edge,gripAngle=0}={})=>{
+    [width,height].forEach(positive);[wood,edge].forEach(color);if(!Number.isFinite(gripAngle)||Math.abs(gripAngle)>90)fail('invalid grip angle');const w=width/2,h=height/2;
+    return {width,height,gripAngle,grips:[[-w,0],[w,0]],draw:([x,y])=>'<g transform="translate('+pt([x,y])+')">'+rect(-w,-h,width,height,wood,2)+path('M'+(-w)+' '+(-h)+' L'+(-w+9)+' '+(-h-8)+' H'+(w+9)+' L'+w+' '+(-h)+'Z',A.mix(wood,'#ffffff',.22),edge,1.3)+path('M'+w+' '+(-h)+' L'+(w+9)+' '+(-h-8)+' V'+(h-8)+' L'+w+' '+h+'Z',A.mix(wood,'#263239',.23),edge,1.2)+rect(-w,-h,width,5,edge)+rect(-w,h-5,width,5,edge)+line([-w+7,0],[w-7,0],edge,1.2)+line([-w+5,-h+4],[-w+5,h-4],edge,2)+line([w-5,-h+4],[w-5,h-4],edge,2)+'</g>'};
   };
   // Two-handed supported transfer: explicit cue times, support/hand checks,
   // one prop state and the rig's oriented grip IK. No visibility animation.
@@ -153,7 +153,7 @@
         if(!foot.reachable||foot.targetError>.01)fail('unreachable foot support');
         pose=foot.pose;
         const g=prop.grips[s===-1?0:1],target=[pos[0]+g[0],pos[1]+g[1]];
-        const hand=rig.contact(pose,{side,limb:'arm',target,angle:0,bend:s,weight});
+        const hand=rig.contact(pose,{side,limb:'arm',target,angle:(prop.gripAngle??0)*s,bend:s,weight});
         if(!hand.reachable||hand.error>.01)fail('unreachable grip at '+t);
         pose=hand.pose;contacts.push({side,target,actual:hand.endpoint,error:hand.targetError});
       }
@@ -261,11 +261,14 @@
     const report={verb,start,end,samples:samples.length,status:'passed',scope:'generated-state-only',metrics:{}};
     const m=report.metrics,initial=action.at(start),final=action.at(end);
     if(verb==='transfer'){
-      m.displacement=dist(initial.position,final.position);m.maxGripError=0;m.attachedSamples=0;m.liftHeight=0;
+      m.displacement=dist(initial.position,final.position);m.maxGripError=0;m.attachedSamples=0;m.liftHeight=0;m.minElbowDropRatio=1;
       for(const t of samples){
         const s=action.at(t);
         m.liftHeight=Math.max(m.liftHeight,initial.position[1]-s.position[1]);
-        if(s.attached){m.attachedSamples++;for(const c of s.contacts)m.maxGripError=Math.max(m.maxGripError,c.error);}
+        if(s.attached){m.attachedSamples++;for(const c of s.contacts)m.maxGripError=Math.max(m.maxGripError,c.error);
+          const k=params.actor.rig.evaluate(s.pose),length=params.actor.rig.dimensions.upperArm;
+          for(const side of ['left','right'])m.minElbowDropRatio=Math.min(m.minElbowDropRatio,(k.anchor(side+'-upper-arm','elbow')[1]-k.point(side+'-upper-arm',[0,0])[1])/length);
+        }
       }
       if(m.displacement<=.01||m.liftHeight<=.01||!m.attachedSamples||m.maxGripError>.01||
         dist(initial.position,params.from)>.01||dist(final.position,params.to)>.01)fail('transfer state measurement failed');
