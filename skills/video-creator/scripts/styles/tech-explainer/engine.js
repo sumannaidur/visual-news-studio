@@ -172,12 +172,18 @@
     // Optional premium presentation (P018.2, shared/presentation.js): null unless the topic opts in; the framed layout is untouched.
     const pres = globalThis.vcPresentation?.install({topic, captions, shots, duration, locale, preferred}) ?? null;
 
-    const tracks = {}, reveals = {}, ambient = {}, strokes = {}, glows = {}, cues = [];
+    const tracks = {}, reveals = {}, ambient = {}, strokes = {}, glows = {}, deformations = {}, cues = [];
     const P = (id, art, x, y, width, layer, extra = {}) => ({id, art, position: {x, y, width}, layer, label: extra.label ?? null, ...extra});
     const plate = (id, art, layer, mode = 'cover') => P(id, art, 50, 50, 100, layer, {plate: mode});
     const motion = {
       key, N,
       track: (id, keys) => { tracks[id] = keys; },
+      // Optional local-axis deformation on independently authored pieces; no subject artwork.
+      // Absolute times, positive x/y factors, deterministic interpolation; combine with ordinary position tracks.
+      deform: (id, keys) => {
+        if (!ID.test(id) || Object.hasOwn(deformations,id)) fail('invalid or repeated deformation ID: '+id);
+        deformations[id] = keys;
+      },
       show: (id, at, from, dur = .4) => { tracks[id] = [key(at, from), key(at + dur, N, 'out')]; },
       showHide: (id, at, from, off, dur = .3) => { tracks[id] = [key(at, from), key(at + dur, N, 'out'), key(off, N), key(off + .12, [0, 0, 0, .96, 0])]; },
       reveal: (id, start, end, dir, from = 0, to = 1) => { reveals[id] = [start, end, dir, from, to]; },
@@ -248,6 +254,15 @@
       for (const id of Object.keys(map)) if (!objectIds.has(id)) fail(`${kind} for unknown object ${id}`);
     for (const [id, keys] of Object.entries(tracks))
       if (keys.some((k, i) => !isNum(k[0]) || k[1]?.length !== 5 || !ease[k[2]] || (i && k[0] < keys[i - 1][0]))) fail(`track ${id}: keys must be [t,[x,y,rot,scale,opacity],ease] in time order`);
+    for (const [id, keys] of Object.entries(deformations)) {
+      const objects=Object.values(scenes).flatMap(scene=>scene.objects).filter(o=>o.id===id);
+      if (!objects.length || objects.some(o=>o.plate || !o.art || o.label)) fail('deform '+id+': independent non-plate art without label required');
+      if (!Array.isArray(keys) || !keys.length || keys.length>256 || keys.some((k,i)=>
+        !Array.isArray(k) || k.length!==3 || !isNum(k[0]) || k[0]<0 || k[0]>duration ||
+        (i && k[0]<=keys[i-1][0]) || !Array.isArray(k[1]) || k[1].length!==2 ||
+        !k[1].every(v=>isNum(v)&&v>=.05&&v<=4) || !['linear','smooth','in','out'].includes(k[2])))
+        fail('deform '+id+': 1–256 strictly ordered [seconds,[sx,sy],curve] keys inside timeline; factors .05–4; linear/smooth/in/out only');
+    }
     for (const [id, r] of Object.entries(reveals)) if (!insets[r[2]] || !(r[1] > r[0])) fail(`reveal ${id}: bad direction or range`);
     for (const c of cues) if (!objectIds.has(c.id)) fail(`cue for unknown object ${c.id}`);
 
@@ -338,6 +353,10 @@
         const base = object.plate === 'cover' ? 1.12 : 1;
         const node = document.getElementById(object.id);
         node.style.transform = `translate(-50%,-50%) translate(${(v[0] + cx * (1 - p)) * W}px,${(v[1] + cy * (1 - p)) * H}px) rotate(${v[2]}deg) scale(${v[3] * base})`;
+        if (deformations[object.id]) {
+          const [sx,sy]=interp(deformations[object.id],t);
+          node.style.transform += ` scale(${sx},${sy})`;
+        }
         node.style.opacity = String(v[4]);
         if (strokes[object.id]) node.style.setProperty('--draw', String(clamp(interp(strokes[object.id], t)[0])));
         if (glows[object.id]) node.style.setProperty('--glow', String(clamp(interp(glows[object.id], t)[0])));

@@ -1,5 +1,9 @@
 # Release notes
 
+## Directional deformation — svg.8-dev.2
+
+Generic optional local-axis SVG deformation tracks in the shared shot core, plus Flat Science sampled compression checks that reject pre-crushed static geometry, uniform shrink, rebound, wrong direction and rotated/reference-aspect-changing proxies. Existing no-deformation transform retained. No subject assets, new dependencies or solver. Thirty isolated numeric logic cases passed in development; the native Chromium fixtures and full production revision remain unverified.
+
 ## Action verification — svg.8-dev.1
 
 Bounded Flat Science experimental gate: declared shot/cue coverage, sampled actual SVG bounds, camera-relative travel and width/height ratio checks; reject missing, unsupported or failed measurements before complete production renders. Keep all creative, human and publication checks separate. No artwork, external models, dependencies or engines added. Only logic cases exercised in development; full native integration/production acceptance pending.

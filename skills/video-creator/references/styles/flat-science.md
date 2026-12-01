@@ -48,6 +48,10 @@ Labels use the multilingual font (`--vc-font`) at weight 700–800 and are never
 - **Camera:** gentle push-ins toward the mechanism and easing pull-backs at plan moments (`planCamera`).
 - **`magnify` transition:** the camera zooms toward `x`, `y` while a white lens rim grows. After the cut, the next shot opens inside the expanding lens over the deep field. Labels must leave before the zoom (hide them at the shot end minus `lead`), or they're carried off the stage.
 
+## Directional deformation (experimental branch)
+
+For a solid or cellular structure under directional compression, author the real local pieces independently and use `ctx.motion.deform(id, keys)` with two independent local scale factors, combined with ordinary position tracks derived from the same state. This is a schematic geometric tool; it is not a stress solver or automatically correct buckling. Keep the actual load boundary and deformed material consistent, mark illustration on screen, and use the [compression verification contract](../action-verification.md#native-directional-deformation-authoring) with actual rendered samples. Do not confuse a uniformly shrinking full plate or static flattened shape with material deformation.
+
 ## Implementation
 
 `scripts/styles/flat-science/` holds:

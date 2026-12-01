@@ -15,6 +15,19 @@ async function selfTest(validateActionSpec,runActionChecks) {
   assert((await runActionChecks(ratio,plan,30,session("move"))).status==="passed","ratio pass");
   ratio.shots[0].checks[0].expected=.25;
   assert((await runActionChecks(ratio,plan,30,session("move"))).status==="failed","ratio fail");
-  return 15;
+  const crush=clone(spec);crush.shots[0].checks=[{id:"crush",kind:"compression",cue:"c",subject:"body",reference:"ground",meaning:"Progressive directional compression",frames:[0,30,60],axis:"width",fractions:[1,.75,.5],tolerance:.02,transverseTolerance:.05}];
+  const deformSession=mode=>({measureAction:async(t)=>{
+    const z=mode==="zoom"?1+t:1, f=1-.25*t;
+    const w=mode==="static"?10:mode==="precrushed"?5:mode==="reverse"?(t===2?8:10-4*t):mode==="wrong-axis"?10:10*f;
+    const h=mode==="uniform"||mode==="wrong-axis"?10*f:10;
+    const rw=mode==="ref-change"?100*(1+.1*t):100;
+    return {shot:"s",transition:null,objects:{body:{x:20,y:20,w:w*z,h:h*z,aligned:mode!=="rotate"},ground:{x:0,y:0,w:rw*z,h:100*z,aligned:true}}};
+  }});
+  for(const mode of ["crush","zoom"])assert((await runActionChecks(crush,plan,30,deformSession(mode))).status==="passed","compression expected pass "+mode);
+  for(const mode of ["static","precrushed","reverse","wrong-axis","uniform","rotate","ref-change"])assert((await runActionChecks(crush,plan,30,deformSession(mode))).status==="failed","compression expected fail "+mode);
+  for(const mutate of [c=>c.fractions=[1,1,.5],c=>c.fractions=[1,.6,.8],c=>c.fractions=[1,.9,.85],c=>c.transverseTolerance=.2,c=>c.frames=[0,60],c=>c.tolerance=.2]){
+    const d=clone(crush);mutate(d.shots[0].checks[0]);let failed=false;try{validateActionSpec(d,plan,30)}catch{failed=true}assert(failed,"invalid compression accepted");
+  }
+  return 30;
 }
 console.log('action-check cases passed:',await selfTest(validateActionSpec,runActionChecks));
