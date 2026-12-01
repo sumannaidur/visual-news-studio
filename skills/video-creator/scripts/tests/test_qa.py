@@ -825,6 +825,33 @@ if not any((opts.reconstruct, opts.retention_lifecycle, opts.editing_benchmark,
     review["motionAudit"] = dict(path=audit_path, sha256=digest(G / audit_path),
         reviews=[dict(start=v["start"], end=v["end"], disposition="justified-hold",
                       observation="Synthetic contract test; no actual artistic review.") for v in audit["reviewIntervals"]])
+    # Synthetic declarations only: this exercises the review schema, not actual viewing.
+    import math
+    windows = []
+    def add_windows(start, end, phrase, text):
+        if end - start <= 1e-9:
+            return
+        n = math.ceil((end - start) / 4)
+        for i in range(n):
+            a = start + (end - start) * i / n
+            b = end if i == n - 1 else start + (end - start) * (i + 1) / n
+            windows.append(dict(start=a, end=b, phrase=phrase, text=text, status="passed",
+                mode="continuity", subject="Synthetic fixture subject",
+                source="Synthetic fixture native source", alignment="Synthetic coverage declaration",
+                holdReason="Synthetic test only, no actual review",
+                samples=[dict(seconds=a+(b-a)*q, observation="Synthetic sample declaration")
+                         for q in (.1, .9)]))
+    cursor = 0
+    for i, phrase in enumerate(pe["phrases"], 1):
+        add_windows(cursor, phrase["start"], None, "")
+        add_windows(phrase["start"], phrase["end"], i, phrase["text"])
+        cursor = phrase["end"]
+    add_windows(cursor, pe["duration"], None, "")
+    write(G, review_path, review)
+    denied = gated("render/missing-speech-review", "--preview-review", review_path)
+    check("production capture refuses missing speech review",
+          denied.returncode != 0 and "speech review requires every" in denied.stderr)
+    review["speechReview"] = dict(version=1, status="passed", windows=windows)
     write(G, review_path, review)
     # Change bytes in a disposable copy, never the original reviewed preview.
     bad_video = "render/preview/tampered.mp4"
