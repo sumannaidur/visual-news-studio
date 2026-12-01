@@ -210,7 +210,7 @@ def cmd_init(a):
                 approvals=dict(human_review=dict(status="pending"), publication=dict(status="not-approved")),
                 history=[dict(at=now(), event="init")])
     if a.production:
-        data["production_policy"] = "preview-review-v1"
+        data["production_policy"] = "preview-review-v2"
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 
@@ -243,7 +243,7 @@ def evidence_passed(path):
         (isinstance(ev.get("compatibility"), dict) and ev["compatibility"].get("ready") is True)
 
 
-def verify_production_outputs(root, outputs, render_path=None):
+def verify_production_outputs(root, outputs, render_path=None, require_motion=False):
     """Require a renderer-declared full-scale gated delivery and all three retained preview pins.
     This checks ledger ownership and integrity, not actual human viewing or artistic truth."""
     pins = {o["path"]: o["sha256"] for o in outputs}
@@ -266,6 +266,11 @@ def verify_production_outputs(root, outputs, render_path=None):
             required = [(review["reviewPath"], review["reviewSha256"]),
                         (review["evidencePath"], review["evidenceSha256"]),
                         (review["videoPath"], review["videoSha256"])]
+            motion = review.get("motionReview")
+            if require_motion or motion is not None:
+                if not isinstance(motion, dict) or motion.get("status") != "declared-reviewed":
+                    continue
+                required.append((motion["path"], motion["sha256"]))
             name = ev["name"]
             if Path(name).name != name or not name.endswith(".mp4"):
                 continue
@@ -274,7 +279,7 @@ def verify_production_outputs(root, outputs, render_path=None):
                 return
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
-    raise LedgerError("production visual completion requires a full-scale preview-reviewed render and pinned final video, review, preview evidence and preview video outputs")
+    raise LedgerError("production visual completion requires a full-scale preview-reviewed render and pinned final video, review, preview evidence, preview video and applicable motion audit outputs")
 
 
 def main(argv):
@@ -330,8 +335,8 @@ def main(argv):
                 if not (root / rel).is_file():
                     raise LedgerError(f"output artifact missing: {rel}")
                 outputs.append(dict(path=rel, sha256=sha(root / rel), bytes=(root / rel).stat().st_size))
-            if name == "visual-production" and d.get("production_policy") == "preview-review-v1":
-                verify_production_outputs(root, outputs)
+            if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2"):
+                verify_production_outputs(root, outputs, require_motion=d["production_policy"] == "preview-review-v2")
             if s["inputs_fingerprint"] != expected_fingerprint(d, name, s["declared_inputs"]):
                 raise LedgerError(f"{name}'s inputs changed while it was running; start it again")
             s.update(state="completed", outputs=outputs, finished=now(), invalidated=None,
