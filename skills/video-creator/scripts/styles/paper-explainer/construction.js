@@ -111,7 +111,7 @@
     if(![x,y,ground].every(Number.isFinite)||ground-y<25||depth>width*.4)fail('invalid support surface');
     const thick=10,leg=Math.max(5,width*.065),inset=width*.09,farGround=ground-depth*.65;
     const far=A.mix(frame,'#26343b',.24),edge=A.mix(wood,'#493c34',.30);
-    let out=ellipse(x+width*.5,ground,width*.53,depth*.48,A.mix(frame,'#273438',.36));
+    let out='<g opacity=".16">'+ellipse(x+width*.5,ground,width*.53,depth*.48,A.mix(frame,'#273438',.36))+'</g>';
     for(const xx of [x+inset+depth,x+width-inset+depth-leg])out+=rect(xx,y-depth+thick,leg,farGround-y+depth-thick,far,1);
     out+=rect(x+inset,ground-37,width-2*inset,5,far,1);
     for(const xx of [x+inset,x+width-inset-leg])out+=rect(xx,y+thick,leg,ground-y-thick,frame,1)+rect(xx+leg*.65,y+thick,leg*.35,ground-y-thick,far);
@@ -125,13 +125,25 @@
   };
   // Two-handed supported transfer: explicit cue times, support/hand checks,
   // one prop state and the rig's oriented grip IK. No visibility animation.
-  const transfer=({actor,prop,root,ground,from,to,clearance,times}={})=>{
+  const transfer=({actor,prop,root,ground,from,to,clearance,times,supports=null}={})=>{
     const {reach,grasp,lift,travel,place,release}=times;
     if(![reach,grasp,lift,travel,place,release].every(Number.isFinite)||!(reach<grasp&&grasp<lift&&lift<travel&&travel<place&&place<release))fail('ordered action windows required');
     if(!Array.isArray(root)||!Array.isArray(from)||!Array.isArray(to)||![...root,...from,...to,ground,clearance].every(Number.isFinite)||clearance<=0)fail('invalid staging');
+    if(supports){
+      for(const [surface,pos] of [[supports.from,from],[supports.to,to]]){
+        if(!surface||!Array.isArray(surface.span)||surface.span.length!==2||!surface.span.every(Number.isFinite)||
+          !Number.isFinite(surface.supportY)||!Number.isFinite(prop.height)||!Number.isFinite(prop.width)||
+          Math.abs(pos[1]+prop.height/2-surface.supportY)>.01||pos[0]-prop.width/2<surface.span[0]||pos[0]+prop.width/2>surface.span[1])
+          fail('prop endpoint must rest entirely on declared support plane');
+      }
+    }
     const rig=actor.rig,d=rig.dimensions,top=Math.min(from[1],to[1])-clearance;
     const at=t=>{
       const pos=t<grasp?from.slice():t<lift?C.state(t,grasp,lift,from,[from[0],top]):t<travel?C.state(t,lift,travel,[from[0],top],[to[0],top]):t<place?C.state(t,travel,place,[to[0],top],to):to.slice();
+      if(supports)for(const s of [supports.from,supports.to]){
+        const overlap=pos[0]+prop.width/2>s.span[0]+.01&&pos[0]-prop.width/2<s.span[1]-.01;
+        if(overlap&&pos[1]+prop.height/2>s.supportY+.01)fail('prop penetrates support plane at '+t);
+      }
       const weight=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
       let pose={pelvis:{offset:[root[0]+.40*(pos[0]-root[0])*weight,root[1]]},torso:{angle:.05*(pos[0]-root[0])*weight},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:65},'right-forearm':{angle:-65}};
       const contacts=[];
