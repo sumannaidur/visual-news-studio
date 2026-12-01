@@ -1,4 +1,4 @@
-// Bounded native Paper diagnostic. Not a seven-stage production or artistic approval.
+// Bounded native mixed-style diagnostic. Not a seven-stage production or artistic approval.
 import {prepareHybrid} from '../styles/adaptive-hybrid/backend.mjs';
 import {readFile,writeFile,mkdir,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -32,7 +32,7 @@ const paper=await readFile(new URL('../tests/fixtures/parametric-discussion-topi
 const tech=await readFile(new URL('../tests/fixtures/parametric-scarcity-topic.js',import.meta.url),'utf8');
 // Inline measured options into the project-local, hash-pinned diagnostic topic;
 // the normal hybrid manifest and production options contract stay unchanged.
-const paperSource='globalThis.paperTopicOptions='+JSON.stringify({expressive:true,vocalActivity:activity.tracks.slice(0,3)})+';\n'+paper;
+const paperSource='globalThis.paperTopicOptions='+JSON.stringify({expressive:true,vocalActivity:activity.tracks.slice(0,3)})+';\n'+paper+'\n;globalThis.paperTopic.presentation={...globalThis.paperTopic.presentation,theme:"visual-news"};\n';
 const groups=[];
 for(const [style,id,source] of [['paper-explainer','discussion',paperSource],['tech-explainer','scarcity',tech]]){
  const topic=id+'.js';await writeFile(join(out,topic),source);
@@ -47,7 +47,7 @@ const session=await backend.open({width,height,locale:'en-IN'});
 let installed;
 try{
   installed=await session.install({timeline,topicSource,plan,presentation:'full-bleed',captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
-  if(installed.constructionActions?.length!==1||installed.constructionActions[0].verb!=='conversation')throw Error('missing native construction evidence');
+  if(installed.constructionActions?.length!==1||installed.constructionActions[0].verb!=='conversation'||installed.constructionActions[0].metrics?.cast!==3||!(installed.constructionActions[0].metrics?.audioEnvelopeSamples>0))throw Error('missing native expressive three-character construction evidence');
   if(installed.hybridGroups?.length!==2||installed.shots.map(x=>x.style).join(',')!=='paper-explainer,tech-explainer')throw Error('missing two native styles');
   if(names.some(id=>!installed.planCuesUsed.includes(id)))throw Error('unused speech cue');
   let first;
