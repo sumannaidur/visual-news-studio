@@ -39,6 +39,52 @@ const first=action.draw(3);action.draw(0);assert.equal(action.draw(3),first);
 assert.notEqual(action.draw(0),first);
 assert.throws(()=>P.transfer({actor,prop,root:[420,337],ground:522,from:[343,350],to:[497,305],clearance:15,times:{...times,grasp:3}}),/ordered action/);
 console.log('Parametric construction: 241 sampled poses, fixed limb lengths, planted feet, reachable two-hand contact');
+
+const walkAnchors={departure:.2,arrival:4.2};
+const ctx={shot:id=>({id,start:0,end:6}),cue:id=>walkAnchors[id],plan:{cues:{departure:{shot:'walk'},arrival:{shot:'walk'}}}};
+const walkSpec={verb:'walk',shot:'walk',anchors:{start:'departure',end:'arrival'},params:{actor,origin:[260,522],distance:150,steps:4}};
+const walking=P.compileAction(ctx,walkSpec);
+assert.ok(Math.abs(walking.at(5).root[0]-410)<.01);
+assert.equal(walking.at(5).speed,0);
+assert.equal(walking.events.length,4);
+assert.deepEqual(walking.at(5),walking.at(6));
+for(let i=0;i<=160;i++){
+ const t=.2+i/40,s=walking.at(t);
+ assert.ok(walking.draw(t).includes('<path'));
+ for(const foot of Object.values(s.feet)){
+  assert.ok(foot.reachable);
+  if(foot.planted)assert.ok(Math.abs(foot.sole[1]-522)<.01);
+ }
+}
+for(const e of walking.events)assert.ok(walking.at(e.at+1e-7).feet[e.side].planted);
+assert.throws(()=>P.compileAction(ctx,{...walkSpec,shot:'wrong'}),/another shot/);
+assert.throws(()=>P.compileAction(ctx,{...walkSpec,anchors:{start:'arrival',end:'departure'}}),/increasing/);
+assert.throws(()=>P.compileAction(ctx,{...walkSpec,verb:'invented'}),/unsupported action/);
+const chairs=[P.chair({x:300,seatY:400,ground:522,width:100,backHeight:95,wood:'#b18459',frame:'#5a6a66'}),P.chair({x:570,seatY:400,ground:522,width:100,backHeight:95,wood:'#b18459',frame:'#5a6a66'})];
+const seated=[P.seated({actor,...chairs[0]}),P.seated({actor:other,...chairs[1]})];
+const speech=globalThis.paperKit.art.speechPerformance({timeline:{version:1,unit:'sample',audio:{sample_rate:1000,sample_count:4000},records:[{kind:'phoneme',start:300,end:700,label:'a',source:'manual'},{kind:'pause',start:700,end:900}]}});
+const people=[{id:'one',actor,seat:seated[0],speech},{id:'two',actor:other,seat:seated[1]}];
+const turns=[{speaker:'one',start:0,end:2},{speaker:'two',start:2,end:4}];
+const talk=P.conversation({people,turns,start:0,end:4});
+assert.ok(talk.at(.5)[0].expression.mouthOpen>0);
+assert.equal(talk.at(.8)[0].expression.mouthOpen,0);
+assert.equal(talk.at(.5)[1].expression.mouthOpen,0);
+assert.equal(talk.at(3)[0].expression.mouthOpen,0);
+assert.equal(talk.at(3)[1].lipSync,'not-animated');
+assert.throws(()=>P.conversation({people,turns:[...turns,{speaker:'one',start:3,end:4}],start:0,end:4}),/turn/);
+for(let i=0;i<=160;i++){
+ const t=i/40,states=talk.at(t);
+ assert.ok(talk.draw(t).includes('<path'));
+ assert.ok(states.filter(s=>s.active).length<=1);
+ for(const [j,s] of states.entries()){
+   const k=people[j].actor.rig.evaluate(s.pose);
+   for(const side of ['left','right'])assert.ok(Math.abs(k.anchor(side+'-foot','sole')[1]-522)<.01);
+ }
+}
+assert.notEqual(talk.draw(.5),talk.draw(3));
+assert.equal(talk.draw(.5),talk.draw(.5));
+console.log('Resolved gait and seated conversation: 161 samples each, contact events and timed speaker isolation');
+
 if(process.argv.includes('--browser')){
  const topicSource=await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
  const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:6000,label:'Synthetic transfer benchmark.'}]};
