@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview} from '../lib/preview-review.mjs';
+import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview} from '../lib/preview-review.mjs';
 import {hashFile,preflightBinding,parseArgs} from '../render.mjs';
 const editorialShots=[{id:'one',start:0,end:2},{id:'two',start:2,end:4}];
 const editorial={version:1,status:'passed',opening:{status:'passed',samples:[{seconds:0,observation:'Synthetic observation of opening subject'},{seconds:1.8,observation:'Synthetic observation of opening change'}],audienceQuestion:'Synthetic audience question',stakes:'Synthetic opening stakes',visualRead:'Synthetic focal subject hierarchy',spokenHook:'Synthetic narration timing description'},shots:editorialShots.map(s=>({id:s.id,status:'passed',subject:'Synthetic principal subject',composition:'Synthetic readable composition',progression:'Synthetic change and comparison',accuracy:'Synthetic claim and caveat comparison'})),payoff:{status:'passed',seconds:3.5,observation:'Synthetic answer to opening question'}};
@@ -26,6 +26,15 @@ const mutations=[
 
 assert.equal(verifyEditorialReview(editorial,editorialShots).status,'declared-passed');
 for(const [name,mutate] of mutations)assert.throws(()=>verifyEditorialReview(mutate(editorial),editorialShots),/Visual News/,name);
+const motionAudit={schema:'video-creator.preview-motion-audit',version:1,status:'advisory-only',videoSha256:'a'.repeat(64),sampleRate:5,comparisonCount:19,lowChangeFraction:.5,reviewIntervals:[{start:.2,end:2}]};
+const motionRows=[{start:.2,end:2,disposition:'justified-hold',observation:'Synthetic readable evidence remains visible'}];
+assert.equal(verifyMotionReview(motionAudit,motionRows,'a'.repeat(64),4).intervals,1);
+assert.throws(()=>verifyMotionReview(motionAudit,[],'a'.repeat(64),4),/every motion interval/);
+assert.throws(()=>verifyMotionReview(motionAudit,motionRows,'b'.repeat(64),4),/stale/);
+assert.throws(()=>verifyMotionReview(motionAudit,[{...motionRows[0],disposition:'unreviewed'}],'a'.repeat(64),4),/every motion interval/);
+assert.throws(()=>verifyMotionReview({...motionAudit,reviewIntervals:[{start:2,end:5}]},motionRows,'a'.repeat(64),4),/intervals are invalid/);
+assert.throws(()=>verifyMotionReview(motionAudit,[{...motionRows[0],observation:'looks good'}],'a'.repeat(64),4),/every motion interval/);
+assert.equal(verifyMotionReview({...motionAudit,reviewIntervals:[]},[],'a'.repeat(64),4).intervals,0);
 const project=await mkdtemp(join(tmpdir(),'vc-preview-review-'));
 try{
  const put=async(name,doc)=>{const p=join(project,name);await writeFile(p,JSON.stringify(doc));return hashFile(p);};
@@ -64,6 +73,16 @@ try{
  await assert.rejects(verify(preview,{...review,editorial}),/theme evidence mismatch/);
  assert.equal((await verify(themed,{...review,editorial})).editorial.status,'declared-passed');
  delete expected.presentation;
+ await put('project.json',{production_policy:'preview-review-v2'});
+ await assert.rejects(verify(),/pinned motion audit/);
+ const actualAudit={...motionAudit,videoSha256:videoSha};
+ const auditSha=await put('motion.json',actualAudit);
+ const withMotion={...review,motionAudit:{path:'motion.json',sha256:auditSha,reviews:motionRows}};
+ assert.equal((await verify(preview,withMotion)).motionReview.status,'declared-reviewed');
+ await assert.rejects(verify(preview,{...withMotion,motionAudit:{...withMotion.motionAudit,reviews:[]}}),/every motion interval/);
+ await put('motion.json',{...actualAudit,lowChangeFraction:.6});
+ await assert.rejects(verify(preview,withMotion),/motion audit hash mismatch/);
+ await put('project.json',{});
  await writeFile(join(project,'preview.mp4'),'changed bytes');
  await assert.rejects(verify(),/video hash or size/);
  await put('project.json',{production_policy:'preview-review-v1'});
