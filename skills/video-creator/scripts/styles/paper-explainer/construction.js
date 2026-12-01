@@ -402,5 +402,20 @@
     ctx.recordConstructionAction?.({...measurement,shot:spec.shot,anchors:{...spec.anchors},events});
     return {...action,measurement};
   };
-  globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction};
+  // A measured PCM-derived amplitude envelope, not a phoneme/viseme track.
+  const vocalEnvelope=({sampleRate,hop,startSample,endSample,values}={})=>{
+    if(!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000||!Number.isInteger(hop)||hop<1||
+      hop/sampleRate<.01||hop/sampleRate>.05||!Number.isInteger(startSample)||!Number.isInteger(endSample)||startSample<0||
+      endSample<=startSample||!Array.isArray(values)||values.length!==Math.ceil((endSample-startSample)/hop)||
+      values.length>15000||values.some(v=>!Number.isFinite(v)||v<0||v>1))fail('invalid vocal envelope');
+    const v=values.slice();
+    return t=>{
+      if(!Number.isFinite(t))fail('invalid vocal time');
+      const n=t*sampleRate-startSample;
+      if(n<0||n>=endSample-startSample)return 0;
+      const x=n/hop-.5,i=Math.floor(x),u=x-i;
+      return (v[i]??0)*(1-u)+(v[i+1]??0)*u;
+    };
+  };
+  globalThis.paperConstruction={version:1,vocalEnvelope,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction};
 })();
