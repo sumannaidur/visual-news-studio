@@ -70,6 +70,25 @@ for(const model of angledPeople){
 }
 console.log('Oblique character: mirrored facing, projected breadth, side grips and layered contact');
 
+for(const model of angledPeople){
+ const args={actor:model,prop:sideGrip,root:[420,337],ground:522,from:[355,350],to:[485,330],clearance:8,times,occludeHands:true};
+ const a=P.transfer({...args,load:1});
+ assert.equal(a.at(0).pelvisDip,0);
+ assert.ok(a.at(times.grasp).pelvisDip>8);
+ assert.ok(a.at(times.lift).pelvisDip<a.at(times.grasp).pelvisDip);
+ assert.ok(a.at(times.place).pelvisDip>a.at(times.travel).pelvisDip);
+ assert.equal(a.at(times.release).pelvisDip,0);
+ assert.throws(()=>P.transfer({...args,load:1.01}),/load performance/);
+ for(let i=0;i<=180;i++){
+   const t=i/30,s=a.at(t),k=model.rig.evaluate(s.pose);
+   assert.ok(!/NaN|Infinity/.test(a.draw(t)));
+   for(const side of ['left','right'])assert.ok(Math.abs(k.anchor(side+'-foot','sole')[1]-522)<.01);
+   if(s.attached)for(const g of s.contacts)assert.ok(g.error<.01);
+ }
+}
+console.log('Loaded transfer: brace, extend, lower and recover with fixed foot supports');
+
+
 
 
 const walkAnchors={departure:.2,arrival:4.2};
