@@ -8,6 +8,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Channel news discovery and editorial identity | [Visual News](visual-news.md) |
 | Research/script | [research](research.md), [narrative](narrative.md) |
 | Narration | [narration](narration.md), one locale below, [captions](captions.md) |
+| Experimental Paper parametric construction | [Prototype](parametric-construction.md) |
 | Speech-clock choreography and shared state | [Speech choreography](speech-choreography.md) |
 | Creative plan | [SVG construction](svg-construction-method.md), [creative-direction contract and content-to-scene execution](creative-direction.md#content-to-scene-execution), one style below |
 | Visual production | [visual-production](visual-production.md), [rendering](rendering.md), [experimental Flat Science action verification](action-verification.md) for this branch, selected style API, [character-performance-review](character-performance-review.md) where applicable |
