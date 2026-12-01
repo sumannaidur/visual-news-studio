@@ -1,10 +1,10 @@
 ---
 name: video-creator
-description: Create a sourced, narrated, topic-specific animated explainer video (nine visual styles, framed or full-bleed) from a topic, documents or research, using only free local tools. Use when the user asks to make, plan, resume, validate or revise an explainer video. Not for editing existing footage, slideshows from fixed templates, or paid/cloud video services.
+description: Discover and explain timely news or create a sourced, narrated, topic-specific animated explainer video (nine visual styles, framed or full-bleed) from a topic, documents or research, using only free local tools. Use when the user asks to make, plan, resume, validate or revise an explainer video. Not for editing existing footage, slideshows from fixed templates, or paid/cloud video services.
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-svg.8-dev.2
+  version: 3.0.0-rc.2-visual-news.1
   status: V3 evaluation candidate; nine styles and five locale routes; original-artwork single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -19,6 +19,12 @@ Create a complete original narrated animated video from a topic. Act as its rese
 - Use free existing local tools only. No Blender, new models, paid services or unapproved downloads. Respect the chosen style, locale and voice; never substitute silently.
 - [Practical SVG construction](references/svg-construction-method.md) is the sole detailed craftsmanship method. Read it before creative planning, then consult relevant sections as you draw and repair the actual scene. Read only the selected style guide and locale guide, plus the technical reference needed for the current stage. Historical experiments, fixtures and legacy sections are not production instructions. See [reference index](references/reference-index.md).
 - Keep source and evidence outside the installed skill. Do not modify the skill, delete originals, bypass technical checks, invent reviews or publish automatically.
+
+## Visual News channel mode (default for new productions on this branch)
+
+Read [Visual News](references/visual-news.md) first. It is a general-interest editorial identity, not a tenth backend or a fixed science niche. A bare invocation, "today's news" or a request to choose a topic means discover and verify a current story before initializing the ledger. With a supplied topic, investigate that story and identify its deeper explanatory angle; do not replace it with another topic. Use actual accessible public sources and recent coverage, prioritize significance plus under-covered useful angles, and acknowledge search limits. If no timely story can be verified, do not fabricate one. Preserve the user's explicit request and saved preferences; for channel-mode auto/unset choices prefer Kannada (kn-IN), full-bleed, 1080 short side, and the simplest capable native backend. Select duration from the narrative rather than the default 60 s; do not override an explicitly requested duration. Record choices and actual sources. Opt out for explicit alternative presentation or a non-channel request. No global preference writes.
+
+For the channel theme, resolve `presentation=full-bleed` and author the selected topic's `presentation: {mode:'full-bleed', theme:'visual-news', captions:{position:'lower',emphasis:'word'}, hook:{text:...,until:...}}` using the documented contract. The theme unifies typography and contrast; the scene content, camera, motion, color semantics and narration remain independently authored for the story. Select one backend; transfer compatible techniques, not APIs or copied subjects. Build the publication brief in the existing delivery stage. No automatic upload, no unsupported claims of exclusivity, no fixed scene template.
 
 ## Start or resume
 
@@ -60,4 +66,4 @@ Default review mode is autonomous unless saved or requested otherwise. Guided st
 
 ## Scope
 
-One native style per speech-led video. Nine native backends and five locale routes exist; support and artistic quality are not equivalent. The [reference index](references/reference-index.md) lists their paths and limitations. Mixed-style timelines, fully narration-free production, automatic translated subtitles, dedicated persistent brand profiles and general localized frame reuse are not established. Report unsupported requirements explicitly. Keep historical reconstruction APIs available for existing projects only.
+One native style per speech-led video, with the optional shared Visual News full-bleed theme. Nine native backends and five locale routes exist; support and artistic quality are not equivalent. The [reference index](references/reference-index.md) lists their paths and limitations. Mixed-style timelines, fully narration-free production, automatic translated subtitles, dedicated persistent brand profiles and general localized frame reuse are not established. Report unsupported requirements explicitly. Keep historical reconstruction APIs available for existing projects only.

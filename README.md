@@ -1,6 +1,8 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: action-verification-dev. Skill version: 3.0.0-rc.2-svg.8-dev.2.
+Branch: visual-news-dev. Skill version: 3.0.0-rc.2-visual-news.1.
+
+**Channel candidate:** general-interest daily news discovery and an opt-in shared full-screen editorial theme. Existing svg.7 and action-verification-dev branches are preserved. Read [Visual News](skills/video-creator/references/visual-news.md). Source validation only until native tests and an actual production are evaluated.
 
 **Development only:** do not replace the existing installed svg.7 until the action gate is tested on the local host. This branch adds a limited executable Flat Science geometry gate and optional generic two-axis deformation tracks. Controlled revision of the existing CMF production is the next acceptance case; native testing remains pending. The stable original-svg-craftsmanship branch and main are unchanged. Earlier runtime-preservation claims below refer to historical svg.7, not this development revision. See [contract](skills/video-creator/references/action-verification.md).
 

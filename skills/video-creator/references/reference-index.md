@@ -5,6 +5,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | When | Reference |
 | --- | --- |
 | Setup/resume | [capabilities](capabilities.md), [preferences](preferences.md), [projects](projects.md), [resources](resources.md) |
+| Channel news discovery and editorial identity | [Visual News](visual-news.md) |
 | Research/script | [research](research.md), [narrative](narrative.md) |
 | Narration | [narration](narration.md), one locale below, [captions](captions.md) |
 | Creative plan | [SVG construction](svg-construction-method.md), [creative-direction contract and content-to-scene execution](creative-direction.md#content-to-scene-execution), one style below |

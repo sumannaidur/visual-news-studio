@@ -18,6 +18,8 @@ $required = @(
     'scripts\preflight.mjs',
     'scripts\lib\action-checks.mjs',
     'references\action-verification.md',
+    'references\visual-news.md',
+    'scripts\styles\shared\presentation.js',
     'scripts\preferences.py',
     'scripts\project.py',
     'scripts\plan.py',

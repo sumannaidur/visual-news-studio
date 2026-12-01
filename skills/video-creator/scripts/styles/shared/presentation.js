@@ -4,6 +4,7 @@
 // original framed stage and caption panel render exactly as before.
 //
 //   presentation: {
+//     theme: 'visual-news',                    // optional shared editorial typography and captions
 //     mode: 'full-bleed',                       // artwork fills the whole frame; no framed stage, no caption panel
 //     captions: {position: 'lower' | 'middle' | 'upper', emphasis: 'word' | 'none'},   // defaults: lower, word
 //     hook: {text, highlight, until},           // optional opening headline written by the agent (not narration)
@@ -58,12 +59,16 @@
     @media (orientation: landscape) { :root { --safe-top:6vh; --safe-bottom:9vh; --safe-x:5vw; --cap-size:40px } }
   `;
 
+  // Opt-in editorial chrome only: no subject art, scene or motion is imposed.
+  const NEWS_CSS = "\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] {\n      --safe-top:8vh; --safe-bottom:19vh; --safe-x:9vw;\n      --cap-size:clamp(24px,4.25vw,52px); --cap-lh:1.36; --cap-pad-y:10px; --cap-pad-x:20px;\n      --cap-lower:1vh; --hook-top:0px; --hook-inset:0px;\n    }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] footer.story-caption {\n      font-family:var(--vc-font, sans-serif); font-weight:700; color:#f4f3ed; text-shadow:none;\n    }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] footer.story-caption .ct {\n      color:#f4f3ed; background:#0b1422f5; border:0; border-radius:8px;\n      box-shadow:0 4px 14px #0004; padding:var(--cap-pad-y) var(--cap-pad-x); text-shadow:none;\n    }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] footer .ct .cw {\n      color:#f4f3ed; background:none; text-decoration:none; text-shadow:none; box-shadow:none;\n    }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] footer .ct:has(.is-active) .cw:not(.is-spoken):not(.is-active) { color:#f4f3ed; }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] footer .ct .cw.is-active { color:#ffcf5a; background:none; text-decoration:none; }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] .vc-hook {\n      font:800 clamp(30px,6.4vw,76px)/1.24 var(--vc-font, sans-serif); color:#f4f3ed; text-shadow:none;\n      text-align:left; box-sizing:border-box;\n    }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] .vc-hook-text {\n      display:block; box-sizing:border-box; color:#f4f3ed; background:#0b1422ed;\n      border:0; border-left:5px solid #ffcf5a; border-radius:0 8px 8px 0;\n      padding:12px 18px; box-shadow:none; text-shadow:none; max-width:100%;\n    }\n    html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] .vc-hook-key {\n      color:#ffcf5a; background:none; border:0; border-radius:0; padding:0;\n      box-shadow:none; text-shadow:none; text-decoration:none;\n    }\n    @media (orientation: landscape) {\n      html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] {\n        --safe-top:7vh; --safe-bottom:10vh; --safe-x:6vw;\n        --cap-size:clamp(22px,3.7vh,44px); --hook-inset:0px;\n      }\n      html[data-presentation=\"full-bleed\"][data-vc-theme=\"visual-news\"] .vc-hook {\n        font-size:clamp(28px,5.8vh,66px); right:40%;\n      }\n    }\n";
+
   // `preferred` is the project's presentation preference ('framed' | 'full-bleed' | null). A topic without its own spec follows
   // it (full-bleed with default captions, no hook); a topic whose spec names a different mode is refused explicitly.
   function install({topic, captions, shots, duration, locale, preferred = null}) {
     if (preferred !== null && !MODES.includes(preferred)) fail(`[presentation-unsupported] preference must be one of ${MODES}`);
     if (preferred && topic?.presentation?.mode && topic.presentation.mode !== preferred) fail(`[presentation-mismatch] the topic asks for ${topic.presentation.mode} but the project preference is ${preferred}`);
     const spec = topic?.presentation ?? (preferred === 'full-bleed' ? {mode: 'full-bleed'} : null);
+    if (spec?.theme !== undefined && (spec.theme !== 'visual-news' || spec.mode !== 'full-bleed')) fail('theme visual-news requires full-bleed; unknown theme refused');
     if (spec === undefined || spec === null || spec?.mode === 'framed') return null;
     if (typeof spec !== 'object' || !MODES.includes(spec.mode)) fail(`mode must be one of ${MODES}`);
     const cap = {position: 'lower', emphasis: 'word', ...(spec.captions ?? {})};
@@ -94,10 +99,11 @@
 
     const root = document.documentElement, frame = document.querySelector('.story-frame'), footer = document.querySelector('footer');
     root.dataset.presentation = 'full-bleed';
+    if (spec.theme === 'visual-news') root.dataset.vcTheme = spec.theme;
     footer.dataset.position = cap.position;
     const style = document.createElement('style');
     style.dataset.vc = 'presentation';
-    style.textContent = BASE_CSS;
+    style.textContent = BASE_CSS + (spec.theme === 'visual-news' ? NEWS_CSS : '');
     document.head.prepend(style);   // first, so every style sheet (and engine CSS) can refine it; layout rules win on specificity
     // The text-safe area replaces the framed layout's safe container: captions, hook and labels must stay inside it.
     document.querySelector('[data-safe]')?.removeAttribute('data-safe');
@@ -126,7 +132,7 @@
     let built = null, shown = null;
     const ctl = {
       mode: 'full-bleed',
-      summary: {mode: 'full-bleed', captionPosition: cap.position, shotPositions: positions, emphasis: cap.emphasis,
+      summary: {mode: 'full-bleed', ...(spec.theme ? {theme:spec.theme} : {}), captionPosition: cap.position, shotPositions: positions, emphasis: cap.emphasis,
         emphasisCues, captionCues: captions.length,
         hook: hook ? {text: hook.text, until: hook.until, key: [...hookEl.querySelectorAll('.vc-hook-key')].map(x => x.textContent).join(' ') || null} : null},
       // Text-safe area and the top of the lower caption band, in stage percent (for topic layout: ctx.safe).

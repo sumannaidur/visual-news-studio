@@ -1,5 +1,9 @@
 # Release notes
 
+## Visual News — visual-news.1
+
+General-interest news discovery, evidence/coverage checks, deeper explanatory narratives, channel presentation theme across the nine existing native backends, and a publication brief. No new backend, artwork, external dependencies or topic niche. Native integration and editorial acceptance pending.
+
 ## Directional deformation — svg.8-dev.2
 
 Generic optional local-axis SVG deformation tracks in the shared shot core, plus Flat Science sampled compression checks that reject pre-crushed static geometry, uniform shrink, rebound, wrong direction and rotated/reference-aspect-changing proxies. Existing no-deformation transform retained. No subject assets, new dependencies or solver. Thirty isolated numeric logic cases passed in development; the native Chromium fixtures and full production revision remain unverified.

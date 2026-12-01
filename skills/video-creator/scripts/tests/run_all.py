@@ -73,6 +73,7 @@ SUITES = [
     ("test-network.mjs", "browser", ["node", "browser"], None), ("test-composition.mjs", "browser", ["node", "browser"], None),
     ("test_render_plan.py", "browser", ["node", "browser", "ffmpeg"], None), ("test_captions.py", "browser", ["node", "browser", "ffmpeg"], None),
     ("test_preflight.py", "browser", ["node", "browser", "ffmpeg"], None), ("test_paper_kit.py", "browser", ["node", "browser", "ffmpeg"], None),
+    ("test-visual-news-presentation.mjs", "browser", ["node", "browser"], None),
     ("test_presentation.py", "browser", ["node", "browser", "ffmpeg"], None), ("test_richness.py", "browser", ["node", "browser", "ffmpeg"], None),
     ("test_tech_explainer.py", "browser", ["node", "browser", "ffmpeg"], None), ("test_whiteboard.py", "browser", ["node", "browser", "ffmpeg"], None),
     ("test_flat_science.py", "browser", ["node", "browser", "ffmpeg"], None), ("test_data_storytelling.py", "browser", ["node", "browser", "ffmpeg"], None),

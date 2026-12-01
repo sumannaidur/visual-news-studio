@@ -92,6 +92,8 @@ It installs the topic once and inspects **every frame time at the output `--fps`
 
 ## Presentation modes (`topic.presentation`)
 
+**Visual News theme (opt-in):** set `theme: 'visual-news'` inside the existing `mode: 'full-bleed'` topic presentation object. Shared caption/hook styling and conservative safe margins apply across all nine native backends; the theme is included in the presentation summary and topic source fingerprints. This is editorial chrome only, not a mixed-backend timeline, brand asset library or guaranteed platform UI fit. Unknown themes or a theme on framed mode fail. Read [Visual News](visual-news.md). Legacy full-bleed/framed topics without this property retain their existing styling.
+
 The default is `framed`: each style's original stage plus a caption panel. Existing topics are unchanged.
 
 A topic can opt into **`full-bleed`** (P018.2, `scripts/styles/shared/presentation.js`):
