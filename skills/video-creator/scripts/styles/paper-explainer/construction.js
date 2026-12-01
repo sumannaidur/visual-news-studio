@@ -328,7 +328,9 @@
     const {params}=spec;
     const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):conversation({...params,...times});
     const measurement=measureAction(spec.verb,action,params,times);
-    ctx.recordConstructionAction?.({...measurement,shot:spec.shot,anchors:{...spec.anchors}});
+    const events=action.events.map(e=>({...e}));
+    if(events.some(e=>!Number.isFinite(e.at)||e.at<measurement.start||e.at>measurement.end))fail('contact event outside action window');
+    ctx.recordConstructionAction?.({...measurement,shot:spec.shot,anchors:{...spec.anchors},events});
     return {...action,measurement};
   };
   globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction};
