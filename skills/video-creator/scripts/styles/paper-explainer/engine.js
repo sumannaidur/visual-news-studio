@@ -149,6 +149,7 @@
     if (range && (!(range.start >= 0 && range.end <= duration && range.end > range.start) || plan.shots[0].start.seconds !== range.start || plan.shots.at(-1).end.seconds !== range.end)) fail('invalid hybrid range');
     const shots = resolveShots(plan ? planShots(topic.shots, plan, duration) : topic.shots, phrases, duration, range);
     const planCuesUsed = new Set();
+    const constructionActions = [];
     const speech = id => {
       const c = plan?.cues?.[id];
       if (!c) fail(plan ? `[unknown-cue] ${JSON.stringify(id)} is not a cue in the resolved plan` : `[unknown-cue] ${JSON.stringify(id)}: no resolved plan was given (--plan)`);
@@ -196,7 +197,8 @@
     const byId = Object.fromEntries(shots.map(s => [s.id, {id: s.id, start: s.start, end: s.end, phrases: s.range}]));
     const ctx = {phrases, duration, shots: shots.map(s => byId[s.id]), shot: id => byId[id] ?? fail(`unknown shot ${id}`),
       plan: plan ? {shots: plan.shots, cues: plan.cues} : null, cue: id => speech(id).seconds,
-      art: globalThis.paperShotArt, motion, P, plate, dynamic};
+      art: globalThis.paperShotArt, motion, P, plate, dynamic,
+      recordConstructionAction: report => { if(constructionActions.length>=64)fail('too many construction actions'); constructionActions.push(report); }};
     // P018.6: presentation facts for topic layout. Framed: the whole stage is text-safe (layouts are unchanged).
     ctx.presentation = pres ? 'full-bleed' : 'framed';
     // Canvas facts, independent of output scale and project preference.
@@ -416,6 +418,7 @@
     globalThis.paperShots = {duration, shots: summary, captions, cues, checks, renderAt};
     renderAt(range?.start ?? 0);
     return {duration, shots: summary, captions, cues, checks, phrases,
+      ...(constructionActions.length?{constructionActions}:{}),
       ...(finalStage ? {stageGeometry: {mode: 'final', unit: 'css-px', ...ctx.stage}} : {}),
       ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
   }
