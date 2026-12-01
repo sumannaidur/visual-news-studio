@@ -117,3 +117,17 @@ Use multi-speaker script v1 for foreground turns whenever conversation serves th
 ## Adaptive Hybrid editorial casting
 
 The existing script v1 supports 1–16 speaker IDs, not a two-person limit. Actual distinct supported installed routes constrain the number; do not promise 16 available voices. Use three or more only when editorially useful, e.g. narrator, explanatory question voice and attributed quote reader. Assign each role a distinct actual route in speakers; record role intent in story-role-map.md (not extra fields inside the strict route object). A quoted statement is read verbatim with attribution and a clear reading/reconstruction disclosure where needed; never impersonate a named person, invent witness testimony or pretend a synthetic expert is a real source. Keep one locale per production, measured speaker turns, actual voice synthesis and listening checks. All groups use one combined audio/timeline, not separate per-style narration. No new voices or downloads.
+
+## Production audio-envelope character activity
+
+When an original scene depicts speaking characters and measured phonemes are unavailable, use the actual combined narration and speaker identities, never invented syllable or mouth timing. After the narration stage passes, run:
+
+```text
+python scripts/audio/production_vocal_activity.py --project <project> --out visual/vocal-activity.json
+```
+
+The output folder must already exist inside the initialized project; use a new output filename for a revision. The adapter reads the actual narration-evidence.json, resolves its combined timeline and WAV, checks the run ID, audio hash, sample rate, segment IDs, speaker/voice routes, and exact sample boundaries against the combined segment metadata. It emits per-turn 20 ms RMS envelopes with source hashes. It supports explicitly declared multi-speaker narration (up to 16 identities and 300 seconds), not an unlabelled single-speaker fallback. No TTS calls, new assets, models or external services.
+
+For a Paper scene, load the generated project-local JSON into the project's authored and hash-pinned topic source (or an assembled local source module). Check the recorded timeline and narration-evidence hashes against the current files before assembly, and rebuild after any narration change. Use one `paperConstruction.vocalEnvelope(track)` function per measured track. Group tracks by their actual speaker ID, then supply a per-character `vocalActivity(t)` callback returning the active track's amplitude (zero outside its measured interval). Use actual resolved conversation turn times, and never use another actor's track. The Paper conversation helper prioritizes measured phoneme curves when present. For other native styles use only their supported motion APIs. This is approximate jaw activity, not phoneme-based lip-sync, acoustic speech review, or proof of realistic performance. Keep the ordinary preview and human gates.
+
+Development checks: `python scripts/tests/test_production_vocal_activity.py` creates temporary synthetic PCM only. No test media is bundled or retained.

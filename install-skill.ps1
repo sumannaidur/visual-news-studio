@@ -18,6 +18,8 @@ $required = @(
     'scripts\preview-motion-audit.py',
     'scripts\preview-storyboard.py',
     'scripts\audio\action_foley.py',
+    'scripts\audio\vocal_activity.py',
+    'scripts\audio\production_vocal_activity.py',
     'scripts\styles\shared\motion.js',
     'references\speech-choreography.md',
     'references\parametric-construction.md',
