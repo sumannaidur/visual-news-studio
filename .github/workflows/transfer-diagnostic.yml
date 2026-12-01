@@ -31,12 +31,12 @@ jobs:
           trap 'rm -rf "$profile"' EXIT
           timeout 30 "$VC_CHROME" --headless --disable-gpu --disable-background-networking --user-data-dir="$profile" --dump-dom about:blank
       - name: Native narrated transfer diagnostic
-        run: python3 skills/video-creator/scripts/benchmarks/run_transfer.py "$RUNNER_TEMP/transfer-diagnostic" --refined
+        run: python3 skills/video-creator/scripts/benchmarks/run_transfer.py "$RUNNER_TEMP/transfer-diagnostic" --angled
       - name: Retain diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: transfer-diagnostic-refined
+          name: transfer-diagnostic-angled
           path: |
             ${{ runner.temp }}/transfer-diagnostic/*.mp4
             ${{ runner.temp }}/transfer-diagnostic/*.json
