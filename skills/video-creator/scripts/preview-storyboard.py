@@ -82,7 +82,12 @@ def generate(video, evidence, out):
     size = width * height * 3
     # The filter script avoids platform command-line length limits.
     filterfile = out / "select.filter"
-    selector = "+".join("eq(n\\,%d)" % i for i in ids)
+    def select_expression(items):
+        if len(items) == 1:
+            return "eq(n\\,%d)" % items[0]
+        mid = len(items)//2
+        return "(" + select_expression(items[:mid]) + "+" + select_expression(items[mid:]) + ")"
+    selector = select_expression(ids)
     filterfile.write_text("select="+selector+",scale=320:320:force_original_aspect_ratio=decrease,pad=320:320:(ow-iw)/2:(oh-ih)/2:color=black,format=rgb24", encoding="ascii")
     command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", str(video), "-an",
                "-filter_threads", "1", "-filter_script:v", str(filterfile), "-vsync", "0",
