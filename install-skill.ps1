@@ -15,6 +15,8 @@ $required = @(
     'SKILL.md',
     'scripts\doctor.py',
     'scripts\render.mjs',
+    'scripts\preview-motion-audit.py',
+    'scripts\lib\preview-review.mjs',
     'scripts\preflight.mjs',
     'scripts\lib\action-checks.mjs',
     'references\action-verification.md',
