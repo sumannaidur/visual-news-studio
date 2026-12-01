@@ -27,6 +27,10 @@ Use `-Agent Codex` or `-Agent Claude` to install for only one host. The installe
 
 On other hosts use their supported complete skill installation mechanism. Check Node.js, Python, FFmpeg/FFprobe, Chromium, fonts, and the configured local narration runtime on the actual execution host. A cloud coding environment does not automatically have local narration models or WSL. No paid APIs, Blender or new model downloads are required by this change.
 
+## Experimental next-architecture slice (P0)
+
+The current package additionally contains a bounded Paper construction prototype: generated adult contours, configurable interior and rigid box, fixed-length rig and two-hand transfer with shared absolute-time action state. The original-artwork policy permits reusable parameterized construction code but not copying finished artwork. See [prototype API](skills/video-creator/references/parametric-construction.md). The numeric fixture samples 241 poses; the full native browser test and real narration benchmark remain pending. This is not a new production release or a claim of professional visual quality.
+
 ## Acceptance status
 
 Development only. The prior Antigravity V2 audit records technical production completion, but not the required visual quality. V5 native installation, full rendering, synchronized playback and artistic acceptance are not yet established. Older completed project artifacts remain unchanged. Main is the canonical skill branch; historical development commits remain in Git history.
