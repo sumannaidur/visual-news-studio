@@ -26,7 +26,7 @@ UTTERANCES = [
 
 
 def run(*args):
-    subprocess.run(list(map(str,args)), check=True, timeout=240)
+    subprocess.run(list(map(str,args)), check=True, timeout=480)
 
 
 def write(path, doc):
@@ -40,6 +40,7 @@ def sha(path):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
+    p.add_argument("--refined", action="store_true", help="waist-level side grip and closer camera, 1080x720 at 30fps")
     a=p.parse_args()
     out=a.out.resolve()
     if out.is_relative_to(SCRIPTS.parent):
@@ -71,7 +72,7 @@ def main():
     timeline={"version":1,"unit":"sample","audio":{"path":"narration.wav","sample_rate":RATE,"sample_count":offset,"sha256":sha(speech)},"records":records}
     write(out/"timeline.json",timeline)
     write(out/"diagnostic.json",{"status":"in-progress","scope":"native diagnostic only","narration":"local eSpeak English; utterance boundaries, not word or phoneme alignment","text":UTTERANCES})
-    run("node",SCRIPTS/"benchmarks/capture-transfer.mjs",out)
+    run("node",SCRIPTS/"benchmarks/capture-transfer.mjs",out,*(["--refined"] if a.refined else []))
     run(sys.executable,SCRIPTS/"preview-storyboard.py",out/"preview.mp4","--evidence",out/"preview-evidence.json","--out",out/"storyboard")
     run(sys.executable,SCRIPTS/"audio/make_procedural_assets.py",out/"assets","--music-seconds","1","--foley")
     write(out/"material-policy.json",{"version":1,"rules":[{"shot":"transfer","verb":"transfer","kind":"set-down","material":"wood","gain_db":-24}]})
@@ -82,7 +83,7 @@ def main():
     if not mix["passed"] or not mix["foley"]["events"]:
         raise RuntimeError("diagnostic mix failed")
     final=out/"benchmark-mixed.mp4"
-    write(out/"diagnostic.json",{"status":"technical-diagnostic-passed-not-reviewed","scope":"native diagnostic only","narration":"local eSpeak English; measured utterance boundaries, not word alignment","text":UTTERANCES,"seconds":offset/RATE,"video":final.name,"sha256":sha(final),"mix_checks":mix["checks"],"limitations":["No production ledger or production review","No listening or aesthetic acceptance","No Kannada runtime qualification"]})
+    write(out/"diagnostic.json",{"status":"technical-diagnostic-passed-not-reviewed","variant":"refined" if a.refined else "baseline","scope":"native diagnostic only","narration":"local eSpeak English; measured utterance boundaries, not word alignment","text":UTTERANCES,"seconds":offset/RATE,"video":final.name,"sha256":sha(final),"mix_checks":mix["checks"],"limitations":["No production ledger or production review","No listening or aesthetic acceptance","No Kannada runtime qualification"]})
     print("Playable diagnostic:",final)
 
 
