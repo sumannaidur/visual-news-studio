@@ -44,6 +44,49 @@ export function verifyMotionReview(audit,reviews,videoSha,duration){
     fail('every motion interval needs an ordered resolved observation or justified hold');
   return {status:'declared-reviewed',intervals:intervals.length};
 }
+// Review windows derive from actual speech records, not agent-selected highlights.
+// A window is a review unit, not a prescribed edit or shot length.
+export function speechReviewWindows(phrases,duration){
+  if(!Array.isArray(phrases)||!phrases.length||!Number.isFinite(duration)||duration<=0)fail('speech review needs current narration phrases');
+  const windows=[];let cursor=0;
+  const push=(start,end,phrase,text)=>{
+    if(end-start<=1e-9)return;
+    const n=Math.ceil((end-start)/4);
+    for(let i=0;i<n;i++)windows.push({start:start+(end-start)*i/n,end:i===n-1?end:start+(end-start)*(i+1)/n,phrase,text});
+  };
+  for(let i=0;i<phrases.length;i++){
+    const p=phrases[i];
+    if(!Number.isFinite(p?.start)||!Number.isFinite(p?.end)||p.start<cursor-1e-8||p.end<=p.start||p.end>duration+1e-8||!note(p.text))fail('invalid current narration phrases');
+    push(cursor,p.start,null,'');
+    push(p.start,p.end,i+1,p.text);
+    cursor=p.end;
+  }
+  push(cursor,duration,null,'');
+  return windows;
+}
+export function verifySpeechReview(review,phrases,duration){
+  const windows=speechReviewWindows(phrases,duration);
+  if(review?.version!==1||review.status!=='passed'||!Array.isArray(review.windows)||review.windows.length!==windows.length)
+    fail('speech review requires every current narration and pause window');
+  for(let i=0;i<windows.length;i++){
+    const w=windows[i],r=review.windows[i];
+    if(!r||r.phrase!==w.phrase||r.text!==w.text||!Number.isFinite(r.start)||!Number.isFinite(r.end)||
+       Math.abs(r.start-w.start)>1e-7||Math.abs(r.end-w.end)>1e-7||r.status!=='passed'||
+       !['action','comparison','evidence','continuity'].includes(r.mode)||
+       !['subject','source','alignment'].every(k=>specific(r[k])))
+      fail('speech review window '+(i+1)+' is missing, unresolved or mismatched');
+    const samples=r.samples,span=w.end-w.start;
+    if(!Array.isArray(samples)||samples.length<2||samples.length>8||
+       samples.some((s,j)=>!Number.isFinite(s?.seconds)||s.seconds<w.start-1e-8||s.seconds>=w.end||
+         (j&&s.seconds<=samples[j-1].seconds)||!specific(s.observation))||
+       samples[0].seconds>w.start+span/3||samples.at(-1).seconds<w.start+2*span/3)
+      fail('speech review window '+(i+1)+' needs observed early and late states');
+    if(r.mode==='action'&&new Set(samples.map(s=>s.observation.trim())).size<2)
+      fail('speech action window '+(i+1)+' needs distinct observed states');
+    if(r.mode!=='action'&&!specific(r.holdReason))fail('speech review window '+(i+1)+' needs a justified comparison, evidence or continuity hold');
+  }
+  return {version:1,status:'declared-reviewed',windows:windows.length,phrases:phrases.length};
+}
 async function productionPolicy(project){
   try{return JSON.parse(await readFile(resolve(project,'project.json'),'utf8')).production_policy;}
   catch(e){if(e.code==='ENOENT')return undefined;throw e;}
@@ -54,8 +97,8 @@ export async function requireProductionPreview(args){
   let manifest;
   try{manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')return;throw e;}
-  if(manifest.production_policy!==undefined&&!['preview-review-v1','preview-review-v2'].includes(manifest.production_policy))fail('unknown production review policy');
-  if(['preview-review-v1','preview-review-v2'].includes(manifest.production_policy)&&!args.window&&!args['keys-only']&&!args['validate-only']){
+  if(manifest.production_policy!==undefined&&!['preview-review-v1','preview-review-v2','preview-review-v3'].includes(manifest.production_policy))fail('unknown production review policy');
+  if(['preview-review-v1','preview-review-v2','preview-review-v3'].includes(manifest.production_policy)&&!args.window&&!args['keys-only']&&!args['validate-only']){
     if(!args.plan||!args.preflight)fail('production requires --plan and --preflight before complete sequence rendering');
     if((args.style==='flat-science'||manifest.config?.effective?.style==='flat-science')&&!args['action-checks'])fail('experimental Flat Science production requires --action-checks and matching geometry preflight');
     if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
@@ -106,13 +149,19 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     fail('preview media evidence is incomplete or not bound to reviewed video');
   const v=await file(r.video.path);
   if(v.size!==p.media.bytes||await hashFile(v.path)!==r.video.sha256)fail('reviewed preview video hash or size mismatch');
+  const policy=await productionPolicy(project);
   let motionReview=null;
-  if(await productionPolicy(project)==='preview-review-v2'||r.motionAudit!==undefined){
+  if(['preview-review-v2','preview-review-v3'].includes(policy)||r.motionAudit!==undefined){
     if(!sha(r.motionAudit?.sha256))fail('production requires a pinned motion audit');
     const {doc:audit,path:auditPath}=await json(r.motionAudit.path);
     if(await hashFile(auditPath)!==r.motionAudit.sha256)fail('motion audit hash mismatch');
     motionReview={...verifyMotionReview(audit,r.motionAudit.reviews,r.video.sha256,expected.duration),
       path:relative(root,auditPath).split(sep).join('/'),sha256:r.motionAudit.sha256};
+  }
+  let speechReview=null;
+  if(policy==='preview-review-v3'||r.speechReview!==undefined){
+    if(!same(p.phrases,expected.phrases))fail('speech review requires matching preview narration phrases');
+    speechReview=verifySpeechReview(r.speechReview,expected.phrases,expected.duration);
   }
   const rows=r.shots,joins=r.joins;
   if(!Array.isArray(rows)||rows.length!==shots.length||rows.some((s,i)=>s?.id!==shots[i].id||s.status!=='passed'||
@@ -124,7 +173,7 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
   const theme=expected.presentation?.theme;
   if(theme==='visual-news'&&p.presentation?.theme!==theme)fail('Visual News preview theme evidence mismatch');
   const editorial=theme==='visual-news'?verifyEditorialReview(r.editorial,shots):null;
-  return {schema:r.schema,version:r.version,status:'declared-passed',...(editorial?{editorial}:{}),...(motionReview?{motionReview}:{}),method:r.method,reviewer:r.reviewer,
+  return {schema:r.schema,version:r.version,status:'declared-passed',...(editorial?{editorial}:{}),...(motionReview?{motionReview}:{}),...(speechReview?{speechReview}:{}),method:r.method,reviewer:r.reviewer,
     audioReview:r.audioReview,reviewPath:relative(root,reviewPath).split(sep).join('/'),
     evidencePath:relative(root,evPath).split(sep).join('/'),videoPath:relative(root,v.path).split(sep).join('/'),
     reviewSha256:await hashFile(reviewPath),evidenceSha256:r.evidence.sha256,
