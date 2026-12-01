@@ -24,7 +24,15 @@ const angled=process.argv.includes('--angled');
 const refined=angled||process.argv.includes('--refined');
 const braced=process.argv.includes('--braced');
 if(braced&&!angled)throw Error('--braced requires --angled');
+const expressive=process.argv.includes('--expressive');
+if(expressive&&!discussion)throw Error('--expressive requires discussion');
 const topicOptions={yaw:angled?25:0,load:braced?1:0};
+if(expressive){
+ const activity=await json(join(out,'vocal-activity.json'));
+ if(activity.schema!=='video-creator.vocal-activity'||activity.version!==1||activity.audioSha256!==timeline.audio.sha256||
+  activity.tracks?.length!==rows.length||activity.tracks.some((v,i)=>v.speaker!==rows[i].speaker||v.startSample!==rows[i].start||v.endSample!==rows[i].end||v.sampleRate!==rate))throw Error('vocal activity does not match narration');
+ topicOptions.expressive=true;topicOptions.vocalActivity=activity.tracks;
+}
 const fixture=discussion?'parametric-discussion-topic.js':refined?'parametric-transfer-refined-topic.js':'parametric-transfer-topic.js';
 const topicSource=await readFile(new URL('../tests/fixtures/'+fixture,import.meta.url),'utf8');
 const fps=discussion||refined?30:12,width=discussion||refined?1080:720,height=discussion||refined?720:480,frames=Math.ceil(duration*fps),dir=join(out,'frames');
@@ -58,7 +66,7 @@ const probe=JSON.parse(run('ffprobe',['-v','error','-show_streams','-of','json',
 const v=probe.streams.find(s=>s.codec_type==='video'),a=probe.streams.find(s=>s.codec_type==='audio');
 if(v?.codec_name!=='h264'||a?.codec_name!=='aac'||Number(v.nb_frames)!==frames||v.width!==width||v.height!==height)throw Error('encoded benchmark stream mismatch');
 run('ffmpeg',['-nostdin','-v','error','-xerror','-i',video,'-f','null','-']);
-const evidence={...installed,scope:'native-diagnostic-not-production',settings:{fps,width,height,fixture,topicOptions},frames,failures:[],media:{sha256:await hash(video),video:v,audio:a},inputs:{timeline:{sha256:await hash(clockPath)},audio:{sha256:await hash(audio)},topic:{sha256:createHash('sha256').update(topicSource).digest('hex')}},repeatability:{sameFrame:true}};
+const evidence={...installed,scope:'native-diagnostic-not-production',settings:{fps,width,height,fixture,topicOptions:{yaw:topicOptions.yaw,load:topicOptions.load,expressive}},frames,failures:[],media:{sha256:await hash(video),video:v,audio:a},inputs:{timeline:{sha256:await hash(clockPath)},audio:{sha256:await hash(audio)},topic:{sha256:createHash('sha256').update(topicSource).digest('hex')},...(expressive?{vocalActivity:{sha256:await hash(join(out,'vocal-activity.json'))}}:{})},repeatability:{sameFrame:true}};
 await writeFile(join(out,'preview-evidence.json'),JSON.stringify(evidence,null,2)+'\n');
 await rm(dir,{recursive:true});
 console.log('Native Paper diagnostic: '+frames+' frames, '+duration.toFixed(3)+' s, decoded and cue-linked.');
