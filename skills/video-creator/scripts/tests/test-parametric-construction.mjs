@@ -12,7 +12,7 @@ const other=P.person({height:350,build:.85,face:1.15,skin:'#d2a17e',hair:'#533c3
 assert.notEqual(actor.draw({}),other.draw({}));
 const prop=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39'});
 const times={reach:.3,grasp:1.2,lift:2.2,travel:3.7,place:4.6,release:5.5};
-const action=P.transfer({actor,prop,root:[420,352],ground:522,from:[355,350],to:[485,305],clearance:15,times});
+const action=P.transfer({actor,prop,root:[420,337],ground:522,from:[355,350],to:[485,305],clearance:15,times});
 assert.deepEqual(action.at(0).position,[355,350]);
 assert.deepEqual(action.at(2.2).position,[355,290]);
 assert.deepEqual(action.at(6).position,[485,305]);
@@ -31,7 +31,7 @@ for(let i=0;i<=240;i++){
 }
 const first=action.draw(3);action.draw(0);assert.equal(action.draw(3),first);
 assert.notEqual(action.draw(0),first);
-assert.throws(()=>P.transfer({actor,prop,root:[420,352],ground:522,from:[355,350],to:[485,305],clearance:15,times:{...times,grasp:3}}),/ordered action/);
+assert.throws(()=>P.transfer({actor,prop,root:[420,337],ground:522,from:[355,350],to:[485,305],clearance:15,times:{...times,grasp:3}}),/ordered action/);
 console.log('Parametric construction: 241 sampled poses, fixed limb lengths, planted feet, reachable two-hand contact');
 if(process.argv.includes('--browser')){
  const topicSource=await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
