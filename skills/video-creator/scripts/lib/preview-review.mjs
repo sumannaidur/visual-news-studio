@@ -5,6 +5,25 @@ const fail=message=>{throw Object.assign(new Error(message),{code:'preview-revie
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=4000;
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Visual News review is an evidence-completeness contract, not an aesthetic classifier.
+const specific=v=>note(v)&&v.trim().length>=12&&!/^(?:pass(?:ed)?|good|ok(?:ay)?|great|done|verified|n\/?a|none|looks good|looks great|all good|no issues|placeholder|todo)[.!\s]*$/i.test(v.trim());
+export function verifyEditorialReview(editorial,shots){
+  const e=editorial, opening=e?.opening,payoff=e?.payoff;
+  if(e?.version!==1||e.status!=='passed'||opening?.status!=='passed'||payoff?.status!=='passed'||!Array.isArray(shots)||!shots.length)
+    fail('Visual News requires passed editorial opening, shot and payoff review');
+  const first=shots[0],last=shots.at(-1),span=Math.min(3,first.end-first.start);
+  if(!Number.isFinite(span)||span<=0||!Number.isFinite(first.start)||!Number.isFinite(last.start)||!Number.isFinite(last.end))fail('invalid editorial shot timing');
+  const samples=opening.samples;
+  if(!Array.isArray(samples)||samples.length<2||samples.length>8||samples.some((s,i)=>!Number.isFinite(s?.seconds)||s.seconds<first.start||s.seconds>=first.start+span||(i>0&&s.seconds<=samples[i-1].seconds)||!specific(s.observation))||samples[0].seconds>first.start+span/3||samples.at(-1).seconds<first.start+2*span/3)
+    fail('Visual News opening requires ordered observed samples spanning the first three seconds or shorter first shot');
+  if(!['audienceQuestion','stakes','visualRead','spokenHook'].every(k=>specific(opening[k])))
+    fail('Visual News opening needs specific audience, stakes, composition and narration observations');
+  if(!Array.isArray(e.shots)||e.shots.length!==shots.length||e.shots.some((s,i)=>s?.id!==shots[i].id||s.status!=='passed'||!['subject','composition','progression','accuracy'].every(k=>specific(s[k]))))
+    fail('Visual News editorial review requires ordered passed subject, composition, progression and accuracy observations for every shot');
+  if(!Number.isFinite(payoff.seconds)||payoff.seconds<last.start||payoff.seconds>=last.end||!specific(payoff.observation))
+    fail('Visual News payoff requires an observed timestamp in the last shot');
+  return {version:1,status:'declared-passed',openingSamples:samples.length,shots:e.shots.length};
+}
 // Production intent is persisted at project initialization; legacy projects and
 // window/keyframe/validation diagnostics keep their old behavior.
 export async function requireProductionPreview(args){
@@ -70,7 +89,10 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
   if(!Array.isArray(joins)||joins.length!==shots.length-1||joins.some((j,i)=>j?.from!==shots[i].id||
       j.to!==shots[i+1].id||j.status!=='passed'||!note(j.observation)))
     fail('each adjacent shot pair needs a passed continuity observation in sequence order');
-  return {schema:r.schema,version:r.version,status:'declared-passed',method:r.method,reviewer:r.reviewer,
+  const theme=expected.presentation?.theme;
+  if(theme==='visual-news'&&p.presentation?.theme!==theme)fail('Visual News preview theme evidence mismatch');
+  const editorial=theme==='visual-news'?verifyEditorialReview(r.editorial,shots):null;
+  return {schema:r.schema,version:r.version,status:'declared-passed',...(editorial?{editorial}:{}),method:r.method,reviewer:r.reviewer,
     audioReview:r.audioReview,reviewPath:relative(root,reviewPath).split(sep).join('/'),
     evidencePath:relative(root,evPath).split(sep).join('/'),videoPath:relative(root,v.path).split(sep).join('/'),
     reviewSha256:await hashFile(reviewPath),evidenceSha256:r.evidence.sha256,

@@ -1,5 +1,9 @@
 # Release notes
 
+## Audience-first Visual News — visual-news.2
+
+General multilingual channel mode; stronger opening and subject composition, connected causal storytelling and practical payoff; direct source verification. The themed full-render review now requires timestamped opening observations, per-shot subject/composition/progression/accuracy and an observed payoff, bound by existing preview hashes. Renderer retains the installed theme in final/preview evidence. No new backend, external dependency or subject artwork. Source-level contract tests are separate from native and artistic review.
+
 ## Visual News — visual-news.1
 
 General-interest news discovery, evidence/coverage checks, deeper explanatory narratives, channel presentation theme across the nine existing native backends, and a publication brief. No new backend, artwork, external dependencies or topic niche. Native integration and editorial acceptance pending.

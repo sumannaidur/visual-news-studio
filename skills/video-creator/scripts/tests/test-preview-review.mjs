@@ -3,8 +3,29 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {verifyPreviewReview,requireProductionPreview} from '../lib/preview-review.mjs';
+import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview} from '../lib/preview-review.mjs';
 import {hashFile,preflightBinding,parseArgs} from '../render.mjs';
+const editorialShots=[{id:'one',start:0,end:2},{id:'two',start:2,end:4}];
+const editorial={version:1,status:'passed',opening:{status:'passed',samples:[{seconds:0,observation:'Synthetic observation of opening subject'},{seconds:1.8,observation:'Synthetic observation of opening change'}],audienceQuestion:'Synthetic audience question',stakes:'Synthetic opening stakes',visualRead:'Synthetic focal subject hierarchy',spokenHook:'Synthetic narration timing description'},shots:editorialShots.map(s=>({id:s.id,status:'passed',subject:'Synthetic principal subject',composition:'Synthetic readable composition',progression:'Synthetic change and comparison',accuracy:'Synthetic claim and caveat comparison'})),payoff:{status:'passed',seconds:3.5,observation:'Synthetic answer to opening question'}};
+const mutations=[
+ ['missing review',()=>null],
+ ['failed status',e=>({...e,status:'failed'})],
+ ['missing opening',e=>({...e,opening:undefined})],
+ ['late opening sample',e=>({...e,opening:{...e.opening,samples:[{seconds:.9,observation:'Synthetic late starting sample'},e.opening.samples[1]]}})],
+ ['outside opening',e=>({...e,opening:{...e.opening,samples:[e.opening.samples[0],{seconds:2,observation:'Synthetic out of shot sample'}]}})],
+ ['duplicate times',e=>({...e,opening:{...e.opening,samples:[e.opening.samples[0],e.opening.samples[0]]}})],
+ ['missing opening evidence',e=>({...e,opening:{...e.opening,visualRead:''}})],
+ ['generic note',e=>({...e,opening:{...e.opening,visualRead:'looks good!!!'}})],
+ ['missing shot',e=>({...e,shots:e.shots.slice(0,1)})],
+ ['reordered shots',e=>({...e,shots:[...e.shots].reverse()})],
+ ['failed shot',e=>({...e,shots:[{...e.shots[0],status:'unreviewed'},e.shots[1]]})],
+ ['missing progression',e=>({...e,shots:[{...e.shots[0],progression:null},e.shots[1]]})],
+ ['missing payoff',e=>({...e,payoff:null})],
+ ['out of shot payoff',e=>({...e,payoff:{...e.payoff,seconds:1.9}})]
+];
+
+assert.equal(verifyEditorialReview(editorial,editorialShots).status,'declared-passed');
+for(const [name,mutate] of mutations)assert.throws(()=>verifyEditorialReview(mutate(editorial),editorialShots),/Visual News/,name);
 const project=await mkdtemp(join(tmpdir(),'vc-preview-review-'));
 try{
  const put=async(name,doc)=>{const p=join(project,name);await writeFile(p,JSON.stringify(doc));return hashFile(p);};
@@ -37,6 +58,12 @@ try{
  await assert.rejects(verify(preview,{...review,joins:[]}),/adjacent shot/);
  await assert.rejects(verify(preview,{...review,video:{...review.video,path:'../preview.mp4'}}),/inside project/);
  await assert.rejects(verify(preview,review,r=>({...r,evidence:{...r.evidence,sha256:'c'.repeat(64)}})),/hash mismatch/);
+ expected.presentation={theme:'visual-news'};
+ const themed={...preview,presentation:{theme:'visual-news'}};
+ await assert.rejects(verify(themed,review),/requires passed editorial/);
+ await assert.rejects(verify(preview,{...review,editorial}),/theme evidence mismatch/);
+ assert.equal((await verify(themed,{...review,editorial})).editorial.status,'declared-passed');
+ delete expected.presentation;
  await writeFile(join(project,'preview.mp4'),'changed bytes');
  await assert.rejects(verify(),/video hash or size/);
  await put('project.json',{production_policy:'preview-review-v1'});
@@ -51,5 +78,5 @@ try{
  await requireProductionPreview({project,scale:1,window:[0,1]});
  await put('project.json',{});
  await requireProductionPreview({project,scale:1});
- console.log('Preview review contract and production routing: 23/23 passed');
+ console.log('Preview review contract and production routing: 23 legacy checks plus 18 Visual News checks passed');
 }finally{await rm(project,{recursive:true,force:true});}
