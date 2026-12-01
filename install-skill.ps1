@@ -18,6 +18,8 @@ $required = @(
     'scripts\preview-motion-audit.py',
     'scripts\styles\shared\motion.js',
     'references\speech-choreography.md',
+    'references\parametric-construction.md',
+    'scripts\styles\paper-explainer\construction.js',
     'scripts\lib\preview-review.mjs',
     'scripts\preflight.mjs',
     'scripts\lib\action-checks.mjs',
