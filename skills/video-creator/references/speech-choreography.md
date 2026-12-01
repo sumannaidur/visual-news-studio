@@ -1,0 +1,49 @@
+# Speech-clock choreography — production technique
+
+Use this guide in creative planning and visual production for all styles. The shared browser motion script exposes `globalThis.vcChoreography` in Paper and the shared shot core (including native groups in Adaptive Hybrid). It supplies pure numeric helpers, not illustrations, templates, automatic rigs, a physics simulation or semantic alignment. All subject art is still independently authored for the current story. Read the applicable native style API; do not assume Paper dynamic SVG is available in other backends.
+
+## Direct the real scene, then animate it
+
+1. After measured narration, split speech into meaningful clauses. For each clause decide a visible starting state, actual change/relationship, result, and speech timing. Record the shot and resolved word/phrase anchors in the existing creative notes. Begin with an already recognizable subject and purposeful composition, not a blank stage awaiting reveals. For a person-centered story, design a human action in a relevant environment rather than using empty chairs or name labels as substitutes.
+2. Construct the hardest real subject first: observe reference views, write characteristic contour proportions, functional parts and visible support points, then draw the actual contours. For people define head, torso and pelvis volumes, near/far shoulder and hip axes, joint positions, hands and feet; author distinct silhouettes, clothing and facial shapes at the projected size. Use the same projected floor/seat/prop anchors for all actors and their shadows. Draw contact poses before adding decorative shading.
+3. Define a common absolute-time state function for the scene. Derive positions, articulated joint targets, machine parts, data quantities and result from shared events rather than independent reveal delays. Put meaningful movement at the relevant spoken action; do not advance effects before the cause. Use natural anticipation, contact, recovery and readable holds where appropriate. Do not add fake motion to static evidence.
+4. For environments use a coherent view, foreground/midground/background, a common light direction, actual functional objects and subject scale. Frame the relevant action prominently at phone size; use closer views when needed. Maintain identity and physical state across cuts. For abstract explanations, build the real relationship at a readable scale; avoid generic cubes, cards or decorative arrows replacing the explanation.
+5. Implement the scene and inspect actual rendered entry, intermediate and result frames, then whole playback synchronized with speech. If the hardest action looks weak, repair it before multiplying shots. Keep source/plan/preview evidence current.
+
+## Generic functions
+
+- `phase(t,start,end,easing='smooth')`: bounded progress 0–1 with smooth or linear interpolation, in absolute seconds. Use linear for quantities that should evolve linearly.
+- `state(t,start,end,from,to,easing)`: interpolate a vector of numeric channels with one shared phase. Endpoints hold. Supply your own physically justified states.
+- `ledger(initial,events,t)`: cumulative scalar value and applied event IDs. Each event is `{at,delta,id}` in nondecreasing seconds. Use for booked inventory, cost accumulation or completed discrete operations. It does not enforce physical limits or validate financial facts; define those independently.
+- `route(points)`: arc-length parameterized authored 2D polyline, returning `{length, at(u)}`; at returns x/y and tangent angle. Use the actual shared route for motion and background geometry. Smooth curves need sufficient authored intermediate points. This is not a navigation or physics engine.
+- `joint(root,target,upper,lower,bend=1)`: two fixed link lengths, returns `{reachable,joint,end}` if feasible. Explicitly returns unreachable for degenerate or impossible targets. Draw custom contours around the resulting skeleton, never stretch limbs or treat a line skeleton as finished character art. Choose bend and body pose using observed anatomy.
+- `tracks(start,end,at,{fps=15,boundaries=[]})`: samples a continuous vector function to native numeric key arrays. Explicit boundaries preserve exact key times; the result uses linear interpolation between samples. Keep vectors in the native channel order, typically [x,y,rotation,scale,opacity] for transform tracks, and use the engine's actual channel API. Do not use this continuous interpolation for discontinuous ledger events; use separate native hold keys or Paper dynamic evaluation for exact jumps. Keep track counts modest.
+
+## Native integration
+
+Within build(ctx), resolve actual authored cue IDs through `ctx.cue(id)` and shot bounds through `ctx.shot(id)`. The native visibility registration requirements still apply; calling ctx.cue alone does not create a visible action. Never copy illustrative numeric times into production.
+
+Paper permits `ctx.dynamic(id,viewBox,draw,x,y,width,layer,extra)` with draw(t) returning original SVG markup from absolute seconds. Compute common state once per draw, use it for all related contours, and keep the dynamic markup within engine limits. Other native styles use their supported motion channels, `ctx.motion.track` and native kit helpers; use sampled continuous tracks for original articulated objects, camera/position or data changes only where supported. Native data kit build/count and stroke channels remain preferable for accurately timed data and line drawing. Do not call Paper-only APIs in shared-shot styles. A style choice does not excuse missing content.
+
+Example numerical relationship (not artwork or a topic template):
+
+```js
+const C = globalThis.vcChoreography;
+const start = ctx.cue('actual-start-cue');
+const end = ctx.cue('actual-end-cue');
+const route = C.route([[0,0],[20,0],[20,10]]);
+const positionAt = t => route.at(C.phase(t,start,end,'linear'));
+// For an already-authored native object's transform track, convert the
+// authored route into the actual native translation/rotation units:
+const keys = C.tracks(start,end,t=>{
+  const p=positionAt(t);
+  return [p.x,p.y,p.angle,1,1];
+});
+// ctx.motion.track('actual-object-id',keys) only where supported.
+```
+
+For sharp corners add the actual route corner time as a sampling boundary; when a turn should be gradual author a rounded path and correct orientation rather than teleporting. For contact derive the reaching target from the same object/world coordinates as the prop and solve the joint. If unreachable, change the pose or staging. For an inventory event, compute visible occupied/free states and the associated counter from the same completed event, not disconnected animations. These are construction aids, not a substitute for designed artwork.
+
+## Limits
+
+The helpers are deterministic and lightweight, require no model downloads or paid services, and leave existing motion APIs intact. They do not automatically produce realistic human figures, facial expressions, scene art, accurate physical laws, or good film direction. Actual rendering, artistic and narration alignment acceptance require production testing. Use only verified source material and existing safety, rights and review rules.
