@@ -162,7 +162,8 @@
   };
   // Two-handed supported transfer: explicit cue times, support/hand checks,
   // one prop state and the rig's oriented grip IK. No visibility animation.
-  const transfer=({actor,prop,root,ground,from,to,clearance,times,supports=null,occludeHands=false}={})=>{
+  const transfer=({actor,prop,root,ground,from,to,clearance,times,supports=null,occludeHands=false,load=0}={})=>{
+    if(!Number.isFinite(load)||load<0||load>1)fail('load performance must be 0..1');
     const {reach,grasp,lift,travel,place,release}=times;
     if(![reach,grasp,lift,travel,place,release].every(Number.isFinite)||!(reach<grasp&&grasp<lift&&lift<travel&&travel<place&&place<release))fail('ordered action windows required');
     if(!Array.isArray(root)||!Array.isArray(from)||!Array.isArray(to)||![...root,...from,...to,ground,clearance].every(Number.isFinite)||clearance<=0)fail('invalid staging');
@@ -182,7 +183,11 @@
         if(overlap&&pos[1]+prop.height/2>s.supportY+.01)fail('prop penetrates support plane at '+t);
       }
       const weight=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
-      let pose={pelvis:{offset:[root[0]+.40*(pos[0]-root[0])*weight,root[1]]},torso:{angle:.05*(pos[0]-root[0])*weight},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:65},'right-forearm':{angle:-65}};
+      // Authored weight cue: brace before lifting, extend the legs during the lift,
+      // lower again at placement, then recover. Not a mass or force simulation.
+      const brace=t<grasp?C.phase(t,reach,grasp):t<lift?1-.70*C.phase(t,grasp,lift):t<travel?.30:t<place?.30+.50*C.phase(t,travel,place):.8*(1-C.phase(t,place,release));
+      const dip=d.thigh*.10*load*brace;
+      let pose={pelvis:{offset:[root[0]+.40*(pos[0]-root[0])*weight,root[1]+dip]},torso:{angle:(.05+.035*load*brace)*(pos[0]-root[0])*weight},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:65},'right-forearm':{angle:-65}};
       const contacts=[];
       for(const [side,s] of [['right',-1],['left',1]]){
         const foot=rig.contact(pose,{side,limb:'leg',target:[root[0]+s*d.hip*1.18,ground],angle:0,bend:s});
@@ -196,8 +201,8 @@
       const gaze=Math.max(-1,Math.min(1,(pos[0]-root[0])/65))*weight;
       pose.head={angle:-pose.torso.angle*.60+gaze*8};
       const grip=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
-      const effort=weight*(.35+.45*Math.sin(Math.PI*C.phase(t,grasp,lift)));
-      return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,expression:{gaze,effort,blink:0,grip},footY:ground};
+      const effort=Math.min(1,weight*(.35+.45*Math.sin(Math.PI*C.phase(t,grasp,lift)))+.2*load*brace);
+      return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,brace:load*brace,pelvisDip:dip,expression:{gaze,effort,blink:0,grip},footY:ground};
     };
     return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{
       const s=at(t),body=actor.body(s.pose,s.expression),hands=actor.hands(s.pose,s.expression),box=prop.draw(s.position);
