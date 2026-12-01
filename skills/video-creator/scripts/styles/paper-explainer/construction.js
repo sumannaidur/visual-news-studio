@@ -276,28 +276,32 @@
     }
     return {pose,support:{x,seatY,ground,seatWidth}};
   };
-  // Two separately generated identities retain their seats during authored
+  // Two to six separately generated identities retain their seats during authored
   // turns. Only actual timed phoneme curves may drive mouth animation.
   const conversation=({people,turns,start,end}={})=>{
-    if(!Array.isArray(people)||people.length!==2||!Array.isArray(turns)||!turns.length||
+    if(!Array.isArray(people)||people.length<2||people.length>6||!Array.isArray(turns)||!turns.length||
       ![start,end].every(Number.isFinite)||start<0||end<=start)fail('invalid conversation');
     const ids=new Set(people.map(p=>p.id));
-    if(ids.size!==2||people.some(p=>typeof p.id!=='string'||!p.actor?.rig||!p.seat?.pose||!p.seat?.support||
+    if(ids.size!==people.length||people.some(p=>typeof p.id!=='string'||!p.id||!p.actor?.rig||!p.seat?.pose||!p.seat?.support||
       (p.speech!==undefined&&typeof p.speech.at!=='function')))fail('invalid conversation cast');
+    if(new Set(people.map(p=>p.seat.support.x)).size!==people.length)fail('conversation seats must have distinct horizontal positions');
+    const byId=new Map(people.map(p=>[p.id,p]));
     let prev=start;
     for(const w of turns){
-      if(!ids.has(w.speaker)||![w.start,w.end].every(Number.isFinite)||w.start<prev||w.end<=w.start||w.end>end)fail('invalid conversation turn');
+      if(!ids.has(w.speaker)||(people.length>2&&(!ids.has(w.addressee)||w.addressee===w.speaker))||(w.addressee!==undefined&&(!ids.has(w.addressee)||w.addressee===w.speaker))||![w.start,w.end].every(Number.isFinite)||w.start<prev||w.end<=w.start||w.end>end)fail('invalid conversation turn');
       prev=w.end;
     }
     const at=t=>{
       if(!Number.isFinite(t))fail('invalid conversation time');
-      const turn=turns.find(w=>t>=w.start&&t<w.end);
+      const turn=turns.find(w=>t>=w.start&&t<w.end),latest=[...turns].reverse().find(w=>w.start<=t)??turns[0];
+      const look=(p,w)=>{const other=p.id===w.speaker?(byId.get(w.addressee)??people.find(q=>q.id!==p.id)):byId.get(w.speaker);return Math.sign(other.seat.support.x-p.seat.support.x)*.8;};
       return people.map((p,i)=>{
-        const active=turn?.speaker===p.id,other=people[1-i],gaze=Math.sign(other.seat.support.x-p.seat.support.x)*.8;
+        const active=turn?.speaker===p.id,target=look(p,latest),index=turns.indexOf(latest),previous=index>0?look(p,turns[index-1]):target;
+        const gaze=previous+(target-previous)*C.phase(t,latest.start,latest.start+Math.min(.25,(latest.end-latest.start)*.25));
         const u=active?(t-turn.start)/(turn.end-turn.start):0,gesture=active?Math.sin(Math.PI*u)**2:0;
         const pose={...p.seat.pose,head:{angle:gaze*(3+2*gesture)},torso:{angle:gaze*2*gesture}};
         // One modest explanatory gesture directed toward the listener.
-        const side=gaze>0?'left':'right',sign=gaze>0?1:-1;
+        const side=target>0?'left':'right',sign=target>0?1:-1;
         pose[side+'-upper-arm']={angle:-sign*(12+26*gesture)};
         pose[side+'-forearm']={angle:sign*(48+12*gesture)};
         const speech=active&&p.speech?p.speech.at(t):{};
@@ -348,7 +352,7 @@
       if(Math.abs(m.displacement-params.distance)>.01||Math.abs(final.speed)>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01)
         fail('walk state measurement failed');
     }else if(verb==='conversation'){
-      m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;
+      m.cast=params.people.length;m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;
       for(const t of samples){
         const states=action.at(t);
         if(states.filter(s=>s.active).length>1)fail('overlapping speaker state');
