@@ -29,7 +29,7 @@ On other hosts use their supported complete skill installation mechanism. Check 
 
 ## Experimental next-architecture slice (P0)
 
-The current package additionally contains a bounded Paper construction prototype: generated adult contours, configurable interior and rigid box, fixed-length rig and two-hand transfer with shared absolute-time action state. The original-artwork policy permits reusable parameterized construction code but not copying finished artwork. See [prototype API](skills/video-creator/references/parametric-construction.md). The numeric fixture samples 241 poses; the full native browser test and real narration benchmark remain pending. This is not a new production release or a claim of professional visual quality.
+The current package additionally contains a bounded Paper construction prototype: generated adult contours, configurable interior and rigid box, fixed-length rig, supported two-hand transfer, bounded lateral gait, seated two-person performance and a resolved-cue action dispatcher with shared absolute-time state. The original-artwork policy permits reusable parameterized construction code but not copying finished artwork. See [prototype API](skills/video-creator/references/parametric-construction.md). Focused source checks passed 3,897 assertions across the transfer, gait and conversation fixtures. Native browser capture, visual acceptance and a real narration benchmark remain pending. This is not a new production release or a claim of professional visual quality.
 
 ## Acceptance status
 
