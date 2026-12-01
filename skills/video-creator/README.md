@@ -8,7 +8,7 @@ The agent makes the editorial and creative decisions: research, script, art dire
 
 **V3 evaluation candidate:** not a stable release. The historical capability evidence below does not prove V3 acceptance. The original-artwork branch requires independently authored current-project visual subjects. No ready-made objects, stock characters, cross-project artwork or Blender. Verified rights-cleared authentic evidence stills are allowed through the documented Documentary route. See [practical SVG construction](references/svg-construction-method.md) and [reference index](references/reference-index.md). The historical evidence below predates this branch and is not new acceptance. Existing saved preferences are preserved; unset review mode defaults to autonomous with all review gates intact. RC.1 direct Antigravity execution was technically demonstrated; RC.2 native activation and production quality remain unverified. RC.2 adds opt-in Paper construction helpers and requires a complete reviewed preview for marked new productions. See visual-production.md. Single-style and experimental Adaptive Hybrid narration-led production are supported; narration-free delivery is not established.
 
-**Experimental action-verification development branch:** Flat Science complete production requires measured action geometry preflight; see [contract and limitations](references/action-verification.md). This is not a validated release or an automatic artistic judge. The stable svg.7 evaluation branch is separate.
+**Experimental action-verification development branch:** Flat Science complete production requires measured action geometry preflight; see [contract and limitations](references/action-verification.md). This is not a validated release or an automatic artistic judge. Historical svg.7 evaluation evidence remains in Git history.
 
 **Visual News channel profile:** discover timely news across categories, choose a verified under-covered explanatory angle, select appropriate native backends from nine styles, and use consistent full-bleed editorial typography and captions. See [channel workflow](references/visual-news.md). No new bundled artwork; the adaptive dispatcher uses native backends. Native theme and production validation pending.
 
@@ -72,7 +72,7 @@ The models are **not** included. Obtain them under their own licences and keep t
 
 ## Installation (current development candidate)
 
-Install from the current `adaptive-hybrid-dev` checkout using the repository root `install-skill.ps1` on Windows with `-Agent Codex`, `-Agent Claude` or `-Agent Both`. It backs up the existing package and checks copied file hashes. Do not use historical beta ZIP installation commands for this revision. Start a new agent session and request a video using the installed skill. On another host, install the entire package using that host's supported skill location and verify the actual narration/browser/runtime capabilities before production. Cloud coding execution does not provide the local models automatically.
+Install from the current `main` checkout using the repository root `install-skill.ps1` on Windows with `-Agent Codex`, `-Agent Claude` or `-Agent Both`. It backs up the existing package and checks copied file hashes. Do not use historical beta ZIP installation commands for this revision. Start a new agent session and request a video using the installed skill. On another host, install the entire package using that host's supported skill location and verify the actual narration/browser/runtime capabilities before production. Cloud coding execution does not provide the local models automatically.
 
 ## Runtime setup (once)
 
@@ -135,23 +135,11 @@ Each project lives outside the Skill folder and keeps a ledger (`project.json`),
 
 ## Update and uninstall
 
-Your preferences (`%APPDATA%\video-creator\`), runtime files and projects are outside the Skill folder, so these commands leave them untouched.
+Your preferences, runtime configuration, models and projects are outside the skill folder. Keep them intact.
 
-**Update** to a newer release:
+**Update:** from a trusted checkout of `main`, close active agent sessions and run the repository root installer with `-Agent Codex`, `-Agent Claude` or `-Agent Both`. The installer backs up the prior package and verifies copied files. Do not use historical release ZIPs for the current candidate.
 
-```powershell
-Remove-Item -Recurse -Force "$HOME\.claude\skills\video-creator"
-Expand-Archive video-creator-<new-version>.zip -DestinationPath $env:TEMP\vc-release -Force
-Copy-Item -Recurse "$env:TEMP\vc-release\video-creator" "$HOME\.claude\skills\video-creator"
-```
-
-**Uninstall:**
-
-```powershell
-Remove-Item -Recurse -Force "$HOME\.claude\skills\video-creator"
-```
-
-Optional: also remove the saved preferences with `Remove-Item -Recurse "$env:APPDATA\video-creator"`.
+**Uninstall:** remove only the installed `video-creator` directory for the desired host. On Windows, the user-scoped location is `$HOME\.agents\skills\video-creator` for Codex or `$HOME\.claude\skills\video-creator` for Claude Code. Project-scoped copies are separate. Do not remove the preferences/runtime directory as part of a skill uninstall.
 
 ## Troubleshooting
 
