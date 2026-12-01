@@ -1,6 +1,6 @@
 # Visual News Studio — Video Creator skill
 
-Current development candidate: `3.0.0-rc.2-adaptive-hybrid.5` on `adaptive-hybrid-dev`.
+Current development candidate: `3.0.0-rc.2-adaptive-hybrid.5` on `main`.
 
 Turn a topic into a complete original, sourced, narrated and animated MP4 with free local tools. The skill includes nine native styles, experimental multi-style dispatch on one narration timeline, original scene and character construction, speech-timed choreography, optional authenticated documentary evidence, local narration and audio mixing.
 
@@ -18,7 +18,7 @@ Turn a topic into a complete original, sourced, narrated and animated MP4 with f
 Close active sessions. From PowerShell:
 
 ```powershell
-git clone --depth 1 --branch adaptive-hybrid-dev https://github.com/sumannaidur/visual-news-studio.git visual-news-studio-v5
+git clone --depth 1 --branch main https://github.com/sumannaidur/visual-news-studio.git visual-news-studio-v5
 Set-Location visual-news-studio-v5
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-skill.ps1 -Agent Both -Check
 ```
@@ -29,6 +29,6 @@ On other hosts use their supported complete skill installation mechanism. Check 
 
 ## Acceptance status
 
-Development only. The prior Antigravity V2 audit records technical production completion, but not the required visual quality. V5 native installation, full rendering, synchronized playback and artistic acceptance are not yet established. Older completed project artifacts remain unchanged. Existing main and other development branches are not modified.
+Development only. The prior Antigravity V2 audit records technical production completion, but not the required visual quality. V5 native installation, full rendering, synchronized playback and artistic acceptance are not yet established. Older completed project artifacts remain unchanged. Main is the canonical skill branch; historical development commits remain in Git history.
 
 See [rendering and speech review](skills/video-creator/references/rendering.md#speech-review-extension-v3), [quality review](skills/video-creator/references/quality-review.md), and [speech choreography](skills/video-creator/references/speech-choreography.md).
