@@ -27,11 +27,21 @@
     const cy=-head*.51;
     parts.head=ellipse(-r*.94,cy,head*.074,head*.115,shade)+ellipse(r*.94,cy,head*.074,head*.115,skin)+path('M'+(-r)+' '+(-head*.63)+' Q'+(-r)+' '+(-head*1.04)+' 0 '+(-head)+' Q'+r+' '+(-head*1.03)+' '+r+' '+(-head*.63)+' L'+r*.88+' '+(-head*.29)+' Q'+r*.62+' -2 0 0 Q'+(-r*.65)+' -2 '+(-r*.88)+' '+(-head*.29)+'Z',skin,outline,1.1)+path('M'+r*.88+' '+(-head*.61)+' L'+r*.88+' '+(-head*.29)+' Q'+r*.62+' -2 0 0 L'+r*.42+' '+(-head*.16)+'Z',shade);
     parts.head+=path(hairstyle==='cropped'?'M'+(-r)+' '+(-head*.7)+' Q'+(-r)+' '+(-head*1.08)+' 0 '+(-head*1.04)+' Q'+r+' '+(-head*1.07)+' '+r+' '+(-head*.7)+' Q0 '+(-head*.85)+' '+(-r)+' '+(-head*.7)+'Z':'M'+(-r)+' '+(-head*.58)+' Q'+(-r*1.12)+' '+(-head*1.08)+' 0 '+(-head*1.04)+' Q'+r*1.17+' '+(-head*1.07)+' '+r+' '+(-head*.61)+' L'+r*.78+' '+(-head*.78)+' Q'+(hairstyle==='swept'?r*.55:0)+' '+(-head*.66)+' '+(-r*.61)+' '+(-head*.85)+'Z',hair);
-    for(const sign of [-1,1]){
-      const x=sign*r*.45;
-      parts.head+=path('M'+(x-r*.19)+' '+(-head*.58)+' Q'+x+' '+(-head*.63)+' '+(x+r*.19)+' '+(-head*.58),'none',hair,1.45)+ellipse(x,-head*.49,r*.17,head*.043,'#f7eee1')+ellipse(x+sign*.4,-head*.49,r*.072,head*.039,'#30363a');
-    }
-    parts.head+=path('M0 '+(-head*.49)+' L'+r*.1+' '+(-head*.34)+' L'+(-r*.08)+' '+(-head*.32),'none',shade,1.3)+path('M'+(-r*.29)+' '+(-head*.22)+' Q0 '+(-head*.18)+' '+r*.29+' '+(-head*.22),'none','#75453b',1.4);
+    const headBase=parts.head;
+    const faceAt=({gaze=0,effort=0,blink=0}={})=>{
+      if(![gaze,effort,blink].every(Number.isFinite)||Math.abs(gaze)>1||effort<0||effort>1||blink<0||blink>1)fail('face channel out of range');
+      let out=headBase;
+      for(const sign of [-1,1]){
+        const x=sign*r*.45,y=-head*.49+effort*head*.025,brow=-head*.58;
+        out+=path('M'+(x-r*.19)+' '+(brow-sign*effort*head*.035)+' Q'+x+' '+(brow-head*.045)+' '+(x+r*.19)+' '+(brow+sign*effort*head*.035),'none',hair,1.35);
+        if(blink>.85)out+=line([x-r*.16,y],[x+r*.16,y],shade,1.4);
+        else {const ry=head*.042*(1-blink)*(1-.2*effort);out+=ellipse(x,y,r*.17,ry,'#f7eee1')+ellipse(x+gaze*r*.065,y,r*.068,ry*.86,'#30363a');}
+      }
+      out+=path('M'+gaze*r*.08+' '+(-head*.49)+' L'+(r*.1+gaze*r*.08)+' '+(-head*.34)+' L'+(-r*.08+gaze*r*.08)+' '+(-head*.32),'none',shade,1.3);
+      const y=-head*.22;
+      return out+path('M'+(-r*.29)+' '+y+' Q0 '+(y+head*(.035-.055*effort))+' '+r*.29+' '+y,'none','#75453b',1.4);
+    };
+    parts.head=faceAt();
     for(const side of ['left','right']){
       const s=side==='left'?1:-1;
       parts[side+'-upper-arm']=taper(d.upperArm,w*.27,w*.19,shirt)+line([-w*.2,d.upperArm*.45],[-w*.14,d.upperArm*.82],clothShade,1.4);
@@ -43,12 +53,41 @@
       const fw=d.foot;
       parts[side+'-foot']=path('M'+(-s*fw*.37)+' -3 L'+s*fw*.44+' -3 Q'+s*fw*.83+' '+d.ankle*.4+' '+s*fw+' '+d.ankle*.72+' L'+s*fw+' '+d.ankle+' L'+(-s*fw*.37)+' '+d.ankle+'Z',shoes,outline,1.5)+line([-s*fw*.32,d.ankle-2],[s*fw*.96,d.ankle-2],'#aab0a7',1.5);
     }
-    const hands=['right-hand','left-hand'];
-    const order=['right-thigh','right-shin','right-foot','left-thigh','left-shin','left-foot','pelvis','neck','torso','right-upper-arm','right-forearm','left-upper-arm','left-forearm','head',...hands];
-    const body=Object.fromEntries(Object.entries(parts).filter(([k])=>!hands.includes(k)));
-    const handParts=Object.fromEntries(hands.map(k=>[k,parts[k]]));
-    return {rig,body:pose=>rig.draw(pose,body,order.filter(k=>!hands.includes(k))),hands:pose=>rig.draw(pose,handParts,hands),draw:pose=>rig.draw(pose,parts,order)};
+    // Continuous tailored contours tied to fixed-length bones.
+    const contour=(points,widths,fill)=>A.limbContour(points,{widths,fill,stroke:outline,strokeWidth:1.15});
+    const lerp=(p,q,u)=>p.map((v,i)=>v+(q[i]-v)*u);
+    const drawBody=(pose,expression={})=>{
+      const k=rig.evaluate(pose),scale=Math.hypot(...k.matrix('pelvis').slice(0,2));
+      const widths=xs=>xs.map(v=>v*scale);
+      let out='';
+      for(const side of ['right','left']){
+        const a=k.point(side+'-thigh',[0,0]),b=k.anchor(side+'-thigh','knee'),z=k.anchor(side+'-shin','ankle');
+        out+=contour([a,b,z],widths([hip*1.08,hip*.77,hip*.56]),side==='right'?pantsShade:trousers);
+        out+=path('M'+pt(lerp(a,b,.30))+' Q'+pt(b)+' '+pt(lerp(b,z,.78)),'none',side==='right'?trousers:pantsShade,1.4*scale);
+        out+=k.group(side+'-foot',parts[side+'-foot']);
+      }
+      for(const id of ['pelvis','neck','torso'])out+=k.group(id,parts[id]);
+      for(const side of ['right','left']){
+        const a=k.point(side+'-upper-arm',[0,0]),b=k.anchor(side+'-upper-arm','elbow'),z=k.anchor(side+'-forearm','wrist'),c=lerp(b,z,.22);
+        out+=k.group(side+'-forearm',taper(d.forearm,w*.18,w*.13,skin));
+        out+=contour([a,b,c],widths([w*.53,w*.39,w*.32]),shirt);
+        const n=[-(z[1]-b[1])/Math.hypot(z[0]-b[0],z[1]-b[1]),(z[0]-b[0])/Math.hypot(z[0]-b[0],z[1]-b[1])],cw=w*.16*scale;
+        out+=line([c[0]-n[0]*cw,c[1]-n[1]*cw],[c[0]+n[0]*cw,c[1]+n[1]*cw],clothShade,2*scale);
+      }
+      return out+k.group('head',faceAt(expression));
+    };
+    const drawHands=(pose,{grip=0}={})=>{
+      if(!Number.isFinite(grip)||grip<0||grip>1)fail('grip outside range');
+      const k=rig.evaluate(pose),a=d.hand*.27,b=d.hand;
+      return ['right','left'].map(side=>{
+        const s=side==='right'?1:-1,end=b*(.94-.19*grip);
+        const palm=path('M'+(-a)+' 0 Q'+(-a*1.10)+' '+b*.25+' '+(-a*.96)+' '+end*.78+' Q'+(-a*.7)+' '+end+' '+a*.52+' '+end+' L'+a*.89+' '+b*.51+' Q'+a*(1.7-.3*grip)+' '+b*.32+' '+a*.95+' '+b*.18+' L'+a*.65+' 0Z',skin,outline,1);
+        return k.group(side+'-hand','<g transform="scale('+s+' 1)">'+palm+line([-a*.3,b*.50],[a*.5,b*.53],shade,.85)+line([-a*.22,end*.83],[a*.42,end*.86],shade,.8)+'</g>');
+      }).join('');
+    };
+    return {rig,body:drawBody,hands:drawHands,draw:(pose,expression={})=>drawBody(pose,expression)+drawHands(pose,expression)};
   };
+
   // A perspective interior shell; all content, equipment and layout supplied by caller.
   const interior=({width,height,floorY,vanishing=[width*.52,height*.32],wall,floor,trim,window=null}={})=>{
     [width,height,floorY].forEach(positive);[wall,floor,trim].forEach(color);
@@ -75,7 +114,7 @@
     const at=t=>{
       const pos=t<grasp?from.slice():t<lift?C.state(t,grasp,lift,from,[from[0],top]):t<travel?C.state(t,lift,travel,[from[0],top],[to[0],top]):t<place?C.state(t,travel,place,[to[0],top],to):to.slice();
       const weight=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
-      let pose={pelvis:{offset:[root[0]+.60*(pos[0]-root[0])*weight,root[1]+8*weight]},torso:{angle:.21*(pos[0]-root[0])*weight},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:65},'right-forearm':{angle:-65}};
+      let pose={pelvis:{offset:[root[0]+.40*(pos[0]-root[0])*weight,root[1]]},torso:{angle:.05*(pos[0]-root[0])*weight},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:65},'right-forearm':{angle:-65}};
       const contacts=[];
       for(const [side,s] of [['right',-1],['left',1]]){
         const foot=rig.contact(pose,{side,limb:'leg',target:[root[0]+s*d.hip*1.18,ground],angle:0,bend:s});
@@ -86,9 +125,13 @@
         if(!hand.reachable||hand.error>.01)fail('unreachable grip at '+t);
         pose=hand.pose;contacts.push({side,target,actual:hand.endpoint,error:hand.targetError});
       }
-      return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,footY:ground};
+      const gaze=Math.max(-1,Math.min(1,(pos[0]-root[0])/65))*weight;
+      pose.head={angle:-pose.torso.angle*.60+gaze*8};
+      const grip=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
+      const effort=weight*(.35+.45*(t>=grasp&&t<lift?1:0));
+      return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,expression:{gaze,effort,blink:0,grip},footY:ground};
     };
-    return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{const s=at(t);return actor.body(s.pose)+prop.draw(s.position)+actor.hands(s.pose)}};
+    return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{const s=at(t);return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression)}};
   };
   globalThis.paperConstruction={version:1,person,interior,boxProp,transfer};
 })();
