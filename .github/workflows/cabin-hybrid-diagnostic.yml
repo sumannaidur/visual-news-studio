@@ -1,0 +1,67 @@
+name: Human, explanatory and documentary hybrid diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cabin-hybrid-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check free local tools
+        timeout-minutes: 8
+        run: |
+          node --version
+          python3 --version
+          command -v google-chrome
+          google-chrome --version
+          echo "VC_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          packages=()
+          if ! command -v espeak && ! command -v espeak-ng; then packages+=(espeak-ng); fi
+          if ! command -v ffmpeg || ! command -v ffprobe; then packages+=(ffmpeg); fi
+          if (( ${#packages[@]} )); then
+            # Missing FFmpeg can require 68 MB and many dependencies. Bound the
+            # full install, but do not confuse a slow mirror with renderer failure.
+            export DEBIAN_FRONTEND=noninteractive
+            if ! sudo env DEBIAN_FRONTEND=noninteractive timeout 240 apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends "${packages[@]}"; then
+              sudo env DEBIAN_FRONTEND=noninteractive timeout 60 apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update -qq
+              sudo env DEBIAN_FRONTEND=noninteractive timeout 240 apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends "${packages[@]}"
+            fi
+          fi
+          (command -v espeak || command -v espeak-ng)
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+      - name: Check native browser startup
+        run: |
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          timeout 30 "$VC_CHROME" --headless --disable-gpu --disable-background-networking --user-data-dir="$profile" --dump-dom about:blank
+      - name: Validate hybrid routing and illustration
+        run: node skills/video-creator/scripts/tests/test-adaptive-hybrid.mjs
+      - name: Retrieve reviewed original and check hash
+        timeout-minutes: 2
+        run: timeout 75 python3 skills/video-creator/scripts/benchmarks/prepare_cabin_evidence.py "$RUNNER_TEMP/cabin-source"
+      - name: Native three-style hybrid
+        timeout-minutes: 6
+        run: python3 skills/video-creator/scripts/benchmarks/run_hybrid.py "$RUNNER_TEMP/hybrid-diagnostic" --cabin "$RUNNER_TEMP/cabin-source"
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: human-explanation-documentary-hybrid
+          path: |
+            ${{ runner.temp }}/hybrid-diagnostic/*.mp4
+            ${{ runner.temp }}/hybrid-diagnostic/*.json
+            ${{ runner.temp }}/hybrid-diagnostic/*.js
+            ${{ runner.temp }}/hybrid-diagnostic/storyboard/
+            ${{ runner.temp }}/hybrid-diagnostic/evidence/
+          if-no-files-found: warn
+          retention-days: 7
