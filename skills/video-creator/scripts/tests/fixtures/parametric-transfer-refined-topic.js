@@ -6,7 +6,7 @@ globalThis.paperTopic={
   css:'.piece-art{filter:none}',
   build(ctx){
     const P=globalThis.paperConstruction;
-    const actor=P.person({height:390,build:1,face:.99,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',hairstyle:'swept'});
+    const actor=P.person({height:390,build:1,face:.99,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',hairstyle:'swept',yaw:globalThis.paperTopicOptions?.yaw??0});
     const prop=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39',gripAngle:70});
     // Synthetic timing fixture: six explicit, resolved speech anchors.
     const anchors=Object.fromEntries(['reach','grasp','lift','travel','place','release'].map(id=>[id,id]));
