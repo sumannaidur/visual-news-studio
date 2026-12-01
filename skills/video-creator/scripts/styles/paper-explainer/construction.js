@@ -28,8 +28,8 @@
     parts.head=ellipse(-r*.94,cy,head*.074,head*.115,shade)+ellipse(r*.94,cy,head*.074,head*.115,skin)+path('M'+(-r)+' '+(-head*.63)+' Q'+(-r)+' '+(-head*1.04)+' 0 '+(-head)+' Q'+r+' '+(-head*1.03)+' '+r+' '+(-head*.63)+' L'+r*.88+' '+(-head*.29)+' Q'+r*.62+' -2 0 0 Q'+(-r*.65)+' -2 '+(-r*.88)+' '+(-head*.29)+'Z',skin,outline,1.1)+path('M'+r*.88+' '+(-head*.61)+' L'+r*.88+' '+(-head*.29)+' Q'+r*.62+' -2 0 0 L'+r*.42+' '+(-head*.16)+'Z',shade);
     parts.head+=path(hairstyle==='cropped'?'M'+(-r)+' '+(-head*.7)+' Q'+(-r)+' '+(-head*1.08)+' 0 '+(-head*1.04)+' Q'+r+' '+(-head*1.07)+' '+r+' '+(-head*.7)+' Q0 '+(-head*.85)+' '+(-r)+' '+(-head*.7)+'Z':'M'+(-r)+' '+(-head*.58)+' Q'+(-r*1.12)+' '+(-head*1.08)+' 0 '+(-head*1.04)+' Q'+r*1.17+' '+(-head*1.07)+' '+r+' '+(-head*.61)+' L'+r*.78+' '+(-head*.78)+' Q'+(hairstyle==='swept'?r*.55:0)+' '+(-head*.66)+' '+(-r*.61)+' '+(-head*.85)+'Z',hair);
     const headBase=parts.head;
-    const faceAt=({gaze=0,effort=0,blink=0}={})=>{
-      if(![gaze,effort,blink].every(Number.isFinite)||Math.abs(gaze)>1||effort<0||effort>1||blink<0||blink>1)fail('face channel out of range');
+    const faceAt=({gaze=0,effort=0,blink=0,mouthOpen=0,mouthRound=0,mouthWide=0}={})=>{
+      if(![gaze,effort,blink,mouthOpen,mouthRound,mouthWide].every(Number.isFinite)||Math.abs(gaze)>1||[effort,blink,mouthOpen,mouthRound,mouthWide].some(v=>v<0||v>1))fail('face channel out of range');
       let out=headBase;
       for(const sign of [-1,1]){
         const x=sign*r*.45,y=-head*.49+effort*head*.025,brow=-head*.58;
@@ -39,6 +39,7 @@
       }
       out+=path('M'+gaze*r*.08+' '+(-head*.49)+' L'+(r*.1+gaze*r*.08)+' '+(-head*.34)+' L'+(-r*.08+gaze*r*.08)+' '+(-head*.32),'none',shade,1.3);
       const y=-head*.22;
+      if(mouthOpen>.025)return out+ellipse(0,y,r*(.22+.12*mouthWide-.08*mouthRound),head*.10*mouthOpen,'#583b35');
       return out+path('M'+(-r*.29)+' '+y+' Q0 '+(y+head*(.035-.055*effort))+' '+r*.29+' '+y,'none','#75453b',1.4);
     };
     parts.head=faceAt();
@@ -164,5 +165,101 @@
     };
     return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{const s=at(t);return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression)}};
   };
-  globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer};
+
+  // Finite, speech-anchored level-ground gait. This is near-front illustrative
+  // lateral travel, not a profile/3D locomotion renderer.
+  const walk=({actor,origin,distance,start,end,steps=4}={})=>{
+    if(!actor?.rig||!Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite)||
+      ![distance,start,end].every(Number.isFinite)||distance===0||start<0||end<=start||
+      !Number.isInteger(steps)||steps<2||steps>24||steps%2)fail('invalid walk interval or distance');
+    const span=end-start,cycles=steps/2,period=span/(cycles+.5),finish=cycles*period;
+    const brake=period*.32,settle=span-finish-brake/2;
+    const gait=A.walkCycle(actor.rig,{origin,direction:Math.sign(distance),stride:Math.abs(distance)/cycles,period,
+      heightRatio:.91,armSwing:14,stop:{at:finish,duration:brake,settle}});
+    const at=t=>{
+      if(!Number.isFinite(t))fail('invalid walk time');
+      const s=gait.at(Math.max(0,Math.min(span,t-start)));
+      const expression={gaze:Math.sign(distance)*.65,effort:.12,grip:0};
+      return {...s,expression};
+    };
+    // Contact event times derived from gait cycle, excluding initial planted feet.
+    const events=[];
+    for(let i=1;i<=steps;i++){
+      const local=i*period/2;
+      // The final contact occurs during braking: invert the existing time warp.
+      const begin=finish-brake/2;
+      const wall=local<=begin?local:begin+brake*(1-Math.sqrt(Math.max(0,1-2*(local-begin)/brake)));
+      events.push({at:start+wall,kind:'footstep',side:i%2?'right':'left'});
+    }
+    return {at,events,draw:t=>{const s=at(t);return actor.draw(s.pose,s.expression)}};
+  };
+  // Front-view seated pose on a real authored support plane. The knees are
+  // spread in this projected view; no unsupported profile/foreshortening claims.
+  const seated=({actor,x,seatY,ground,seatWidth}={})=>{
+    if(!actor?.rig||![x,seatY,ground,seatWidth].every(Number.isFinite)||seatWidth<=0||ground<=seatY)fail('invalid seat support');
+    const rig=actor.rig,d=rig.dimensions,hip=d.hip*1.4;
+    if(seatWidth<hip*2||ground-seatY<d.shin*.65||ground-seatY>(d.thigh+d.shin)*.92)fail('seat outside supported geometry');
+    let pose={pelvis:{offset:[x,seatY-17]},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:48},'right-forearm':{angle:-48}};
+    for(const [side,s] of [['right',-1],['left',1]]){
+      const foot=rig.contact(pose,{side,limb:'leg',target:[x+s*d.hip*1.7,ground],angle:0,bend:s});
+      if(!foot.reachable||foot.targetError>.01)fail('seated feet unreachable');
+      pose=foot.pose;
+    }
+    return {pose,support:{x,seatY,ground,seatWidth}};
+  };
+  // Two separately generated identities retain their seats during authored
+  // turns. Only actual timed phoneme curves may drive mouth animation.
+  const conversation=({people,turns,start,end}={})=>{
+    if(!Array.isArray(people)||people.length!==2||!Array.isArray(turns)||!turns.length||
+      ![start,end].every(Number.isFinite)||start<0||end<=start)fail('invalid conversation');
+    const ids=new Set(people.map(p=>p.id));
+    if(ids.size!==2||people.some(p=>typeof p.id!=='string'||!p.actor?.rig||!p.seat?.pose||!p.seat?.support||
+      (p.speech!==undefined&&typeof p.speech.at!=='function')))fail('invalid conversation cast');
+    let prev=start;
+    for(const w of turns){
+      if(!ids.has(w.speaker)||![w.start,w.end].every(Number.isFinite)||w.start<prev||w.end<=w.start||w.end>end)fail('invalid conversation turn');
+      prev=w.end;
+    }
+    const at=t=>{
+      if(!Number.isFinite(t))fail('invalid conversation time');
+      const turn=turns.find(w=>t>=w.start&&t<w.end);
+      return people.map((p,i)=>{
+        const active=turn?.speaker===p.id,other=people[1-i],gaze=Math.sign(other.seat.support.x-p.seat.support.x)*.8;
+        const u=active?(t-turn.start)/(turn.end-turn.start):0,gesture=active?Math.sin(Math.PI*u)**2:0;
+        const pose={...p.seat.pose,head:{angle:gaze*(active?5:3)},torso:{angle:gaze*2*gesture}};
+        // One modest explanatory gesture directed toward the listener.
+        const side=gaze>0?'left':'right',sign=gaze>0?1:-1;
+        pose[side+'-upper-arm']={angle:-sign*(12+26*gesture)};
+        pose[side+'-forearm']={angle:sign*(48+12*gesture)};
+        const speech=active&&p.speech?p.speech.at(t):{};
+        const expression={gaze,effort:active?.15:0,grip:0,mouthOpen:speech.mouthOpen??0,mouthRound:speech.mouthRound??0,mouthWide:speech.mouthWide??0};
+        return {id:p.id,active,pose,expression,lipSync:active&&p.speech?'timed-approximate':'not-animated'};
+      });
+    };
+    return {at,events:[],draw:t=>at(t).map((s,i)=>people[i].actor.draw(s.pose,s.expression)).join('')};
+  };
+  // Small explicit dispatcher: resolved cue IDs, never invented speech times.
+  // One action per invocation. Multi-action composition is not yet a scene graph.
+  const compileAction=(ctx,spec)=>{
+    if(!ctx||typeof ctx.cue!=='function'||typeof ctx.shot!=='function'||!spec||
+       typeof spec.shot!=='string'||!spec.anchors||!spec.params)fail('action needs resolved shot and cue IDs');
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end']}[spec.verb];
+    if(!keys||!shot||!Number.isFinite(shot.start)||!Number.isFinite(shot.end))fail('unsupported action or shot');
+    if(Object.keys(spec.anchors).length!==keys.length)fail('action anchor count mismatch');
+    const times={};
+    for(const k of keys){
+      const id=spec.anchors[k];
+      if(typeof id!=='string'||!id)fail('action anchor must be a resolved cue ID');
+      if(ctx.plan?.cues&&ctx.plan.cues[id]?.shot!==spec.shot)fail('action cue belongs to another shot');
+      const v=ctx.cue(id);
+      if(!Number.isFinite(v)||v<shot.start||v>shot.end)fail('action anchor outside shot');
+      times[k]=v;
+    }
+    if(keys.some((k,i)=>i&&times[k]<=times[keys[i-1]]))fail('action anchors must be increasing');
+    const {params}=spec;
+    if(spec.verb==='transfer')return transfer({...params,times});
+    if(spec.verb==='walk')return walk({...params,...times});
+    return conversation({...params,...times});
+  };
+  globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer,walk,seated,conversation,compileAction};
 })();
