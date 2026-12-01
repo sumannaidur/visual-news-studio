@@ -16,6 +16,7 @@ TURNS = [
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("out",type=Path)
+    p.add_argument('--expressive',action='store_true')
     a=p.parse_args()
     out=a.out.resolve()
     if out.is_relative_to(SCRIPTS.parent):
@@ -46,7 +47,11 @@ def main():
             pcm.unlink()
     timeline={"version":1,"unit":"sample","audio":{"path":"narration.wav","sample_rate":RATE,"sample_count":offset,"sha256":sha(speech)},"records":records}
     write(out/"timeline.json",timeline)
-    run("node",SCRIPTS/"benchmarks/capture-transfer.mjs",out,"--discussion")
+    if a.expressive:
+        sys.path.insert(0,str(SCRIPTS/"audio"))
+        from vocal_activity import extract
+        write(out/"vocal-activity.json",extract(speech,timeline))
+    run("node",SCRIPTS/"benchmarks/capture-transfer.mjs",out,"--discussion",*(["--expressive"] if a.expressive else []))
     run(sys.executable,SCRIPTS/"preview-storyboard.py",out/"preview.mp4","--evidence",out/"preview-evidence.json","--out",out/"storyboard")
     run(sys.executable,SCRIPTS/"audio/make_procedural_assets.py",out/"assets","--music-seconds","1","--ambience-seconds",str(offset/RATE+.1))
     write(out/"mix-discussion.json",{"narration":"narration.wav","manifest":"assets/assets-manifest.json","output":"mix.wav","video":{"input":"preview.mp4","output":"benchmark-mixed.mp4"},"loudness":{"integrated_lufs":-16,"true_peak_db":-1.5},"intelligibility_min_lu":12,"ambience":[{"file":"assets/room-tone.wav","gain_db":-28}]})
@@ -55,7 +60,7 @@ def main():
     if not mix["passed"]:
         raise RuntimeError("diagnostic mix failed")
     final=out/"benchmark-mixed.mp4"
-    write(out/"diagnostic.json",{"status":"technical-diagnostic-passed-not-reviewed","variant":"discussion","scope":"native diagnostic only","narration":"three local eSpeak English voice variants; measured utterance boundaries","seconds":offset/RATE,"turns":records,"video":final.name,"sha256":sha(final),"mix_checks":mix["checks"],"limitations":["No production ledger or production review","No phoneme alignment or lip-sync","No listening or aesthetic acceptance","No Kannada runtime qualification"]})
+    write(out/"diagnostic.json",{"status":"technical-diagnostic-passed-not-reviewed","variant":"discussion-expressive" if a.expressive else "discussion","scope":"native diagnostic only","narration":"three local eSpeak English voice variants; measured utterance boundaries","seconds":offset/RATE,"turns":records,"video":final.name,"sha256":sha(final),"mix_checks":mix["checks"],"limitations":["No production ledger or production review","Amplitude-only jaw movement if expressive; no phoneme alignment or lip-sync","No listening or aesthetic acceptance","No Kannada runtime qualification"]})
     print("Playable three-speaker diagnostic:",final)
 
 if __name__=="__main__":
