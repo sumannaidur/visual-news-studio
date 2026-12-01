@@ -46,7 +46,7 @@ jobs:
           timeout 30 "$VC_CHROME" --headless --disable-gpu --disable-background-networking --user-data-dir="$profile" --dump-dom about:blank
       - name: Validate hybrid routing and illustration
         run: node skills/video-creator/scripts/tests/test-adaptive-hybrid.mjs
-      - name: Native human and explanatory hybrid
+      - name: Native human and explanatory hybrid (safe-area correction)
         timeout-minutes: 6
         run: python3 skills/video-creator/scripts/benchmarks/run_hybrid.py "$RUNNER_TEMP/hybrid-diagnostic"
       - name: Retain diagnostic evidence
