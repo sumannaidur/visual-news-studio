@@ -815,6 +815,17 @@ if not any((opts.reconstruct, opts.retention_lifecycle, opts.editing_benchmark,
     for row in review["joins"]:
         row["from"] = row.pop("from_")
     write(G, review_path, review)
+    denied = gated("render/missing-motion-audit", "--preview-review", review_path)
+    check("production capture refuses missing motion audit",
+          denied.returncode != 0 and "pinned motion audit" in denied.stderr)
+    audit_path = "visual/preview-motion-audit.json"
+    scanned = py(S / "preview-motion-audit.py", G / pv_path, "--out", G / audit_path)
+    assert scanned.returncode == 0, scanned.stdout + scanned.stderr
+    audit = evidence(G / audit_path)
+    review["motionAudit"] = dict(path=audit_path, sha256=digest(G / audit_path),
+        reviews=[dict(start=v["start"], end=v["end"], disposition="justified-hold",
+                      observation="Synthetic contract test; no actual artistic review.") for v in audit["reviewIntervals"]])
+    write(G, review_path, review)
     # Change bytes in a disposable copy, never the original reviewed preview.
     bad_video = "render/preview/tampered.mp4"
     shutil.copyfile(G / pv_path, G / bad_video)
@@ -838,7 +849,7 @@ if not any((opts.reconstruct, opts.retention_lifecycle, opts.editing_benchmark,
           and pin["status"] == "declared-passed" and pin["reviewSha256"] == digest(G / review_path)
           and pin["evidenceSha256"] == digest(G / pe_path) and pin["videoSha256"] == digest(G / pv_path)
           and pin["shots"] == 2 and pin["joins"] == 1)
-    outputs = [fe_path, fv_path, review_path, pe_path, pv_path, pre,
+    outputs = [fe_path, fv_path, review_path, pe_path, pv_path, audit_path, pre,
                "captions/captions.json","captions/captions.srt","captions/captions.vtt",
                "render/final/" + fe["sourceSnapshot"]["path"]]
     def visual_complete(items):
@@ -847,6 +858,9 @@ if not any((opts.reconstruct, opts.retention_lifecycle, opts.editing_benchmark,
     refused = visual_complete([p for p in outputs if p != pv_path])
     check("visual completion refuses missing preview output ownership",
           refused.returncode != 0 and "preview-reviewed" in refused.stderr)
+    refused_audit = visual_complete([p for p in outputs if p != audit_path])
+    check("visual completion refuses missing motion audit ownership",
+          refused_audit.returncode != 0 and "preview-reviewed" in refused_audit.stderr)
     completed = visual_complete(outputs)
     assert completed.returncode == 0, completed.stderr
     write(G,"audio/mix-spec.json",{"narration":"../narration/narration.wav",
