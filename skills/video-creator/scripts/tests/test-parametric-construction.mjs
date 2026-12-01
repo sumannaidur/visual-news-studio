@@ -47,6 +47,9 @@ const walking=P.compileAction(ctx,walkSpec);
 assert.ok(Math.abs(walking.at(5).root[0]-410)<.01);
 assert.equal(walking.at(5).speed,0);
 assert.equal(walking.events.length,4);
+assert.equal(walking.measurement.scope,'generated-state-only');
+assert.ok(walking.measurement.metrics.maxPlantedDrift<.01);
+assert.ok(Math.abs(walking.measurement.metrics.displacement-150)<.01);
 assert.deepEqual(walking.at(5),walking.at(6));
 for(let i=0;i<=160;i++){
  const t=.2+i/40,s=walking.at(t);
@@ -94,6 +97,9 @@ if(process.argv.includes('--browser')){
  try{
   const result=await session.install({timeline,topicSource,plan,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
   assert.deepEqual(new Set(result.planCuesUsed),new Set(Object.keys(cues)));
+  assert.equal(result.constructionActions.length,1);
+  assert.equal(result.constructionActions[0].verb,'transfer');
+  assert.ok(result.constructionActions[0].metrics.liftHeight>0);
   const capture=async t=>{await session.seek(t);return session.capture({format:'png',scale:1});};
   const a=await capture(0),b=await capture(3),c=await capture(5.8);
   const i=process.argv.indexOf('--out');
@@ -110,6 +116,8 @@ if(process.argv.includes('--browser')){
  try{
   const installed=await ps.install({timeline:performanceTimeline,topicSource:performanceSource,plan:pplan,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
   assert.deepEqual(new Set(installed.planCuesUsed),new Set(Object.keys(pcues)));
+  assert.deepEqual(installed.constructionActions.map(x=>x.verb),['walk','conversation']);
+  assert.equal(installed.constructionActions[1].metrics.gesturingTurns,2);
   const capture=async t=>{await ps.seek(t);return ps.capture({format:'png',scale:1});};
   const samples=[.2,1.6,4.2,6.2,8.3],frames=[];
   for(const t of samples)frames.push(await capture(t));
