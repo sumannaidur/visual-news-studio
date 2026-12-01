@@ -1,6 +1,8 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: original-svg-craftsmanship. Skill version: 3.0.0-rc.2-svg.7.
+Branch: action-verification-dev. Skill version: 3.0.0-rc.2-svg.8-dev.1.
+
+**Development only:** do not replace the existing installed svg.7 until the action gate is tested on the local host. This branch adds a limited executable Flat Science geometry gate. The stable original-svg-craftsmanship branch and main are unchanged. Earlier runtime-preservation claims below refer to historical svg.7, not this development revision. See [contract](skills/video-creator/references/action-verification.md).
 
 A separate development line for agent-authored original artwork. The agent creates its own subjects, environments, objects, characters and motion for each new topic. No prebuilt object/character library, fixed visual templates or cross-project artwork imports. Existing local narration, nine native style routes, rendering, audio and QA infrastructure remain. The older asset-library direction and experiments remain on main. Technical capability is not evidence of artistic quality. The practical construction manual covers SVG contour design, projection, human posing, materials, animation and repair without supplying any finished visual assets.
 

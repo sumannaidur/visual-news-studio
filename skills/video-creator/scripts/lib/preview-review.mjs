@@ -14,6 +14,7 @@ export async function requireProductionPreview(args){
   if(manifest.production_policy!==undefined&&manifest.production_policy!=='preview-review-v1')fail('unknown production review policy');
   if(manifest.production_policy==='preview-review-v1'&&!args.window&&!args['keys-only']&&!args['validate-only']){
     if(!args.plan||!args.preflight)fail('production requires --plan and --preflight before complete sequence rendering');
+    if((args.style==='flat-science'||manifest.config?.effective?.style==='flat-science')&&!args['action-checks'])fail('experimental Flat Science production requires --action-checks and matching geometry preflight');
     if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
   }
 }

@@ -57,6 +57,10 @@ The plan and the loader are hashed into the checkpoint configuration, so a re-re
 
 Times stay integer samples; `seconds` is `sample / sample_rate`, computed once at this boundary. Backends must not re-derive or round cue times.
 
+## Experimental Flat Science action checks
+
+On this development branch, complete Flat Science production requires `--action-checks plan/action-checks.json` and matching preflight (see [action verification](action-verification.md)). Other backends do not implement this experimental contract. The action spec, shared measurement implementation and preflight runner are bound as rendering inputs. The preflight reports individual sampled measurements and failures, and a missing, failed or unsupported result is refused by the gated renderer. This is SVG bounding-box geometry only, not pixel visibility, artwork quality, physical contact or semantic truth.
+
 ## Visual preflight (`scripts/preflight.mjs`)
 
 ```

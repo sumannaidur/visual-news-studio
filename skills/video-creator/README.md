@@ -1,4 +1,4 @@
-# Video Creator: Agent Skill, 3.0.0-rc.2-svg.7
+# Video Creator: Agent Skill, 3.0.0-rc.2-svg.8-dev.1
 
 Video Creator is an Agent Skill that turns a topic into a **sourced, narrated, animated explainer video**. Everything runs with free, local, CPU-first tools; no paid service or API is required.
 
@@ -7,6 +7,8 @@ The agent makes the editorial and creative decisions: research, script, art dire
 > **Permanent quality objective:** meet or exceed professional animation references through original, topic-specific artistic direction. The V3 candidate does **not** claim that level yet; see [Known limitations](#known-limitations).
 
 **V3 evaluation candidate:** not a stable release. The historical capability evidence below does not prove V3 acceptance. The original-artwork branch requires independently authored current-project visual subjects. No ready-made objects, stock characters, imported visual assets, cross-project artwork or Blender. See [practical SVG construction](references/svg-construction-method.md) and [reference index](references/reference-index.md). The historical evidence below predates this branch and is not new acceptance. Existing saved preferences are preserved; unset review mode defaults to autonomous with all review gates intact. RC.1 direct Antigravity execution was technically demonstrated; RC.2 native activation and production quality remain unverified. RC.2 adds opt-in Paper construction helpers and requires a complete reviewed preview for marked new productions. See visual-production.md. Single-style narration remains the supported production path; mixed-style and narration-free delivery are not established.
+
+**Experimental action-verification development branch:** Flat Science complete production requires measured action geometry preflight; see [contract and limitations](references/action-verification.md). This is not a validated release or an automatic artistic judge. The stable svg.7 evaluation branch is separate.
 
 ## Contents
 

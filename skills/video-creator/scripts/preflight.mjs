@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { captionsFor, configuration, presentationFor, loadBackend, parseArgs, preflightBinding } from './render.mjs';
 import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mjs';
+import { runActionChecks } from './lib/action-checks.mjs';
 
 export const INCOMPLETE = 6;
 // Checks every backend is asked about. A backend that does not perform one gets it reported as unsupported, never passed.
@@ -39,11 +40,19 @@ export async function preflight(argv) {
   const mark = (name, status, extra = {}) => { checks[name] = {status, ...extra}; };
 
   const session = await backend.open({chrome: args.chrome, width: args.width, height: args.height, locale: args.locale, font: args.font});
-  let installed, browser = session.version, frames = 0, transitionFrames = 0, cameraRange = [Infinity, -Infinity];
+  let installed, actionGeometry, browser = session.version, frames = 0, transitionFrames = 0, cameraRange = [Infinity, -Infinity];
   try {
     installed = await session.install({timeline, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
     if (plan) checkCueUse(plan, installed.planCuesUsed);
     const fps = args.fps, total = Math.ceil(installed.duration * fps);
+    if (args['action-checks']) {
+      try {
+        const raw = await readFile(args['action-checks'], 'utf8');
+        if (Buffer.byteLength(raw) > 256*1024) throw new Error('action-checks JSON exceeds 256 KiB');
+        actionGeometry = await runActionChecks(JSON.parse(raw), plan, fps, session);
+      } catch (error) { actionGeometry = {status:'failed',reason:error.message,checks:[],samples:0}; }
+      mark('action-geometry', actionGeometry.status, {scope:'rendered-svg-bounds-proxy', samples:actionGeometry.samples, defects:actionGeometry.checks.filter(c=>c.status==='failed').length, ...(actionGeometry.reason?{reason:actionGeometry.reason}:{})});
+    }
     const record = (frame, t, shot, f) => {
       const key = `${f.type}|${f.object}|${shot}`, last = open.get(key);
       if (last && last.lastFrame === frame - 1) { last.lastFrame = frame; last.endSeconds = t; last.frames++; return; }
@@ -115,7 +124,7 @@ export async function preflight(argv) {
     ...(installed.stageGeometry ? {stageGeometry: installed.stageGeometry} : {}),
     frames: {inspected: frames, fps: args.fps, duration: installed.duration, transitionFrames, cameraZoomRange: frames ? cameraRange : null},
     comparison: {inputs, settings, browser, duration: installed.duration, shots: installed.shots ?? [], frames: Math.ceil(installed.duration * args.fps)},
-    exempt, checks, defects: defects.sort((a, b) => a.seconds - b.seconds),
+    exempt, checks, ...(actionGeometry ? {actionGeometry} : {}), defects: defects.sort((a, b) => a.seconds - b.seconds),
     wallSeconds: Math.round((performance.now() - started) / 100) / 10,
   };
   await mkdir(args.out, {recursive: true});
@@ -125,6 +134,7 @@ export async function preflight(argv) {
     ...Object.entries(checks).map(([k, c]) => `| ${k} | ${c.status} | ${c.reason ?? (c.defects !== undefined ? `${c.defects} defect(s)` : '')} |`), '',
     defects.length ? '## Defects' : 'No defects found.', '',
     ...defects.map(d => `- **${d.type}** ${d.object} in shot ${d.shot ?? '-'}: frame ${d.firstFrame}${d.lastFrame !== undefined && d.lastFrame !== d.firstFrame ? `-${d.lastFrame}` : ''} at ${d.seconds.toFixed(3)} s; ${JSON.stringify(d.evidence)}`),
+    ...(actionGeometry ? ['', '## Declared action geometry (sampled SVG bounds, not pixel/semantic proof)', ...actionGeometry.checks.map(c => `- ${c.id}: ${c.status}; ${c.observations.length} observations; ${JSON.stringify(c.failures)}`), ...(actionGeometry.reason ? [actionGeometry.reason] : [])] : []),
     '', `Exempt (not defects): ${exempt.transition} required-object frames during transitions, ${exempt.decorativeOffStage} undeclared art objects outside the stage.`];
   await writeAtomic(join(args.out, 'preflight.md'), lines.join('\n') + '\n');
   return result;

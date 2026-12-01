@@ -17,6 +17,7 @@
 //                          same checkpoint as the full render (identical frames, reused later); audio is cut to the same times
 //   --plan <resolved-plan.json>  verified resolved creative plan (project-relative); shot bounds and speech cues come from it
 //   --preflight <preflight.json>  refuse to render unless that preflight passed for exactly this configuration
+//   --action-checks <checks.json>  experimental Flat Science rendered SVG geometry contract (project-relative)
 //   --preview-review <review.json>  verify declared whole-sequence preview review before full-scale capture (opt-in)
 //   --captions <captions.json>  caption artifact from scripts/captions.py (timing, text, burn-in, line limit); --no-captions hides captions
 //   --options <json>       topic options; --chrome <path> browser; --clean-frames delete checkpoint after validated MP4
@@ -54,7 +55,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'captions', 'no-captions'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'captions', 'no-captions', 'action-checks'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -94,6 +95,10 @@ export function parseArgs(argv) {
   }
   if (args.captions !== undefined) { if (args['no-captions']) die('--captions and --no-captions are exclusive'); args.captions = at(args.captions); if (!existsSync(args.captions)) die(`Caption artifact not found: ${args.captions}`); }
   if (args.plan !== undefined) { args.plan = at(args.plan); if (!existsSync(args.plan)) die(`Resolved plan not found: ${args.plan}`); }
+  if (args['action-checks'] !== undefined) {
+    args['action-checks'] = at(args['action-checks']);
+    if (!args.plan || args.style !== 'flat-science' || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
+  }
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
   return args;
 }
@@ -200,6 +205,7 @@ export async function configuration({args, backend, audioFile, presentation = nu
     'preview-review': join(here,'lib/preview-review.mjs'),
     'prerender': join(here,'lib/prerender.mjs'),
     'resource-guard': join(here,'lib/resource-guard.mjs'),
+    ...(args['action-checks'] ? {'action-checks': args['action-checks'], 'action-preflight': join(here,'preflight.mjs')} : {}),
     ...(args.plan ? {plan: args.plan, 'plan-loader': fileURLToPath(new URL('./lib/resolved-plan.mjs', import.meta.url))} : {}),
     ...(args.captions ? {captions: args.captions, 'captions-loader': fileURLToPath(new URL('./lib/captions.mjs', import.meta.url))} : {}),
     ...Object.fromEntries(backend.sources.map(f => ['backend:' + basename(f), f]))};
@@ -221,6 +227,7 @@ export const preflightBinding = ({inputs, settings, browser}) => hash(JSON.strin
 export async function render(argv) {
   const args = parseArgs(argv);
   await requireProductionPreview(args);
+  if (args['action-checks'] && !args.preflight && !args['keys-only'] && !args['validate-only']) die('--action-checks requires matching passed --preflight for sequence rendering', 'action-checks-required');
   const elapsed = performance.now();
   let timeline;
   try { timeline = JSON.parse(await readFile(args.timeline, 'utf8')); } catch { die('Timeline is not valid JSON'); }
@@ -268,7 +275,8 @@ export async function render(argv) {
         if (pre.schema !== 'video-creator.preflight' || pre.status !== 'passed' || pre.passed !== true) die(`Preflight status is ${pre.status}; fix the defects or unsupported checks and run preflight again`, 'preflight-failed');
         const binding = preflightBinding({inputs, settings, browser: session.version});
         if (pre.binding?.sha256 !== binding) die('Preflight was run for a different topic, plan, narration, backend or configuration; run preflight again', 'preflight-stale');
-        evidence.preflight = {path: args.preflight, binding};
+        if (args['action-checks'] && (pre.checks?.['action-geometry']?.status !== 'passed' || pre.actionGeometry?.status !== 'passed' || !(pre.actionGeometry.samples > 0) || !pre.actionGeometry.checks?.length || pre.actionGeometry.checks.some(c => c.status !== 'passed'))) die('Action geometry evidence is missing or failed; rerun preflight with --action-checks', 'action-checks-failed');
+        evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
       Object.assign(evidence, await session.install({timeline, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
       if (plan) { checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source; }

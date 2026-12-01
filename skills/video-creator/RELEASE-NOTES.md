@@ -1,5 +1,9 @@
 # Release notes
 
+## Action verification — svg.8-dev.1
+
+Bounded Flat Science experimental gate: declared shot/cue coverage, sampled actual SVG bounds, camera-relative travel and width/height ratio checks; reject missing, unsupported or failed measurements before complete production renders. Keep all creative, human and publication checks separate. No artwork, external models, dependencies or engines added. Only logic cases exercised in development; full native integration/production acceptance pending.
+
 ## Content-to-scene execution — svg.7
 
 News source verification, narrative-first creative direction, observable state changes, quantitative geometry and uncertainty, native caption grouping within existing builder limits, event-linked sound and independent editorial/semantic acceptance. Shared across all nine styles, no added schema, dependencies, artwork or runtime changes. Technical preflight and human publication approval remain separate. Native production quality remains unverified.

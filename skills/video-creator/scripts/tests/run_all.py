@@ -55,6 +55,8 @@ SUITES = [
     ("test-resource-guard.mjs", "node", ["node"], None),
     ("test_source_snapshot.mjs", "node", ["node"], None),
     ("test-preview-review.mjs", "node", ["node"], None),
+    ("test-action-checks.mjs", "node", ["node"], None),
+    ("test-action-checks-browser.mjs", "browser", ["node", "browser"], None),
     ("test_asset_registry.py", "core", [], None),
     ("test_dialogue.py", "core", [], None),
     ("test_plan.py", "core", [], None), ("test_project.py", "core", [], None), ("test_mithi_timing.py", "core", [], None),

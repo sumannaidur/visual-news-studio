@@ -16,6 +16,8 @@ $required = @(
     'scripts\doctor.py',
     'scripts\render.mjs',
     'scripts\preflight.mjs',
+    'scripts\lib\action-checks.mjs',
+    'references\action-verification.md',
     'scripts\preferences.py',
     'scripts\project.py',
     'scripts\plan.py',

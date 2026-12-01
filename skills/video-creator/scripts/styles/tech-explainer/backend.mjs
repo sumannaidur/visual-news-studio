@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { findChrome, launch } from '../../lib/chrome.mjs';
 import { inspectComposition } from '../../lib/composition.mjs';
+import { measureActionDOM } from '../../lib/action-checks.mjs';
 import { inspectDom } from '../../lib/prerender.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -15,7 +16,7 @@ const BROWSER_ARGS = ['--disable-gpu'];
 // host page, kit, stylesheet and topic global, and reuses this engine, view and preflight inspection unchanged.
 // `prepare({topicOptions})` (optional, async) returns script evaluated before the topic, e.g. verified media (P017.7).
 export function createShotBackend({name, dir = here, host = 'host.html', kit = 'kit.js', styleFiles = ['tech.css'], topicGlobal = 'techTopic', label = 'Tech Explainer', prepare = null, browserArgs = BROWSER_ARGS} = {}) {
-  const core = ['engine.js', 'view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs'].map(f => join(here, f));
+  const core = ['engine.js', 'view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs', '../../lib/action-checks.mjs'].map(f => join(here, f));
   return {
   name,
   // Files whose contents can change pixels; hashed into the checkpoint configuration.
@@ -65,6 +66,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
             locale: ${JSON.stringify(locale ?? null)}, font: ${JSON.stringify(font ?? null)}${plan ? `, plan: ${JSON.stringify(plan)}` : ''}${captions ? `, captions: ${JSON.stringify(captions)}` : ''}${presentation ? `, presentation: ${JSON.stringify(presentation)}` : ''}});
           return {...result, composition: topic.composition}; })()`);
       },
+      ...(name === 'flat-science' ? {measureAction: (t, ids) => evaluate(`(() => { const state=techShots.renderAt(${Number(t)}); return {shot:state.shot, transition:state.transition, objects:(${measureActionDOM})(${JSON.stringify(ids)})}; })()`)} : {}),
       inspectComposition: spec => evaluate(`(${inspectComposition})(${JSON.stringify(spec)}, ${name === '3d-explainer'})`),
       inspectDom: (width, height) => evaluate(`(${inspectDom})(${Number(width)}, ${Number(height)})`),
       describe: () => evaluate(`({presentation: document.documentElement.dataset.presentation ?? 'framed', lang: document.documentElement.lang, captionFont: getComputedStyle(document.querySelector('footer')).fontFamily,

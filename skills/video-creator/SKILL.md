@@ -4,7 +4,7 @@ description: Create a sourced, narrated, topic-specific animated explainer video
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-svg.7
+  version: 3.0.0-rc.2-svg.8-dev.1
   status: V3 evaluation candidate; nine styles and five locale routes; original-artwork single-style speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -43,6 +43,8 @@ Use the seven existing ledger stages. Start each stage, create its actual artifa
 At any stage where earlier verified content changes, follow ledger invalidation and revalidate its dependents. Use [contextual learning](references/learning.md) only when applicable to a concrete construction or correction decision; general technique lessons are advisory, never imported artwork. Record pinned evidence when used; no obligatory registry search or lesson creation for every stage.
 
 ## Draw, inspect, repair
+
+**Experimental executable gate (Flat Science only in this branch):** read [action verification](references/action-verification.md) before detailed planning. For complete Flat Science production, create a project-local `plan/action-checks.json` after plan resolution and before drawing; declare measurable expected relative motion or proportional size where relevant, with meaningful independent subject and reference artwork IDs and frame samples. Use separate original non-plate SVG pieces for measurable subjects. Cover each resolved cue with a check or specific editorial-only review reason; at least one executable check is required. Pass `--action-checks plan/action-checks.json` to preflight and both complete renders. Repair failed measured states, not expected values, unless the underlying justified plan changes. This is a limited geometry proxy, not an automatic artistic/semantic pass; all existing reviews still apply. Other styles retain their current contracts, with no new automated action coverage. This branch is not production-validated.
 
 **All nine styles:** apply the [content-to-scene execution contract](references/creative-direction.md#content-to-scene-execution). Map essential claims and story beats to observable before/change/result (or precise comparison/evidence), source functions/geometry, narration anchors and rendered checks. Do not substitute label appearance, icon pulsing, generic card animation or decorative camera movement for the promised event. Construct numeric visuals from the stated values and consistent units/projection; mark schematic/illustrative visuals on screen and preserve truthful topology, direction and status. Check actual geometry and motion against the plan and claim ledger before passing the existing preview gate. Do not approve a scene because it renders or a cue appears. No additional ledger stages or routine checkpoints.
 
