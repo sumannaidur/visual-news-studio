@@ -1,6 +1,6 @@
 # Practical SVG construction — authoring operations
 
-Read this at creative planning and construction with original-svg-craftsmanship.md. This is a method for drawing any new subject, not a pack of shapes, objects or characters. Execute these operations on the actual production scene, adapting to the shot scale and style; do not create mandatory stand-alone worksheets or extra user checkpoints. The agent writes its own project-local geometry and artwork. No prewritten object, human outline, figure() stock character, prior project source or fixture artwork is an acceptable shortcut.
+Read this at creative planning and construction with original-svg-craftsmanship.md. This is a method for drawing any new subject, not a pack of shapes, objects or characters. Execute these operations on the actual production scene, adapting to the shot scale and style; do not create mandatory stand-alone worksheets or extra user checkpoints. The agent writes its own project-local geometry and artwork. No fixed finished object, stock figure(), prior project illustration or fixture artwork is an acceptable shortcut. Reusable parameterized construction code is permitted: generate and inspect the current project's specific geometry. The experimental Paper prototype has a limited front-view adult and supported transfer route; see [parametric construction](parametric-construction.md).
 
 ## A. From observation to geometry
 
