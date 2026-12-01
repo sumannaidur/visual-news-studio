@@ -20,7 +20,9 @@ const plan={schema:'video-creator.render-plan',version:1,duration,sample_rate:ra
 await writeFile(join(out,'diagnostic-plan.json'),JSON.stringify(plan,null,2));
 const angled=process.argv.includes('--angled');
 const refined=angled||process.argv.includes('--refined');
-const topicOptions={yaw:angled?25:0};
+const braced=process.argv.includes('--braced');
+if(braced&&!angled)throw Error('--braced requires --angled');
+const topicOptions={yaw:angled?25:0,load:braced?1:0};
 const fixture=refined?'parametric-transfer-refined-topic.js':'parametric-transfer-topic.js';
 const topicSource=await readFile(new URL('../tests/fixtures/'+fixture,import.meta.url),'utf8');
 const fps=refined?30:12,width=refined?1080:720,height=refined?720:480,frames=Math.ceil(duration*fps),dir=join(out,'frames');
