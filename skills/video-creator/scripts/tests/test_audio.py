@@ -183,6 +183,37 @@ r = py(audio / "mix_audio.py", project / "bad-foley.json")
 check("duplicate action event rejected before rendering", r.returncode != 0 and "unique" in r.stderr
       and not (project / "audio/bad-foley.wav").exists())
 
+# P0.9: compiler -> existing mixer, synthetic media only.
+with wave.open(str(narration), "rb") as source:
+    action_clock = {"audio": {"sample_rate": source.getframerate(), "sample_count": source.getnframes(), "sha256": sha(narration)}}
+action_timeline = project / "action-clock.json"
+action_timeline.write_text(json.dumps(action_clock), encoding="utf-8")
+action_evidence = project / "action-render.json"
+action_evidence.write_text(json.dumps({
+    "duration": action_clock["audio"]["sample_count"]/action_clock["audio"]["sample_rate"],
+    "failures": [], "media": {"sha256": sha(project/"preview.mp4")},
+    "inputs": {"timeline": {"sha256": sha(action_timeline)}, "audio": {"sha256": sha(narration)}},
+    "shots": [{"id": "walk", "start": 0, "end": seconds}],
+    "constructionActions": [{"shot": "walk", "verb": "walk", "status": "passed", "scope": "generated-state-only",
+        "start": 0, "end": 5, "events": [{"kind": "footstep", "at": 24001/24000}, {"kind": "footstep", "at": 96003/24000}]}]
+}), encoding="utf-8")
+action_policy = project / "action-sound.json"
+action_policy.write_text(json.dumps({"version": 1, "rules": [{"shot": "walk", "verb": "walk", "kind": "footstep", "material": "wood", "gain_db": -24}]}), encoding="utf-8")
+action_base = project / "action-base.json"
+action_base.write_text(json.dumps(only | {"output": "audio/action-mix.wav", "video": {"input": "preview.mp4", "output": "action-mixed.mp4"}}), encoding="utf-8")
+action_spec = project / "action-compiled.json"
+r = py(audio / "action_foley.py", "--video", project/"preview.mp4", "--evidence", action_evidence,
+       "--timeline", action_timeline, "--mix-spec", action_base, "--policy", action_policy, "--out", action_spec)
+check("generated action clock compiles to existing Foley contract", r.returncode == 0, err=r.stderr[-300:])
+if r.returncode == 0:
+    r = py(audio / "mix_audio.py", action_spec)
+    action_mix = json.loads((project/"audio/action-mix.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
+    check("compiled Foley passes native mix and mux with exact sample offsets",
+          r.returncode == 0 and action_mix.get("passed") and action_mix["checks"].get("video_stream_copied_unchanged")
+          and [e["start_sample"] for e in action_mix["foley"]["events"]] == [48002,192006], err=r.stderr[-300:])
+else:
+    check("compiled Foley passes native mix and mux with exact sample offsets", False)
+
 # P035.5: editable narrative score, deterministic synthesis and legacy mixer integration.
 score = {"schema": "video-creator.score", "version": 1, "seconds": 9, "sections": [
     {"start": 0, "end": 3, "intent": "curiosity", "intensity": .35, "notes": [
