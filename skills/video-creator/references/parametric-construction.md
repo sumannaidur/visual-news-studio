@@ -37,3 +37,15 @@ Use the supported Paper dynamic SVG object for the drawn state. Use `ctx.cue(id)
 `node scripts/tests/test-parametric-construction.mjs` runs the numeric fixture. Add `--browser` to exercise native Paper capture where Chromium is available. The synthetic six-second fixture exercises reach, lift, traverse, set-down and release without changing visibility. A second fixture uses separate walk and seated conversation shots. Run `node scripts/tests/test-parametric-construction.mjs --browser --out <directory>` to save actual native sample PNGs from both fixtures; this browser path has not yet been executed in development. The focused source checks passed 3,897 assertions and the second fixture generated 401 sampled SVG states. It uses synthetic cue times, not actual speech or narration. Compare rendered poses before expanding the library. Numerical contact accuracy does not establish anatomy, weight, occlusion, attractive artwork, native narration sync or artistic improvement.
 
 Use the [preview storyboard tool](rendering.md#rendered-preview-storyboards-experimental) to inspect actual rendered frames. Next: inspect native frames, improve view-dependent anatomy and material treatment, support action-to-action transitions and run a real narrated benchmark. Do not migrate the other renderers until this slice demonstrates visible benefit. Existing production gate and V5 version remain unchanged.
+
+## Native narrated diagnostic
+
+Run the bounded transfer benchmark with installed Node 22+, Chromium, FFmpeg/FFprobe, Python and eSpeak or eSpeak NG (optional diagnostic tool, not a production dependency):
+
+```powershell
+python scripts/benchmarks/run_transfer.py <new-directory-outside-skill>
+```
+
+This generates six English utterances locally, measures their PCM sample lengths, builds a diagnostic render plan from utterance boundaries, captures the existing parameterized transfer fixture at 720x480 and 12 fps through the actual Paper backend, validates decoding and seek repeatability, produces preview storyboards, compiles the wooden set-down contact and runs the existing mixer. It does not infer word or phoneme alignment. The fixture is not production artwork. Use actual production narration providers and the full ledger/gates for normal video requests.
+
+The command retains the preview MP4, mixed benchmark MP4 if mixing succeeds, storyboard, timeline, plan, source hashes, generated action evidence and mix evidence. It never labels technical success as artistic acceptance. The public repository's Native transfer diagnostic workflow provides the same bounded test with a standard GitHub runner and seven-day diagnostic artifact retention. Local execution does not install tools or download models. The full native diagnostic was submitted to run 46704050874; consult its actual result before claiming success.
