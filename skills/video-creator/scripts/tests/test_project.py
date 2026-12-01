@@ -78,7 +78,7 @@ check("existing project and in-package root are refused", code2 == 1 and "never 
 # Explicit production policy is separate from the legacy fixture.
 pc, po, pe = run("init", "--root", projects, "--topic", "Production policy fixture", "--production")
 PP = po.get("created", {}).get("project")
-check("production policy is persisted at init", pc == 0 and state(PP).get("production_policy") == "preview-review-v2")
+check("production policy is persisted at init", pc == 0 and state(PP).get("production_policy") == "preview-review-v3")
 for stage in ("research", "script", "narration", "creative-plan"):
     run("start", PP, stage)
     rc, _, er = run("complete", PP, stage, "--output", artifact(PP, stage + "/test.json", "{}"), "--evidence", evidence(PP, stage))
