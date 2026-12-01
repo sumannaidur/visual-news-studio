@@ -36,3 +36,45 @@ assert.equal(o.plate,'exact');
 assert.match(o.draw(2),/translate\(200 145\)/);
 assert.equal(o.draw(2),o.draw(2));
 console.log('Scene state, handover, contacts, speech windows, Foley timing and Paper adapter passed (structural only).');
+
+ // Reusable state tracks; no scene artwork or topic-specific outputs.
+ const s={version:1,entities:[{id:'a',asset:'unit',keys:[[0,[0,0,0,1]]],properties:{
+  amount:{kind:'number',keys:[[0,0],[1,10,'linear'],[3,30,'hold']]},
+  enabled:{kind:'boolean',keys:[[0,false],[1,true],[3,false]]},
+  mode:{kind:'enum',keys:[[0,'idle'],[2,'active']]}
+ }}]};
+ const sw=createSceneWorld(s,{duration:4});
+ assert.deepEqual(sw.at(.5).properties('a'),{amount:5,enabled:false,mode:'idle'});
+ assert.deepEqual(sw.at(1).properties('a'),{amount:10,enabled:true,mode:'idle'});
+ assert.deepEqual(sw.at(2.9).properties('a'),{amount:10,enabled:true,mode:'active'});
+ assert.deepEqual(sw.at(3).properties('a'),{amount:30,enabled:false,mode:'active'});
+ assert.deepEqual(sw.at(4).entities()[0].properties,sw.at(3).properties('a'));
+ const mutated=sw.at(1).properties('a');mutated.amount=999;
+ assert.equal(sw.at(1).properties('a').amount,10);
+ assert.deepEqual(sw.at(.5).properties('a'),{amount:5,enabled:false,mode:'idle'});
+ assert.throws(()=>sw.at(0).properties('missing'),/unknown entity/);
+ for(const channel of [{kind:'boolean',keys:[[0,false],[1,true,'linear']]},{kind:'number',keys:[[0,'bad']]},{kind:'enum',keys:[[1,'idle']]},{kind:'number',keys:[[0,0],[0,1]]}]){
+  const bad=structuredClone(s);bad.entities[0].properties.amount=channel;
+  assert.throws(()=>createSceneWorld(bad,{duration:4}),/state/);
+ }
+ const reciprocal={version:1,entities:[
+  {id:'a',asset:'unit',anchors:{p:[0,0]},keys:[[0,[0,0,0,1]]],bindings:[{from:0,to:2,target:'b',own:'p',anchor:'p'}]},
+  {id:'b',asset:'unit',anchors:{p:[0,0]},keys:[[0,[0,0,0,1]]],bindings:[{from:2,to:4,target:'a',own:'p',anchor:'p'}]}
+ ]};
+ const rw=createSceneWorld(reciprocal,{duration:4});
+ for(const t of [0,1,2,3,4])assert.deepEqual(rw.at(t).pose('a'),rw.at(t).pose('b'));
+ const overlap=structuredClone(reciprocal);overlap.entities[1].bindings[0].from=1;
+ assert.throws(()=>createSceneWorld(overlap,{duration:4}),/cycle/);
+ const jump=structuredClone(reciprocal);jump.entities[0].keys.push([2,[20,0,0,1],'hold']);
+ assert.throws(()=>createSceneWorld(jump,{duration:4}),/attachment jump/);
+ const narrow={version:1,entities:[
+  {id:'a',asset:'unit',anchors:{p:[0,0]},keys:[[0,[0,0,0,1]],[.499,[5,0,0,1],'hold'],[.5,[0,0,0,1],'hold']]},
+  {id:'b',asset:'unit',anchors:{p:[0,0]},keys:[[0,[0,0,0,1]]]}
+ ],contacts:[{id:'test',a:['a','p'],b:['b','p'],from:0,to:1,tolerance:.01}]};
+ assert.equal(createSceneWorld(narrow,{duration:1}).audit(1).status,'failed');
+ const two={...ctx,plan:{shots:[{id:'first',start:{seconds:0},end:{seconds:2}},{id:'second',start:{seconds:2},end:{seconds:4}}]}};
+ const adapted=paperSceneBuild(two,sw,{shots:{first:{entities:['a']},second:{entities:['a']}},background:()=>'<rect/>',drawers:{unit:({entity})=>'<g data-value="'+entity.properties.amount+'"/>'}});
+ assert.match(adapted.scenes['world-first'].objects[0].draw(1.9),/data-value="10"/);
+ assert.match(adapted.scenes['world-second'].objects[0].draw(2.1),/data-value="10"/);
+ assert.match(adapted.scenes['world-second'].objects[0].draw(3.1),/data-value="30"/);
+ console.log('Persistent state channels, time-local handovers and exact-key contact sampling passed.');

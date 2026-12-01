@@ -22,7 +22,7 @@ export function createSceneWorld(spec,clock){
   return Math.max(0,Math.min(duration,t));
  };
  const list=(v,max,where)=>{if(!Array.isArray(v)||v.length>max)fail('invalid '+where);return v};
- const nodes=new Map(),order=[],visiting=new Set(),done=new Set();
+ const nodes=new Map();
  const rotate=(p,a,s)=>{const r=a*Math.PI/180,c=Math.cos(r),d=Math.sin(r);return [s*(p[0]*c-p[1]*d),s*(p[0]*d+p[1]*c)]};
  const worldPoint=(p,v)=>{const r=rotate(p,v[2],v[3]);return [v[0]+r[0],v[1]+r[1]]};
  const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -32,13 +32,45 @@ export function createSceneWorld(spec,clock){
   if(out[0][0]!==0||out.some((k,i)=>i&&k[0]<=out[i-1][0]))fail('pose keys must start at zero and increase: '+label);
   return out;
  };
- const interp=(rows,t)=>{
-  let i=rows.findIndex(k=>k[0]>t);
+ const interp=(rows,t,left=false)=>{
+  let i=rows.findIndex(k=>left?k[0]>=t:k[0]>t);
   if(i<0)return rows.at(-1)[1].slice();
   if(i===0)return rows[0][1].slice();
   const a=rows[i-1],b=rows[i];let q=(t-a[0])/(b[0]-a[0]);
   q=b[2]==='hold'?0:b[2]==='smooth'?q*q*(3-2*q):q;
   return a[1].map((v,j)=>v+(b[1][j]-v)*q);
+ };
+ // Typed persistent state is independent of the camera and draw order.
+ const propertyTracks=(raw,label)=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length>32)fail('invalid state channels '+label);
+  const out=Object.create(null);
+  for(const [name,s] of Object.entries(raw)){
+   if(!id(name)||!s||!['number','boolean','enum'].includes(s.kind))fail('invalid state channel '+label+'/'+name);
+   const valid=v=>s.kind==='number'?finite(v):s.kind==='boolean'?typeof v==='boolean':typeof v==='string'&&v.length>0&&v.length<=80;
+   const keys=list(s.keys,512,'state keys').map(k=>{
+    if(!Array.isArray(k)||k.length<2||k.length>3||!valid(k[1]))fail('invalid state value '+label+'/'+name);
+    const ease=k[2]??(s.kind==='number'?'smooth':'hold');
+    if(!['smooth','linear','hold'].includes(ease)||(s.kind!=='number'&&ease!=='hold'))fail('invalid state interpolation '+label+'/'+name);
+    return [time(k[0]),k[1],ease];
+   });
+   if(!keys.length||keys[0][0]!==0||keys.some((k,i)=>i&&k[0]<=keys[i-1][0]))fail('state keys must start at zero and increase: '+label+'/'+name);
+   out[name]={kind:s.kind,keys};
+  }
+  return out;
+ };
+ const propertyAt=({kind,keys},t,left=false)=>{
+  const i=keys.findIndex(k=>left?k[0]>=t:k[0]>t);
+  if(i<0)return keys.at(-1)[1];
+  if(i===0)return keys[0][1];
+  const a=keys[i-1],b=keys[i];
+  if(kind!=='number'||b[2]==='hold')return a[1];
+  let q=(t-a[0])/(b[0]-a[0]);if(b[2]==='smooth')q=q*q*(3-2*q);
+  const v=a[1]*(1-q)+b[1]*q;if(!finite(v))fail('nonfinite state value');return v;
+ };
+ const bindingAt=(rows,t,left)=>{
+  let lo=0,hi=rows.length;
+  while(lo<hi){const m=(lo+hi)>>1;if(left?rows[m].from<t:rows[m].from<=t)lo=m+1;else hi=m}
+  const b=rows[lo-1];return b&&(left?t<=b.to:t<b.to||(t===duration&&b.to===duration))?b:null;
  };
  for(const e of list(spec.entities,128,'entities')){
   if(!e||!id(e.id)||nodes.has(e.id)||!id(e.asset)||!finite(e.depth??0))fail('invalid or duplicate entity');
@@ -51,13 +83,11 @@ export function createSceneWorld(spec,clock){
    return {from,to,target:r.target,own:r.own,anchor:r.anchor};
   });
   if(bindings.some((r,i)=>i&&r.from<bindings[i-1].to))fail('overlapping attachments '+e.id);
-  nodes.set(e.id,{id:e.id,asset:e.asset,depth:e.depth??0,anchors,keys:tracks(e.keys,e.id),bindings,speaker:e.speaker??null});
+  nodes.set(e.id,{id:e.id,asset:e.asset,depth:e.depth??0,anchors,keys:tracks(e.keys,e.id),bindings,properties:propertyTracks(e.properties??{},e.id),speaker:e.speaker??null});
  }
  if(!nodes.size)fail('no entities');
  function anchorExists(entity,name){return nodes.has(entity)&&Object.hasOwn(nodes.get(entity).anchors,name)}
  for(const n of nodes.values())for(const r of n.bindings)if(!anchorExists(n.id,r.own)||!anchorExists(r.target,r.anchor))fail('unknown attachment anchor '+n.id);
- function visit(k){if(done.has(k))return;if(visiting.has(k))fail('attachment dependency cycle');visiting.add(k);for(const r of nodes.get(k).bindings)visit(r.target);visiting.delete(k);done.add(k);order.push(k)}
- for(const k of nodes.keys())visit(k);
  const renderOrder=[...nodes.values()].sort((a,b)=>a.depth-b.depth);
  const contacts=list(spec.contacts??[],256,'contacts').map(c=>{
   if(!c||!id(c.id)||!anchorExists(c.a?.[0],c.a?.[1])||!anchorExists(c.b?.[0],c.b?.[1])||c.a[0]===c.b[0]||!finite(c.tolerance)||c.tolerance<0)fail('invalid contact');
@@ -82,28 +112,51 @@ export function createSceneWorld(spec,clock){
  function state(t,left=false){
   if(!finite(t)||t<0||t>duration)fail('invalid evaluation time');
   const poses=Object.create(null);
-  for(const k of order){
-   const n=nodes.get(k),v=interp(n.keys,t);
-   const r=n.bindings.find(b=>left?b.from<t&&t<=b.to:b.from<=t&&(t<b.to||(t===duration&&b.to===duration)));
-   if(r){const q=worldPoint(nodes.get(r.target).anchors[r.anchor],poses[r.target]);const local=rotate(n.anchors[r.own],v[2],v[3]);v[0]=q[0]-local[0];v[1]=q[1]-local[1]}
-   if(!pose(v))fail('nonfinite evaluated pose '+k);poses[k]=v;
+  const visiting=new Set();
+  function solve(k){
+   if(Object.hasOwn(poses,k))return poses[k];
+   if(visiting.has(k))fail('attachment dependency cycle at '+t+' ('+k+')');
+   visiting.add(k);
+   const n=nodes.get(k),v=interp(n.keys,t,left),r=bindingAt(n.bindings,t,left);
+   if(r){const q=worldPoint(nodes.get(r.target).anchors[r.anchor],solve(r.target));const local=rotate(n.anchors[r.own],v[2],v[3]);v[0]=q[0]-local[0];v[1]=q[1]-local[1]}
+   if(!pose(v))fail('nonfinite evaluated pose '+k);
+   visiting.delete(k);poses[k]=v;return v;
   }
+  for(const k of nodes.keys())solve(k);
+  const properties=entity=>{
+   if(!nodes.has(entity))fail('unknown entity '+entity);
+   return Object.fromEntries(Object.entries(nodes.get(entity).properties).map(([name,s])=>[name,propertyAt(s,t,left)]));
+  };
   const anchor=(entity,name)=>{if(!anchorExists(entity,name))fail('unknown anchor '+entity+'/'+name);return worldPoint(nodes.get(entity).anchors[name],poses[entity])};
-  return {t,pose:entity=>{if(!nodes.has(entity))fail('unknown entity '+entity);return poses[entity].slice()},anchor,
+  return {t,properties,pose:entity=>{if(!nodes.has(entity))fail('unknown entity '+entity);return poses[entity].slice()},anchor,
    speaking:speaker=>turns.some(w=>w.speaker===speaker&&w.start<=t&&t<w.end),
-   entities:()=>renderOrder.map(n=>({id:n.id,asset:n.asset,depth:n.depth,speaker:n.speaker,pose:poses[n.id].slice(),speaking:n.speaker!==null&&turns.some(w=>w.speaker===n.speaker&&w.start<=t&&t<w.end)}))};
+   entities:()=>renderOrder.map(n=>({id:n.id,asset:n.asset,depth:n.depth,speaker:n.speaker,pose:poses[n.id].slice(),properties:properties(n.id),speaking:n.speaker!==null&&turns.some(w=>w.speaker===n.speaker&&w.start<=t&&t<w.end)}))};
  }
  // A switch cannot teleport an object. Only declared projected geometry is checked, not pixels.
  const switches=[...new Set([...nodes.values()].flatMap(n=>n.bindings.flatMap(b=>[b.from,b.to])).filter(t=>t>0&&t<duration))].sort((a,b)=>a-b);
  const tolerance=spec.switchTolerance??0.5;if(!finite(tolerance)||tolerance<0)fail('invalid switch tolerance');
- for(const t of switches){const a=state(t,true),b=state(t);for(const k of order)if(len(a.pose(k),b.pose(k))>tolerance)fail('attachment jump '+k+' at '+t)}
+ // Check both sides of each attachment boundary, including active cycles.
+ state(0);state(duration);
+ for(const t of switches){const a=state(t,true),b=state(t);for(const k of nodes.keys())if(len(a.pose(k),b.pose(k))>tolerance)fail('attachment jump '+k+' at '+t)}
+ const keyTimes=[...new Set([...nodes.values()].flatMap(n=>n.keys.map(k=>k[0])))];
+ const leftTimes=new Set([...switches,...keyTimes].filter(t=>t>0));
  function audit(fps=30){
   if(!Number.isInteger(fps)||fps<1||fps>60)fail('audit fps outside 1..60');
   const rows=contacts.map(c=>({id:c.id,maxError:0,samples:0,tolerance:c.tolerance}));
-  const times=new Set([0,duration,...switches,...contacts.flatMap(c=>[c.from,c.to])]);
+  const times=new Set([0,duration,...switches,...keyTimes,...contacts.flatMap(c=>[c.from,c.to])]);
   for(let i=0;i<Math.ceil(duration*fps);i++)times.add(i/fps);
-  for(const t of [...times].sort((a,b)=>a-b)){const s=state(t);contacts.forEach((c,i)=>{if(t<c.from||t>c.to)return;const err=len(s.anchor(...c.a),s.anchor(...c.b));rows[i].samples++;rows[i].maxError=Math.max(rows[i].maxError,err)})}
-  return {status:rows.every(r=>r.samples&&r.maxError<=r.tolerance)?'passed':'failed',fps,samples:times.size,contacts:rows,limitation:'authored 2D anchors only; inspect actual contours, occlusion and contact in rendered motion'};
+  for(const t of [...times].sort((a,b)=>a-b)){
+   const states=[state(t)];
+   if(leftTimes.has(t))states.push(state(t,true));
+   contacts.forEach((c,i)=>{
+    if(t<c.from||t>c.to)return;
+    for(const [j,s] of states.entries()){
+     if(j&&t<=c.from)continue;
+     const err=len(s.anchor(...c.a),s.anchor(...c.b));rows[i].samples++;rows[i].maxError=Math.max(rows[i].maxError,err);
+    }
+   });
+  }
+  return {status:rows.every(r=>r.samples&&r.maxError<=r.tolerance)?'passed':'failed',fps,samples:times.size,contacts:rows,limitation:'sampled authored 2D anchors and one-sided pose boundaries only; inspect actual contours, occlusion and contact in rendered motion'};
  }
  function soundEvents(rate){if(!Number.isSafeInteger(rate)||rate<=0)fail('invalid sample rate');return events.map(e=>({id:e.id,sample:Math.round(e.t*rate),action:e.action,material:e.material,...(e.entity?{position:state(e.t).anchor(e.entity,e.anchor)}:{})}))}
  return {duration,at:state,audit,soundEvents};

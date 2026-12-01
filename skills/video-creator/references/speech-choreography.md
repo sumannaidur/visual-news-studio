@@ -19,6 +19,8 @@ Use this guide in creative planning and visual production for all styles. The sh
 - `joint(root,target,upper,lower,bend=1)`: two fixed link lengths, returns `{reachable,joint,end}` if feasible. Explicitly returns unreachable for degenerate or impossible targets. Draw custom contours around the resulting skeleton, never stretch limbs or treat a line skeleton as finished character art. Choose bend and body pose using observed anatomy.
 - `tracks(start,end,at,{fps=15,boundaries=[]})`: samples a continuous vector function to native numeric key arrays. Explicit boundaries preserve exact key times; the result uses linear interpolation between samples. Keep vectors in the native channel order, typically [x,y,rotation,scale,opacity] for transform tracks, and use the engine's actual channel API. Do not use this continuous interpolation for discontinuous ledger events; use separate native hold keys or Paper dynamic evaluation for exact jumps. Keep track counts modest.
 
+For persistent multi-action scenes use [executable scene construction](executable-scene.md): typed state tracks and time-local attachments preserve the same entities, object state and shared clock across camera cuts. The evaluator checks declared projected anchor continuity and active attachment cycles, not realistic physics.
+
 ## Native integration
 
 Within build(ctx), resolve actual authored cue IDs through `ctx.cue(id)` and shot bounds through `ctx.shot(id)`. The native visibility registration requirements still apply; calling ctx.cue alone does not create a visible action. Never copy illustrative numeric times into production.
