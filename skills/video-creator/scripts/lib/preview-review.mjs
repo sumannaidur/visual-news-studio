@@ -24,14 +24,38 @@ export function verifyEditorialReview(editorial,shots){
     fail('Visual News payoff requires an observed timestamp in the last shot');
   return {version:1,status:'declared-passed',openingSamples:samples.length,shots:e.shots.length};
 }
+// Validate declared review coverage, not the artistic merit of movement.
+export function verifyMotionReview(audit,reviews,videoSha,duration){
+  const a=audit;
+  if(a?.schema!=='video-creator.preview-motion-audit'||a.version!==1||a.status!=='advisory-only'||
+     a.videoSha256!==videoSha||a.sampleRate!==5||!Number.isFinite(duration)||duration<=0||
+     !Number.isSafeInteger(a.comparisonCount)||a.comparisonCount<1||
+     Math.abs((a.comparisonCount+1)/5-duration)>0.41||
+     !Number.isFinite(a.lowChangeFraction)||a.lowChangeFraction<0||a.lowChangeFraction>1||
+     !Array.isArray(a.reviewIntervals))fail('motion audit is missing, invalid or stale');
+  const intervals=a.reviewIntervals;
+  if(intervals.some((v,i)=>!Number.isFinite(v?.start)||!Number.isFinite(v?.end)||
+     v.start<0||v.end>Math.min(duration+0.2,a.comparisonCount/5+0.001)||
+     v.end-v.start<1.499||(i>0&&v.start<intervals[i-1].end)))
+    fail('motion audit intervals are invalid');
+  if(!Array.isArray(reviews)||reviews.length!==intervals.length||
+     reviews.some((v,i)=>v?.start!==intervals[i].start||v.end!==intervals[i].end||
+        !['meaningful-action','justified-hold'].includes(v.disposition)||!specific(v.observation)))
+    fail('every motion interval needs an ordered resolved observation or justified hold');
+  return {status:'declared-reviewed',intervals:intervals.length};
+}
+async function productionPolicy(project){
+  try{return JSON.parse(await readFile(resolve(project,'project.json'),'utf8')).production_policy;}
+  catch(e){if(e.code==='ENOENT')return undefined;throw e;}
+}
 // Production intent is persisted at project initialization; legacy projects and
 // window/keyframe/validation diagnostics keep their old behavior.
 export async function requireProductionPreview(args){
   let manifest;
   try{manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')return;throw e;}
-  if(manifest.production_policy!==undefined&&manifest.production_policy!=='preview-review-v1')fail('unknown production review policy');
-  if(manifest.production_policy==='preview-review-v1'&&!args.window&&!args['keys-only']&&!args['validate-only']){
+  if(manifest.production_policy!==undefined&&!['preview-review-v1','preview-review-v2'].includes(manifest.production_policy))fail('unknown production review policy');
+  if(['preview-review-v1','preview-review-v2'].includes(manifest.production_policy)&&!args.window&&!args['keys-only']&&!args['validate-only']){
     if(!args.plan||!args.preflight)fail('production requires --plan and --preflight before complete sequence rendering');
     if((args.style==='flat-science'||manifest.config?.effective?.style==='flat-science')&&!args['action-checks'])fail('experimental Flat Science production requires --action-checks and matching geometry preflight');
     if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
@@ -82,6 +106,14 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     fail('preview media evidence is incomplete or not bound to reviewed video');
   const v=await file(r.video.path);
   if(v.size!==p.media.bytes||await hashFile(v.path)!==r.video.sha256)fail('reviewed preview video hash or size mismatch');
+  let motionReview=null;
+  if(await productionPolicy(project)==='preview-review-v2'||r.motionAudit!==undefined){
+    if(!sha(r.motionAudit?.sha256))fail('production requires a pinned motion audit');
+    const {doc:audit,path:auditPath}=await json(r.motionAudit.path);
+    if(await hashFile(auditPath)!==r.motionAudit.sha256)fail('motion audit hash mismatch');
+    motionReview={...verifyMotionReview(audit,r.motionAudit.reviews,r.video.sha256,expected.duration),
+      path:relative(root,auditPath).split(sep).join('/'),sha256:r.motionAudit.sha256};
+  }
   const rows=r.shots,joins=r.joins;
   if(!Array.isArray(rows)||rows.length!==shots.length||rows.some((s,i)=>s?.id!==shots[i].id||s.status!=='passed'||
       !note(s.visibleAction)||!note(s.meaning)||!note(s.observation)))
@@ -92,7 +124,7 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
   const theme=expected.presentation?.theme;
   if(theme==='visual-news'&&p.presentation?.theme!==theme)fail('Visual News preview theme evidence mismatch');
   const editorial=theme==='visual-news'?verifyEditorialReview(r.editorial,shots):null;
-  return {schema:r.schema,version:r.version,status:'declared-passed',...(editorial?{editorial}:{}),method:r.method,reviewer:r.reviewer,
+  return {schema:r.schema,version:r.version,status:'declared-passed',...(editorial?{editorial}:{}),...(motionReview?{motionReview}:{}),method:r.method,reviewer:r.reviewer,
     audioReview:r.audioReview,reviewPath:relative(root,reviewPath).split(sep).join('/'),
     evidencePath:relative(root,evPath).split(sep).join('/'),videoPath:relative(root,v.path).split(sep).join('/'),
     reviewSha256:await hashFile(reviewPath),evidenceSha256:r.evidence.sha256,
