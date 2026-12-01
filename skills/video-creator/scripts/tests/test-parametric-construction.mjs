@@ -139,6 +139,27 @@ assert.notEqual(talk.draw(.5),talk.draw(3));
 assert.equal(talk.draw(.5),talk.draw(.5));
 console.log('Resolved gait and seated conversation: 161 samples each, contact events and timed speaker isolation');
 
+const groupPeople=[220,450,680].map((x,i)=>{
+ const model=P.person({height:365,skin:['#b98059','#d2a17e','#95684d'][i],hair:'#293334',shirt:['#567f77','#826569','#4e607e'][i],trousers:'#3d505c',shoes:'#313c3e',yaw:[25,0,-25][i]});
+ return {id:'p'+i,actor:model,seat:P.seated({actor:model,x,seatY:400,ground:522,seatWidth:105})};
+});
+const groupTurns=[{speaker:'p0',addressee:'p1',start:0,end:2},{speaker:'p1',addressee:'p2',start:2,end:4},{speaker:'p2',addressee:'p0',start:4,end:6}];
+const group=P.compileAction({shot:()=>({start:0,end:6}),cue:id=>id==='s'?0:6,plan:{cues:{s:{shot:'group'},e:{shot:'group'}}}},
+ {verb:'conversation',shot:'group',anchors:{start:'s',end:'e'},params:{people:groupPeople,turns:groupTurns}});
+assert.equal(group.measurement.metrics.cast,3);
+assert.equal(group.measurement.metrics.gesturingTurns,3);
+assert.equal(group.measurement.metrics.timedSpeakerSamples,0);
+assert.throws(()=>P.conversation({people:groupPeople,turns:[{speaker:'p0',start:0,end:2}],start:0,end:6}),/invalid conversation turn/);
+assert.throws(()=>P.conversation({people:groupPeople,turns:[{speaker:'p0',addressee:'p0',start:0,end:2}],start:0,end:6}),/invalid conversation turn/);
+for(let i=0;i<=180;i++){
+ const t=i/30,s=group.at(t);
+ assert.ok(!/NaN|Infinity/.test(group.draw(t)));
+ assert.equal(s.filter(x=>x.active).length,t<6?1:0);
+ assert.ok(s.every(x=>x.expression.mouthOpen===0));
+}
+console.log('Three-person directed conversation: distinct speakers, listener focus and persistent seat support');
+
+
 if(process.argv.includes('--browser')){
  const topicSource=await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
  const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:6000,label:'Synthetic transfer benchmark.'}]};
