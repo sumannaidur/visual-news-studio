@@ -17,17 +17,21 @@ console.log('Adaptive Hybrid routing: 18/18 cases passed');
  // Fixture contract: persistent tokens, exact endpoint assignments and unmatched travellers.
  // This is authored geometry, not rendered-pixel or economic validation.
  const fixture=await readFile(new URL('./fixtures/parametric-scarcity-topic.js',import.meta.url),'utf8');
- const sandbox={techShotArt:{sym:(id,vb,markup)=>markup}};
+ const sandbox={techShotArt:{sym:(id,vb,markup)=>markup},techKit:{css:''}};
  vm.runInNewContext(fixture,sandbox);
  const tracks=new Map(),used=[];
  const topic=sandbox.techTopic;
- const scene=topic.build({P:(id,art,x,y,width,layer,extra)=>({id,art,x,y,width,layer,...extra}),
+ const scene=topic.build({safe:{left:6,right:94,top:7,bottom:90},P:(id,art,x,y,width,layer,extra)=>({id,art,x,y,width,layer,...extra}),
    plate:(id,art,layer,mode)=>({id,art,layer,mode}),motion:{key:(t,v,e)=>[t,v,e],track:(id,k)=>tracks.set(id,k)},
    cue:id=>{used.push(id);return 8.462916666666667;},shot:()=>({end:13.4})});
  const objects=scene.scenes['seat-scarcity'].objects;
  const seats=objects.filter(o=>/^seat-\d+$/.test(o.id)),tokens=objects.filter(o=>/^traveller-token-\d+$/.test(o.id));
  assert.equal(seats.length,4);assert.equal(tokens.length,6);assert.equal(tracks.size,6);
  assert.equal(used.join(','),'scarcity-start');
+ for(const label of objects.filter(o=>o.label)){
+   assert.ok(label.y>=17&&label.y<=78);
+   assert.ok(label.x-label.width/2>=6&&label.x+label.width/2<=94);
+ }
  for(const [i,t] of tokens.entries()){
    const keys=tracks.get(t.id),first=keys[0][1],last=keys.at(-1)[1];
    assert.ok(keys.every((k,j)=>!j||k[0]>keys[j-1][0]));
