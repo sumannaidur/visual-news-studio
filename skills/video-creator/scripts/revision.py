@@ -72,7 +72,7 @@ def create_revision(parent,request,proposal,authorization,destination):
             raise ValueError("upstream reuse overlaps downstream output: "+f["path"])
     if inv.inventory(parent)!=snap:
         raise ValueError("parent changed before creation")
-    created=ledger.main(["init","--root",str(destination),"--topic-file",str(parent/topic["path"])]+(["--production"] if data.get("production_policy")=="preview-review-v1" else []))["created"]
+    created=ledger.main(["init","--root",str(destination),"--topic-file",str(parent/topic["path"])]+(["--production"] if data.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3") else []))["created"]
     child=Path(created["project"])
     try:
         if child.is_relative_to(parent) or child==parent:
