@@ -13,25 +13,27 @@ if(await hash(audio)!==timeline.audio.sha256)throw Error('narration hash mismatc
 const {sample_rate:rate,sample_count:count}=timeline.audio,duration=count/rate;
 if(!(duration>0&&duration<=30))throw Error('bounded benchmark duration must be 0..30 seconds');
 const rows=timeline.records.filter(r=>r.kind==='phrase');
-const names=['reach','grasp','lift','travel','place','release'];
-if(rows.length!==names.length)throw Error('expected six measured utterances');
-const cues=Object.fromEntries(names.map((id,i)=>[id,{id,shot:'transfer',object:'world',action:id,sample:rows[i].start,seconds:rows[i].start/rate,timing_source:'measured-utterance-boundary'}]));
-const plan={schema:'video-creator.render-plan',version:1,duration,sample_rate:rate,sample_count:count,shots:[{id:'transfer',start:{seconds:0,sample:0},end:{seconds:duration,sample:count},cues:names,camera:[]}],cues};
+const discussion=process.argv.includes('--discussion');
+const shot=discussion?'discussion':'transfer',object=discussion?'discussion-world':'world';
+const names=discussion?['discussion-start','adviser-start','companion-start','discussion-end']:['reach','grasp','lift','travel','place','release'];
+if(rows.length!==(discussion?3:6))throw Error('unexpected number of measured utterances');
+const cues=Object.fromEntries(names.map((id,i)=>{const sample=discussion&&i===3?count:rows[i].start;return [id,{id,shot,object,action:id,sample,seconds:sample/rate,timing_source:'measured-utterance-boundary'}]}));
+const plan={schema:'video-creator.render-plan',version:1,duration,sample_rate:rate,sample_count:count,shots:[{id:shot,start:{seconds:0,sample:0},end:{seconds:duration,sample:count},cues:names,camera:[]}],cues};
 await writeFile(join(out,'diagnostic-plan.json'),JSON.stringify(plan,null,2));
 const angled=process.argv.includes('--angled');
 const refined=angled||process.argv.includes('--refined');
 const braced=process.argv.includes('--braced');
 if(braced&&!angled)throw Error('--braced requires --angled');
 const topicOptions={yaw:angled?25:0,load:braced?1:0};
-const fixture=refined?'parametric-transfer-refined-topic.js':'parametric-transfer-topic.js';
+const fixture=discussion?'parametric-discussion-topic.js':refined?'parametric-transfer-refined-topic.js':'parametric-transfer-topic.js';
 const topicSource=await readFile(new URL('../tests/fixtures/'+fixture,import.meta.url),'utf8');
-const fps=refined?30:12,width=refined?1080:720,height=refined?720:480,frames=Math.ceil(duration*fps),dir=join(out,'frames');
+const fps=discussion||refined?30:12,width=discussion||refined?1080:720,height=discussion||refined?720:480,frames=Math.ceil(duration*fps),dir=join(out,'frames');
 await mkdir(dir);
 const session=await backend.open({width,height,locale:'en-IN'});
 let installed;
 try{
   installed=await session.install({timeline,topicSource,topicOptions,plan,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
-  if(installed.constructionActions?.length!==1||installed.constructionActions[0].verb!=='transfer')throw Error('missing native construction evidence');
+  if(installed.constructionActions?.length!==1||installed.constructionActions[0].verb!==(discussion?'conversation':'transfer'))throw Error('missing native construction evidence');
   if(names.some(id=>!installed.planCuesUsed.includes(id)))throw Error('unused speech cue');
   let first;
   for(let i=0;i<frames;i++){
@@ -45,7 +47,7 @@ try{
   const repeat=await session.capture({format:'jpeg',quality:88,scale:1});
   if(!first.equals(repeat))throw Error('native repeat seek differs');
   for(const t of names.map(id=>cues[id].seconds)){
-    const findings=(await session.inspect(t)).findings;
+    const findings=(await session.inspect(Math.min(t,(frames-1)/fps))).findings;
     if(findings.length)throw Error('native inspection: '+JSON.stringify(findings));
   }
 }finally{await session.close();}
