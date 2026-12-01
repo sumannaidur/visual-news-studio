@@ -1,39 +1,34 @@
-# Visual News Studio — original SVG craftsmanship
+# Visual News Studio — Video Creator skill
 
-Branch: adaptive-hybrid-dev. Skill version: 3.0.0-rc.2-adaptive-hybrid.4.
+Current development candidate: `3.0.0-rc.2-adaptive-hybrid.5` on `adaptive-hybrid-dev`.
 
-**Narration-led choreography candidate:** continuous speech-beat direction, shared deterministic motion/state helpers and original scene construction. Native integration and visual acceptance remain pending. See [speech choreography](skills/video-creator/references/speech-choreography.md).
+Turn a topic into a complete original, sourced, narrated and animated MP4 with free local tools. The skill includes nine native styles, experimental multi-style dispatch on one narration timeline, original scene and character construction, speech-timed choreography, optional authenticated documentary evidence, local narration and audio mixing.
 
-**Adaptive Hybrid candidate:** multi-native-style scenes, a shared global timeline, scene environments, content-driven cast and verified authentic evidence stills. New production ledgers require a pinned preview motion audit and resolved interval review before full render and final QA. This is evidence coverage, not automatic aesthetic approval. Native tests pending.
+**Start here:** [SKILL.md](skills/video-creator/SKILL.md). The [reference index](skills/video-creator/references/reference-index.md) distinguishes current production instructions from historical experiments. The [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md) contain capability history and limitations.
 
-**Channel candidate:** general-interest daily news discovery and an opt-in shared full-screen editorial theme. Existing svg.7 and action-verification-dev branches are preserved. Read [Visual News](skills/video-creator/references/visual-news.md). Source validation only until native tests and an actual production are evaluated.
+## Current quality contract
 
-**Development only:** do not replace the existing installed svg.7 until the action gate is tested on the local host. This branch adds a limited executable Flat Science geometry gate and optional generic two-axis deformation tracks. Controlled revision of the existing CMF production is the next acceptance case; native testing remains pending. The stable original-svg-craftsmanship branch and main are unchanged. Earlier runtime-preservation claims below refer to historical svg.7, not this development revision. See [contract](skills/video-creator/references/action-verification.md).
+- Complete the requested task through all seven stages unless an actual blocker or requested review mode applies. A preview is not the completed video.
+- Use meaningful topic-specific artwork, continuous narration-linked visual storytelling and actual subject animation. Correct defects in source, then rerender; never approve them by rewriting a review.
+- Newly initialized production projects use preview-review-v3: mandatory pinned preview, motion audit, shot and narration/pause-window review. Production revisions preserve the mandatory policy. The gate verifies declared evidence coverage, not artistic or semantic truth.
+- Technical QA, agent editorial assessment and human/publication approval remain distinct. Do not claim professional visual quality without evidence.
 
-A separate development line for agent-authored original artwork. The agent creates its own subjects, environments, objects, characters and motion for each new topic. No prebuilt object/character library, fixed visual templates or cross-project artwork imports. Existing local narration, nine native style routes, rendering, audio and QA infrastructure remain. The older asset-library direction and experiments remain on main. Technical capability is not evidence of artistic quality. The practical construction manual covers SVG contour design, projection, human posing, materials, animation and repair without supplying any finished visual assets.
+## Install for Codex or Claude Code on Windows
 
-Read [SKILL.md](skills/video-creator/SKILL.md) and [original SVG craftsmanship](skills/video-creator/references/original-svg-craftsmanship.md). Windows Codex/Claude Code install (after closing active sessions):
+Close active sessions. From PowerShell:
 
 ```powershell
-git clone --depth 1 --branch original-svg-craftsmanship https://github.com/sumannaidur/visual-news-studio.git visual-news-studio-svg
-Set-Location visual-news-studio-svg
+git clone --depth 1 --branch adaptive-hybrid-dev https://github.com/sumannaidur/visual-news-studio.git visual-news-studio-v5
+Set-Location visual-news-studio-v5
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-skill.ps1 -Agent Both -Check
 ```
 
-This replaces the existing video-creator installation for the selected agents, with automatic backup; it does not change preferences, runtime models, existing projects or Antigravity. Do not install until ready to evaluate this branch. For rollback install from main using a separate checkout. Native installer execution and new production quality are unverified.
+Use `-Agent Codex` or `-Agent Claude` to install for only one host. The installer backs up the prior installed skill, checks file hashes and preserves runtime models, saved preferences, projects and Antigravity. Open a new session and check the discovered version. For a pre-existing checkout, fetch the branch and confirm the intended revision before invoking the installer.
 
-All nine native styles now have explicit original-artwork construction and review procedures. The style runtimes remain unchanged; no cross-style artistic parity or native acceptance has yet been established.
+On other hosts use their supported complete skill installation mechanism. Check Node.js, Python, FFmpeg/FFprobe, Chromium, fonts, and the configured local narration runtime on the actual execution host. A cloud coding environment does not automatically have local narration models or WSL. No paid APIs, Blender or new model downloads are required by this change.
 
-The production entry point is now a compact seven-stage workflow. Read the [reference index](skills/video-creator/references/reference-index.md) for active versus legacy guidance. The detailed drawing method remains in svg-construction-method.md. No rendering/runtime changes in this revision.
+## Acceptance status
 
-## Candidate audit
+Development only. The prior Antigravity V2 audit records technical production completion, but not the required visual quality. V5 native installation, full rendering, synchronized playback and artistic acceptance are not yet established. Older completed project artifacts remain unchanged. Existing main and other development branches are not modified.
 
-The branch preserves all 104 non-test script files from main at de84681e3308af5ad15f4e53b0b666937406b3c2, with matching Git blob hashes. Installer required-file checks now include the governing method, index, nine style guides/backends and five locale guides. Static compatibility does not establish Windows install, native runtime or artistic acceptance. Evaluate a complete original production on an unfamiliar topic with the same preferences in both hosts, and keep actual visual/audio evidence. No additional models or dependency downloads are required by this revision.
-
-## Living physical scenes (svg.6)
-
-The Antigravity weaving run recorded svg.5 and a technical pass, but the supplied frames/source exposed weak anatomical construction, arbitrary reaching, independent machine cycles, repeated wide framing and an absent Paper ctx.narration property. This revision strengthens original scene construction, causal mechanical state, supported poses, measured speaker-data wiring and actual visual correction in existing gates. No runtime or artwork added. A new native production and human review are required; no artistic improvement is yet verified.
-
-## Content-to-scene execution (svg.7)
-
-The dwarf-planet flat-science production completed all stages, but source/frame review found a static survey and filtering proxy, non-traversing orbit marker, inaccurate proportional geometry, overly certain verification imagery and awkward caption grouping. This instruction-only revision requires source-backed news dates/status, native storytelling, explicit claim-to-visible-state mapping, data-derived geometry, actual source/render comparison and honest editorial acceptance across nine styles. Existing technical tooling remains unchanged. No new artwork or runtime. Artistic quality awaits actual native production and human review.
+See [rendering and speech review](skills/video-creator/references/rendering.md#speech-review-extension-v3), [quality review](skills/video-creator/references/quality-review.md), and [speech choreography](skills/video-creator/references/speech-choreography.md).
