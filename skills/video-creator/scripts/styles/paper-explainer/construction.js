@@ -1,0 +1,94 @@
+// V4 construction prototype. Parameterized original geometry, not finished artwork.
+// Uses the existing Paper rig; no new dependencies or mutable frame history.
+(() => {
+  const A=globalThis.paperKit.art,C=globalThis.vcChoreography;
+  const fail=m=>{throw Error('paperConstruction: '+m)};
+  const f=x=>Number(x.toFixed(3)), pt=p=>p.map(f).join(' ');
+  const color=x=>{if(typeof x!=='string'||!/^#[0-9a-f]{6}$/i.test(x))fail('expected hex paint');return x};
+  const positive=x=>{if(!Number.isFinite(x)||x<=0)fail('expected positive dimension');return x};
+  const path=(d,fill,stroke='none',sw=1)=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linejoin="round" stroke-linecap="round"/>';
+  const ellipse=(x,y,rx,ry,fill)=>'<ellipse cx="'+f(x)+'" cy="'+f(y)+'" rx="'+f(rx)+'" ry="'+f(ry)+'" fill="'+fill+'"/>';
+  const rect=(x,y,w,h,fill,rx=0)=>'<rect x="'+f(x)+'" y="'+f(y)+'" width="'+f(w)+'" height="'+f(h)+'" rx="'+f(rx)+'" fill="'+fill+'"/>';
+  const line=(a,b,stroke,sw=1)=>path('M'+pt(a)+'L'+pt(b),'none',stroke,sw);
+  const outline='#39434a';
+  // Front/near-front illustrative adults only. Identity, anatomy and clothes
+  // are authored through parameters; all paths are generated for this actor.
+  const person=({height=360,build=1,face=1,skin,hair,shirt,trousers,shoes,hairstyle='short',proportions={}}={})=>{
+    positive(height);if(!(build>=.75&&build<=1.35&&face>=.8&&face<=1.2))fail('build or face outside supported range');
+    [skin,hair,shirt,trousers,shoes].forEach(color);
+    if(!['short','swept','cropped'].includes(hairstyle))fail('unsupported hair');
+    const rig=A.characterRig({height,proportions:{shoulder:.13*build,hip:.075*build,...proportions}}),d=rig.dimensions;
+    const parts={},w=d.shoulder*1.12,h=d.torso,hip=d.hip*1.4,head=d.head,r=head*.35*face;
+    const shade=A.mix(skin,'#4a3026',.25),clothShade=A.mix(shirt,'#283740',.21),pantsShade=A.mix(trousers,'#19232e',.25);
+    const taper=(l,a,b,fill)=>path('M'+(-a)+' -4 Q'+(-a*1.2)+' '+l*.35+' '+(-b)+' '+l+' Q0 '+(l+b*.46)+' '+b+' '+l+' Q'+a*1.1+' '+l*.38+' '+a+' -4 Q0 '+(-a*.4)+' '+(-a)+' -4Z',fill,outline,1.25);
+    parts.pelvis=path('M'+(-hip)+' -9 Q0 -15 '+hip+' -9 L'+hip*.92+' 17 Q0 23 '+(-hip*.92)+' 17Z',trousers,outline,1.4);
+    parts.torso=path('M'+(-w)+' '+(-h*.84)+' Q'+(-w*.65)+' '+(-h)+' -12 '+(-h)+' Q0 '+(-h*.91)+' 12 '+(-h)+' Q'+w*.65+' '+(-h)+' '+w+' '+(-h*.84)+' L'+hip+' -3 Q0 9 '+(-hip)+' -3Z',shirt,outline,1.7)+path('M'+w*.82+' '+(-h*.78)+' L'+hip*.93+' -4 L'+hip*.6+' -4Z',clothShade)+path('M-12 '+(-h)+' L0 '+(-h*.79)+' L12 '+(-h),'none',clothShade,2)+line([0,-h*.78],[0,-9],clothShade,1.1)+rect(w*.21,-h*.65,w*.28,h*.17,clothShade,2)+line([w*.22,-h*.65],[w*.49,-h*.65],outline,.7);
+    parts.neck=rect(-head*.13,-d.neck-5,head*.26,d.neck+9,skin,3);
+    const cy=-head*.51;
+    parts.head=ellipse(-r*.94,cy,head*.074,head*.115,shade)+ellipse(r*.94,cy,head*.074,head*.115,skin)+path('M'+(-r)+' '+(-head*.63)+' Q'+(-r)+' '+(-head*1.04)+' 0 '+(-head)+' Q'+r+' '+(-head*1.03)+' '+r+' '+(-head*.63)+' L'+r*.88+' '+(-head*.29)+' Q'+r*.62+' -2 0 0 Q'+(-r*.65)+' -2 '+(-r*.88)+' '+(-head*.29)+'Z',skin,outline,1.1)+path('M'+r*.88+' '+(-head*.61)+' L'+r*.88+' '+(-head*.29)+' Q'+r*.62+' -2 0 0 L'+r*.42+' '+(-head*.16)+'Z',shade);
+    parts.head+=path(hairstyle==='cropped'?'M'+(-r)+' '+(-head*.7)+' Q'+(-r)+' '+(-head*1.08)+' 0 '+(-head*1.04)+' Q'+r+' '+(-head*1.07)+' '+r+' '+(-head*.7)+' Q0 '+(-head*.85)+' '+(-r)+' '+(-head*.7)+'Z':'M'+(-r)+' '+(-head*.58)+' Q'+(-r*1.12)+' '+(-head*1.08)+' 0 '+(-head*1.04)+' Q'+r*1.17+' '+(-head*1.07)+' '+r+' '+(-head*.61)+' L'+r*.78+' '+(-head*.78)+' Q'+(hairstyle==='swept'?r*.55:0)+' '+(-head*.66)+' '+(-r*.61)+' '+(-head*.85)+'Z',hair);
+    for(const sign of [-1,1]){
+      const x=sign*r*.45;
+      parts.head+=path('M'+(x-r*.19)+' '+(-head*.58)+' Q'+x+' '+(-head*.63)+' '+(x+r*.19)+' '+(-head*.58),'none',hair,1.45)+ellipse(x,-head*.49,r*.17,head*.043,'#f7eee1')+ellipse(x+sign*.4,-head*.49,r*.072,head*.039,'#30363a');
+    }
+    parts.head+=path('M0 '+(-head*.49)+' L'+r*.1+' '+(-head*.34)+' L'+(-r*.08)+' '+(-head*.32),'none',shade,1.3)+path('M'+(-r*.29)+' '+(-head*.22)+' Q0 '+(-head*.18)+' '+r*.29+' '+(-head*.22),'none','#75453b',1.4);
+    for(const side of ['left','right']){
+      const s=side==='left'?1:-1;
+      parts[side+'-upper-arm']=taper(d.upperArm,w*.27,w*.19,shirt)+line([-w*.2,d.upperArm*.45],[-w*.14,d.upperArm*.82],clothShade,1.4);
+      parts[side+'-forearm']=taper(d.forearm,w*.18,w*.13,skin)+path('M'+(-w*.19)+' 0 L'+w*.19+' 0 L'+w*.16+' '+d.forearm*.22+' L'+(-w*.16)+' '+d.forearm*.22+'Z',shirt,outline,1);
+      const a=d.hand*.27,b=d.hand;
+      parts[side+'-hand']=path('M'+(-a)+' 0 Q'+(-a*1.25)+' '+b*.23+' '+(-a)+' '+b*.72+' Q'+(-a*.6)+' '+b+' '+a*.55+' '+b*.91+' L'+a+' '+b*.47+' Q'+a*1.65+' '+b*.3+' '+a+' '+b*.18+' L'+a*.65+' 0Z',skin,outline,1)+line([-a*.28,b*.54],[a*.45,b*.56],shade,.8)+line([-a*.28,b*.72],[a*.35,b*.73],shade,.8);
+      parts[side+'-thigh']=taper(d.thigh,hip*.55,hip*.4,trousers);
+      parts[side+'-shin']=taper(d.shin,hip*.4,hip*.29,pantsShade)+line([hip*.13,10],[hip*.16,d.shin*.82],trousers,2);
+      const fw=d.foot;
+      parts[side+'-foot']=path('M'+(-s*fw*.37)+' -3 L'+s*fw*.44+' -3 Q'+s*fw*.83+' '+d.ankle*.4+' '+s*fw+' '+d.ankle*.72+' L'+s*fw+' '+d.ankle+' L'+(-s*fw*.37)+' '+d.ankle+'Z',shoes,outline,1.5)+line([-s*fw*.32,d.ankle-2],[s*fw*.96,d.ankle-2],'#aab0a7',1.5);
+    }
+    const hands=['right-hand','left-hand'];
+    const order=['right-thigh','right-shin','right-foot','left-thigh','left-shin','left-foot','pelvis','neck','torso','right-upper-arm','right-forearm','left-upper-arm','left-forearm','head',...hands];
+    const body=Object.fromEntries(Object.entries(parts).filter(([k])=>!hands.includes(k)));
+    const handParts=Object.fromEntries(hands.map(k=>[k,parts[k]]));
+    return {rig,body:pose=>rig.draw(pose,body,order.filter(k=>!hands.includes(k))),hands:pose=>rig.draw(pose,handParts,hands),draw:pose=>rig.draw(pose,parts,order)};
+  };
+  // A perspective interior shell; all content, equipment and layout supplied by caller.
+  const interior=({width,height,floorY,vanishing=[width*.52,height*.32],wall,floor,trim,window=null}={})=>{
+    [width,height,floorY].forEach(positive);[wall,floor,trim].forEach(color);
+    if(floorY>=height||!Array.isArray(vanishing)||vanishing.length!==2||!vanishing.every(Number.isFinite))fail('invalid room');
+    const [vx,vy]=vanishing;
+    let out=rect(0,0,width,height,wall)+rect(0,floorY,width,height-floorY,floor)+rect(0,floorY-9,width,9,trim);
+    out+=path('M0 0 L'+width*.17+' 0 L'+width*.17+' '+floorY+' L0 '+(floorY+height*.08)+'Z',A.mix(wall,'#253744',.12));
+    for(let i=-2;i<=8;i++){const x=width*i/6,xx=vx+(x-vx)*(floorY-vy)/(height-vy);out+=line([xx,floorY],[x,height],A.mix(floor,'#3c4d4e',.15),1.3);}
+    for(const u of [.21,.52,.86])out+=line([0,floorY+(height-floorY)*u],[width,floorY+(height-floorY)*u],A.mix(floor,'#3c4d4e',.14),1.2);
+    if(window){const {x,y,w,h,sky='#a4c8ce'}=window;[x,y,w,h].forEach(positive);color(sky);if(x+w>width||y+h>=floorY)fail('window outside wall');out+=rect(x-8,y-8,w+16,h+16,trim,2)+rect(x,y,w,h,sky)+path('M'+x+' '+(y+h*.7)+' Q'+(x+w*.34)+' '+(y+h*.31)+' '+(x+w*.62)+' '+(y+h*.63)+' L'+(x+w)+' '+(y+h*.45)+' V'+(y+h)+' H'+x+'Z','#91a995')+line([x+w/2,y],[x+w/2,y+h],trim,5)+line([x,y+h*.5],[x+w,y+h*.5],trim,5)+rect(x-12,y+h,w+24,9,trim,1);}
+    return out;
+  };
+  const boxProp=({width,height,wood,edge}={})=>{
+    [width,height].forEach(positive);[wood,edge].forEach(color);const w=width/2,h=height/2;
+    return {width,height,grips:[[-w,0],[w,0]],draw:([x,y])=>'<g transform="translate('+pt([x,y])+')">'+rect(-w,-h,width,height,wood,2)+path('M'+(-w)+' '+(-h)+' L'+(-w+9)+' '+(-h-8)+' H'+(w+9)+' L'+w+' '+(-h)+'Z',A.mix(wood,'#ffffff',.22),edge,1.3)+path('M'+w+' '+(-h)+' L'+(w+9)+' '+(-h-8)+' V'+(h-8)+' L'+w+' '+h+'Z',A.mix(wood,'#263239',.23),edge,1.2)+rect(-w,-h,width,5,edge)+rect(-w,h-5,width,5,edge)+line([-w+7,0],[w-7,0],edge,1.2)+line([-w+5,-h+4],[-w+5,h-4],edge,2)+line([w-5,-h+4],[w-5,h-4],edge,2)+'</g>'};
+  };
+  // Two-handed supported transfer: explicit cue times, support/hand checks,
+  // one prop state and the rig's oriented grip IK. No visibility animation.
+  const transfer=({actor,prop,root,ground,from,to,clearance,times}={})=>{
+    const {reach,grasp,lift,travel,place,release}=times;
+    if(![reach,grasp,lift,travel,place,release].every(Number.isFinite)||!(reach<grasp&&grasp<lift&&lift<travel&&travel<place&&place<release))fail('ordered action windows required');
+    if(!Array.isArray(root)||!Array.isArray(from)||!Array.isArray(to)||![...root,...from,...to,ground,clearance].every(Number.isFinite)||clearance<=0)fail('invalid staging');
+    const rig=actor.rig,d=rig.dimensions,top=Math.min(from[1],to[1])-clearance;
+    const at=t=>{
+      const pos=t<grasp?from.slice():t<lift?C.state(t,grasp,lift,from,[from[0],top]):t<travel?C.state(t,lift,travel,[from[0],top],[to[0],top]):t<place?C.state(t,travel,place,[to[0],top],to):to.slice();
+      const weight=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
+      let pose={pelvis:{offset:root.slice()},torso:{angle:0},'left-upper-arm':{angle:-7},'right-upper-arm':{angle:7}};
+      const contacts=[];
+      for(const [side,s] of [['right',-1],['left',1]]){
+        const foot=rig.contact(pose,{side,limb:'leg',target:[root[0]+s*d.hip*1.18,ground],angle:0,bend:s});
+        if(!foot.reachable||foot.targetError>.01)fail('unreachable foot support');
+        pose=foot.pose;
+        const g=prop.grips[s===-1?0:1],target=[pos[0]+g[0],pos[1]+g[1]];
+        const hand=rig.contact(pose,{side,limb:'arm',target,angle:0,bend:s,weight});
+        if(!hand.reachable||hand.error>.01)fail('unreachable grip at '+t);
+        pose=hand.pose;contacts.push({side,target,actual:hand.endpoint,error:hand.targetError});
+      }
+      return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,footY:ground};
+    };
+    return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{const s=at(t);return actor.body(s.pose)+prop.draw(s.position)+actor.hands(s.pose)}};
+  };
+  globalThis.paperConstruction={version:1,person,interior,boxProp,transfer};
+})();
