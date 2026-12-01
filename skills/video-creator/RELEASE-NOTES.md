@@ -1,5 +1,10 @@
 # Release notes
 
+## Adaptive Hybrid — adaptive-hybrid.5
+
+End-to-end production-contract review: exact requested task, no preview-as-final, no cosmetic approval of defects. New v3 ledgers require per-narration/pause-window review coverage in addition to motion audit and shot review, bound to the current preview. Production revisions preserve mandatory gating. Prior v1/v2 artifacts are not migrated. Choreography regression tests are included in the runner. Focused speech/motion/choreography assertions passed against fetched JavaScript; full native integration, installation and artistic acceptance remain unverified. No new dependencies.
+
+
 ## Adaptive Hybrid — adaptive-hybrid.1
 
 Experimental multi-backend dispatch on a single global narration clock, with ordered pinned topic groups, clean cuts, shared Visual News captions and existing frame/preflight/review gates. Authentic documentary evidence stills require explicit provenance and rights metadata; no stock filler or imported footage. Scene environments and content-dependent 3+ voice casting reuse existing authoring/synthesis contracts. Source/routing tests only until native browser and full production evaluation.
