@@ -1,4 +1,4 @@
-# Video Creator: Agent Skill, 3.0.0-rc.2-adaptive-hybrid.1
+# Video Creator: Agent Skill, 3.0.0-rc.2-adaptive-hybrid.5
 
 Video Creator is an Agent Skill that turns a topic into a **sourced, narrated, animated explainer video**. Everything runs with free, local, CPU-first tools; no paid service or API is required.
 
@@ -6,11 +6,11 @@ The agent makes the editorial and creative decisions: research, script, art dire
 
 > **Permanent quality objective:** meet or exceed professional animation references through original, topic-specific artistic direction. The V3 candidate does **not** claim that level yet; see [Known limitations](#known-limitations).
 
-**V3 evaluation candidate:** not a stable release. The historical capability evidence below does not prove V3 acceptance. The original-artwork branch requires independently authored current-project visual subjects. No ready-made objects, stock characters, imported visual assets, cross-project artwork or Blender. See [practical SVG construction](references/svg-construction-method.md) and [reference index](references/reference-index.md). The historical evidence below predates this branch and is not new acceptance. Existing saved preferences are preserved; unset review mode defaults to autonomous with all review gates intact. RC.1 direct Antigravity execution was technically demonstrated; RC.2 native activation and production quality remain unverified. RC.2 adds opt-in Paper construction helpers and requires a complete reviewed preview for marked new productions. See visual-production.md. Single-style narration remains the supported production path; mixed-style and narration-free delivery are not established.
+**V3 evaluation candidate:** not a stable release. The historical capability evidence below does not prove V3 acceptance. The original-artwork branch requires independently authored current-project visual subjects. No ready-made objects, stock characters, cross-project artwork or Blender. Verified rights-cleared authentic evidence stills are allowed through the documented Documentary route. See [practical SVG construction](references/svg-construction-method.md) and [reference index](references/reference-index.md). The historical evidence below predates this branch and is not new acceptance. Existing saved preferences are preserved; unset review mode defaults to autonomous with all review gates intact. RC.1 direct Antigravity execution was technically demonstrated; RC.2 native activation and production quality remain unverified. RC.2 adds opt-in Paper construction helpers and requires a complete reviewed preview for marked new productions. See visual-production.md. Single-style and experimental Adaptive Hybrid narration-led production are supported; narration-free delivery is not established.
 
 **Experimental action-verification development branch:** Flat Science complete production requires measured action geometry preflight; see [contract and limitations](references/action-verification.md). This is not a validated release or an automatic artistic judge. The stable svg.7 evaluation branch is separate.
 
-**Visual News channel profile:** discover timely news across categories, choose a verified under-covered explanatory angle, select one of nine native backends, and use consistent full-bleed editorial typography and captions. See [channel workflow](references/visual-news.md). No new art or mixed-backend runtime. Native theme and production validation pending.
+**Visual News channel profile:** discover timely news across categories, choose a verified under-covered explanatory angle, select appropriate native backends from nine styles, and use consistent full-bleed editorial typography and captions. See [channel workflow](references/visual-news.md). No new bundled artwork; the adaptive dispatcher uses native backends. Native theme and production validation pending.
 
 **Adaptive Hybrid candidate:** native style selection per shot, one global timeline, clean cross-style cuts, authentic documentary evidence stills, scene-specific environments and existing multi-speaker casting. [Workflow](references/styles/adaptive-hybrid.md). Native validation pending.
 
@@ -54,7 +54,7 @@ The agent makes the editorial and creative decisions: research, script, art dire
 | Claude Code (Windows 11, desktop app, Code tab) | **Verified:** v0.1.0 personal-skill install and invocation (P019, 2.1.330). 0.2.0 content used natively (E30–E32, E39–E42), including the complete E42 Full HD production |
 | Claude Code headless (`claude -p`) | Discovery verified. End-to-end invocation **not yet verified** (the CLI was not signed in) |
 | Codex (Windows 11) | **Discovery verified:** the v0.2.0 release-candidate content (development install `video-creator-dev` 0.2.0-beta-dev) was natively discovered and enabled from `~/.agents/skills`. Development keyframe runs (P024.5–P024.10) were invoked natively. No complete Codex production has been run yet |
-| Antigravity | **Unverified.** Not tested; no compatibility claimed |
+| Antigravity | Prior V2 audit records a completed technical production, not artistic acceptance. V5 not tested. |
 | ChatGPT, other Agent Skill hosts | **Untested.** No compatibility claimed |
 | Linux, macOS | **Untested** |
 
@@ -70,19 +70,9 @@ The agent makes the editorial and creative decisions: research, script, art dire
 
 The models are **not** included. Obtain them under their own licences and keep them outside the Skill folder.
 
-## Installation (personal skill, Claude Code)
+## Installation (current development candidate)
 
-PowerShell. Extract the archive and copy the `video-creator` folder into your personal skills folder:
-
-```powershell
-Expand-Archive video-creator-v0.2.1-beta.zip -DestinationPath $env:TEMP\vc-release -Force
-New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
-Copy-Item -Recurse "$env:TEMP\vc-release\video-creator" "$HOME\.claude\skills\video-creator"
-```
-
-**Codex:** copy the same folder to `$HOME\.agents\skills\video-creator` instead, start a new Codex session, and ask in plain language or mention `$video-creator`. In the commands below, replace `.claude\skills` with `.agents\skills`.
-
-Restart Claude Code, or start a new session. `video-creator` then appears among the available skills. To install it for one project only, copy the folder to `<project>\.claude\skills\video-creator` instead (not exercised in this release).
+Install from the current `adaptive-hybrid-dev` checkout using the repository root `install-skill.ps1` on Windows with `-Agent Codex`, `-Agent Claude` or `-Agent Both`. It backs up the existing package and checks copied file hashes. Do not use historical beta ZIP installation commands for this revision. Start a new agent session and request a video using the installed skill. On another host, install the entire package using that host's supported skill location and verify the actual narration/browser/runtime capabilities before production. Cloud coding execution does not provide the local models automatically.
 
 ## Runtime setup (once)
 
