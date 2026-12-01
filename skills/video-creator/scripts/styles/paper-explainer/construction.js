@@ -126,7 +126,7 @@
   };
   // Two-handed supported transfer: explicit cue times, support/hand checks,
   // one prop state and the rig's oriented grip IK. No visibility animation.
-  const transfer=({actor,prop,root,ground,from,to,clearance,times,supports=null}={})=>{
+  const transfer=({actor,prop,root,ground,from,to,clearance,times,supports=null,occludeHands=false}={})=>{
     const {reach,grasp,lift,travel,place,release}=times;
     if(![reach,grasp,lift,travel,place,release].every(Number.isFinite)||!(reach<grasp&&grasp<lift&&lift<travel&&travel<place&&place<release))fail('ordered action windows required');
     if(!Array.isArray(root)||!Array.isArray(from)||!Array.isArray(to)||![...root,...from,...to,ground,clearance].every(Number.isFinite)||clearance<=0)fail('invalid staging');
@@ -163,7 +163,24 @@
       const effort=weight*(.35+.45*Math.sin(Math.PI*C.phase(t,grasp,lift)));
       return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,expression:{gaze,effort,blink:0,grip},footY:ground};
     };
-    return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{const s=at(t);return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression)}};
+    return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{
+      const s=at(t),body=actor.body(s.pose,s.expression),hands=actor.hands(s.pose,s.expression),box=prop.draw(s.position);
+      if(!occludeHands)return body+box+hands;
+      // Keep the free hand and its forearm in the same depth layer. A grip
+      // can wrap over the near rim only locally at its actual contact.
+      // A nested SVG viewport clips the overlay without shared clip IDs.
+      let rim='';
+      const gripHalf=Math.min(prop.width*.16,d.hand*.32),rimHalfH=d.hand*.65;
+      for(const c of s.contacts){
+        const [x,y]=c.target;
+        const distance=Math.hypot(c.actual[0]-x,c.actual[1]-y);
+        const wrap=Math.max(0,1-distance/(d.hand*.32))*s.expression.grip;
+        if(wrap<=0)continue;
+        const l=x-gripHalf,top=y-rimHalfH,w=gripHalf*2,h=rimHalfH*2;
+        rim+='<svg x="'+f(l)+'" y="'+f(top)+'" width="'+f(w)+'" height="'+f(h)+'" viewBox="'+[l,top,w,h].map(f).join(' ')+'" overflow="hidden" opacity="'+f(wrap)+'">'+hands+'</svg>';
+      }
+      return body+hands+box+rim;
+    }};
   };
 
   // Finite, speech-anchored level-ground gait. This is near-front illustrative
