@@ -6,15 +6,34 @@ The approved construction distinction: reusable geometry-generation code is allo
 
 The Paper backend loads and hashes `construction.js` after the existing kit and shared motion code. `globalThis.paperConstruction` exposes:
 
-- `person({height,build,face,skin,hair,shirt,trousers,shoes,hairstyle,proportions})`: illustrative near-front adult generated from existing fixed-length characterRig and parameterized contours. Six-digit hex colors; hair short/swept/cropped. Returns rig, body(pose), hands(pose), draw(pose). Not a generalized human renderer or photorealistic anatomy.
-- `interior({width,height,floorY,vanishing,wall,floor,trim,window})`: configurable wall/floor shell, perspective floor lines and optional window. Author the actual setting, furniture, equipment and lighting for the topic.
+- `person({height,build,face,skin,hair,shirt,trousers,shoes,hairstyle,proportions})`: illustrative near-front adult generated from existing fixed-length characterRig and parameterized contours. Six-digit hex colors; hair short/swept/cropped. Returns rig, body(pose,expression), hands(pose,expression), draw(pose,expression). Expression channels: gaze (-1..1), effort, blink, grip, mouthOpen, mouthRound and mouthWide (0..1). Continuous limb contours reject extreme folds; choose a supported pose. Not a generalized human renderer or photorealistic anatomy.
+- `interior({width,height,floorY,vanishing,wall,floor,trim,window,lightingId})`: configurable wall/floor shell, perspective floor lines and optional window and opt-in scoped lighting gradients. Author the actual setting, furniture, equipment and lighting for the topic.
+- `workSurface({x,y,width,depth,ground,wood,frame})`: projected furniture geometry with actual supportY and span. Supply independent topic-specific furniture where needed.
 - `boxProp({width,height,wood,edge})`: illustrative rigid rectangular container with two local grip anchors and draw(position).
-- `transfer({actor,prop,root,ground,from,to,clearance,times})`: deterministic two-hand transfer with fixed foot supports, lateral weight shift and shared prop state; `times` contains strictly increasing absolute seconds reach, grasp, lift, travel, place, release, resolved from actual narration cues. From/to are prop-center coordinates; supply correctly drawn support surfaces at center + half height and inspect clearance and occlusion. Returns at(t), draw(t), and grasp/set-down event times. Reject unreachable grips or feet; do not stretch limbs. This is authored choreography, not a physical load simulation or full verb compiler. The event records are not yet wired to the mixer.
+- `transfer({actor,prop,root,ground,from,to,clearance,times,supports})`: deterministic two-hand transfer with fixed foot supports, lateral weight shift and shared prop state; `times` contains strictly increasing absolute seconds reach, grasp, lift, travel, place, release, resolved from actual narration cues. From/to are prop-center coordinates; supply `supports:{from,to}` from workSurface for endpoint and projected penetration checks; still inspect real occlusion and depth. Returns at(t), draw(t), and grasp/set-down event times. Reject unreachable grips or feet; do not stretch limbs. This is authored choreography, not a physical load simulation or full verb compiler. The event records are not yet wired to the mixer.
+
+- `walk({actor,origin,distance,start,end,steps})`: finite near-front lateral gait using the existing walkCycle, foot support and double-support braking. Distance is signed, origin is [x,groundY], steps is an even integer 2..24. Returns at(t), draw(t), and footstep contact events. This is not a profile or 3D walking rig and does not yet provide walk-to-sit transitions.
+- `chair({x,seatY,ground,width,backHeight,wood,frame})`: generated chair support with back/front SVG layers and seat geometry. Draw the back, the seated actors, then the front legs. `seated({actor,x,seatY,ground,seatWidth})` provides a limited front-view supported pose, not a full sitting animation.
+- `conversation({people,turns,start,end})`: two identities with persistent seats; people entries contain id, actor, seat and optionally a real `paperKit.art.speechPerformance` instance. Turns are sorted non-overlapping absolute {speaker,start,end} intervals. Speaker gesture and listener gaze are generated; mouth stays closed without real timed phoneme input. Approximate model/source-timed visemes are not verified lip-sync.
+- `compileAction(ctx,{verb,shot,anchors,params})`: dispatches transfer, walk or conversation using named resolved cue IDs. Transfer anchors are reach/grasp/lift/travel/place/release; the other two use start/end. Reject unknown verbs, incorrect cue ownership and non-increasing times. This is a small dispatcher, not a generalized declarative scene graph or multi-action compiler.
+
+Example, inside build(ctx) using actual authored cue IDs:
+
+```js
+const P = globalThis.paperConstruction;
+const action = P.compileAction(ctx, {
+  verb: 'walk', shot: 'arrival',
+  anchors: {start:'departure-cue', end:'arrival-cue'},
+  params:{actor, origin:[260,522],distance:150,steps:4}
+});
+```
+
+Illustrative dimensions only. Resolve actual project cues and shot bounds; omit explicit topic shot start/phrases when supplying a resolved plan. Use `ctx.dynamic` to render action.draw(t) in the actual scene. The contact events are not automatically connected to sound mixing.
 
 Use the supported Paper dynamic SVG object for the drawn state. Use `ctx.cue(id)` to obtain time without forcing appearance; no new cue schema is introduced. For a task outside the supported rig/view, retain existing custom construction. Do not use this benchmark fixture as production artwork.
 
 ## Test and acceptance
 
-`node scripts/tests/test-parametric-construction.mjs` runs the numeric fixture. Add `--browser` to exercise native Paper capture where Chromium is available. The synthetic six-second fixture exercises reach, lift, traverse, set-down and release without changing visibility. It uses synthetic cue times, not actual speech or narration. Compare rendered poses before expanding the library. Numerical contact accuracy does not establish anatomy, weight, occlusion, attractive artwork, native narration sync or artistic improvement.
+`node scripts/tests/test-parametric-construction.mjs` runs the numeric fixture. Add `--browser` to exercise native Paper capture where Chromium is available. The synthetic six-second fixture exercises reach, lift, traverse, set-down and release without changing visibility. A second fixture uses separate walk and seated conversation shots. Run `node scripts/tests/test-parametric-construction.mjs --browser --out <directory>` to save actual native sample PNGs from both fixtures; this browser path has not yet been executed in development. The focused source checks passed 3,897 assertions and the second fixture generated 401 sampled SVG states. It uses synthetic cue times, not actual speech or narration. Compare rendered poses before expanding the library. Numerical contact accuracy does not establish anatomy, weight, occlusion, attractive artwork, native narration sync or artistic improvement.
 
-Next: improve the drawn character, grasp, viewpoint and staging against actual frames; add more supported action/pose generators, automatic storyboard capture, measured scene-state checks and a real narration benchmark. Do not migrate the other renderers until this slice demonstrates visible benefit. Existing production gate and V5 version remain unchanged.
+Next: inspect native frames, improve the view-dependent anatomy and material treatment, support action-to-action transitions and automatic storyboards, then run a real narrated benchmark. Do not migrate the other renderers until this slice demonstrates visible benefit. Existing production gate and V5 version remain unchanged.
