@@ -1,9 +1,0 @@
-{
-  "decision": "approved-context-only",
-  "reviewer": "ChatGPT visual and source review (automated, not human sign-off)",
-  "reviewedDate": "2026-12-02",
-  "sourceUrl": "https://commons.wikimedia.org/w/index.php?title=File:Finnair_Airbus_A350_XWB_cabin.jpg&oldid=977881301",
-  "sha256": "cfadbbc9be246a53b37dec17513804f811713785d1608d2162cbd992d810ed93",
-  "visualFinding": "Decoded original JPEG at 3264x1840; inspected cabin rows, overhead bins, seatback screens and passengers. No individual identification or fare/occupancy inference. Exact Commons byte count and SHA-1 matched.",
-  "rightsFinding": "Commons file page identifies SeppVei, own work, April 23 2016, CC0 1.0. Keep photographer and date credit; no claim of endorsement or third-party likeness clearance."
-}
