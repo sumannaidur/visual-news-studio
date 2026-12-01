@@ -40,6 +40,8 @@ def compile_mix(video, evidence, timeline, mix_spec, policy):
     if (ev.get("failures") != [] or ev.get("window") is not None or ev.get("batch") is not None
             or ev.get("media", {}).get("sha256") != sha(video)):
         raise ValueError("matching successful complete render required")
+    if spec.get("video") and sha(mix_spec.parent/spec["video"]["input"]) != ev["media"]["sha256"]:
+        raise ValueError("mix video differs from the inspected render")
     audio = clock["audio"]
     rate, count = audio["sample_rate"], audio["sample_count"]
     if type(rate) is not int or not 1 <= rate <= 192000 or type(count) is not int or count <= 0:
@@ -85,7 +87,7 @@ def compile_mix(video, evidence, timeline, mix_spec, policy):
         previous = -1
         for j, event in enumerate(action["events"]):
             at, kind = event["at"],event["kind"]
-            if not number(at,action["start"],action["end"]) or at<previous or not at<total:
+            if not number(at,action["start"],action["end"]) or at<previous or not at<min(total,bounds["end"]):
                 raise ValueError("contact event outside action/narration clock")
             previous = at
             if kind not in {"walk":{"footstep"},"transfer":{"grasp","set-down"},"conversation":set()}.get(verb,set()):
