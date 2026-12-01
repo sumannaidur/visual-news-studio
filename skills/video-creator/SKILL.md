@@ -4,7 +4,7 @@ description: Discover and explain timely news or create a sourced, narrated, top
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-adaptive-hybrid.3
+  version: 3.0.0-rc.2-adaptive-hybrid.4
   status: V3 evaluation candidate; nine styles and five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -48,6 +48,10 @@ The narration is the master story clock, not background audio over a slideshow. 
 - Treat missing or late essential visuals, meaningless reveals, unsupported reconstructions, premature results, unexplained empty intervals and material audio/visual mismatch as defects. Repair the actual artwork, scene timing, script or narration through existing invalidation and review rules, preserving factual content; re-render and re-audit before declaring acceptance. If the host cannot inspect or repair a material mismatch within the authorized budget, deliver only a clearly labelled blocked review candidate. Never infer semantic synchronization from a passed cue, pixel-change audit or media duration alone.
 
 This is an editorial execution requirement, not an automated semantic classifier. Existing technical gates, licensing and explicit human approval remain unchanged.
+
+## Practical scene choreography
+
+Read [speech-clock choreography](references/speech-choreography.md) in creative planning and visual production. Use the new shared `vcChoreography` numeric helpers or equivalent native motion capabilities to implement actual state changes, routes, cumulative events, reachable articulated poses and coordinated actions from resolved speech times. For human/physical scenes construct the hardest recognizable subject, coherent projected environment and meaningful contact pose first; render a short entry/change/result test of the real scene before expanding the sequence. Build the actual subject and action, not an empty placeholder or static symbolic substitute. Paper supports dynamic SVG; other styles use their documented native tracks and channels. For an essential process, reveal-only cues cannot be the whole implementation; prove an observable change or an accurate static evidence/comparison where motion is not required. Keep meaningful composition throughout each speech beat and check speech/visual synchronization before full-scale delivery. If a meaningful action cannot be implemented with available tools, simplify the visual argument truthfully or report a blocker. Do not claim these helpers automatically supply artwork, realistic physics, artistic acceptance or native listening.
 
 ## Visual News channel mode (default for new productions on this branch)
 
