@@ -1,0 +1,26 @@
+name: Original airfare evidence acquisition
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fare-evidence-acquisition.yml'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire exact official graphic
+        run: timeout 75 python3 skills/video-creator/scripts/benchmarks/prepare_fare_evidence.py "$RUNNER_TEMP/fare-evidence"
+      - name: Retain original and acquisition metadata for independent review
+        uses: actions/upload-artifact@v4
+        with:
+          name: fare-evidence-original
+          path: |
+            ${{ runner.temp }}/fare-evidence/fare-original.png
+            ${{ runner.temp }}/fare-evidence/acquisition.json
+          if-no-files-found: error
+          retention-days: 7
