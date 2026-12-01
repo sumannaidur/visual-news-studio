@@ -210,7 +210,7 @@ def cmd_init(a):
                 approvals=dict(human_review=dict(status="pending"), publication=dict(status="not-approved")),
                 history=[dict(at=now(), event="init")])
     if a.production:
-        data["production_policy"] = "preview-review-v2"
+        data["production_policy"] = "preview-review-v3"
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 
@@ -243,7 +243,7 @@ def evidence_passed(path):
         (isinstance(ev.get("compatibility"), dict) and ev["compatibility"].get("ready") is True)
 
 
-def verify_production_outputs(root, outputs, render_path=None, require_motion=False):
+def verify_production_outputs(root, outputs, render_path=None, require_motion=False, require_speech=False):
     """Require a renderer-declared full-scale gated delivery and all three retained preview pins.
     This checks ledger ownership and integrity, not actual human viewing or artistic truth."""
     pins = {o["path"]: o["sha256"] for o in outputs}
@@ -271,6 +271,9 @@ def verify_production_outputs(root, outputs, render_path=None, require_motion=Fa
                 if not isinstance(motion, dict) or motion.get("status") != "declared-reviewed":
                     continue
                 required.append((motion["path"], motion["sha256"]))
+            speech = review.get("speechReview")
+            if require_speech and (not isinstance(speech, dict) or speech.get("status") != "declared-reviewed" or not isinstance(speech.get("windows"), int) or speech["windows"] < 1):
+                continue
             name = ev["name"]
             if Path(name).name != name or not name.endswith(".mp4"):
                 continue
@@ -335,8 +338,8 @@ def main(argv):
                 if not (root / rel).is_file():
                     raise LedgerError(f"output artifact missing: {rel}")
                 outputs.append(dict(path=rel, sha256=sha(root / rel), bytes=(root / rel).stat().st_size))
-            if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2"):
-                verify_production_outputs(root, outputs, require_motion=d["production_policy"] == "preview-review-v2")
+            if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
+                verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3")
             if s["inputs_fingerprint"] != expected_fingerprint(d, name, s["declared_inputs"]):
                 raise LedgerError(f"{name}'s inputs changed while it was running; start it again")
             s.update(state="completed", outputs=outputs, finished=now(), invalidated=None,
