@@ -11,7 +11,9 @@ globalThis.paperTopic={
    {id:'companion',x:680,yaw:-25,skin:'#95684d',hair:'#293334',shirt:'#52796e',trousers:'#50505c',height:365,hairstyle:'short'}
   ];
   const chairs=cast.map(p=>P.chair({x:p.x,seatY:400,ground:522,width:105,backHeight:95,wood:'#9ba6a4',frame:'#576b74'}));
-  const people=cast.map((p,i)=>{const actor=P.person({height:p.height,skin:p.skin,hair:p.hair,shirt:p.shirt,trousers:p.trousers,shoes:'#333b41',hairstyle:p.hairstyle,yaw:p.yaw});return {id:p.id,actor,seat:P.seated({actor,...chairs[i]})};});
+  const expressive=globalThis.paperTopicOptions?.expressive===true;
+  const activity=globalThis.paperTopicOptions?.vocalActivity??[];
+  const people=cast.map((p,i)=>{const actor=P.person({height:p.height,skin:p.skin,hair:p.hair,shirt:p.shirt,trousers:p.trousers,shoes:'#333b41',hairstyle:p.hairstyle,yaw:p.yaw,proportions:expressive?{thigh:.15}:{}});const envelope=activity.filter(v=>v.speaker===p.id).map(P.vocalEnvelope);if(expressive&&!envelope.length)throw Error('missing measured vocal activity');return {id:p.id,actor,seat:P.seated({actor,...chairs[i],stance:expressive?1.05:1.7}),...(expressive?{vocalActivity:t=>Math.max(0,...envelope.map(fn=>fn(t)))}:{})};});
   const start=ctx.cue('discussion-start'),second=ctx.cue('adviser-start'),third=ctx.cue('companion-start'),end=ctx.cue('discussion-end');
   const action=P.compileAction(ctx,{verb:'conversation',shot:'discussion',anchors:{start:'discussion-start',end:'discussion-end'},params:{people,turns:[
     {speaker:'traveller',addressee:'adviser',start,end:second},
