@@ -54,6 +54,23 @@ for(let i=0;i<=180;i++){
 }
 console.log('Waist-level transfer: side-grip pose and support clearance verified at 30 fps');
 
+const angledPeople=[-25,25].map(yaw=>P.person({height:390,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',yaw}));
+assert.notEqual(angledPeople[0].draw({}),angledPeople[1].draw({}));
+assert.ok(angledPeople[0].rig.dimensions.shoulder<actor.rig.dimensions.shoulder);
+assert.throws(()=>P.person({height:390,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',yaw:46}),/yaw must/);
+for(const model of angledPeople){
+ const a=P.transfer({actor:model,prop:sideGrip,root:[420,337],ground:522,from:[355,350],to:[485,330],clearance:8,times,occludeHands:true});
+ assert.ok(!a.draw(0).includes('overflow="hidden"'));
+ assert.ok(a.draw(3).includes('overflow="hidden"'));
+ for(let i=0;i<=180;i++){
+  const t=i/30,s=a.at(t);
+  assert.ok(!/NaN|Infinity/.test(a.draw(t)));
+  if(s.attached)for(const g of s.contacts)assert.ok(g.error<.01);
+ }
+}
+console.log('Oblique character: mirrored facing, projected breadth, side grips and layered contact');
+
+
 
 const walkAnchors={departure:.2,arrival:4.2};
 const ctx={shot:id=>({id,start:0,end:6}),cue:id=>walkAnchors[id],plan:{cues:{departure:{shot:'walk'},arrival:{shot:'walk'}}}};
