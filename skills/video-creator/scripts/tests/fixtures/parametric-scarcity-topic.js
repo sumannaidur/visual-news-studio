@@ -3,7 +3,7 @@
  const {sym}=globalThis.techShotArt;
  globalThis.techTopic={
   presentation:{mode:'full-bleed',theme:'visual-news'},
-  shots:[{id:'scarcity',scene:'seat-scarcity'}],css:'.piece-art{filter:none}',
+  shots:[{id:'scarcity',scene:'seat-scarcity'}],css:globalThis.techKit.css+'\n.piece-art{filter:none}',
   symbols(){
    const person='<circle cx="30" cy="16" r="11" fill="#35677d"/><path d="M13 58V43Q13 30 30 30Q47 30 47 43V58H40V86H32V59H28V86H20V58Z" fill="#35677d"/>';
    const seat='<rect x="8" y="8" width="64" height="61" rx="12" fill="#d4e1e4" stroke="#486878" stroke-width="3"/><rect x="4" y="48" width="72" height="29" rx="8" fill="#a4bbc1" stroke="#486878" stroke-width="3"/><path d="M14 77V92M66 77V92" stroke="#486878" stroke-width="5"/>';
@@ -13,9 +13,11 @@
   build(ctx){
    const {P,plate,motion}=ctx,{key,track}=motion;
    const start=ctx.cue('scarcity-start'),end=ctx.shot('scarcity').end,moveEnd=start+(end-start)*.64;
+   const safe=ctx.safe??{left:6,right:94,top:7,bottom:90};
+   const labelWidth=Math.min(64,safe.right-safe.left-8);
    const objects=[plate('scarcity-board','scarcity-bg',0,'exact'),
-    P('scarcity-label',null,50,17,70,4,{label:'Illustration: 4 available seats',labelStyle:'plain'}),
-    P('scarcity-wait-label',null,50,87,72,4,{label:'6 travellers competing for 4 seats',labelStyle:'plain'})];
+    P('scarcity-label',null,50,safe.top+11,labelWidth,4,{label:'Example: 4 seats',labelStyle:'plain'}),
+    P('scarcity-wait-label',null,50,safe.bottom-12,labelWidth,4,{label:'6 travellers, 2 left waiting',labelStyle:'plain'})];
    const seats=[29,43,57,71],people=[20,32,44,56,68,80];
    seats.forEach((x,i)=>objects.push(P('seat-'+i,'scarcity-seat',x,39,8.5,2,{flat:true})));
    people.forEach((x,i)=>{
