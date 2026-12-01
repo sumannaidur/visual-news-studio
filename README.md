@@ -1,6 +1,8 @@
 # Visual News Studio — original SVG craftsmanship
 
-Branch: visual-news-dev. Skill version: 3.0.0-rc.2-visual-news.2.
+Branch: adaptive-hybrid-dev. Skill version: 3.0.0-rc.2-adaptive-hybrid.1.
+
+**Adaptive Hybrid candidate:** multi-native-style scenes, a shared global timeline, scene environments, content-driven cast and verified authentic evidence stills. Native tests pending.
 
 **Channel candidate:** general-interest daily news discovery and an opt-in shared full-screen editorial theme. Existing svg.7 and action-verification-dev branches are preserved. Read [Visual News](skills/video-creator/references/visual-news.md). Source validation only until native tests and an actual production are evaluated.
 

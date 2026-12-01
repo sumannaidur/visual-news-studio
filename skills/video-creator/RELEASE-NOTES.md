@@ -1,5 +1,9 @@
 # Release notes
 
+## Adaptive Hybrid — adaptive-hybrid.1
+
+Experimental multi-backend dispatch on a single global narration clock, with ordered pinned topic groups, clean cuts, shared Visual News captions and existing frame/preflight/review gates. Authentic documentary evidence stills require explicit provenance and rights metadata; no stock filler or imported footage. Scene environments and content-dependent 3+ voice casting reuse existing authoring/synthesis contracts. Source/routing tests only until native browser and full production evaluation.
+
 ## Audience-first Visual News — visual-news.2
 
 General multilingual channel mode; stronger opening and subject composition, connected causal storytelling and practical payoff; direct source verification. The themed full-render review now requires timestamped opening observations, per-shot subject/composition/progression/accuracy and an observed payoff, bound by existing preview hashes. Renderer retains the installed theme in final/preview evidence. No new backend, external dependency or subject artwork. Source-level contract tests are separate from native and artistic review.

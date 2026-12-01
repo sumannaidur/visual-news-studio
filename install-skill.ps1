@@ -38,6 +38,7 @@ $required = @(
     'references\styles\x-ray-explainer.md',
     'references\styles\documentary.md',
     'references\styles\3d-explainer.md',
+    'references\styles\adaptive-hybrid.md',
     'references\locales\hi-IN.md',
     'references\locales\kn-IN.md',
     'references\locales\te-IN.md',
@@ -51,7 +52,8 @@ $required = @(
     'scripts\styles\kinetic-typography\backend.mjs',
     'scripts\styles\x-ray-explainer\backend.mjs',
     'scripts\styles\documentary\backend.mjs',
-    'scripts\styles\3d-explainer\backend.mjs'
+    'scripts\styles\3d-explainer\backend.mjs',
+    'scripts\styles\adaptive-hybrid\backend.mjs'
 )
 foreach ($file in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) {

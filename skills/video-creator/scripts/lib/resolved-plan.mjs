@@ -68,9 +68,10 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
       if (!isSample(sample) || sample < start || sample > end || (j && sample < s.camera[j - 1].at.sample)) fail('invalid-plan', `shot ${s.id} camera[${j}]: sample ${sample} outside the shot or out of order`);
       return {...at(sample), intent: k.intent ?? null};
     });
-    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera});
+    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
   });
   return {schema: 'video-creator.render-plan', version: 1, sample_rate: rate, sample_count: count, duration: count / rate, shots, cues,
+    ...(resolved.style === 'adaptive-hybrid' ? {style: resolved.style} : {}),
     source: {path: rel(planFile), sha256: planHash, timeline_sha256: timelineHash, timing_status: r.timing_status}};
 }
 

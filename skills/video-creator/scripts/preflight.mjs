@@ -31,6 +31,7 @@ export async function preflight(argv) {
   if (!existsSync(audioFile) || sha(await readFile(audioFile)) !== timeline.audio.sha256) throw Object.assign(new Error('Timeline audio missing or not matching its SHA-256'), {code: 'stale-narration'});
   const {backend} = await loadBackend(args);
   const plan = args.plan ? await loadRenderPlan({planFile: args.plan, project: args.project, timelineFile: args.timeline, timeline}) : null;
+  if (backend.name === 'adaptive-hybrid' && backend.hasFlatScience && !args['action-checks']) throw new Error('hybrid Flat Science requires --action-checks');
   if (plan && !backend.plans?.includes(RENDER_PLAN)) throw Object.assign(new Error(`Backend ${backend.name} does not declare ${RENDER_PLAN}`), {code: 'plan-unsupported'});
   const captions = await captionsFor({args, backend, timeline});
   const presentation = await presentationFor({args, backend});
@@ -49,7 +50,12 @@ export async function preflight(argv) {
       try {
         const raw = await readFile(args['action-checks'], 'utf8');
         if (Buffer.byteLength(raw) > 256*1024) throw new Error('action-checks JSON exceeds 256 KiB');
-        actionGeometry = await runActionChecks(JSON.parse(raw), plan, fps, session);
+        const spec = JSON.parse(raw);
+        if (backend.name === 'adaptive-hybrid') {
+          for (const [i,s] of plan.shots.entries()) if (s.style !== 'flat-science' && spec.shots?.[i]?.checks?.length) throw new Error('hybrid geometry checks are supported only on Flat Science shots');
+          for (const g of installed.hybridGroups.filter(g=>g.style==='flat-science')) if (!g.shots.some(id=>spec.shots?.find(s=>s.shot===id)?.checks?.length)) throw new Error('each Flat Science group requires an executable action check');
+        }
+        actionGeometry = await runActionChecks(spec, plan, fps, session);
       } catch (error) { actionGeometry = {status:'failed',reason:error.message,checks:[],samples:0}; }
       mark('action-geometry', actionGeometry.status, {scope:'rendered-svg-bounds-proxy', samples:actionGeometry.samples, defects:actionGeometry.checks.filter(c=>c.status==='failed').length, ...(actionGeometry.reason?{reason:actionGeometry.reason}:{})});
     }

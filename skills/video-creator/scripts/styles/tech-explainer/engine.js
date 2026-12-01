@@ -73,7 +73,7 @@
 
   // Shot boundaries: explicit `start` (seconds, {phrase, offset} or {phraseEnd, offset}), or the default
   // midpoint of the pause between the previous shot's last phrase and this shot's first phrase.
-  function resolveShots(specs, phrases, duration) {
+  function resolveShots(specs, phrases, duration, range = null) {
     if (!Array.isArray(specs) || !specs.length) fail('topic.shots must be a non-empty array');
     const at = (s, where) => {
       if (isNum(s)) return s;
@@ -100,8 +100,9 @@
     shots.forEach((shot, k) => {
       if (k === 0) {
         shot.start = shot.start === undefined ? 0 : at(shot.start, shot.where);
-        if (Math.abs(shot.start) > 1e-9) fail(`${shot.where}: first shot must start at 0`);
-        shot.start = 0;
+        const begin = range?.start ?? 0;
+        if (Math.abs(shot.start - begin) > 1e-9) fail(`${shot.where}: first shot must start at ${begin}`);
+        shot.start = begin;
         return;
       }
       const prev = shots[k - 1];
@@ -112,7 +113,7 @@
       shot.start = (phrases[prev.range[1]].end + phrases[shot.range[0]].start) / 2;
     });
     shots.forEach((shot, k) => {
-      shot.end = k + 1 < shots.length ? shots[k + 1].start : duration;
+      shot.end = k + 1 < shots.length ? shots[k + 1].start : (range?.end ?? duration);
       if (!isNum(shot.start) || shot.start < 0 || shot.end > duration + 1e-9) fail(`${shot.where}: boundary outside the narration`);
       if (shot.end - shot.start < MIN_SHOT) fail(`${shot.where}: shorter than ${MIN_SHOT} s or boundaries not increasing`);
     });
@@ -153,7 +154,9 @@
     if (!topic || typeof topic.build !== 'function') fail('topic.build(ctx) required');
     if (font) document.documentElement.style.setProperty('--vc-font', font);
     const {duration, phrases} = phrasesOf(timeline);
-    const shots = resolveShots(plan ? planShots(topic.shots, plan, duration) : topic.shots, phrases, duration);
+    const range = plan?.hybridRange ?? null;
+    if (range && (!(range.start >= 0 && range.end <= duration && range.end > range.start) || plan.shots[0].start.seconds !== range.start || plan.shots.at(-1).end.seconds !== range.end)) fail('invalid hybrid range');
+    const shots = resolveShots(plan ? planShots(topic.shots, plan, duration) : topic.shots, phrases, duration, range);
     const planCuesUsed = new Set();
     const speech = id => {
       const c = plan?.cues?.[id];
@@ -329,7 +332,7 @@
 
     function renderAt(seconds) {
       if (!isNum(seconds)) throw new TypeError('Explicit seconds required');
-      const t = Math.max(0, Math.min(duration, seconds));
+      const t = Math.max(range?.start ?? 0, Math.min(range?.end ?? duration, seconds));
       let index = shots.findLastIndex(s => s.start <= t);
       if (index < 0) index = 0;
       if (index !== active || stage.offsetWidth !== W || stage.offsetHeight !== H) setup(index);
@@ -407,7 +410,7 @@
     const summary = shots.map(s => ({id: s.id, scene: s.scene, start: s.start, end: s.end, phrases: s.range, cameraTimes: s.camera.map(k => k[0]),
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
     globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt};
-    renderAt(0);
+    renderAt(range?.start ?? 0);
     return {duration, shots: summary, captions, cues, checks, phrases, ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
   }
 

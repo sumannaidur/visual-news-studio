@@ -86,7 +86,7 @@ export function parseArgs(argv) {
   args.project = resolve(args.project ?? '.');
   const at = p => isAbsolute(p) ? p : resolve(args.project, p);
   args.topic = at(args.topic); args.timeline = at(args.timeline); args.out = at(args.out);
-  if (!/\.(m?js)$/.test(args.topic) || !existsSync(args.topic)) die(`Topic module not found: ${args.topic}`);
+  if (!(args.style === 'adaptive-hybrid' ? /\.json$/i : /\.(m?js)$/).test(args.topic) || !existsSync(args.topic)) die(`Topic module not found: ${args.topic}`);
   if (!existsSync(args.timeline)) die(`Timeline not found: ${args.timeline}`);
   if (args.preflight !== undefined) { args.preflight = at(args.preflight); if (!existsSync(args.preflight)) die(`Preflight result not found: ${args.preflight}`); }
   if (args['preview-review'] !== undefined) {
@@ -97,7 +97,7 @@ export function parseArgs(argv) {
   if (args.plan !== undefined) { args.plan = at(args.plan); if (!existsSync(args.plan)) die(`Resolved plan not found: ${args.plan}`); }
   if (args['action-checks'] !== undefined) {
     args['action-checks'] = at(args['action-checks']);
-    if (!args.plan || args.style !== 'flat-science' || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
+    if (!args.plan || !['flat-science','adaptive-hybrid'].includes(args.style) || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
   }
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
   return args;
@@ -106,7 +106,11 @@ export function parseArgs(argv) {
 export async function loadBackend(args) {
   const file = args.backend ? resolve(args.project, args.backend) : join(here, 'styles', args.style, 'backend.mjs');
   if (!existsSync(file)) die(`Style "${args.style}" has no rendering backend (${file}). Unsupported styles are reported, never substituted.`, 'unsupported-style');
-  const {backend} = await import(pathToFileURL(file).href);
+  let {backend} = await import(pathToFileURL(file).href);
+  if (args.style === 'adaptive-hybrid' && !args.backend) {
+    const {prepareHybrid} = await import('./styles/adaptive-hybrid/backend.mjs');
+    backend = await prepareHybrid(args);
+  }
   for (const key of ['name', 'sources', 'open']) if (!backend?.[key]) die(`Backend ${file} does not implement "${key}"`, 'invalid-backend');
   return {backend, file};
 }
@@ -208,7 +212,7 @@ export async function configuration({args, backend, audioFile, presentation = nu
     ...(args['action-checks'] ? {'action-checks': args['action-checks'], 'action-preflight': join(here,'preflight.mjs')} : {}),
     ...(args.plan ? {plan: args.plan, 'plan-loader': fileURLToPath(new URL('./lib/resolved-plan.mjs', import.meta.url))} : {}),
     ...(args.captions ? {captions: args.captions, 'captions-loader': fileURLToPath(new URL('./lib/captions.mjs', import.meta.url))} : {}),
-    ...Object.fromEntries(backend.sources.map(f => ['backend:' + basename(f), f]))};
+    ...Object.fromEntries(backend.sources.map((f,i) => ['backend:' + (backend.name === 'adaptive-hybrid' ? i + ':' : '') + basename(f), f]))};
   const inputs = {};
   for (const [key, f] of Object.entries(sources)) inputs[key] = {path: f, sha256: await hashFile(f)};
   if (args['capture-seeks'] === 3 && (backend.name !== 'paper-explainer' || args.backend)) die('Triple seek is experimental and restricted to the packaged Paper Explainer backend');
@@ -237,6 +241,7 @@ export async function render(argv) {
   const {backend, file: backendFile} = await loadBackend(args);
   // A resolved creative plan is validated (ledger, plan and narration hashes) before anything is rendered.
   const plan = args.plan ? await loadRenderPlan({planFile: args.plan, project: args.project, timelineFile: args.timeline, timeline}) : null;
+  if (backend.name === 'adaptive-hybrid' && !args['keys-only'] && !args['validate-only'] && backend.hasFlatScience && !args['action-checks']) die('hybrid Flat Science requires --action-checks', 'action-checks-required');
   if (plan && !backend.plans?.includes(RENDER_PLAN)) die(`Backend ${backend.name} does not declare support for ${RENDER_PLAN}`, 'plan-unsupported');
   const captions = await captionsFor({args, backend, timeline});
   const topicSource = await readFile(args.topic, 'utf8');

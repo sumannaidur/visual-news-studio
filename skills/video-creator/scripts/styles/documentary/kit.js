@@ -53,9 +53,9 @@
     for (const scene of Object.values(globalThis.techScenes ?? {})) {
       const objs = scene.objects.filter(o => present.has(o.id));
       if (!objs.length) continue;
-      const needs = objs.filter(o => o.docAsset && asset(o.docAsset).meta.authenticity !== 'authentic');
+      const needs = objs.filter(o => o.docAsset && (asset(o.docAsset).meta.authenticity !== 'authentic' || asset(o.docAsset).meta.evidence));
       if (needs.length && !objs.some(o => o.labelStyle === 'provenance'))
-        fail(`[missing-provenance-label] scene shows ${needs.map(o => o.docAsset).join(', ')} (not authentic) without a provenance label`);
+        fail(`[missing-provenance-label] scene shows ${needs.map(o => o.docAsset).join(', ')} without a required provenance/credit label`);
     }
   };
   // ---------- transition: dip — fade through black, the narrative pause of documentary editing ----------

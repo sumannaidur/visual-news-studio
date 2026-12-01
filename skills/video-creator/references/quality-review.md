@@ -80,3 +80,5 @@ Report:
 - How to resume from the retained artifacts.
 
 Keep all intermediates. Do not publish or upload.
+
+For adaptive-hybrid delivery, retain the pinned manifest, every topic module, any verified evidence manifest and its local image files, native style assignments and narration speaker-turn evidence as project outputs. Review actual cross-style joins, consistent caption identity, environment/subject coherence, evidence source/rights and readable credits, safe reconstruction boundaries, and distinct voices when used. Full production remains subject to all preflight and Visual News editorial checks. A correctly routed cut or passed source hash is not proof of event truth or legal rights.

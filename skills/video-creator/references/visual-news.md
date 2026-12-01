@@ -36,7 +36,7 @@ Start immediately with a verified striking fact, relevant change or audience que
 
 ## 4. One channel identity, all nine visual approaches
 
-Choose the simplest capable native backend after checking availability. Read its guide and selectively borrow compatible techniques from other guides. All nine remain available across videos; do not call other backends' unsupported APIs or pretend mixed-backend timelines exist.
+Choose the simplest capable native backend after checking availability. Read its guide and selectively borrow compatible techniques from other guides. All nine remain available within one adaptive-hybrid timeline when justified. Choose native style per scene, group adjacent shots using the same renderer, and use the documented [Adaptive Hybrid](styles/adaptive-hybrid.md) manifest. Do not call another backend's APIs inside a topic module. Keep one style if sufficient; no quota or arbitrary style changes. Build relevant scene-specific environments and integrate cleared authentic evidence in Documentary groups. Choose voice count by editorial need (including three or more distinct installed voices when beneficial); avoid fake witness/expert dialogue.
 
 | Native style | Contribution |
 | --- | --- |
@@ -65,10 +65,10 @@ presentation: {
 
 The snippet illustrates syntax only. Author a story-specific accurate hook, validate timing, and use optional highlight only for complete words. Use supported per-shot captionPosition when needed. Respect actual dimensions, safe geometry, supported API and phone-size inspection. Insets are conservative assumptions, not measured platform UI masks. Use readable native phrases and measured word timings; no manual fabrication of verified captions. Don't force stage height or override the theme with custom topic CSS. If the effective framed choice wins, honor it and report theme not applied. No fabricated public channel name, logo or watermark.
 
-Simplify difficult scenes without losing their central relationship. Keep all existing technical, Flat Science action, preview, audio and human review gates. Do not choose a backend just to escape measurable checks. No imported artwork, fixed subjects or reused fixture art. A technical pass is not artistic or journalistic approval.
+Simplify difficult scenes without losing their central relationship. Keep all existing technical, Flat Science action, preview, audio and human review gates. Do not choose a backend just to escape measurable checks. No imported decorative artwork, fixed subjects or reused fixture art. Verified authentic evidence stills are the narrow documented exception. A technical pass is not artistic or journalistic approval.
 
 ## 5. Publication brief
 
 In the existing review-delivery stage register qa/youtube-brief.md as an output: actual event/report date and cutoff; angle and verified claims with caveats and direct links; one accurate native title, description, relevant tags/hashtags without spam; reconstruction/synthetic disclosure where needed; thumbnail concept with one recognizable subject and short headline, identifying an actual rendered frame or independently authored project-local artwork; final video/source paths, format/duration, technical and semantic status, unresolved native listening/rights/editorial checks and publication status. A thumbnail concept is not an image unless one was actually made. No fake event photographs, exclusive reporting or viral guarantees.
 
-When blocked preserve the best verified candidate and truthful reason. No automatic upload or human approval. Visual News is an agent-executed editorial workflow and shared full-bleed theme, not a built-in search service, automated news feed or mixed-renderer runtime. The host must have actual search access. Native acceptance still requires a real production.
+When blocked preserve the best verified candidate and truthful reason. No automatic upload or human approval. Visual News is an agent-executed editorial workflow and shared full-bleed theme, not a built-in search service or automated news feed. The optional adaptive-hybrid runtime dispatches the existing native renderers at clean cuts; native verification remains pending. The host must have actual search access. Native acceptance still requires a real production.

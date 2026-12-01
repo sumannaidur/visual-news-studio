@@ -198,6 +198,11 @@ def validate_plan(plan, timeline, styles):
         if not sid or sid in seen or not shot.get("purpose"):
             raise PlanError("invalid-plan", f"shot {i}: needs a unique id and a purpose")
         seen.add(sid)
+        if style == "adaptive-hybrid":
+            if shot.get("style") not in styles or shot.get("style") == "adaptive-hybrid":
+                raise PlanError("unknown-style", f"hybrid shot {sid}: native style required")
+            if not isinstance(shot.get("style_reason"), str) or not shot["style_reason"].strip():
+                raise PlanError("invalid-plan", f"hybrid shot {sid}: style_reason required")
         validate_direction(shot, assets, cinematic)
         if i and "start" not in shot:
             raise PlanError("invalid-plan", f"shot {sid}: shots after the first need a start anchor")
@@ -206,6 +211,10 @@ def validate_plan(plan, timeline, styles):
             raise PlanError("cue-order", f"shot {sid} starts at or before the previous shot")
         starts[sid] = start["sample"]
         resolved.append(dict(shot, start=start))
+    if style == "adaptive-hybrid":
+        for a, b in zip(resolved, resolved[1:]):
+            if a["style"] != b["style"] and a.get("transition") is not None:
+                raise PlanError("invalid-plan", "cross-backend boundaries require a clean cut; omit transition")
     for i, shot in enumerate(resolved):
         end = resolved[i + 1]["start"]["sample"] if i + 1 < len(resolved) else r.count
         shot["end"] = dict(sample=end, seconds=round(end / r.rate, 4))

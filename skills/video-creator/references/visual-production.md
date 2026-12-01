@@ -78,3 +78,7 @@ Use agent-authored current-project SVG or native WebGL geometry. General-purpose
 - **Duplicate helpers:** watch for duplicate helper names when one module holds several scenes.
 
 All topic-specific artwork must be original to the current project. Preserve editable source and applicable provenance/license records. Existing manifest tools remain for technical verification and legacy reconstruction.
+
+## Adaptive Hybrid scene execution
+
+Read [Adaptive Hybrid](styles/adaptive-hybrid.md). All illustrative artwork is original; verified rights-cleared authentic evidence stills may appear through the Documentary evidence route only. For physical scenes, actually compose the setting, scale, foreground, background, support surfaces, light and objects in a shared world, not just list environment intent. For abstract explanations use an intentional explanatory space rather than a gratuitous fake room. Evidence images are not decoration: show the relevant detail, attribution and readable context; do not imply a portrait proves a ruling. Label reconstructions and do not fabricate disputed actions or operational crime detail. Inspect actual environments, source-backed evidence, voice roles and every cross-backend cut in the existing preview/editorial review. No new checkpoint or asset-generation dependency.

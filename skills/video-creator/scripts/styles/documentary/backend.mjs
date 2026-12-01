@@ -14,7 +14,7 @@
 // Video is supported as verified frame sequences (media: "frames"): decoding a video file inside the browser is not
 // frame-deterministic, so footage is extracted to stills (for example with local FFmpeg) and listed frame by frame.
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createShotBackend } from '../tech-explainer/backend.mjs';
@@ -31,7 +31,8 @@ export async function verifyAssets(spec) {
   if (sha(raw) !== spec.sha256) fail('asset-manifest-changed', 'asset manifest sha256 differs from --options (re-verify and update)');
   let m; try { m = JSON.parse(raw.toString('utf8')); } catch { fail('asset-manifest', 'manifest is not JSON'); }
   if (m.schema !== 'video-creator.assets' || m.version !== 1 || !Array.isArray(m.assets)) fail('asset-manifest', 'expected schema video-creator.assets version 1');
-  const base = dirname(file), out = {};
+  const base = await realpath(dirname(file)), out = Object.create(null);
+  if (spec.evidence === true && m.assets.length > 32) fail('asset-invalid','maximum 32 evidence assets');
   for (const a of m.assets) {
     const where = `asset ${JSON.stringify(a?.id)}`;
     if (!/^[a-z][a-z0-9-]*$/.test(a?.id ?? '') || out[a.id]) fail('asset-invalid', `${where}: unique lowercase id required`);
@@ -39,6 +40,9 @@ export async function verifyAssets(spec) {
     if (!AUTHENTICITY.includes(a.authenticity)) fail('asset-provenance', `${where}: authenticity must be one of ${AUTHENTICITY}`);
     for (const k of ['license', 'source', 'attribution']) if (typeof a[k] !== 'string' || !a[k].trim()) fail('asset-provenance', `${where}: ${k} required`);
     if (/^(unknown|unclear|none)$/i.test(a.license.trim())) fail('asset-license', `${where}: licence is ${a.license}; unclear rights are never rendered`);
+    if (spec.evidence === true && a.authenticity === 'authentic') {
+      if (a.media !== 'image' || !['person-photo','official-document','location-photo','other-record'].includes(a.evidenceType) || typeof a.sourceUrl !== 'string' || !/^https:\/\//i.test(a.sourceUrl) || !['sourceDate','accessDate','rightsBasis','claimIds'].every(k=>k==='claimIds'?Array.isArray(a[k])&&a[k].length&&a[k].every(v=>typeof v==='string'&&v.trim()):typeof a[k]==='string'&&a[k].trim())) fail('asset-provenance',`${where}: authentic evidence requires a still image, exact HTTPS source, dates, claim IDs and recorded rights basis`);
+    }
     const files = a.media === 'image' ? [a] : a.media === 'frames' ? a.frames : fail('asset-invalid', `${where}: media must be image or frames`);
     if (!Array.isArray(files) || !files.length) fail('asset-invalid', `${where}: no files`);
     const uris = [];
@@ -46,12 +50,16 @@ export async function verifyAssets(spec) {
       const p = resolve(base, f.file ?? ''), rel = relative(base, p);
       if (!f.file || rel.startsWith('..') || isAbsolute(rel)) fail('asset-path', `${where}: ${f.file} is outside the manifest folder`);
       const mime = MIME[extname(p).toLowerCase()] ?? fail('asset-type', `${where}: unsupported file type ${extname(p)}`);
-      const buf = await readFile(p).catch(() => fail('asset-missing', `${where}: cannot read ${f.file}`));
+      const canonical = await realpath(p).catch(() => fail('asset-missing', `${where}: cannot resolve ${f.file}`));
+      const realRel = relative(base, canonical);
+      if (!realRel || realRel === '..' || realRel.startsWith('..'+(process.platform==='win32'?'\\':'/')) || isAbsolute(realRel)) fail('asset-path',`${where}: file leaves manifest folder`);
+      if (spec.evidence === true && (await stat(canonical)).size > 8*1024*1024) fail('asset-invalid',`${where}: evidence image exceeds 8 MiB`);
+      const buf = await readFile(canonical).catch(() => fail('asset-missing', `${where}: cannot read ${f.file}`));
       if (sha(buf) !== f.sha256) fail('asset-hash', `${where}: ${f.file} sha256 differs from the manifest`);
       uris.push(`data:${mime};base64,${buf.toString('base64')}`);
     }
     out[a.id] = {media: a.media, uris, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null,
-      meta: {kind: a.kind, authenticity: a.authenticity, license: a.license, source: a.source, attribution: a.attribution, title: a.title ?? a.id}};
+      meta: {kind: a.kind, authenticity: a.authenticity, license: a.license, source: a.source, attribution: a.attribution, title: a.title ?? a.id, ...(spec.evidence === true ? {evidence:true,evidenceType:a.evidenceType??null,sourceUrl:a.sourceUrl??null,claimIds:a.claimIds??[]} : {})}};
   }
   return out;
 }

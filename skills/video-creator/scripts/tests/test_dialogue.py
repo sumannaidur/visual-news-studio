@@ -59,6 +59,16 @@ class DialogueTests(unittest.TestCase):
                 self.assertNotEqual(routes["guide"]["voice"], routes["visitor"]["voice"])
                 self.assertEqual(routes["visitor"]["locale"], locale)
 
+    def test_three_distinct_voice_routes(self):
+        script = copy.deepcopy(SCRIPT)
+        script["locale"] = "kn-IN"
+        script["speakers"] = {k: {"provider": "mithi", "voice": v} for k, v in (("guide", "vaidehi"), ("visitor", "anirban"), ("reader", "satvik"))}
+        script["segments"][2]["speaker"] = "reader"
+        routes = speaker_routes(script, dict(locale="kn-IN", provider="mithi", voice="vaidehi"))
+        self.assertEqual(len(routes), 3)
+        combined = {"segments": [{"id": "a", "offset_samples": 0, "sample_count": 100}, {"id": "b", "offset_samples": 120, "sample_count": 90}, {"id": "c", "offset_samples": 230, "sample_count": 70}]}
+        self.assertEqual([t["voice"] for t in speaker_turns(script, routes, combined)], ["vaidehi", "anirban", "satvik"])
+
     def test_legacy(self):
         script = copy.deepcopy(SCRIPT)
         del script["speakers"]

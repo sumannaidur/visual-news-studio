@@ -16,7 +16,9 @@ Only read the references necessary for the current task/stage. The controlling p
 
 [Original artwork overview](original-svg-craftsmanship.md) and [scene-first](scene-first.md) are concise pointers, not additional mandatory manuals.
 
-## Choose one style
+## Choose native style(s)
+
+- [adaptive-hybrid](styles/adaptive-hybrid.md) (experimental dispatcher, not a tenth artwork engine; use for mixed native styles)
 
 - [paper-explainer](styles/paper-explainer.md)
 - [tech-explainer](styles/tech-explainer.md)
@@ -28,7 +30,7 @@ Only read the references necessary for the current task/stage. The controlling p
 - [documentary](styles/documentary.md)
 - [3d-explainer](styles/3d-explainer.md)
 
-Read the style's original construction procedure and the native API sections required by the current topic, not the entire legacy example history. Paper and Tech have prior technical full-production evidence (not approved artistic quality); the other seven have developmental keyframes/short previews. 3D is native WebGL with limited meshes/CPU resources; no verified generalized human animation. Documentary uses current-project original illustrative reconstruction, not imported photos or footage. No claim of equal quality across styles.
+Read the style's original construction procedure and the native API sections required by the current topic, not the entire legacy example history. Paper and Tech have prior technical full-production evidence (not approved artistic quality); the other seven have developmental keyframes/short previews. 3D is native WebGL with limited meshes/CPU resources; no verified generalized human animation. Documentary uses current-project original illustrative reconstruction or verified rights-cleared authentic evidence stills. No imported footage or stock filler. No claim of equal quality across styles.
 
 ## Choose one locale
 

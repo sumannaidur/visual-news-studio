@@ -1,4 +1,4 @@
-# Video Creator: Agent Skill, 3.0.0-rc.2-visual-news.2
+# Video Creator: Agent Skill, 3.0.0-rc.2-adaptive-hybrid.1
 
 Video Creator is an Agent Skill that turns a topic into a **sourced, narrated, animated explainer video**. Everything runs with free, local, CPU-first tools; no paid service or API is required.
 
@@ -11,6 +11,8 @@ The agent makes the editorial and creative decisions: research, script, art dire
 **Experimental action-verification development branch:** Flat Science complete production requires measured action geometry preflight; see [contract and limitations](references/action-verification.md). This is not a validated release or an automatic artistic judge. The stable svg.7 evaluation branch is separate.
 
 **Visual News channel profile:** discover timely news across categories, choose a verified under-covered explanatory angle, select one of nine native backends, and use consistent full-bleed editorial typography and captions. See [channel workflow](references/visual-news.md). No new art or mixed-backend runtime. Native theme and production validation pending.
+
+**Adaptive Hybrid candidate:** native style selection per shot, one global timeline, clean cross-style cuts, authentic documentary evidence stills, scene-specific environments and existing multi-speaker casting. [Workflow](references/styles/adaptive-hybrid.md). Native validation pending.
 
 ## Contents
 
