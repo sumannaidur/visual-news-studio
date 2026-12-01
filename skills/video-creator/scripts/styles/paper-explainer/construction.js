@@ -264,13 +264,14 @@
   };
   // Front-view seated pose on a real authored support plane. The knees are
   // spread in this projected view; no unsupported profile/foreshortening claims.
-  const seated=({actor,x,seatY,ground,seatWidth}={})=>{
+  const seated=({actor,x,seatY,ground,seatWidth,stance=1.7}={})=>{
     if(!actor?.rig||![x,seatY,ground,seatWidth].every(Number.isFinite)||seatWidth<=0||ground<=seatY)fail('invalid seat support');
     const rig=actor.rig,d=rig.dimensions,hip=d.hip*1.4;
+    if(!Number.isFinite(stance)||stance<.8||stance>2.2)fail('invalid seated stance');
     if(seatWidth<hip*2||ground-seatY<d.shin*.65||ground-seatY>(d.thigh+d.shin)*.92)fail('seat outside supported geometry');
     let pose={pelvis:{offset:[x,seatY-17]},'left-upper-arm':{angle:-12},'right-upper-arm':{angle:12},'left-forearm':{angle:48},'right-forearm':{angle:-48}};
     for(const [side,s] of [['right',-1],['left',1]]){
-      const foot=rig.contact(pose,{side,limb:'leg',target:[x+s*d.hip*1.7,ground],angle:0,bend:s});
+      const foot=rig.contact(pose,{side,limb:'leg',target:[x+s*d.hip*stance,ground],angle:0,bend:s});
       if(!foot.reachable||foot.targetError>.01)fail('seated feet unreachable');
       pose=foot.pose;
     }
@@ -283,7 +284,7 @@
       ![start,end].every(Number.isFinite)||start<0||end<=start)fail('invalid conversation');
     const ids=new Set(people.map(p=>p.id));
     if(ids.size!==people.length||people.some(p=>typeof p.id!=='string'||!p.id||!p.actor?.rig||!p.seat?.pose||!p.seat?.support||
-      (p.speech!==undefined&&typeof p.speech.at!=='function')))fail('invalid conversation cast');
+      (p.speech!==undefined&&typeof p.speech.at!=='function')||(p.vocalActivity!==undefined&&typeof p.vocalActivity!=='function')))fail('invalid conversation cast');
     if(new Set(people.map(p=>p.seat.support.x)).size!==people.length)fail('conversation seats must have distinct horizontal positions');
     const byId=new Map(people.map(p=>[p.id,p]));
     let prev=start;
@@ -305,8 +306,10 @@
         pose[side+'-upper-arm']={angle:-sign*(12+26*gesture)};
         pose[side+'-forearm']={angle:sign*(48+12*gesture)};
         const speech=active&&p.speech?p.speech.at(t):{};
-        const expression={gaze,effort:active?.15:0,grip:0,mouthOpen:speech.mouthOpen??0,mouthRound:speech.mouthRound??0,mouthWide:speech.mouthWide??0};
-        return {id:p.id,active,pose,expression,lipSync:active&&p.speech?'timed-approximate':'not-animated'};
+        const jaw=active&&!p.speech&&p.vocalActivity?p.vocalActivity(t):0;
+        if(!Number.isFinite(jaw)||jaw<0||jaw>1)fail('invalid measured vocal activity');
+        const expression={gaze,effort:active?.15:0,grip:0,mouthOpen:speech.mouthOpen??jaw,mouthRound:speech.mouthRound??0,mouthWide:speech.mouthWide??0};
+        return {id:p.id,active,pose,expression,lipSync:active&&p.speech?'timed-approximate':active&&p.vocalActivity?'audio-envelope-only':'not-animated'};
       });
     };
     return {at,events:[],draw:t=>at(t).map((s,i)=>people[i].actor.draw(s.pose,s.expression)).join('')};
@@ -352,13 +355,14 @@
       if(Math.abs(m.displacement-params.distance)>.01||Math.abs(final.speed)>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01)
         fail('walk state measurement failed');
     }else if(verb==='conversation'){
-      m.cast=params.people.length;m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;
+      m.cast=params.people.length;m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;m.audioEnvelopeSamples=0;
       for(const t of samples){
         const states=action.at(t);
         if(states.filter(s=>s.active).length>1)fail('overlapping speaker state');
         for(const [i,s] of states.entries()){
           if(!s.active&&s.expression.mouthOpen!==0)fail('inactive speaker mouth movement');
           if(s.lipSync==='timed-approximate')m.timedSpeakerSamples++;
+          if(s.lipSync==='audio-envelope-only')m.audioEnvelopeSamples++;
           const p=params.people[i],k=p.actor.rig.evaluate(s.pose);
           for(const side of ['left','right'])m.maxFootError=Math.max(m.maxFootError,Math.abs(k.anchor(side+'-foot','sole')[1]-p.seat.support.ground));
         }
