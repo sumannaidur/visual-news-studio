@@ -14,7 +14,7 @@ const BROWSER_ARGS = ['--disable-gpu'];
 export const backend = {
   name: 'paper-explainer',
   // Files whose contents can change pixels; hashed into the checkpoint configuration.
-  sources: ['engine.js', 'kit.js', 'view.js', 'host.html', 'paper.css', 'story.css', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs'].map(f => join(here, f)),
+  sources: ['engine.js', 'kit.js', 'construction.js', 'view.js', 'host.html', 'paper.css', 'story.css', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs'].map(f => join(here, f)),
   settings: {browserArgs: BROWSER_ARGS, deviceScaleFactor: 1},
   // Resolved-plan timing contracts this backend consumes (scripts/lib/resolved-plan.mjs).
   plans: ['video-creator.render-plan/1'],
@@ -42,6 +42,7 @@ export const backend = {
     const engine = await readFile(join(here, 'engine.js'), 'utf8'), kit = await readFile(join(here, 'kit.js'), 'utf8');
     const presentationSource = await readFile(join(here, '../shared/presentation.js'), 'utf8'), texture = await readFile(join(here, '../shared/texture.js'), 'utf8');
     const motionSource = await readFile(join(here, '../shared/motion.js'), 'utf8');
+    const construction = await readFile(join(here, 'construction.js'), 'utf8');
     return {
       version: page.version,
       close: page.close,
@@ -51,6 +52,7 @@ export const backend = {
           ${motionSource}
           ${engine}
           ${kit}
+          ${construction}
           globalThis.paperTopicOptions = ${JSON.stringify(topicOptions ?? null)} ?? undefined;
           ${topicSource}
           const topic = globalThis.paperTopic;
