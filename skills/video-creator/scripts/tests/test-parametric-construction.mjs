@@ -159,6 +159,19 @@ for(let i=0;i<=180;i++){
 }
 console.log('Three-person directed conversation: distinct speakers, listener focus and persistent seat support');
 
+const envelope=P.vocalEnvelope({sampleRate:1000*24,hop:480,startSample:0,endSample:1440,values:[0,.8,0]});
+assert.equal(envelope(.03),.8);
+assert.equal(envelope(-.01),0);
+assert.equal(envelope(.06),0);
+assert.throws(()=>P.vocalEnvelope({sampleRate:24000,hop:480,startSample:0,endSample:1440,values:[1,2,0]}),/invalid vocal envelope/);
+const vocalGroup=P.conversation({people:groupPeople.map(p=>({...p,vocalActivity:()=>.6})),turns:groupTurns,start:0,end:6});
+for(let i=0;i<=180;i++){
+ const t=i/30,s=vocalGroup.at(t);
+ assert.ok(s.every(p=>p.expression.mouthOpen===(p.active?.6:0)));
+ assert.ok(s.every(p=>p.lipSync===(p.active?'audio-envelope-only':'not-animated')));
+}
+
+
 
 if(process.argv.includes('--browser')){
  const topicSource=await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
