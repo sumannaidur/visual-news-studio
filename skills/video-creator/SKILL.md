@@ -4,7 +4,7 @@ description: Discover and explain timely news or create a sourced, narrated, top
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.2-adaptive-hybrid.4
+  version: 3.0.0-rc.2-adaptive-hybrid.5
   status: V3 evaluation candidate; nine styles and five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -12,6 +12,14 @@ metadata:
 # Video Creator
 
 Create a complete original narrated animated video from a topic. Act as its researcher, illustrator, animator and director. A plain topic is sufficient.
+
+## Completion contract — read before executing
+
+An ordinary request to create a video means deliver the complete requested video, not a proposal, script, diagnostic, storyboard, test clip, preview, or promise. Keep the original topic, language, voice, format, duration intent, required subject/action and output requirements explicit in the invocation record. Request values outrank saved preferences; automatic choices fill only delegated or unset values. Never replace a requested action or subject with easier decoration, change the requested content to fit a weak render, or silently reduce output quality. Explicitly requested plans, tests and previews are exceptions to full production, not excuses for stopping a normal creation request.
+
+Work through all seven stages in the same invocation as far as the host, authorization and actual resources permit. Do not ask the user for routine artistic decisions or to provide the quality instructions again. Do not stop after a successful preview unless the requested scope, review mode, unavailable inspection, capability, safety, rights or measured resource constraint genuinely requires it. If a material defect is observed, fix the actual project source, rerender the affected preview and revalidate; changing only review wording, lowering standards or relabeling a failed action as an intentional hold is not a correction. Make at least one feasible targeted repair when material defects are discovered, within the authorized resource budget. Stop honestly when a repair is infeasible or the bounded budget is exhausted.
+
+A technical pass, a declared evidence review and actual artistic acceptance are distinct. Never persuade the user to accept weak work, exaggerate improvement, conceal defects, invent observations, count completed stages as artistic success or treat human approval as granted. Provide the actual final MP4 only as completed when the requested scope and applicable gates are satisfied; otherwise clearly label the best existing artifact as a preview or blocked review candidate. State the concrete shortcomings, actual completed stage, evidence, and precise recovery step, without marketing language. Human publication approval is always separate.
 
 ## Non-negotiable policy
 
@@ -47,7 +55,7 @@ The narration is the master story clock, not background audio over a slideshow. 
 - Before full render, compare the actual preview with the measured narration for every planned semantic beat, including intervals not flagged by the motion audit. Inspect the start, meaningful intermediate state and result, and check real continuous playback/listening where available. Record actual timestamps, visible state and alignment observations in existing review evidence. Ask what can be inferred with captions and audio muted; then review the synchronized audio and image together. Captions and labels support a visual explanation but do not replace missing subject/action. A relevant still may communicate a fact when motion would add nothing; a decorative moving object cannot pass an unrelated spoken beat.
 - Treat missing or late essential visuals, meaningless reveals, unsupported reconstructions, premature results, unexplained empty intervals and material audio/visual mismatch as defects. Repair the actual artwork, scene timing, script or narration through existing invalidation and review rules, preserving factual content; re-render and re-audit before declaring acceptance. If the host cannot inspect or repair a material mismatch within the authorized budget, deliver only a clearly labelled blocked review candidate. Never infer semantic synchronization from a passed cue, pixel-change audit or media duration alone.
 
-This is an editorial execution requirement, not an automated semantic classifier. Existing technical gates, licensing and explicit human approval remain unchanged.
+New productions use `preview-review-v3`. In addition to the motion audit, the full-render gate requires `speechReview` in the existing preview review, with ordered timestamped observations spanning every actual narration phrase and intervening pause, including long passages split into review windows. Derive windows with the documented helper/format in [rendering](references/rendering.md#speech-review-extension-v3). A review window is not a prescribed shot or animation duration. Record the exact rendered subject, native source/track, speech correspondence, actual early and late observations, and meaningful action or justified evidence/comparison/continuity. A failed or absent visual cannot be justified by changing the note. Rebuild the review against the corrected preview and current narration. The gate enforces declared coverage and matching evidence, not automatic semantic or aesthetic truth; do not fabricate viewing or acoustic alignment. Existing licensing, technical and human gates remain.
 
 ## Practical scene choreography
 
@@ -61,7 +69,7 @@ For the channel theme, resolve `presentation=full-bleed` and author the selected
 
 ## Start or resume
 
-1. Run `python scripts/doctor.py --runtime <provider>=<runtime.json> --locale <locale> --style <style|omit for auto> --json <capabilities.json>`. See [capabilities](references/capabilities.md). Report actual missing/unsupported prerequisites; stop before the affected stage if not ready.
+1. Run `python scripts/doctor.py --runtime <provider>=<runtime.json> --locale <locale> --style <style|omit for auto> --json <capabilities.json>`. See [capabilities](references/capabilities.md). Report actual missing/unsupported prerequisites; resolve permitted routine setup issues, and stop before the affected stage if not ready. A remote coding host is not proof of a ready narration/browser runtime: run the check on that host and never substitute a cloud generation service.
 2. Run `python scripts/preferences.py resolve [key=value ...] --check --runtime <provider>=<runtime.json> --json <config.json>`. See [preferences](references/preferences.md). Explicit request > saved preferences > defaults. Outside delegated channel mode, on first use ask once for missing essential choices (no default language); save with init only as intended. For auto style/provider/voice, select a supported available option and record why. Choose style and presentation from the story's actual visual needs, not a keyword-to-style lookup or saved aesthetic alone; honor explicit choices and the preference contract. See [content-to-scene execution](references/creative-direction.md#content-to-scene-execution). Presentation may be framed, full-bleed or auto.
 3. Initialize `python scripts/project.py init --root <projects folder> --topic "..." --config <config.json> --capabilities <capabilities.json> --production`. Record actual invocation, skill version, effective choices and overrides in `qa/invocation.json`. For an existing project use `project.py next` and verify current artifacts; do not repeat valid stages. See [projects](references/projects.md) for ledger commands. Before heavy work use [resource planning](references/resources.md), measure local headroom and keep output settings distinct from execution budget.
 
