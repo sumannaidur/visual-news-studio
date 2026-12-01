@@ -75,7 +75,7 @@
     const at=t=>{
       const pos=t<grasp?from.slice():t<lift?C.state(t,grasp,lift,from,[from[0],top]):t<travel?C.state(t,lift,travel,[from[0],top],[to[0],top]):t<place?C.state(t,travel,place,[to[0],top],to):to.slice();
       const weight=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
-      let pose={pelvis:{offset:root.slice()},torso:{angle:0},'left-upper-arm':{angle:-7},'right-upper-arm':{angle:7}};
+      let pose={pelvis:{offset:[root[0]+.60*(pos[0]-root[0])*weight,root[1]]},torso:{angle:.21*(pos[0]-root[0])*weight},'left-upper-arm':{angle:-7},'right-upper-arm':{angle:7}};
       const contacts=[];
       for(const [side,s] of [['right',-1],['left',1]]){
         const foot=rig.contact(pose,{side,limb:'leg',target:[root[0]+s*d.hip*1.18,ground],angle:0,bend:s});
