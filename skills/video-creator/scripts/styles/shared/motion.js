@@ -58,3 +58,82 @@
   const jitter = (seed, i, amp = 1) => { const x = Math.sin((seed * 31 + i) * 127.1 + 311.7) * 43758.5453; return (x - Math.floor(x) - .5) * 2 * amp; };
   globalThis.vcMotion = {ease, sample, arrive, follow, stepped, stagger, jitter, version: 1};
 })();
+
+// Speech-led choreography: generic numerical state, not artwork or a physics engine.
+// All inputs are absolute seconds from measured speech; seeks are stateless.
+(() => {
+  const bad = s => { throw new Error('vcChoreography: '+s); };
+  const finite = x => typeof x === 'number' && Number.isFinite(x);
+  const vec = v => Array.isArray(v) && v.length>0 && v.every(finite);
+  const mix = (a,b,u) => a+(b-a)*u;
+  const point = v => vec(v)&&v.length===2;
+  const phase = (t,start,end,easing='smooth') => {
+    if (![t,start,end].every(finite)||end<=start) bad('invalid time window');
+    const u=Math.max(0,Math.min(1,(t-start)/(end-start)));
+    if(easing==='linear')return u;
+    if(easing==='smooth')return u*u*(3-2*u);
+    bad('use linear or smooth for bounded state');
+  };
+  // Independent numeric channels from common phase: no oscillating dependent parts.
+  const state = (t,start,end,from,to,easing='smooth') => {
+    if(!vec(from)||!vec(to)||from.length!==to.length)bad('invalid state vectors');
+    const u=phase(t,start,end,easing);
+    return from.map((v,i)=>mix(v,to[i],u));
+  };
+  // Stable identity and cumulative inventory/accounting; event times must be ordered.
+  const ledger = (initial,events,t) => {
+    if(!finite(initial)||!finite(t)||!Array.isArray(events)||events.length>1024)bad('invalid ledger');
+    let value=initial,last=-Infinity;const applied=[];
+    for(const e of events){
+      if(!finite(e?.at)||!finite(e?.delta)||e.at<last)bad('invalid ledger event');
+      last=e.at;
+      if(t>=e.at){value+=e.delta;applied.push(e.id??applied.length);}
+    }
+    return {value,applied};
+  };
+  // Route distance, not independent x/y interpolation across corners.
+  const route = points => {
+    if(!Array.isArray(points)||points.length<2||points.length>256||!points.every(point))bad('invalid route');
+    const p=points.map(v=>v.slice()),lengths=[0];
+    for(let i=1;i<p.length;i++){
+      const d=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+      if(d<=0)bad('duplicate adjacent route points');
+      lengths.push(lengths[i-1]+d);
+    }
+    const length=lengths.at(-1);
+    return {length,at(u){
+      if(!finite(u))bad('invalid route progress');
+      const d=Math.max(0,Math.min(1,u))*length;
+      let i=1;while(i<p.length-1&&d>=lengths[i])i++;
+      const q=(d-lengths[i-1])/(lengths[i]-lengths[i-1]),a=p[i-1],b=p[i];
+      return {x:mix(a[0],b[0],q),y:mix(a[1],b[1],q),angle:Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI};
+    }};
+  };
+  // Two rigid limb links; infeasible contact is explicit, never silently stretched.
+  const joint = (root,target,upper,lower,bend=1) => {
+    if(!point(root)||!point(target)||!finite(upper)||!finite(lower)||upper<=0||lower<=0||![1,-1].includes(bend))bad('invalid limb');
+    const dx=target[0]-root[0],dy=target[1]-root[1],d=Math.hypot(dx,dy);
+    if(d<1e-9||d>upper+lower+1e-8||d<Math.abs(upper-lower)-1e-8)return {reachable:false};
+    const a=(upper*upper-lower*lower+d*d)/(2*d),h=Math.sqrt(Math.max(0,upper*upper-a*a))*bend;
+    return {reachable:true,joint:[root[0]+a*dx/d-h*dy/d,root[1]+a*dy/d+h*dx/d],end:target.slice()};
+  };
+  // Compile a shared state function into existing [seconds,vector,curve] tracks.
+  // Linear interpolation between actual samples; explicit boundary keys preserve events.
+  const tracks = (start,end,at,{fps=15,boundaries=[]}={}) => {
+    if(!finite(start)||!finite(end)||end<=start||typeof at!=='function'||!finite(fps)||fps<1||fps>30||
+       (end-start)*fps>18000||!Array.isArray(boundaries)||boundaries.length>1024||
+       !boundaries.every(t=>finite(t)&&t>=start&&t<=end))bad('invalid track sampling');
+    const times=[start,end,...boundaries];
+    for(let i=1;i<(end-start)*fps;i++)times.push(start+i/fps);
+    times.sort((a,b)=>a-b);
+    const keys=[];let size;
+    for(const t of times){
+      if(keys.length&&t===keys.at(-1)[0])continue;
+      const v=at(t);
+      if(!vec(v)||(size!==undefined&&size!==v.length))bad('invalid sampled vector');
+      size=v.length;keys.push([t,v.slice(),'linear']);
+    }
+    return keys;
+  };
+  globalThis.vcChoreography={version:1,phase,state,ledger,route,joint,tracks};
+})();
