@@ -101,4 +101,22 @@ if(process.argv.includes('--browser')){
   assert.notDeepEqual(a,b);assert.notDeepEqual(b,c);assert.deepEqual(await capture(0),a);
   console.log('Native Paper benchmark capture and repeat seek passed');
  }finally{await session.close();}
+ const performanceSource=await readFile(new URL('./fixtures/parametric-performance-topic.js',import.meta.url),'utf8');
+ const clock={'walk-start':.2,'walk-end':4.2,'talk-start':5,'first-turn':5.2,'second-turn':7.2,'talk-end':9.8};
+ const performanceTimeline={audio:{sample_rate:1000,sample_count:10000},records:[{kind:'phrase',start:0,end:5000,label:'Synthetic walking benchmark.'},{kind:'phrase',start:5000,end:10000,label:'Synthetic seated conversation.'}]};
+ const pcues=Object.fromEntries(Object.entries(clock).map(([id,seconds])=>[id,{id,shot:id.startsWith('walk-')?'walk':'talk',object:id.startsWith('walk-')?'walking':'conversation',action:id,seconds,sample:Math.round(seconds*1000),timing_source:'synthetic'}]));
+ const pplan={schema:'video-creator.render-plan',version:1,duration:10,sample_rate:1000,sample_count:10000,shots:[{id:'walk',start:{seconds:0,sample:0},end:{seconds:5,sample:5000},cues:['walk-start','walk-end'],camera:[]},{id:'talk',start:{seconds:5,sample:5000},end:{seconds:10,sample:10000},cues:['talk-start','first-turn','second-turn','talk-end'],camera:[]}],cues:pcues};
+ const ps=await backend.open({width:900,height:600,locale:'en-IN'});
+ try{
+  const installed=await ps.install({timeline:performanceTimeline,topicSource:performanceSource,plan:pplan,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
+  assert.deepEqual(new Set(installed.planCuesUsed),new Set(Object.keys(pcues)));
+  const capture=async t=>{await ps.seek(t);return ps.capture({format:'png',scale:1});};
+  const samples=[.2,1.6,4.2,6.2,8.3],frames=[];
+  for(const t of samples)frames.push(await capture(t));
+  assert.notDeepEqual(frames[0],frames[1]);assert.notDeepEqual(frames[1],frames[2]);assert.notDeepEqual(frames[3],frames[4]);
+  assert.deepEqual(await capture(.2),frames[0]);
+  const i=process.argv.indexOf('--out');
+  if(i>=0)for(let j=0;j<samples.length;j++)await writeFile(process.argv[i+1]+'/performance-'+samples[j].toFixed(1)+'.png',frames[j]);
+  console.log('Native Paper performance benchmark capture and repeat seek passed');
+ }finally{await ps.close();}
 }
