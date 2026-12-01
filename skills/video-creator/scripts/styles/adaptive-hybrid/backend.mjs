@@ -121,6 +121,7 @@ export async function prepareHybrid(args){
           await activate(0);
           return {duration:a.plan.duration,shots:results.flatMap((r,i)=>r.shots.map(s=>({...s,style:groups[i].style}))),captions:first.captions,phrases:first.phrases,cues:allCues,
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
+            ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
             presentation:{...first.presentation,theme:'visual-news'},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
         },
         describe:async()=>description,
