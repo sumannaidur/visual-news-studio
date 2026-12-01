@@ -249,6 +249,64 @@
     };
     return {at,events:[],draw:t=>at(t).map((s,i)=>people[i].actor.draw(s.pose,s.expression)).join('')};
   };
+  // Executable checks over generated state, not authored review notes.
+  // These do not prove visibility, occlusion, semantic alignment or aesthetics.
+  const measureAction=(verb,action,params,times)=>{
+    const boundaries=Object.values(times),start=boundaries[0],end=boundaries.at(-1);
+    const n=Math.ceil((end-start)*12);
+    if(!Number.isFinite(n)||n<1||n>3600)fail('action measurement exceeds 300 second bound');
+    const samples=[...new Set([...boundaries,...Array.from({length:n+1},(_,i)=>start+(end-start)*i/n),
+      ...(verb==='conversation'?params.turns.flatMap(w=>[w.start,(w.start+w.end)/2,w.end]):[])])].sort((a,b)=>a-b);
+    const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+    const report={verb,start,end,samples:samples.length,status:'passed',scope:'generated-state-only',metrics:{}};
+    const m=report.metrics,initial=action.at(start),final=action.at(end);
+    if(verb==='transfer'){
+      m.displacement=dist(initial.position,final.position);m.maxGripError=0;m.attachedSamples=0;m.liftHeight=0;
+      for(const t of samples){
+        const s=action.at(t);
+        m.liftHeight=Math.max(m.liftHeight,initial.position[1]-s.position[1]);
+        if(s.attached){m.attachedSamples++;for(const c of s.contacts)m.maxGripError=Math.max(m.maxGripError,c.error);}
+      }
+      if(m.displacement<=.01||m.liftHeight<=.01||!m.attachedSamples||m.maxGripError>.01||
+        dist(initial.position,params.from)>.01||dist(final.position,params.to)>.01)fail('transfer state measurement failed');
+    }else if(verb==='walk'){
+      m.displacement=final.root[0]-initial.root[0];m.maxPlantedDrift=0;m.maxGroundError=0;m.contactEvents=action.events.length;
+      let prev=null;
+      for(const t of samples){
+        const s=action.at(t);
+        for(const side of ['left','right']){
+          const foot=s.feet[side];
+          if(!foot.reachable)fail('walk measurement unreachable foot');
+          if(foot.planted){
+            m.maxGroundError=Math.max(m.maxGroundError,Math.abs(foot.sole[1]-params.origin[1]));
+            if(prev?.feet[side].planted && t-prev.t<.10)m.maxPlantedDrift=Math.max(m.maxPlantedDrift,dist(foot.sole,prev.feet[side].sole));
+          }
+        }
+        prev={...s,t};
+      }
+      if(Math.abs(m.displacement-params.distance)>.01||Math.abs(final.speed)>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01)
+        fail('walk state measurement failed');
+    }else if(verb==='conversation'){
+      m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;
+      for(const t of samples){
+        const states=action.at(t);
+        if(states.filter(s=>s.active).length>1)fail('overlapping speaker state');
+        for(const [i,s] of states.entries()){
+          if(!s.active&&s.expression.mouthOpen!==0)fail('inactive speaker mouth movement');
+          if(s.lipSync==='timed-approximate')m.timedSpeakerSamples++;
+          const p=params.people[i],k=p.actor.rig.evaluate(s.pose);
+          for(const side of ['left','right'])m.maxFootError=Math.max(m.maxFootError,Math.abs(k.anchor(side+'-foot','sole')[1]-p.seat.support.ground));
+        }
+      }
+      for(const w of params.turns){
+        const a=action.at(w.start).find(s=>s.id===w.speaker),b=action.at((w.start+w.end)/2).find(s=>s.id===w.speaker);
+        const delta=Math.max(...['left-upper-arm','right-upper-arm'].map(k=>Math.abs(a.pose[k].angle-b.pose[k].angle)));
+        if(delta>.01)m.gesturingTurns++;
+      }
+      if(m.maxFootError>.01||m.gesturingTurns!==m.turns)fail('conversation state measurement failed');
+    }else fail('unknown action measurement');
+    return report;
+  };
   // Small explicit dispatcher: resolved cue IDs, never invented speech times.
   // One action per invocation. Multi-action composition is not yet a scene graph.
   const compileAction=(ctx,spec)=>{
@@ -268,9 +326,10 @@
     }
     if(keys.some((k,i)=>i&&times[k]<=times[keys[i-1]]))fail('action anchors must be increasing');
     const {params}=spec;
-    if(spec.verb==='transfer')return transfer({...params,times});
-    if(spec.verb==='walk')return walk({...params,...times});
-    return conversation({...params,...times});
+    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):conversation({...params,...times});
+    const measurement=measureAction(spec.verb,action,params,times);
+    ctx.recordConstructionAction?.({...measurement,shot:spec.shot,anchors:{...spec.anchors}});
+    return {...action,measurement};
   };
   globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction};
 })();
