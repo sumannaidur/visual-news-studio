@@ -18,7 +18,9 @@ if(rows.length!==names.length)throw Error('expected six measured utterances');
 const cues=Object.fromEntries(names.map((id,i)=>[id,{id,shot:'transfer',object:'world',action:id,sample:rows[i].start,seconds:rows[i].start/rate,timing_source:'measured-utterance-boundary'}]));
 const plan={schema:'video-creator.render-plan',version:1,duration,sample_rate:rate,sample_count:count,shots:[{id:'transfer',start:{seconds:0,sample:0},end:{seconds:duration,sample:count},cues:names,camera:[]}],cues};
 await writeFile(join(out,'diagnostic-plan.json'),JSON.stringify(plan,null,2));
-const refined=process.argv.includes('--refined');
+const angled=process.argv.includes('--angled');
+const refined=angled||process.argv.includes('--refined');
+const topicOptions={yaw:angled?25:0};
 const fixture=refined?'parametric-transfer-refined-topic.js':'parametric-transfer-topic.js';
 const topicSource=await readFile(new URL('../tests/fixtures/'+fixture,import.meta.url),'utf8');
 const fps=refined?30:12,width=refined?1080:720,height=refined?720:480,frames=Math.ceil(duration*fps),dir=join(out,'frames');
@@ -26,7 +28,7 @@ await mkdir(dir);
 const session=await backend.open({width,height,locale:'en-IN'});
 let installed;
 try{
-  installed=await session.install({timeline,topicSource,plan,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
+  installed=await session.install({timeline,topicSource,topicOptions,plan,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
   if(installed.constructionActions?.length!==1||installed.constructionActions[0].verb!=='transfer')throw Error('missing native construction evidence');
   if(names.some(id=>!installed.planCuesUsed.includes(id)))throw Error('unused speech cue');
   let first;
@@ -52,7 +54,7 @@ const probe=JSON.parse(run('ffprobe',['-v','error','-show_streams','-of','json',
 const v=probe.streams.find(s=>s.codec_type==='video'),a=probe.streams.find(s=>s.codec_type==='audio');
 if(v?.codec_name!=='h264'||a?.codec_name!=='aac'||Number(v.nb_frames)!==frames||v.width!==width||v.height!==height)throw Error('encoded benchmark stream mismatch');
 run('ffmpeg',['-nostdin','-v','error','-xerror','-i',video,'-f','null','-']);
-const evidence={...installed,scope:'native-diagnostic-not-production',settings:{fps,width,height,fixture},frames,failures:[],media:{sha256:await hash(video),video:v,audio:a},inputs:{timeline:{sha256:await hash(clockPath)},audio:{sha256:await hash(audio)},topic:{sha256:createHash('sha256').update(topicSource).digest('hex')}},repeatability:{sameFrame:true}};
+const evidence={...installed,scope:'native-diagnostic-not-production',settings:{fps,width,height,fixture,topicOptions},frames,failures:[],media:{sha256:await hash(video),video:v,audio:a},inputs:{timeline:{sha256:await hash(clockPath)},audio:{sha256:await hash(audio)},topic:{sha256:createHash('sha256').update(topicSource).digest('hex')}},repeatability:{sameFrame:true}};
 await writeFile(join(out,'preview-evidence.json'),JSON.stringify(evidence,null,2)+'\n');
 await rm(dir,{recursive:true});
 console.log('Native Paper diagnostic: '+frames+' frames, '+duration.toFixed(3)+' s, decoded and cue-linked.');
