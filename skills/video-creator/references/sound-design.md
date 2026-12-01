@@ -125,3 +125,24 @@ Main narration and intelligible character turns use the existing multi-speaker n
 `python -I scripts/narration/narrate.py synth --project <project> --provider mithi --locale kn-IN --voice <available-distinct-voice> --runtime <runtime.json> --text-file audio/background/line.txt --id background-line --out-dir audio/background`
 
 Use the real generated WAV and its validated timeline; inspect duration and spoken content. The example is a route pattern, not an instruction to invent a voice. For other locales use their actual routes. Retain synthesis evidence, source text, voice/provider/model revision and WAV hash. Verify provider/model/output rights and record the applicable actual license/provenance in the existing asset manifest with kind ambience; never assert a license merely because a model is local. Then schedule the WAV as an existing ambience track with a start/end within the main narration duration and within source audio length, quiet gain, listener-relative pan/distance and suitable fades. Use different speaker voices, clear timing and intelligibility; avoid overlapping foreground lines. If background conversation is meant to be understood, place it in a foreground speaker turn instead. Match a visible speaking character's mouth/action to its actual secondary audio time; do not pretend automatic lip-sync. Use analyze_mix.py and the existing mixer, preserve sync and exact final video frame count, inspect actual audio. If synthesis, rights or mixing cannot be verified, omit optional background chatter with a disclosed reason; do not claim natural speech exists. This is reuse of existing synthesis and ambience interfaces, not a new multitrack speech engine.
+
+## Generated action contact compiler (experimental)
+
+For compiled Paper actions, including Paper groups in Adaptive Hybrid, the render evidence includes generated-state measurements and contact timestamps. This does not prove a visible contact; inspect the actual preview. Select the materials and listening perspective in a project-local policy, for example:
+
+```json
+{"version":1,"rules":[
+  {"shot":"arrival","verb":"walk","kind":"footstep","material":"wood","gain_db":-30},
+  {"shot":"transfer","verb":"transfer","kind":"set-down","material":"wood","gain_db":-30,"pan":0.2}
+]}
+```
+
+Supported contacts: footstep (wood/stone), grasp (cloth), set-down (wood/metal). Unmapped contacts are omitted and reported. Do not add sound to a silent gesture. Use original procedural Foley assets from `make_procedural_assets.py --foley` and their existing manifest. Use a mix spec without an existing Foley block and with the same narration and video as the inspected render. Compile a new spec in the same directory, then run the existing mixer:
+
+```powershell
+python scripts/audio/action_foley.py --video <render.mp4> --evidence <render-evidence.json> --timeline <timeline.json> --mix-spec <base-mix.json> --policy <material-policy.json> --out <new-mix.json>
+python scripts/audio/analyze_mix.py <new-mix.json>
+python scripts/audio/mix_audio.py <new-mix.json>
+```
+
+The compiler verifies render, narration, timeline and asset hashes, checks shot/action bounds, converts generated seconds to the actual narration sample rate, and writes a separate provenance report with omissions. Gain is limited to -80..-20 dB; the existing mixer still performs loudness, separation, sample-sync and mux checks. No new sound assets, downloads or models are required. Generate fresh evidence when visuals or narration change. The existing mixer records, but does not independently verify, the source evidence hash; the compiler performs that binding at generation. Inspect final sound and visual timing; do not promote `compiled-not-listened` to acceptance. Not a full automatic sound director or a claim of field-recorded acoustics. The compiler is media-regression-tested; the new compiler-to-native-mixer regression and real narrated benchmark still need execution.
