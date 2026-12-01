@@ -27,6 +27,7 @@ For each claim, record:
 
 Rules:
 
+- Do not mark a claim verified from a publisher name, homepage, search results page or an unread source. Identify the specific document/article/data release and actually accessed supporting passage; for non-news educational topics apply the same standard. Distinguish owner-provided, uncertain, illustrative and contradicted information in the spoken and visible story. A citation or source URL alone does not verify a claim.
 - Never invent a source, quotation, figure or date. If a figure is needed but unsourced, write the line without it or label it as an illustration on screen (for example «उदाहरण»).
 - When sources disagree, record the contradiction and choose cautious wording. Report the conflict; don't hide it.
 - A generalization ("can rise", "one of the largest") needs a source that supports that strength of claim.
