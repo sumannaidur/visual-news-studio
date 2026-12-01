@@ -11,7 +11,7 @@ globalThis.paperTopic={
     // Synthetic timing fixture: six explicit, resolved speech anchors.
     const anchors=Object.fromEntries(['reach','grasp','lift','travel','place','release'].map(id=>[id,id]));
     const supports={from:P.workSurface({x:275,y:382,width:142,ground:518,wood:'#a57e57',frame:'#5a6a66'}),to:P.workSurface({x:430,y:362,width:142,ground:518,wood:'#a57e57',frame:'#5a6a66'})};
-    const action=P.compileAction(ctx,{verb:'transfer',shot:'transfer',anchors,params:{actor,prop,root:[420,337],ground:522,from:[355,350],to:[485,330],clearance:8,supports,occludeHands:true}});
+    const action=P.compileAction(ctx,{verb:'transfer',shot:'transfer',anchors,params:{actor,prop,root:[420,337],ground:522,from:[355,350],to:[485,330],clearance:8,supports,occludeHands:true,load:globalThis.paperTopicOptions?.load??0}});
     const room=P.interior({width:900,height:600,floorY:440,wall:'#d7d8ce',floor:'#a39f92',trim:'#65796e',window:{x:580,y:65,w:245,h:175},lightingId:'workroom'});
     const benches=supports.from.draw()+supports.to.draw();
     // Scene-specific workshop architecture and material detail, constructed here.
