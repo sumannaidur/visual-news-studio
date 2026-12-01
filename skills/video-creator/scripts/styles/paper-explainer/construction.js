@@ -89,16 +89,35 @@
   };
 
   // A perspective interior shell; all content, equipment and layout supplied by caller.
-  const interior=({width,height,floorY,vanishing=[width*.52,height*.32],wall,floor,trim,window=null}={})=>{
+  const interior=({width,height,floorY,vanishing=[width*.52,height*.32],wall,floor,trim,window=null,lightingId=null}={})=>{
     [width,height,floorY].forEach(positive);[wall,floor,trim].forEach(color);
     if(floorY>=height||!Array.isArray(vanishing)||vanishing.length!==2||!vanishing.every(Number.isFinite))fail('invalid room');
     const [vx,vy]=vanishing;
-    let out=rect(0,0,width,height,wall)+rect(0,floorY,width,height-floorY,floor)+rect(0,floorY-9,width,9,trim);
+    if(vy>=floorY||vy<0)fail('vanishing point must be above floor');
+    if(lightingId!==null&&(typeof lightingId!=='string'||!/^[a-z][a-z0-9-]{0,47}$/.test(lightingId)))fail('invalid lighting ID');
+    const lit=lightingId;
+    let out=lit?'<defs><linearGradient id="'+lit+'-wall" x1="0" y1="0" x2="1" y2=".7"><stop stop-color="'+A.mix(wall,'#364b54',.16)+'"/><stop offset=".72" stop-color="'+A.mix(wall,'#fff5dc',.18)+'"/><stop offset="1" stop-color="'+wall+'"/></linearGradient><linearGradient id="'+lit+'-floor" x1="0" y1="0" x2="0" y2="1"><stop stop-color="'+A.mix(floor,'#374449',.23)+'"/><stop offset="1" stop-color="'+A.mix(floor,'#fff0d5',.13)+'"/></linearGradient></defs>':'';
+    out+=rect(0,0,width,height,lit?'url(#'+lit+'-wall)':wall)+rect(0,floorY,width,height-floorY,lit?'url(#'+lit+'-floor)':floor)+rect(0,floorY-9,width,9,trim);
     out+=path('M0 0 L'+width*.17+' 0 L'+width*.17+' '+floorY+' L0 '+(floorY+height*.08)+'Z',A.mix(wall,'#253744',.12));
     for(let i=-2;i<=8;i++){const x=width*i/6,xx=vx+(x-vx)*(floorY-vy)/(height-vy);out+=line([xx,floorY],[x,height],A.mix(floor,'#3c4d4e',.15),1.3);}
     for(const u of [.21,.52,.86])out+=line([0,floorY+(height-floorY)*u],[width,floorY+(height-floorY)*u],A.mix(floor,'#3c4d4e',.14),1.2);
-    if(window){const {x,y,w,h,sky='#a4c8ce'}=window;[x,y,w,h].forEach(positive);color(sky);if(x+w>width||y+h>=floorY)fail('window outside wall');out+=rect(x-8,y-8,w+16,h+16,trim,2)+rect(x,y,w,h,sky)+path('M'+x+' '+(y+h*.7)+' Q'+(x+w*.34)+' '+(y+h*.31)+' '+(x+w*.62)+' '+(y+h*.63)+' L'+(x+w)+' '+(y+h*.45)+' V'+(y+h)+' H'+x+'Z','#91a995')+line([x+w/2,y],[x+w/2,y+h],trim,5)+line([x,y+h*.5],[x+w,y+h*.5],trim,5)+rect(x-12,y+h,w+24,9,trim,1);}
+    if(window){const {x,y,w,h,sky='#a4c8ce'}=window;[x,y,w,h].forEach(positive);color(sky);if(x+w>width||y+h>=floorY)fail('window outside wall');if(lit)out+='<g opacity=".16">'+path('M'+x+' '+floorY+' L'+(x+w)+' '+floorY+' L'+(x+w-width*.16)+' '+height+' L'+(x-width*.36)+' '+height+'Z','#fff4d5')+'</g>';out+=rect(x-12,y-12,w+24,h+24,A.mix(trim,'#283b40',.22),2)+rect(x-8,y-8,w+16,h+16,trim,2)+rect(x,y,w,h,sky)+path('M'+x+' '+(y+h*.7)+' Q'+(x+w*.34)+' '+(y+h*.31)+' '+(x+w*.62)+' '+(y+h*.63)+' L'+(x+w)+' '+(y+h*.45)+' V'+(y+h)+' H'+x+'Z','#91a995')+line([x+w/2,y],[x+w/2,y+h],trim,5)+line([x,y+h*.5],[x+w,y+h*.5],trim,5)+rect(x-12,y+h,w+24,9,trim,1);}
     return out;
+  };
+  // Supported working surface: near face, top and far legs share one projection.
+  // y is the actual front support plane; ground is the near foot contact line.
+  const workSurface=({x,y,width,depth=14,ground,wood,frame}={})=>{
+    [width,depth].forEach(positive);[wood,frame].forEach(color);
+    if(![x,y,ground].every(Number.isFinite)||ground-y<25||depth>width*.4)fail('invalid support surface');
+    const thick=10,leg=Math.max(5,width*.065),inset=width*.09,farGround=ground-depth*.65;
+    const far=A.mix(frame,'#26343b',.24),edge=A.mix(wood,'#493c34',.30);
+    let out=ellipse(x+width*.5,ground,width*.53,depth*.48,A.mix(frame,'#273438',.36));
+    for(const xx of [x+inset+depth,x+width-inset+depth-leg])out+=rect(xx,y-depth+thick,leg,farGround-y+depth-thick,far,1);
+    out+=rect(x+inset,ground-37,width-2*inset,5,far,1);
+    for(const xx of [x+inset,x+width-inset-leg])out+=rect(xx,y+thick,leg,ground-y-thick,frame,1)+rect(xx+leg*.65,y+thick,leg*.35,ground-y-thick,far);
+    out+=path('M'+x+' '+y+' l'+depth+' '+(-depth*.65)+' h'+width+' l'+(-depth)+' '+(depth*.65)+'Z',A.mix(wood,'#fff1d3',.21),edge,1.25)+rect(x,y,width,thick,wood,1)+path('M'+(x+width)+' '+y+' l'+depth+' '+(-depth*.65)+' v'+thick+' l'+(-depth)+' '+(depth*.65)+'Z',edge);
+    for(const u of [.28,.62])out+=line([x+depth*u,y-depth*.65*u],[x+width+depth*u,y-depth*.65*u],A.mix(wood,'#8c6a48',.24),.8);
+    return {draw:()=>out,supportY:y,span:[x,x+width]};
   };
   const boxProp=({width,height,wood,edge}={})=>{
     [width,height].forEach(positive);[wood,edge].forEach(color);const w=width/2,h=height/2;
@@ -128,10 +147,10 @@
       const gaze=Math.max(-1,Math.min(1,(pos[0]-root[0])/65))*weight;
       pose.head={angle:-pose.torso.angle*.60+gaze*8};
       const grip=t<grasp?C.phase(t,reach,grasp):t<=place?1:1-C.phase(t,place,release);
-      const effort=weight*(.35+.45*(t>=grasp&&t<lift?1:0));
+      const effort=weight*(.35+.45*Math.sin(Math.PI*C.phase(t,grasp,lift)));
       return {pose,position:pos,contacts,attached:t>=grasp&&t<=place,weight,expression:{gaze,effort,blink:0,grip},footY:ground};
     };
     return {at,events:[{at:grasp,kind:'grasp'},{at:place,kind:'set-down'}],draw:t=>{const s=at(t);return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression)}};
   };
-  globalThis.paperConstruction={version:1,person,interior,boxProp,transfer};
+  globalThis.paperConstruction={version:1,person,interior,workSurface,boxProp,transfer};
 })();
