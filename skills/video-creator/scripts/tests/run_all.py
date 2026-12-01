@@ -57,6 +57,7 @@ SUITES = [
     ("test-preview-review.mjs", "node", ["node"], None),
     ("test-speech-choreography.mjs", "node", ["node"], None),
     ("test-parametric-construction.mjs", "node", ["node"], None),
+    ("test_storyboard.py", "ffmpeg", ["ffmpeg"], None),
     ("test-adaptive-hybrid.mjs", "node", ["node"], None),
     ("test-adaptive-hybrid-browser.mjs", "browser", ["node", "browser"], None),
     ("test-action-checks.mjs", "node", ["node"], None),
