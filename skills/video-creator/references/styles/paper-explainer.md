@@ -9,6 +9,10 @@ A handcrafted paper-diorama look: layered cut paper, organic edges, subtle grain
 
 **Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
 
+## Experimental reusable construction
+
+The [parametric construction prototype](../parametric-construction.md) exposes a limited adult, room, box and two-hand transfer system built on the existing rig. It generates geometry from current-project parameters; do not copy the benchmark scene or use the old stock figure. The prototype is not yet production-qualified; inspect actual geometry and motion and use custom artwork when the route is unsuitable.
+
 ## Original construction procedure
 
 Read the [practical SVG construction method](../svg-construction-method.md). Establish a single projected world and support planes. Author the focal subject's actual silhouette and visible faces from proportions and landmarks. Draw the near/far component contours and their joint or grip positions before adding cut-paper thickness. For a new human, establish the body pose, head construction, shoulder/pelvis axes, reachable limb lengths and independent hand/object contact; write original pose-specific outlines, not the built-in figure. Use paperKit's general projection, rig, IK, contact and timing functions with these independently authored contours. Do not use fixed subject silhouettes, including facade or foliage patterns as replacements for the actual architecture or plant geometry; generic geometry, edge and material operations remain useful.
