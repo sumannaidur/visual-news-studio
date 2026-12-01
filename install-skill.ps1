@@ -16,6 +16,8 @@ $required = @(
     'scripts\doctor.py',
     'scripts\render.mjs',
     'scripts\preview-motion-audit.py',
+    'scripts\styles\shared\motion.js',
+    'references\speech-choreography.md',
     'scripts\lib\preview-review.mjs',
     'scripts\preflight.mjs',
     'scripts\lib\action-checks.mjs',
