@@ -99,6 +99,7 @@ if(process.argv.includes('--browser')){
   assert.deepEqual(new Set(result.planCuesUsed),new Set(Object.keys(cues)));
   assert.equal(result.constructionActions.length,1);
   assert.equal(result.constructionActions[0].verb,'transfer');
+  assert.deepEqual(result.constructionActions[0].events,[{at:1.2,kind:'grasp'},{at:4.6,kind:'set-down'}]);
   assert.ok(result.constructionActions[0].metrics.liftHeight>0);
   const capture=async t=>{await session.seek(t);return session.capture({format:'png',scale:1});};
   const a=await capture(0),b=await capture(3),c=await capture(5.8);
@@ -118,6 +119,8 @@ if(process.argv.includes('--browser')){
   assert.deepEqual(new Set(installed.planCuesUsed),new Set(Object.keys(pcues)));
   assert.deepEqual(installed.constructionActions.map(x=>x.verb),['walk','conversation']);
   assert.equal(installed.constructionActions[1].metrics.gesturingTurns,2);
+  assert.equal(installed.constructionActions[0].events.length,4);
+  assert.deepEqual(installed.constructionActions[1].events,[]);
   const capture=async t=>{await ps.seek(t);return ps.capture({format:'png',scale:1});};
   const samples=[.2,1.6,4.2,6.2,8.3],frames=[];
   for(const t of samples)frames.push(await capture(t));
