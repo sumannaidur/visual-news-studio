@@ -40,6 +40,21 @@ assert.notEqual(action.draw(0),first);
 assert.throws(()=>P.transfer({actor,prop,root:[420,337],ground:522,from:[343,350],to:[497,305],clearance:15,times:{...times,grasp:3}}),/ordered action/);
 console.log('Parametric construction: 241 sampled poses, fixed limb lengths, planted feet, reachable two-hand contact');
 
+const sideGrip=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39',gripAngle:70});
+assert.throws(()=>P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39',gripAngle:91}),/invalid grip angle/);
+const transferCtx={shot:()=>({start:0,end:6}),cue:id=>times[id],plan:{cues:Object.fromEntries(Object.keys(times).map(id=>[id,{shot:'transfer'}]))}};
+const anchors=Object.fromEntries(Object.keys(times).map(id=>[id,id]));
+const revised=P.compileAction(transferCtx,{verb:'transfer',shot:'transfer',anchors,params:{actor,prop:sideGrip,root:[420,337],ground:522,from:[355,350],to:[485,330],clearance:8,supports:{from:P.workSurface({x:275,y:382,width:142,ground:518,wood:'#a57e57',frame:'#5a6a66'}),to:P.workSurface({x:430,y:362,width:142,ground:518,wood:'#a57e57',frame:'#5a6a66'})}}});
+assert.ok(revised.measurement.metrics.minElbowDropRatio>.30);
+assert.equal(revised.measurement.metrics.liftHeight,28);
+for(let i=0;i<=180;i++){
+ const t=i/30,s=revised.at(t);
+ assert.ok(revised.draw(t).includes('<path'));
+ if(s.attached)for(const g of s.contacts)assert.ok(g.error<.01);
+}
+console.log('Waist-level transfer: side-grip pose and support clearance verified at 30 fps');
+
+
 const walkAnchors={departure:.2,arrival:4.2};
 const ctx={shot:id=>({id,start:0,end:6}),cue:id=>walkAnchors[id],plan:{cues:{departure:{shot:'walk'},arrival:{shot:'walk'}}}};
 const walkSpec={verb:'walk',shot:'walk',anchors:{start:'departure',end:'arrival'},params:{actor,origin:[260,522],distance:150,steps:4}};
