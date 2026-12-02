@@ -178,6 +178,36 @@
     const tracks = {}, reveals = {}, ambient = {}, strokes = {}, glows = {}, deformations = {}, cues = [];
     const worldBindings = new Map();
     const worldChannels = new Set(['scale-x','scale-y','opacity','visible']);
+    // Original project-authored contour drawers consume only named world properties.
+    // Each independently bound piece gets a private symbol, so one subject cannot
+    // accidentally mutate another instance of the same original artwork.
+    const contourTags=new Set(['g','path','rect','circle','ellipse','line','polyline','polygon']);
+    function contourMarkup(binding,state) {
+      const props=state.properties(binding.entity),values=Object.fromEntries(binding.drawProperties.map(k=>{
+        if(!Object.hasOwn(props,k))fail('unknown contour property '+k);
+        return [k,props[k]];
+      }));
+      const markup=binding.draw(Object.freeze(values));
+      if(typeof markup!=='string'||!markup.trim()||markup.length>32768)fail('contour drawer needs bounded SVG markup');
+      return markup;
+    }
+    function parseContour(markup) {
+      const doc=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+markup+'</svg>','image/svg+xml');
+      if(doc.querySelector('parsererror')||!doc.documentElement.children.length)fail('invalid contour SVG');
+      for(const node of doc.documentElement.querySelectorAll('*')){
+        if(node.namespaceURI!=='http://www.w3.org/2000/svg'||!contourTags.has(node.localName))fail('unsupported contour SVG element '+node.localName);
+        for(const a of node.attributes)if(a.namespaceURI||/^(?:on|id$|href$|style$)/i.test(a.name)||/url\s*\(|javascript:/i.test(a.value))fail('unsupported contour SVG attribute '+a.name);
+      }
+      return [...doc.documentElement.children];
+    }
+    function updateContour(binding,state) {
+      if(!binding.draw)return;
+      const markup=contourMarkup(binding,state);
+      if(markup===binding.lastMarkup)return;
+      const children=parseContour(markup);
+      binding.symbol.replaceChildren(...children.map(n=>document.importNode(n,true)));
+      binding.lastMarkup=markup;
+    }
     function boundState(binding, state, object) {
       const pose=state.pose(binding.entity), props=state.properties(binding.entity);
       if (!Array.isArray(pose)||pose.length!==4||!pose.every(isNum)||pose[3]<=0) fail('invalid bound pose '+object.id);
@@ -197,11 +227,13 @@
       track: (id, keys) => { tracks[id] = keys; },
       // Draw current compiled absolute state directly into a named, authored SVG piece.
       // Units are the authored scene plane width/height; no automatic artwork or physics.
-      bindWorld: (id, world, {entity=id,units=[100,100],properties={}}={}) => {
+      bindWorld: (id, world, {entity=id,units=[100,100],properties={},draw=null,drawProperties=[]}={}) => {
         if(!ID.test(id)||worldBindings.has(id)||!world||typeof world.at!=='function'||!ID.test(entity)||!Array.isArray(units)||units.length!==2||!units.every(x=>isNum(x)&&x>0)||!properties||typeof properties!=='object'||Array.isArray(properties))fail('invalid world binding '+id);
         const channels=Object.values(properties);
         if(channels.some(c=>!worldChannels.has(c))||new Set(channels).size!==channels.length||channels.includes('visible')&&channels.includes('opacity'))fail('invalid/conflicting world channels '+id);
-        worldBindings.set(id,{world,entity,units:units.slice(),properties:{...properties}});
+        if(!Array.isArray(drawProperties)||drawProperties.length>16||drawProperties.some(k=>typeof k!=='string'||!k)||new Set(drawProperties).size!==drawProperties.length||drawProperties.some(k=>Object.hasOwn(properties,k))||
+           (draw!==null&&typeof draw!=='function')||(draw===null)!==(drawProperties.length===0))fail('invalid contour property mapping '+id);
+        worldBindings.set(id,{world,entity,units:units.slice(),properties:{...properties},draw,drawProperties:drawProperties.slice()});
       },
       // Optional local-axis deformation on independently authored pieces; no subject artwork.
       // Absolute times, positive x/y factors, deterministic interpolation; combine with ordinary position tracks.
@@ -280,6 +312,17 @@
       const objects=Object.values(scenes).flatMap(s=>s.objects).filter(o=>o.id===id);
       if(!objects.length||objects.some(o=>!o.art||o.plate||o.label)||[tracks,reveals,ambient,deformations].some(m=>Object.hasOwn(m,id)))fail('world binding requires independent SVG art with no competing motion/reveal: '+id);
       for(const o of objects){boundState(b,b.world.at(0),o);boundState(b,b.world.at(duration),o);}
+      if(b.draw){
+        if(new Set(objects.map(o=>o.art)).size!==1)fail('contour binding needs one source viewBox: '+id);
+        const base=document.getElementById(objects[0].art),symbolId='vc-bound-contour-'+id;
+        if(document.getElementById(symbolId))fail('contour symbol ID collision: '+id);
+        const symbol=document.createElementNS('http://www.w3.org/2000/svg','symbol');
+        symbol.id=symbolId;symbol.setAttribute('viewBox',base.getAttribute('viewBox'));
+        defs.append(symbol);b.symbol=symbol;
+        updateContour(b,b.world.at(0));
+        parseContour(contourMarkup(b,b.world.at(duration)));
+        for(const o of objects)o.art=symbolId;
+      }
     }
     const productionRows=narrationData?.production?.beats?.rows??[];
     const compiled=ctx.compiledBeatWorld?.();
@@ -289,9 +332,15 @@
         const matches=scene.objects.filter(o=>{const b=worldBindings.get(o.id);return b?.world===compiled&&b.entity===effect.entity;});
         if(matches.length!==1)fail('state effect must drive exactly one visible authored world-bound piece: '+action.id+'/'+effect.entity);
         const o=matches[0],b=worldBindings.get(o.id);
-        if(Object.keys(effect.properties??{}).some(k=>!Object.hasOwn(b.properties,k)))fail('state property is not mapped to visible artwork: '+action.id+'/'+effect.entity);
-        const initial=boundState(b,compiled.at(row.start),o),final=boundState(b,compiled.at(row.end),o);
-        if(JSON.stringify(initial)===JSON.stringify(final))fail('state effect has no bound visual change: '+action.id+'/'+effect.entity);
+        const keys=Object.keys(effect.properties??{});
+        if(keys.some(k=>!Object.hasOwn(b.properties,k)&&!b.drawProperties.includes(k)))fail('state property is not mapped to visible artwork: '+action.id+'/'+effect.entity);
+        const states=[row.start,(row.start+row.end)/2,row.end].map(t=>compiled.at(t));
+        const samples=states.map(state=>boundState(b,state,o));
+        if(samples.every(x=>x.v[4]===0))fail('state effect changes only invisible artwork: '+action.id+'/'+effect.entity);
+        const contours=b.draw?states.map(state=>contourMarkup(b,state)):[];
+        for(const markup of contours)parseContour(markup);
+        if(keys.some(k=>b.drawProperties.includes(k))&&new Set(contours).size<2)fail('contour properties do not change authored SVG: '+action.id+'/'+effect.entity);
+        if(new Set(samples.map(x=>JSON.stringify(x))).size<2&&new Set(contours).size<2)fail('state effect has no bound visual change: '+action.id+'/'+effect.entity);
       }
     }
     for (const [id, keys] of [...Object.entries(strokes), ...Object.entries(glows)])
@@ -390,6 +439,7 @@
         const binding=worldBindings.get(object.id);
         if(binding&&!worldStates.has(binding.world))worldStates.set(binding.world,binding.world.at(t));
         const bound=binding?boundState(binding,worldStates.get(binding.world),object):null;
+        if(binding?.draw)updateContour(binding,worldStates.get(binding.world));
         const v = bound?bound.v:[...(tracks[object.id] ? interp(tracks[object.id], t) : N)];
         v[4] = Math.min(1, Math.max(0, v[4]));   // P022.2: overshoot/settle curves act on every channel; opacity stays in [0, 1] (CSS clamps it anyway)
         const a = ambient[object.id] ?? {};

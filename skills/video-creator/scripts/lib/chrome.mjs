@@ -63,13 +63,16 @@ export async function launch({chrome, width, height, browserArgs = []}) {
   })();
   try {
     let port;
-    for (let attempt = 0; attempt < 100 && !port; attempt++) {
+    // Cold font caches and contended CI runners can take longer than ten seconds.
+    // Keep startup bounded; retain sandbox and network isolation unchanged.
+    const deadline = performance.now() + 60000;
+    while (performance.now() < deadline && !port) {
       if (spawnError) throw startupError(spawnError.message);
       if (exited) throw startupError('browser exited before port discovery');
       port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')).split('\n')[0];
       if (!port) await delay(100);
     }
-    if (!port) throw startupError('DevToolsActivePort not discovered within 100 polls');
+    if (!port) throw startupError('DevToolsActivePort not discovered within 60 seconds');
     const targets = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5000)}).then(r => r.json());
     ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
     await once(ws, 'open');

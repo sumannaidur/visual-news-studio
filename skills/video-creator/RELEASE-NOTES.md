@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.9-dev — state-driven authored contours (unreleased)
+
+Extend shared SVG world binding with bounded per-piece contour drawers driven by named persistent state properties. Private symbols preserve instance independence, and the runtime rejects unused contour state and wholly invisible sampled state effects. Bounded Chromium startup allowance increased from roughly ten to sixty seconds without weakening browser isolation. Browser regressions exercise actual geometry and captured frame differences. This enables original shape-changing artwork; it does not generate anatomy or simulate material physics.
+
 ## 3.0.0-rc.8-dev — scene state reaches rendered artwork (unreleased)
 
 The shared SVG shot engine supports direct compiled world bindings for authored pieces, including absolute position, rotation, scale, directional deformation and visibility. Subject-neutral state effects must drive a bound piece in the actual shot. Reject disconnected worlds, unmapped properties and competing tracks. Static proportion geometry checks remain valid. Add browser regression coverage of real SVG bounds and deterministic captured pixels. This is a bounded rendering capability, not a physics solver or an artistic-quality certification.

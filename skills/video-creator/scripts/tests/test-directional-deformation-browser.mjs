@@ -63,3 +63,26 @@ for(const [src,message] of [
  try{await assert.rejects(bad.install({...opts,topicSource:src,narrationData:{production}}),message);}finally{await bad.close();}
 }
 console.log('Compiled scene-world drives actual SVG deformation; disconnected and conflicting bindings rejected.');
+
+ // Actual authored path changes from the same measured world, without a scale track.
+const contour=worldSource.replace("{properties:{width:'scale-x'}}",`{drawProperties:['width'],draw:({width})=>'<path fill="#ffb238" d="M0 0 H'+(width*100)+' Q'+(width*100+8)+' 50 '+(width*100)+' 100 H0 Z"/>'}`);
+const curved=await backend.open({width:540,height:960,locale:'en-IN'});
+try{
+ const config={...opts,topicSource:contour,narrationData:{production}};
+ await curved.install(config);
+ const take=async t=>{await curved.seek(t);return curved.capture({format:'png',scale:1});};
+ const a=await take(0),b=await take(1),c=await take(2);
+ assert.notDeepEqual(a,b);assert.notDeepEqual(b,c);assert.deepEqual(await take(0),a);
+ const boxes=[];for(const t of [0,1,2])boxes.push((await curved.measureAction(t,['part','reference'])).objects.part);
+ assert.ok(boxes.every(b=>Number.isFinite(b.w)&&b.w>0));
+ assert.ok(boxes[0].w>boxes[1].w&&boxes[1].w>boxes[2].w,JSON.stringify(boxes));
+ assert.ok(Math.abs(boxes[0].h-boxes[2].h)<1);
+}finally{await curved.close();}
+for(const [src,message] of [
+ [contour.replace("draw:({width})=>","draw:()=>").replaceAll("(width*100)","100").replaceAll("(width*100+8)","108"),/contour properties do not change/],
+ [contour.replace('<path fill="#ffb238"','<foreignObject fill="#ffb238"'),/unsupported contour SVG element|invalid contour SVG/]
+]){
+ const bad=await backend.open({width:540,height:960,locale:'en-IN'});
+ try{await assert.rejects(bad.install({...opts,topicSource:src,narrationData:{production}}),message);}finally{await bad.close();}
+}
+console.log('Authored state-driven contour, captured pixels and bounds passed; disconnected drawer rejected.');
