@@ -5,7 +5,7 @@ globalThis.paperTopic={
   shots:[{id:'transfer',scene:'transfer'}],
   css:'.piece-art{filter:none}',
   build(ctx){
-    const P=globalThis.paperConstruction;
+    const P={...globalThis.paperConstruction,...globalThis.vcSyntheticSubjects};
     const actor=P.person({height:390,build:1,face:.99,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',hairstyle:'swept'});
     const prop=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39'});
     // Synthetic timing fixture: six explicit, resolved speech anchors.

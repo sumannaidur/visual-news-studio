@@ -6,7 +6,9 @@ globalThis.paperShotArt={f:x=>Math.round(x*1000)/1000,rnd:()=>.5,blob:()=>'',sym
 await import('../styles/shared/motion.js');
 await import('../styles/paper-explainer/kit.js');
 await import('../styles/paper-explainer/construction.js');
-const P=globalThis.paperConstruction;
+await import('./fixtures/synthetic-contact-markers.js');
+const P={...globalThis.paperConstruction,...globalThis.vcSyntheticSubjects};
+for(const key of ['person','interior','workSurface','boxProp','chair'])assert.equal(globalThis.paperConstruction[key],undefined);
 const actor=P.person({height:390,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e'});
 const other=P.person({height:350,build:.85,face:1.15,skin:'#d2a17e',hair:'#533c32',shirt:'#826569',trousers:'#5c574a',shoes:'#333333',hairstyle:'cropped'});
 assert.notEqual(actor.draw({}),other.draw({}));
@@ -93,7 +95,7 @@ console.log('Loaded transfer: brace, extend, lower and recover with fixed foot s
 
 const walkAnchors={departure:.2,arrival:4.2};
 const ctx={shot:id=>({id,start:0,end:6}),cue:id=>walkAnchors[id],plan:{cues:{departure:{shot:'walk'},arrival:{shot:'walk'}}}};
-const walkSpec={verb:'walk',shot:'walk',anchors:{start:'departure',end:'arrival'},params:{actor,origin:[260,522],distance:150,steps:4}};
+const walkSpec={verb:'walk',shot:'walk',anchors:{start:'departure',end:'arrival'},params:{actor,origin:[260,522],distance:150,steps:4,facing:'camera'}};
 const walking=P.compileAction(ctx,walkSpec);
 assert.ok(Math.abs(walking.at(5).root[0]-410)<.01);
 assert.equal(walking.at(5).speed,0);
@@ -173,8 +175,14 @@ for(let i=0;i<=180;i++){
 
 
 
+const profile=P.person({height:390,view:'profile',facing:1});
+const sideWalk=P.walk({actor:profile,origin:[260,522],distance:150,start:.2,end:4.2});
+assert.ok(sideWalk.at(1.6).root[1]<walking.at(1.6).root[1]);
+assert.throws(()=>P.walk({actor,origin:[260,522],distance:150,start:.2,end:4.2}),/requires project-authored profile/);
+assert.throws(()=>P.walk({actor:profile,origin:[260,522],distance:-150,start:.2,end:4.2}),/requires project-authored profile/);
 if(process.argv.includes('--browser')){
- const topicSource=await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
+ const markerSource=await readFile(new URL('./fixtures/synthetic-contact-markers.js',import.meta.url),'utf8');
+ const topicSource=markerSource+'\n'+await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
  const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:6000,label:'Synthetic transfer benchmark.'}]};
  const cues=Object.fromEntries(Object.entries(times).map(([id,seconds])=>[id,{id,shot:'transfer',object:'world',action:id,seconds,sample:Math.round(seconds*1000),timing_source:'synthetic'}]));
  const plan={schema:'video-creator.render-plan',version:1,duration:6,sample_rate:1000,sample_count:6000,shots:[{id:'transfer',start:{seconds:0,sample:0},end:{seconds:6,sample:6000},cues:Object.keys(cues),camera:[]}],cues};
@@ -193,7 +201,7 @@ if(process.argv.includes('--browser')){
   assert.notDeepEqual(a,b);assert.notDeepEqual(b,c);assert.deepEqual(await capture(0),a);
   console.log('Native Paper benchmark capture and repeat seek passed');
  }finally{await session.close();}
- const performanceSource=await readFile(new URL('./fixtures/parametric-performance-topic.js',import.meta.url),'utf8');
+ const performanceSource=markerSource+'\n'+await readFile(new URL('./fixtures/parametric-performance-topic.js',import.meta.url),'utf8');
  const clock={'walk-start':.2,'walk-end':4.2,'talk-start':5,'first-turn':5.2,'second-turn':7.2,'talk-end':9.8};
  const performanceTimeline={audio:{sample_rate:1000,sample_count:10000},records:[{kind:'phrase',start:0,end:5000,label:'Synthetic walking benchmark.'},{kind:'phrase',start:5000,end:10000,label:'Synthetic seated conversation.'}]};
  const pcues=Object.fromEntries(Object.entries(clock).map(([id,seconds])=>[id,{id,shot:id.startsWith('walk-')?'walk':'talk',object:id.startsWith('walk-')?'walking':'conversation',action:id,seconds,sample:Math.round(seconds*1000),timing_source:'synthetic'}]));

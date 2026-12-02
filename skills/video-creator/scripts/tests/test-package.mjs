@@ -55,6 +55,11 @@ for (const f of await readdir(join(pkg, 'scripts'), {recursive: true})) if (/\.(
 const refs = [];
 for (const f of scripts) if (/experiments[\\/]|E0\d|E10/.test((await readFile(join(pkg, 'scripts', f), 'utf8')).replace(/\/\/.*$/gm, ''))) refs.push(f);
 check('no experiments/ references in packaged runtime code', refs.length === 0, {files: scripts.length, refs});
+const motionSource=await readFile(join(pkg,'scripts/styles/paper-explainer/construction.js'),'utf8');
+const forbiddenMotion=['person','interior','workSurface','boxProp','chair'].filter(name=>new RegExp('\\bconst\\s+'+name+'\\s*=').test(motionSource));
+const fixtureRefs=[];
+for(const f of scripts)if(/synthetic-contact-markers|vcSyntheticSubjects/.test(await readFile(join(pkg,'scripts',f),'utf8')))fixtureRefs.push(f);
+check('motion runtime contains no packaged construction subjects or test marker references',forbiddenMotion.length===0&&fixtureRefs.length===0,{forbiddenMotion,fixtureRefs});
 const copy = join(work, 'installed', 'video-creator');
 await cp(pkg, copy, {recursive: true});
 const renderer = join(copy, 'scripts', 'render.mjs');
