@@ -70,3 +70,31 @@ const comparison=[{...shots[0],visual_intent:{mode:'comparison',subject:'Two rel
 const onlyHold={...intended,rows:[{...intended.rows[1],start:0}]};
 assert.equal(verifyVisualIntent(onlyHold,comparison,{shots:[{shot:'one',checks:[{id:'ratio',kind:'ratio',frames:[15]}]}]},30),true);
 assert.throws(()=>verifyVisualIntent(onlyHold,comparison,{shots:[{shot:'one',checks:[{id:'travel',kind:'travel',frames:[0,10,20]}]}]},30),/cannot be declared static/);
+
+import {compileSceneActions} from '../lib/scene-actions.mjs';
+import {createSceneWorld} from '../lib/scene-world.mjs';
+const continuityClock={audio:{sample_rate:1000,sample_count:4000},records:[]};
+const continuityRows=[
+ {id:'earlier',shot:'first',kind:'action',start:0,end:1,actions:[{id:'change',verb:'state',subjects:['unit'],effects:[{entity:'unit',pose:[80,70,30,2],properties:{width:.5,active:true,mode:'changed'}}]}]},
+ {id:'hold',shot:'second',kind:'hold',start:1,end:2,hold:{type:'continuity',subjects:['unit']}},
+ {id:'later',shot:'third',kind:'action',start:2,end:4,actions:[{id:'restore',verb:'state',subjects:['unit'],effects:[{entity:'unit',properties:{width:1},easing:'linear'}]}]}
+];
+const initial={entities:[{id:'unit',asset:'unit',pose:[20,30,0,1],properties:{width:{kind:'number',value:1},active:{kind:'boolean',value:false},mode:{kind:'enum',value:'initial'}}}]};
+function group(shot,worldSpec=initial){
+ const ctx={duration:4,shots:[{id:shot}],cue:()=>0,shot:()=>({start:0,end:4})};
+ bindSceneContext(ctx,continuityClock,{production:{beats:{cast,rows:continuityRows}}},{createSceneWorld,compileSceneActions});
+ return ctx.beats.compile({cast:{unit:{kind:'object'}},worldSpec});
+}
+const held=group('second');
+assert.deepEqual(held.world.at(1.5).properties('unit'),{width:.5,active:true,mode:'changed'});
+assert.deepEqual(held.world.at(1.5).pose('unit'),[20,30,0,1]);
+assert.deepEqual(held.soundEvents,[]);
+assert.equal(held.rows.length,1);assert.equal(held.rows[0].kind,'hold');
+const restored=group('third');
+assert.equal(restored.world.at(2).properties('unit').width,.5);
+assert.equal(restored.world.at(3).properties('unit').width,.75);
+assert.equal(restored.world.at(4).properties('unit').width,1);
+assert.equal(initial.entities[0].properties.width.value,1);
+const incompatible=structuredClone(initial);incompatible.entities[0].properties.width={kind:'boolean',value:false};
+assert.throws(()=>group('second',incompatible),/incompatible persistent property/);
+console.log('Measured properties persist across native groups without copying projected geometry or contact audio.');

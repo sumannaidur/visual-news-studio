@@ -51,7 +51,7 @@ export function compileSceneActions(spec,clock){
   if(!effects.length)fail('empty action '+a.id);
   actions.set(a.id,{id:a.id,start,end,after:after.slice(),effects});
  }
- if(!actions.size)fail('no actions');
+ // A declared initial world can support a genuine static comparison or continuation.
  const ordered=[...actions.values()].sort((a,b)=>a.start-b.start||a.end-b.end||(a.id<b.id?-1:a.id>b.id?1:0));
  function write(a,entity,channel,value,ease){
   const table=channels.get(entity),writes=table.get(channel)??[];

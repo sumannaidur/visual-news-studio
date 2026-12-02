@@ -7,7 +7,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
  const tracks=new Map();
  if(narrationData?.tracks?.length){
   const envelope=globalThis.paperConstruction?.vocalEnvelope;
-  // Other native styles have timing data but do not yet draw articulated characters.
+  // Native hosts that expose the shared construction runtime can use measured envelopes.
   if(envelope)for(const row of narrationData.tracks){const a=tracks.get(row.speaker)??[];a.push(envelope(row));tracks.set(row.speaker,a);}
  }
  ctx.narration=Object.freeze({phrases:Object.freeze(records('phrase')),words:Object.freeze(records('word')),turns:Object.freeze(turns),
@@ -68,9 +68,29 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     pending.push({id:b.id,status:'executed',kind:'action',start:b.start,end:b.end,actions:b.actions.map(a=>a.id)});
    }
    let world=null;
-   if(stateActions.length){
+   if(stateActions.length||worldSpec!==null){
     if(!worldSpec||!Array.isArray(worldSpec.entities))fail('state beats need initial world');
-    world=ctx.scene.world(ctx.scene.actions({...worldSpec,version:1,actions:stateActions}).spec);
+    // A native style group may use a different projected plane. Carry only the
+    // last measured values of explicitly declared properties of the same cast
+    // entity; never carry screen coordinates, attachment geometry or sound events.
+    const first=Math.min(...rows.map(b=>b.start)),entities=worldSpec.entities.map(e=>({
+     ...e,properties:Object.fromEntries(Object.entries(e.properties??{}).map(([key,value])=>[key,{...value}]))
+    }));
+    const byId=new Map(entities.map(e=>[e.id,e]));
+    for(const prior of beatData.rows.filter(b=>!shots.has(b.shot)&&b.kind==='action'&&b.end<=first).sort((a,b)=>a.end-b.end)){
+     for(const action of prior.actions.filter(a=>a.verb==='state'))for(const effect of action.effects){
+      const entity=byId.get(effect.entity);
+      if(!entity||!Object.hasOwn(cast,effect.entity)||cast[effect.entity]?.kind!==beatData.cast[effect.entity]?.kind)continue;
+      for(const [name,value] of Object.entries(effect.properties??{})){
+       if(!Object.hasOwn(entity.properties,name))continue;
+       const channel=entity.properties[name];
+       const valid=channel.kind==='number'?typeof value==='number'&&Number.isFinite(value):channel.kind==='boolean'?typeof value==='boolean':channel.kind==='enum'&&typeof value==='string'&&value.length>0&&value.length<=80;
+       if(!valid)fail('incompatible persistent property '+effect.entity+'/'+name);
+       channel.value=value;
+      }
+     }
+    }
+    world=ctx.scene.world(ctx.scene.actions({...worldSpec,entities,version:1,actions:stateActions}).spec);
     for(const a of stateActions){const x=world.at(a.start),y=world.at(a.end);if(!a.effects.some(e=>JSON.stringify(x.pose(e.entity))!==JSON.stringify(y.pose(e.entity))||JSON.stringify(x.properties(e.entity))!==JSON.stringify(y.properties(e.entity))))fail('no measured state change '+a.id);}
     events.push(...world.soundEvents(rate));
    }

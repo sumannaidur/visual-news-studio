@@ -44,6 +44,7 @@ const worldSource=topicSource.replace("const t=ctx.cue('compress'), {key,deform}
     const {world}=ctx.beats.compile({cast:{part:{kind:'object'}},worldSpec:{entities:[{id:'part',asset:'shape',pose:[30,44,0,1],properties:{width:{kind:'number',value:1}}}]}});
     ctx.motion.bindWorld('part',world,{properties:{width:'scale-x'}});`);
 assert.notEqual(worldSource,topicSource);
+let finalWorldWidth;
 const direct=await backend.open({width:540,height:960,locale:'en-IN'});
 try{
  const config={...opts,topicSource:worldSource,narrationData:{production}};
@@ -53,6 +54,7 @@ try{
  const take=async t=>{await direct.seek(t);return direct.capture({format:'png',scale:1});};
  const first=await take(0),mid=await take(1),last=await take(2);
  assert.notDeepEqual(first,mid);assert.notDeepEqual(mid,last);assert.deepEqual(await take(0),first);
+ finalWorldWidth=(await direct.measureAction(2,['part'])).objects.part.w;
 }finally{await direct.close();}
 for(const [src,message] of [
  [worldSource.replace("ctx.motion.bindWorld('part',world,{properties:{width:'scale-x'}});",""),/must drive exactly one/],
@@ -86,3 +88,21 @@ for(const [src,message] of [
  try{await assert.rejects(bad.install({...opts,topicSource:src,narrationData:{production}}),message);}finally{await bad.close();}
 }
 console.log('Authored state-driven contour, captured pixels and bounds passed; disconnected drawer rejected.');
+
+// A new native group has only a hold: the prior measured property must still
+// reach the actual authored SVG, rather than resetting to the original width.
+const latePlan={...plan,shots:[{...plan.shots[0],start:{seconds:2},cues:[]}],cues:{},hybridRange:{start:2,end:3}};
+const lateProduction={beats:{...production.beats,rows:production.beats.rows.map((row,i)=>i===0?{...row,shot:'prior-style'}:row)}};
+const late=await backend.open({width:540,height:960,locale:'en-IN'});
+try{
+ const lateSource=worldSource.replace("ctx.cue('compress');",'');
+ const installed=await late.install({...opts,plan:latePlan,topicSource:lateSource,narrationData:{production:lateProduction}});
+ assert.equal(installed.beatCoverage.rows.length,1);
+ assert.equal(installed.beatCoverage.rows[0].kind,'hold');
+ const width=(await late.measureAction(2.5,['part'])).objects.part.w;
+ assert.ok(Math.abs(width-finalWorldWidth)<.5,JSON.stringify({width,finalWorldWidth}));
+ await late.seek(2.5);
+ const frame=await late.capture({format:'png',scale:1});
+ assert.ok(frame.length>100);
+}finally{await late.close();}
+console.log('Native hold-only scene preserves the preceding measured deformation in actual rendered geometry.');
