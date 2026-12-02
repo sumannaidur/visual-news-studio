@@ -394,12 +394,18 @@
       times[k]=v;
     }
     if(keys.some((k,i)=>i&&times[k]<=times[keys[i-1]]))fail('action anchors must be increasing');
+    return perform(ctx,{...spec,times});
+  };
+  // Direct resolved-time path: beat compiler supplies measured/derived phase provenance.
+  const perform=(ctx,spec)=>{
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end']}[spec.verb],times=spec.times;
+    if(!keys||!times||!spec.params||keys.some((k,i)=>!Number.isFinite(times[k])||times[k]<shot.start-1e-9||times[k]>shot.end+1e-9||(i&&times[k]<=times[keys[i-1]])))fail('invalid resolved action times');
     const {params}=spec;
     const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):conversation({...params,...times});
     const measurement=measureAction(spec.verb,action,params,times);
     const events=action.events.map(e=>({...e}));
     if(events.some(e=>!Number.isFinite(e.at)||e.at<measurement.start||e.at>measurement.end))fail('contact event outside action window');
-    ctx.recordConstructionAction?.({...measurement,shot:spec.shot,anchors:{...spec.anchors},events});
+    ctx.recordConstructionAction?.({...measurement,shot:spec.shot,anchors:{...spec.anchors},...(Number.isInteger(spec.phraseIndex)?{phraseIndex:spec.phraseIndex}:{}),events});
     return {...action,measurement};
   };
   // A measured PCM-derived amplitude envelope, not a phoneme/viseme track.
@@ -417,5 +423,5 @@
       return (v[i]??0)*(1-u)+(v[i+1]??0)*u;
     };
   };
-  globalThis.paperConstruction={version:1,vocalEnvelope,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction};
+  globalThis.paperConstruction={version:1,vocalEnvelope,person,interior,workSurface,boxProp,transfer,walk,chair,seated,conversation,compileAction,perform};
 })();

@@ -148,7 +148,7 @@
     });
   }
 
-  function installTechShots({timeline, topic, locale, font, plan, captions: captionContract, presentation: preferred = null}) {
+  function installTechShots({timeline, narrationData, topic, locale, font, plan, captions: captionContract, presentation: preferred = null}) {
     styleHooks = globalThis.vcShotStyle ?? {};   // read at install, after the style kit has loaded
     Object.assign(transitionTypes, styleHooks.transitions ?? {});
     if (!topic || typeof topic.build !== 'function') fail('topic.build(ctx) required');
@@ -221,6 +221,7 @@
     ctx.presentation = pres ? 'full-bleed' : 'framed';
     ctx.safe = pres ? pres.safe() : {left: 0, top: 0, right: 100, bottom: 100, captionTop: 100};
 
+    if(typeof vcSceneRuntime!=='undefined')vcSceneRuntime.bind(ctx,timeline,narrationData);
     const defs = document.querySelector('body > svg');
     if (topic.symbols) defs.insertAdjacentHTML('beforeend', topic.symbols(ctx));
     const style = document.createElement('style');

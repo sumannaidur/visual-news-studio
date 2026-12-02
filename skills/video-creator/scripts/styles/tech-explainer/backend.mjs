@@ -8,6 +8,7 @@ import { findChrome, launch } from '../../lib/chrome.mjs';
 import { inspectComposition } from '../../lib/composition.mjs';
 import { measureActionDOM } from '../../lib/action-checks.mjs';
 import { inspectDom } from '../../lib/prerender.mjs';
+import {sceneRuntimeSources,loadSceneRuntime} from '../shared/scene-runtime.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BROWSER_ARGS = ['--disable-gpu'];
@@ -20,7 +21,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
   return {
   name,
   // Files whose contents can change pixels; hashed into the checkpoint configuration.
-  sources: [...core, ...[kit, host, ...styleFiles, ...(dir === here ? [] : ['backend.mjs'])].map(f => join(dir, f))],
+  sources: [...sceneRuntimeSources, ...core, ...[kit, host, ...styleFiles, ...(dir === here ? [] : ['backend.mjs'])].map(f => join(dir, f))],
   settings: {browserArgs, deviceScaleFactor: 1},
   // Resolved-plan timing contracts this backend consumes (scripts/lib/resolved-plan.mjs).
   plans: ['video-creator.render-plan/1'],
@@ -48,23 +49,25 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
     const engine = await readFile(join(here, 'engine.js'), 'utf8'), kitSource = await readFile(join(dir, kit), 'utf8');
     const presentationSource = await readFile(join(here, '../shared/presentation.js'), 'utf8'), texture = await readFile(join(here, '../shared/texture.js'), 'utf8');
     const motionSource = await readFile(join(here, '../shared/motion.js'), 'utf8');
+    const runtime = await loadSceneRuntime();
     return {
       version: page.version,
       close: page.close,
-      async install({timeline, topicSource, topicOptions, plan, captions, presentation}) {
+      async install({timeline, topicSource, topicOptions, plan, captions, presentation, narrationData}) {
         const prelude = prepare ? await prepare({topicOptions}) : '';
         return evaluate(`(() => { ${presentationSource}
           ${texture}
           ${motionSource}
+          ${runtime.script}
           ${engine}
           ${kitSource}
           globalThis.techTopicOptions = ${JSON.stringify(topicOptions ?? null)} ?? undefined;
           ${prelude}
           ${topicSource}
           const topic = globalThis.${topicGlobal};
-          const result = installTechShots({timeline: ${JSON.stringify(timeline)}, topic,
+          const result = installTechShots({timeline: ${JSON.stringify(timeline)}, narrationData: ${JSON.stringify(narrationData??null)}, topic,
             locale: ${JSON.stringify(locale ?? null)}, font: ${JSON.stringify(font ?? null)}${plan ? `, plan: ${JSON.stringify(plan)}` : ''}${captions ? `, captions: ${JSON.stringify(captions)}` : ''}${presentation ? `, presentation: ${JSON.stringify(presentation)}` : ''}});
-          return {...result, composition: topic.composition}; })()`);
+          return {...result, sceneRuntime: vcSceneRuntime.metadata, composition: topic.composition}; })()`);
       },
       ...(name === 'flat-science' ? {measureAction: (t, ids) => evaluate(`(() => { const state=techShots.renderAt(${Number(t)}); return {shot:state.shot, transition:state.transition, objects:(${measureActionDOM})(${JSON.stringify(ids)})}; })()`)} : {}),
       inspectComposition: spec => evaluate(`(${inspectComposition})(${JSON.stringify(spec)}, ${name === '3d-explainer'})`),

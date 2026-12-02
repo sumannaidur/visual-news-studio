@@ -141,7 +141,7 @@
     });
   }
 
-  function installPaperShots({timeline, topic, locale, font, plan, captions: captionContract, presentation: preferred = null}) {
+  function installPaperShots({timeline, narrationData, topic, locale, font, plan, captions: captionContract, presentation: preferred = null}) {
     if (!topic || typeof topic.build !== 'function') fail('topic.build(ctx) required');
     if (font) document.documentElement.style.setProperty('--vc-font', font);
     const {duration, phrases} = phrasesOf(timeline);
@@ -207,6 +207,7 @@
       orientation: innerWidth === innerHeight ? 'square' : innerWidth > innerHeight ? 'landscape' : 'portrait'});
     ctx.safe = pres ? pres.safe() : {left: 0, top: 0, right: 100, bottom: 100, captionTop: 100};
 
+    if(typeof vcSceneRuntime!=='undefined')vcSceneRuntime.bind(ctx,timeline,narrationData);
     const defs = document.querySelector('body > svg');
     const installCss = () => {
       const style = document.createElement('style');
