@@ -51,6 +51,7 @@ SUITES = [
     ("test_audio_profile.py", "ffmpeg", ["ffmpeg"], None),
     ("test_mix_preflight.py", "ffmpeg", ["ffmpeg"], None),
     ("test-render-batch.mjs", "node", ["node", "ffmpeg"], None),
+    ("test-chrome-startup.mjs", "node", ["node"], None),
     ("test-render-memory.mjs", "node", ["node"], None),
     ("test-resource-guard.mjs", "node", ["node"], None),
     ("test_source_snapshot.mjs", "node", ["node"], None),

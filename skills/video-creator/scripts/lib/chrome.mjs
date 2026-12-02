@@ -27,6 +27,38 @@ export function findChrome(explicit) {
 export const LOCAL_SCHEMES = /^(file|data|blob|about):/i;
 const redactUrl = url => { try { const u = new URL(url); return `${u.protocol}//${u.host}${u.pathname}`; } catch { return String(url).split('?')[0]; } };
 
+// DevToolsActivePort can appear before the HTTP server or initial page is ready.
+// One bounded deadline covers both port discovery and transient endpoint failures.
+export async function waitForPageTarget({readPort, checkAlive, deadline, request = fetch, now = () => performance.now(), pause = delay}) {
+  let reason = 'DevToolsActivePort not discovered';
+  while (now() < deadline) {
+    checkAlive();
+    const raw = await readPort();
+    const port = Number(String(raw).split('\n')[0].trim());
+    if (Number.isInteger(port) && port > 0 && port <= 65535) {
+      const remaining = Math.floor(deadline - now());
+      if (remaining <= 0) break;
+      try {
+        const response = await request(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(Math.min(5000, remaining))});
+        if (!response.ok) throw Error('HTTP ' + response.status);
+        const targets = await response.json();
+        const target = Array.isArray(targets) && targets.find(t => t?.type === 'page' && typeof t.webSocketDebuggerUrl === 'string');
+        if (target) {
+          const url = new URL(target.webSocketDebuggerUrl);
+          if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || Number(url.port) !== port || url.username || url.password) throw Error('invalid local DevTools target');
+          checkAlive();
+          if (now() < deadline) return url.href;
+        }
+        reason = 'initial page target not ready';
+      } catch (error) { reason = 'DevTools endpoint not ready: ' + (error.name || 'Error') + ': ' + error.message; }
+    }
+    const remaining = deadline - now();
+    if (remaining > 0) await pause(Math.min(100, remaining));
+  }
+  checkAlive();
+  throw Error(reason);
+}
+
 export async function launch({chrome, width, height, browserArgs = []}) {
   const executable = findChrome(chrome);
   const profile = await mkdtemp(join(tmpdir(), 'vc-chrome-'));
@@ -62,20 +94,26 @@ export async function launch({chrome, width, height, browserArgs = []}) {
     await rm(profile, {recursive: true, force: true}).catch(() => {});
   })();
   try {
-    let port;
-    // Cold font caches and contended CI runners can take longer than ten seconds.
-    // Keep startup bounded; retain sandbox and network isolation unchanged.
     const deadline = performance.now() + 60000;
-    while (performance.now() < deadline && !port) {
+    const checkAlive = () => {
       if (spawnError) throw startupError(spawnError.message);
-      if (exited) throw startupError('browser exited before port discovery');
-      port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')).split('\n')[0];
-      if (!port) await delay(100);
+      if (exited) throw startupError('browser exited before DevTools connection');
+    };
+    let target;
+    try {
+      target = await waitForPageTarget({
+        readPort: () => readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => ''),
+        checkAlive, deadline
+      });
+      checkAlive();
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) throw Error('WebSocket connection deadline elapsed');
+      ws = new WebSocket(target);
+      await once(ws, 'open', {signal: AbortSignal.timeout(remaining)});
+    } catch (error) {
+      if (error.code === 'browser-startup') throw error;
+      throw startupError(error.message);
     }
-    if (!port) throw startupError('DevToolsActivePort not discovered within 60 seconds');
-    const targets = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(5000)}).then(r => r.json());
-    ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
-    await once(ws, 'open');
     let id = 0;
     const call = (method, params = {}) => new Promise((resolve, reject) => {
       const request = ++id;

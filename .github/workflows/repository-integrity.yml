@@ -48,6 +48,7 @@ jobs:
           node tests/test-scene-actions.mjs
           node tests/test-scene-craft.mjs
           node tests/test-spatial-projection.mjs
+          node tests/test-chrome-startup.mjs
           node tests/test-directional-deformation-browser.mjs
           python -I tests/test_production_vocal_activity.py
           python -I tests/test_revision.py
