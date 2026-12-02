@@ -75,6 +75,9 @@ export function verifySpeechReview(review,phrases,duration){
        !['action','comparison','evidence','continuity'].includes(r.mode)||
        !['subject','source','alignment'].every(k=>specific(r[k])))
       fail('speech review window '+(i+1)+' is missing, unresolved or mismatched');
+    // Reject the observed templated self-review, not a semantic evaluator.
+    if(w.phrase!==null&&/caption\s+and\s+visual\s+state\s+in\s+.+?\s+aligns?\s+with\s+(?:the\s+)?measured\s+narration\s+window/i.test(r.alignment))
+      fail('speech review window '+(i+1)+' has generic alignment boilerplate; inspect the spoken proposition and actual frames');
     const samples=r.samples,span=w.end-w.start;
     if(!Array.isArray(samples)||samples.length<2||samples.length>8||
        samples.some((s,j)=>!Number.isFinite(s?.seconds)||s.seconds<w.start-1e-8||s.seconds>=w.end||

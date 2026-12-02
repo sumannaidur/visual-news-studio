@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.13-dev — final requested storytelling and social delivery (unreleased)
+
+Focus existing agent guidance on whole spoken propositions, connected causal states, readable composition, actual source correction and honest review. Reject the observed caption-alignment boilerplate in existing validation without claiming automatic artistic or semantic judgment. No new object generators or engines. Build local publication packages by default with optional owner branding, named MP4s, native platform copy, hashtags, keywords, sources, cover and subtitles. Compatible targets share encoding; explicit selection and unbranded override supported. Short-form targets need a portrait canonical revision under local policy. Add focused regression coverage. Scheduled YouTube uploads remain future work, no remote publication, and real artistic effectiveness and platform eligibility remain unverified.
+
 ## 3.0.0-rc.12-dev — consolidated native scene capability batch (unreleased)
 
 Adds seated transitions with planted-foot IK; shared authored articulated performance plates in the SVG shot core; projected, lit authored surfaces and shadow rendering; bounded camera-follow keys; material-mapped Foley for all current action verbs and scene-event-based spatial Foley and explicit ambience beds. Adds selective procedural sound asset generation and native Paper/Tech demonstrations. No new production models, artwork, dependencies or cleanup. These are scoped authoring/rendering capabilities, not general character generation, physical simulation or artistic acceptance.

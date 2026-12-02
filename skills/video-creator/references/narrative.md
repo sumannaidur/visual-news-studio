@@ -37,6 +37,10 @@ For each segment, record:
 
 For each segment, also sketch what the viewer sees change, what establishes context and what can be understood without words. Explicitly distinguish a visible event from a title/label, a real observation from an illustrative reconstruction, and a quantitative comparison from a not-to-scale schematic. Record claim IDs, visual proof and key uncertainty in the existing note. Develop this alongside the spoken text before synthesis; revise together if the visual argument is weak. This map drives shot planning later. For connected mechanisms or comparisons, apply [content-to-scene execution](creative-direction.md#content-to-scene-execution): a shot should reveal information, establish a meaningful condition, show a change or pay off the question; preserve evolving state across views. Do not turn every sentence into a separate illustration. The map was the most useful decision aid in P013, where the conclusion paid off a «?» from the mid-video turn.
 
+## Check meaning rather than nouns
+
+For every essential spoken proposition, identify what the viewer sees, what changes or relates, what causes the result and which qualification matters. If a scene covers only one part of a sentence, show the missing relation in that scene or a coherent adjacent view. Do not use a relevant static object as a substitute for an unimplemented explanation. Revise redundant narration if needed without discarding required facts. Verify actual measured speech and its requested locale before visual production.
+
 ## Duration control
 
 The narration stage (`scripts/narration/stage.py run`; see [narration](narration.md)) measures the real duration and names the segments to revise. It never changes voice speed.

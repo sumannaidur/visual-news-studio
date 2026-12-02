@@ -40,6 +40,7 @@ jobs:
         working-directory: skills/video-creator/scripts
         run: |
           set -e
+          node tests/test-preview-review.mjs
           node tests/test_source_snapshot.mjs
           node tests/test-subject-neutral-contract.mjs
           node tests/test-parametric-construction.mjs

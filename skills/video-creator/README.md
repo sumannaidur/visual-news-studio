@@ -1,4 +1,4 @@
-# Video Creator 3.0.0-rc.12-dev
+# Video Creator 3.0.0-rc.13-dev
 
 **Status: development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 
@@ -26,7 +26,7 @@ Python 3.10+, Node 22+, FFmpeg/FFprobe, Chromium, fonts and local voice runtime.
 
 ## Audience and channel publication
 
-Per-shot style comparison for auto plans, truthful curiosity and payoff, optional owner-profile watermark, separate checked branded MP4 and platform-specific metadata package. See [audience and publishing](references/audience-publishing.md). No guaranteed reach or automatic publication.
+Per-shot style comparison for auto plans, truthful curiosity and payoff, optional owner-profile watermark and checked platform publication package by default, including unbranded named MP4s, native copy, hashtags, keywords, cover and subtitles. See [audience and publishing](references/audience-publishing.md). No guaranteed reach or automatic publication; scheduled YouTube uploads are a future feature.
 
 ## Topic discovery
 

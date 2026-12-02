@@ -420,7 +420,7 @@ def command(db,a):
         p=proof_for(r)
         from publish import profile_path, read_profile
         profile=profile_path()
-        if profile.exists() and read_profile(profile)["enabled"]:
+        if a.publication_manifest or (profile.exists() and read_profile(profile)["enabled"]):
             if not a.publication_manifest: fail("enabled channel requires a completed publication manifest before created status")
             root=Path(r["project"]).resolve()
             manifest_path=inside(root,a.publication_manifest)
@@ -429,7 +429,18 @@ def command(db,a):
                 fail("current verified publication manifest required")
             rows=manifest.get("files",[])
             names={x["file"] for x in rows}
-            if len(names)!=len(rows) or not {"video-branded.mp4","metadata.json","cover-frame.png","review-before-upload.md","profile.json"}<=names: fail("publication package incomplete")
+            required={"metadata.json","cover-frame.png","review-before-upload.md"}
+            if manifest.get("branding_enabled") is False:
+                required.add("video-unbranded.mp4")
+            else:
+                required.update({"video-branded.mp4","profile.json"})
+            if len(names)!=len(rows) or not required<=names: fail("publication package incomplete")
+            if "platforms" in manifest:
+                mapping=manifest["platforms"]
+                if not isinstance(mapping,dict) or not mapping: fail("publication platform mapping missing")
+                for platform, item in mapping.items():
+                    if not isinstance(item,dict) or not {item.get("video"),item.get("copy"),item.get("cover")}<=names or not set(item.get("subtitles",[]))<=names:
+                        fail("platform publication artifacts incomplete")
             for x in rows:
                 path=inside(manifest_path.parent,x["file"])
                 if digest(path)!=x["sha256"] or path.stat().st_size!=x["bytes"]: fail("publication artifact changed")

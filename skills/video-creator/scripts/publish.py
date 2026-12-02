@@ -1,4 +1,4 @@
-"""Build a checked, owner-branded publication derivative from a completed project.
+"""Build checked local platform publication deliverables from a completed project.
 
 This never uploads, changes the canonical video, or predicts audience performance.
 Uses the existing local FFmpeg/FFprobe tools and Python standard library only.
@@ -17,6 +17,21 @@ from fractions import Fraction
 
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 PACKAGE = Path(__file__).resolve().parents[1]
+SHORT_PLATFORMS = {"youtube_shorts", "instagram", "tiktok"}
+
+
+def default_platforms(media):
+    # Local target choices, not current platform API eligibility.
+    return sorted(PLATFORMS if media["height"] > media["width"] else PLATFORMS - SHORT_PLATFORMS)
+
+
+def select_platforms(media, profile=None, requested=None):
+    selected = list(requested if requested is not None else (profile["platforms"] if profile else default_platforms(media)))
+    if not selected or len(selected) != len(set(selected)) or not set(selected) <= PLATFORMS:
+        raise ValueError("invalid selected platforms")
+    if media["height"] <= media["width"] and set(selected) & SHORT_PLATFORMS:
+        raise ValueError("short-form targets require a separately authored and QA-checked portrait revision under this local delivery policy; do not crop the canonical video")
+    return selected
 
 
 def digest(path):
@@ -94,7 +109,7 @@ def validate_metadata(m, p, source_urls, duration):
             raise ValueError("missing platform-specific title/copy/comment: " + platform)
         for k, maximum in (("hashtags", 12), ("keywords", 20)):
             a = row.get(k)
-            if not isinstance(a, list) or len(a) > maximum or not all(text(x, 100) for x in a) or len(set(a)) != len(a):
+            if not isinstance(a, list) or not 1 <= len(a) <= maximum or not all(text(x, 100) for x in a) or len(set(a)) != len(a):
                 raise ValueError("invalid " + k + ": " + platform)
         if any(not re.fullmatch(r"#[^\s#]+", x) for x in row["hashtags"]):
             raise ValueError("hashtags must be individual #tokens")
@@ -153,14 +168,13 @@ def render_brand(source, watermark, dest, options, original):
     return new
 
 
-def build(root, profile, metadata, qa, out):
+def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     root = root.resolve()
     if root.is_relative_to(PACKAGE):
         raise ValueError("project must be outside skill")
     profile = profile.resolve()
-    p = read_profile(profile)
-    if not p["enabled"]:
-        raise ValueError("channel profile disabled")
+    p = read_profile(profile) if profile.exists() else None
+    branding = bool(p and p["enabled"] and not unbranded)
     ledger_path = root / "project.json"
     ledger = document(ledger_path)
     ledger_sha = digest(ledger_path)
@@ -192,8 +206,9 @@ def build(root, profile, metadata, qa, out):
                 urls.update(s["url"] for s in c["sources"])
     media = probe(source)
     m_path = local(root, metadata)
-    m = validate_metadata(document(m_path), p, urls, media["duration"])
-    metadata_sha, profile_sha = digest(m_path), digest(profile)
+    selected = select_platforms(media, p if p and p["enabled"] else None, platforms)
+    m = validate_metadata(document(m_path), {"platforms": selected}, urls, media["duration"])
+    metadata_sha, profile_sha = digest(m_path), digest(profile) if branding else None
     # Validate subtitle pins before expensive encoding or creating any output.
     subtitles = []
     for i, name in enumerate(report["deliverables"].get("subtitles", [])):
@@ -208,39 +223,62 @@ def build(root, profile, metadata, qa, out):
     if not dest.is_relative_to(root / "publication"):
         raise ValueError("publication output must be under publication/")
     dest.mkdir(parents=True)
-    watermark = local(profile.parent, p["assets"]["watermark"]["file"])
-    # Keep local copies of the exact profile and branding inputs for reconstruction.
-    shutil.copyfile(profile, dest / "profile.json")
-    for row in p["assets"].values():
-        shutil.copyfile(local(profile.parent, row["file"]), dest / row["file"])
-        if digest(dest / row["file"]) != row["sha256"]:
-            raise ValueError("branding changed while copying")
-    if digest(dest / "profile.json") != profile_sha:
-        raise ValueError("profile changed while copying")
-    branded = dest / "video-branded.mp4"
-    new = render_brand(source, dest / watermark.name, branded, p["watermark"], media)
-    run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-ss", str(m["cover"]["time_seconds"]), "-i", branded, "-frames:v", "1", "-threads", "1", dest / "cover-frame.png"])
+    if branding:
+        watermark = local(profile.parent, p["assets"]["watermark"]["file"])
+        shutil.copyfile(profile, dest / "profile.json")
+        for row in p["assets"].values():
+            shutil.copyfile(local(profile.parent, row["file"]), dest / row["file"])
+            if digest(dest / row["file"]) != row["sha256"]:
+                raise ValueError("branding changed while copying")
+        if digest(dest / "profile.json") != profile_sha:
+            raise ValueError("profile changed while copying")
+        master = dest / "video-branded.mp4"
+        new = render_brand(source, dest / watermark.name, master, p["watermark"], media)
+    else:
+        # Independent copy: never hard-link an export to canonical media.
+        master = dest / "video-unbranded.mp4"
+        shutil.copyfile(source, master)
+        if digest(master) != source_sha:
+            raise ValueError("unbranded export differs from canonical video")
+        new = probe(master)
+        if new != media:
+            raise ValueError("unbranded export media mismatch")
+        run(["ffmpeg", "-v", "error", "-xerror", "-i", master, "-f", "null", "-"])
+    run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-ss", str(m["cover"]["time_seconds"]), "-i", master, "-frames:v", "1", "-threads", "1", dest / "cover-frame.png"])
     if not (dest / "cover-frame.png").is_file():
         raise ValueError("cover frame not extracted")
     (dest / "metadata.json").write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    platform_deliverables = {}
+    master_sha = digest(master)
     for platform, row in m["platforms"].items():
-        content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"]]
-        (dest / (platform + ".txt")).write_text("\n".join(content) + "\n", encoding="utf-8")
+        # Encode once; aliases are confined to this export directory.
+        video_name = platform.replace("_", "-") + ".mp4"
+        copy_name = platform + ".txt"
+        video = dest / video_name
+        try:
+            os.link(master, video)
+        except OSError:
+            shutil.copyfile(master, video)
+        if digest(video) != master_sha:
+            raise ValueError("platform video differs from checked master: " + platform)
+        content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"], "", "Video file: " + video_name, "Cover: cover-frame.png"]
+        (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
+        platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", "subtitles": [name for _, name in subtitles]}
     for path, name in subtitles:
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):
             raise ValueError("subtitle changed during copy")
     (dest / "review-before-upload.md").write_text("# Publication review — pending human approval\n\n"
-        "- [ ] Watch actual branded video with sound; check hook, progression, payoff and pronunciation.\n"
-        "- [ ] Inspect watermark, caption and cover placement at phone size and in each platform's upload preview.\n"
+        "- [ ] Watch actual exported video with sound; check hook, progression, payoff and pronunciation.\n"
+        "- [ ] Inspect watermark (if present), caption and cover placement at phone size and in each platform's upload preview.\n"
         "- [ ] Check factual claims, direct sources, rights and synthetic/reconstruction disclosures.\n"
         "- [ ] Review native-language platform copy; edit only truthfully. Verify format/platform eligibility at upload time.\n"
         "- [ ] Obtain human approval. No upload performed; no guaranteed reach or audience metrics.\n\n"
-        "Cover frame is extracted from the actual video; headline in metadata is suggested copy, not embedded design.\n", encoding="utf-8")
+        "Platform MP4s share checked encoded content; treat exports as immutable (some may be hard links). Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\nCover frame is extracted from the actual video; headline in metadata is suggested copy, not embedded design.\n", encoding="utf-8")
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
-    result = dict(schema="video-creator.publication-package", version=1, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
+    result = dict(schema="video-creator.publication-package", version=1, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 
@@ -253,6 +291,8 @@ def main():
     ap.add_argument("--metadata", default="publication-input.json")
     ap.add_argument("--qa", default="qa/qa-report.json")
     ap.add_argument("--out", default="publication/first")
+    ap.add_argument("--platforms", nargs="+", choices=sorted(PLATFORMS), help="explicit platform targets; otherwise enabled profile or orientation defaults")
+    ap.add_argument("--unbranded", action="store_true", help="omit owner watermark even with enabled profile")
     a = ap.parse_args()
     try:
         if a.command == "profile":
@@ -263,7 +303,7 @@ def main():
         else:
             if a.project is None:
                 raise ValueError("--project required")
-            result = build(a.project, a.profile, a.metadata, a.qa, a.out)
+            result = build(a.project, a.profile, a.metadata, a.qa, a.out, a.platforms, a.unbranded)
         print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0
     except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:

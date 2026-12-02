@@ -40,6 +40,7 @@ const windows=speechReviewWindows(phrases,4);
 assert.equal(windows.length,5);
 const speech={version:1,status:'passed',windows:windows.map(w=>({...w,status:'passed',mode:w.phrase?'action':'continuity',subject:'Synthetic identifiable subject',source:'Synthetic native source track',alignment:'Synthetic timestamped alignment',holdReason:'Synthetic relevant pause continuity',samples:[{seconds:w.start+(w.end-w.start)*.1,observation:'Synthetic initial visible state'},{seconds:w.start+(w.end-w.start)*.9,observation:'Synthetic resulting visible state'}]}))};
 assert.equal(verifySpeechReview(speech,phrases,4).windows,5);
+assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map(w=>w.phrase?{...w,alignment:'Caption and visual state in open align with measured narration window.'}:w)},phrases,4),/generic alignment boilerplate/);
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.slice(1)},phrases,4),/every current narration/);
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map((w,i)=>i===1?{...w,text:'Different speech'}:w)},phrases,4),/mismatched/);
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map((w,i)=>i===1?{...w,samples:w.samples.map(s=>({...s,observation:'Identical generic visible state'}))}:w)},phrases,4),/distinct observed states/);

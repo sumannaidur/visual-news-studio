@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import build, validate_metadata, read_profile, probe, digest
+from publish import build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms
 
 
 class StyleTests(unittest.TestCase):
@@ -27,6 +27,20 @@ class StyleTests(unittest.TestCase):
             validate_style_review(plan, styles, True)
         plan["style_review"] = {"mode": "explicit", "reason": "owner asked", "constraint": "saved style"}
         validate_style_review(plan, styles, True)
+
+
+class PlatformTests(unittest.TestCase):
+    def test_defaults_and_format_policy(self):
+        portrait = {"width": 1080, "height": 1920}
+        landscape = {"width": 1920, "height": 1080}
+        self.assertIn("instagram", default_platforms(portrait))
+        self.assertIn("youtube_shorts", default_platforms(portrait))
+        self.assertNotIn("instagram", default_platforms(landscape))
+        self.assertEqual(select_platforms(portrait, {"platforms": ["youtube"]}), ["youtube"])
+        with self.assertRaisesRegex(ValueError, "portrait revision"):
+            select_platforms(landscape, requested=["instagram"])
+        with self.assertRaises(ValueError):
+            select_platforms(portrait, requested=["youtube", "youtube"])
 
 
 def png():
@@ -75,6 +89,29 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(probe(source),probe(root/"publication/test/video-branded.mp4"))
             self.assertTrue((root/"publication/test/cover-frame.png").is_file())
             self.assertTrue((root/"publication/test/youtube.txt").is_file())
+            self.assertEqual(result["platforms"]["youtube"]["video"], "youtube.mp4")
+            self.assertEqual(digest(root/"publication/test/youtube.mp4"),digest(root/"publication/test/video-branded.mp4"))
+            self.assertTrue(result["branding_enabled"])
+            m["platforms"]["instagram"]={**m["platforms"]["youtube"],"title":"Instagram test","copy":"Different platform copy"}
+            m["platforms"]["youtube_shorts"]={**m["platforms"]["youtube"],"title":"Shorts test","copy":"Short platform copy"}
+            (root/"multi.json").write_text(json.dumps(m),encoding="utf-8")
+            unbranded=build(root,base/"missing.json","multi.json","qa.json","publication/multi",platforms=list(m["platforms"]))
+            self.assertFalse(unbranded["branding_enabled"])
+            self.assertEqual(set(unbranded["platforms"]),set(m["platforms"]))
+            for platform, artifacts in unbranded["platforms"].items():
+                self.assertEqual(digest(root/"publication/multi"/artifacts["video"]),source_sha)
+                self.assertTrue((root/"publication/multi"/artifacts["copy"]).is_file())
+                self.assertEqual(artifacts["subtitles"],["subtitles-1.srt"])
+            self.assertEqual(digest(source),source_sha)
+            self.assertFalse(unbranded["uploaded"])
+            self.assertFalse(unbranded["publication_ready"])
+            override=build(root,profile,"copy.json","qa.json","publication/override",unbranded=True)
+            self.assertFalse(override["branding_enabled"])
+            self.assertEqual(digest(root/"publication/override/youtube.mp4"),source_sha)
+            bad=json.loads((root/"copy.json").read_text())
+            bad["platforms"]["youtube"]["hashtags"]=[]
+            with self.assertRaisesRegex(ValueError,"hashtags"):
+                validate_metadata(bad,read_profile(profile),set(),1)
             self.assertFalse(result["publication_ready"])
             self.assertFalse(result["uploaded"])
             with self.assertRaises(ValueError):
