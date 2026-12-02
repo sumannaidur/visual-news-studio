@@ -37,3 +37,29 @@ for(const [replacement,pattern] of [
   }finally{await b.close();}
 }
 console.log('Directional deformation native browser cases passed.');
+
+ // State and actual visible deformation must use the same world, with deterministic seeking.
+const production={beats:{cast:{part:{kind:'object'}},rows:[{id:'beat',shot:'shot-one',kind:'action',start:0,end:2,actions:[{id:'compress-action',verb:'state',subjects:['part'],effects:[{entity:'part',properties:{width:.5},easing:'linear'}]}]},{id:'rest',shot:'shot-one',kind:'hold',start:2,end:3,hold:{type:'comparison',subjects:['part']}}]}};
+const worldSource=topicSource.replace("const t=ctx.cue('compress'), {key,deform}=ctx.motion;\n    deform('part',[key(t,[1,1],'linear'),key(t+1,[.75,1],'linear'),key(t+2,[.5,1],'linear')]);",`ctx.cue('compress');
+    const {world}=ctx.beats.compile({cast:{part:{kind:'object'}},worldSpec:{entities:[{id:'part',asset:'shape',pose:[30,44,0,1],properties:{width:{kind:'number',value:1}}}]}});
+    ctx.motion.bindWorld('part',world,{properties:{width:'scale-x'}});`);
+assert.notEqual(worldSource,topicSource);
+const direct=await backend.open({width:540,height:960,locale:'en-IN'});
+try{
+ const config={...opts,topicSource:worldSource,narrationData:{production}};
+ const installed=await direct.install(config);
+ assert.equal(installed.beatCoverage.rows[0].kind,'action');
+ assert.equal((await runActionChecks(spec,plan,30,direct)).status,'passed');
+ const take=async t=>{await direct.seek(t);return direct.capture({format:'png',scale:1});};
+ const first=await take(0),mid=await take(1),last=await take(2);
+ assert.notDeepEqual(first,mid);assert.notDeepEqual(mid,last);assert.deepEqual(await take(0),first);
+}finally{await direct.close();}
+for(const [src,message] of [
+ [worldSource.replace("ctx.motion.bindWorld('part',world,{properties:{width:'scale-x'}});",""),/must drive exactly one/],
+ [worldSource.replace("{properties:{width:'scale-x'}}","{}"),/property is not mapped/],
+ [worldSource.replace("ctx.motion.bindWorld('part',world,{properties:{width:'scale-x'}});","ctx.motion.bindWorld('part',world,{properties:{width:'scale-x'}});ctx.motion.track('part',[ctx.motion.key(0,[0,0,0,1,1])]);"),/competing motion/]
+]){
+ const bad=await backend.open({width:540,height:960,locale:'en-IN'});
+ try{await assert.rejects(bad.install({...opts,topicSource:src,narrationData:{production}}),message);}finally{await bad.close();}
+}
+console.log('Compiled scene-world drives actual SVG deformation; disconnected and conflicting bindings rejected.');

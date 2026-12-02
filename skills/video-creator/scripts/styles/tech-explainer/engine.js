@@ -176,11 +176,33 @@
     const pres = globalThis.vcPresentation?.install({topic, captions, shots, duration, locale, preferred}) ?? null;
 
     const tracks = {}, reveals = {}, ambient = {}, strokes = {}, glows = {}, deformations = {}, cues = [];
+    const worldBindings = new Map();
+    const worldChannels = new Set(['scale-x','scale-y','opacity','visible']);
+    function boundState(binding, state, object) {
+      const pose=state.pose(binding.entity), props=state.properties(binding.entity);
+      if (!Array.isArray(pose)||pose.length!==4||!pose.every(isNum)||pose[3]<=0) fail('invalid bound pose '+object.id);
+      const v=[pose[0]/binding.units[0]-object.position.x/100,pose[1]/binding.units[1]-object.position.y/100,pose[2],pose[3],1], deformation=[1,1];
+      for(const [property,channel] of Object.entries(binding.properties)) {
+        const value=props[property];
+        if(channel==='visible') {if(typeof value!=='boolean')fail('bound visible property must be boolean: '+property);v[4]=value?1:0;}
+        else if(channel==='opacity') {if(!isNum(value)||value<0||value>1)fail('bound opacity outside 0..1: '+property);v[4]=value;}
+        else {if(!isNum(value)||value<.05||value>4)fail('bound deformation outside .05..4: '+property);deformation[channel==='scale-x'?0:1]=value;}
+      }
+      return {v,deformation};
+    }
     const P = (id, art, x, y, width, layer, extra = {}) => ({id, art, position: {x, y, width}, layer, label: extra.label ?? null, ...extra});
     const plate = (id, art, layer, mode = 'cover') => P(id, art, 50, 50, 100, layer, {plate: mode});
     const motion = {
       key, N,
       track: (id, keys) => { tracks[id] = keys; },
+      // Draw current compiled absolute state directly into a named, authored SVG piece.
+      // Units are the authored scene plane width/height; no automatic artwork or physics.
+      bindWorld: (id, world, {entity=id,units=[100,100],properties={}}={}) => {
+        if(!ID.test(id)||worldBindings.has(id)||!world||typeof world.at!=='function'||!ID.test(entity)||!Array.isArray(units)||units.length!==2||!units.every(x=>isNum(x)&&x>0)||!properties||typeof properties!=='object'||Array.isArray(properties))fail('invalid world binding '+id);
+        const channels=Object.values(properties);
+        if(channels.some(c=>!worldChannels.has(c))||new Set(channels).size!==channels.length||channels.includes('visible')&&channels.includes('opacity'))fail('invalid/conflicting world channels '+id);
+        worldBindings.set(id,{world,entity,units:units.slice(),properties:{...properties}});
+      },
       // Optional local-axis deformation on independently authored pieces; no subject artwork.
       // Absolute times, positive x/y factors, deterministic interpolation; combine with ordinary position tracks.
       deform: (id, keys) => {
@@ -251,6 +273,26 @@
       if (!camera.length || camera.some((k, i) => !isNum(k[0]) || k[1]?.length !== 3 || !k[1].every(isNum) || !ease[k[2]] || (i && k[0] < camera[i - 1][0])))
         fail(`shot ${shot.id}: camera keys must be [t,[cx,cy,zoom],ease] in time order`);
       shot.camera = camera;
+    }
+    // A subject-neutral state beat must drive the exact SVG artwork present in its shot.
+    // Ordinary legacy authored motion stays available for nonbound pieces.
+    for(const [id,b] of worldBindings){
+      const objects=Object.values(scenes).flatMap(s=>s.objects).filter(o=>o.id===id);
+      if(!objects.length||objects.some(o=>!o.art||o.plate||o.label)||[tracks,reveals,ambient,deformations].some(m=>Object.hasOwn(m,id)))fail('world binding requires independent SVG art with no competing motion/reveal: '+id);
+      for(const o of objects){boundState(b,b.world.at(0),o);boundState(b,b.world.at(duration),o);}
+    }
+    const productionRows=narrationData?.production?.beats?.rows??[];
+    const compiled=ctx.compiledBeatWorld?.();
+    for(const row of productionRows.filter(b=>b.kind==='action'&&shots.some(s=>s.id===b.shot))){
+      const scene=scenes[shots.find(s=>s.id===row.shot).scene];
+      for(const action of row.actions.filter(a=>a.verb==='state'))for(const effect of action.effects){
+        const matches=scene.objects.filter(o=>{const b=worldBindings.get(o.id);return b?.world===compiled&&b.entity===effect.entity;});
+        if(matches.length!==1)fail('state effect must drive exactly one visible authored world-bound piece: '+action.id+'/'+effect.entity);
+        const o=matches[0],b=worldBindings.get(o.id);
+        if(Object.keys(effect.properties??{}).some(k=>!Object.hasOwn(b.properties,k)))fail('state property is not mapped to visible artwork: '+action.id+'/'+effect.entity);
+        const initial=boundState(b,compiled.at(row.start),o),final=boundState(b,compiled.at(row.end),o);
+        if(JSON.stringify(initial)===JSON.stringify(final))fail('state effect has no bound visual change: '+action.id+'/'+effect.entity);
+      }
     }
     for (const [id, keys] of [...Object.entries(strokes), ...Object.entries(glows)])
       if (keys.some((k, i) => !isNum(k[0]) || k[1]?.length !== 1 || !isNum(k[1][0]) || !ease[k[2]] || (i && k[0] < keys[i - 1][0]))) fail(`stroke/glow ${id}: keys must be [t,[value],ease] in time order`);
@@ -343,8 +385,12 @@
       const k = tr ? (t < tr.at ? ease.smooth(clamp((t - tr.from) / (tr.lead ?? tr.half))) : 1 - ease.smooth(clamp((t - tr.at) / (tr.tail ?? tr.half)))) : 0;
       const zoom = zoom0 * (tr?.type === 'focus' ? 1 + tr.zoom * k : 1);
       camera.style.transform = `scale(${zoom}) translate(${-cx * W}px,${-cy * H}px)`;
+      const worldStates=new Map();
       for (const object of globalThis.techScenes[shot.scene].objects) {
-        const v = [...(tracks[object.id] ? interp(tracks[object.id], t) : N)];
+        const binding=worldBindings.get(object.id);
+        if(binding&&!worldStates.has(binding.world))worldStates.set(binding.world,binding.world.at(t));
+        const bound=binding?boundState(binding,worldStates.get(binding.world),object):null;
+        const v = bound?bound.v:[...(tracks[object.id] ? interp(tracks[object.id], t) : N)];
         v[4] = Math.min(1, Math.max(0, v[4]));   // P022.2: overshoot/settle curves act on every channel; opacity stays in [0, 1] (CSS clamps it anyway)
         const a = ambient[object.id] ?? {};
         if (a.sway) v[2] += wave(t, a.sway);
@@ -357,8 +403,8 @@
         const base = object.plate === 'cover' ? 1.12 : 1;
         const node = document.getElementById(object.id);
         node.style.transform = `translate(-50%,-50%) translate(${(v[0] + cx * (1 - p)) * W}px,${(v[1] + cy * (1 - p)) * H}px) rotate(${v[2]}deg) scale(${v[3] * base})`;
-        if (deformations[object.id]) {
-          const [sx,sy]=interp(deformations[object.id],t);
+        if (bound||deformations[object.id]) {
+          const [sx,sy]=bound?bound.deformation:interp(deformations[object.id],t);
           node.style.transform += ` scale(${sx},${sy})`;
         }
         node.style.opacity = String(v[4]);

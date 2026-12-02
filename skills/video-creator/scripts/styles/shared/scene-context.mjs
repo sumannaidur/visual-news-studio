@@ -80,6 +80,8 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
    // Publish successful coverage only after every action and world check completes.
    for(const report of measurements)ctx.recordConstructionAction?.(report);
    coverage.push(...pending);
+   // Consumers can bind the exact compiled world, not an independent imitation.
+   ctx.compiledBeatWorld=()=>world;
    ctx.sceneSoundEvents=()=>soundEvents.map(e=>({...e,...(e.position?{position:e.position.slice()}: {})}));
    return {world,performances,rows:coverage.slice(),soundEvents:ctx.sceneSoundEvents()};
   },

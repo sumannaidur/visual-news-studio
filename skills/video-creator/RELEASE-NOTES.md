@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.8-dev — scene state reaches rendered artwork (unreleased)
+
+The shared SVG shot engine supports direct compiled world bindings for authored pieces, including absolute position, rotation, scale, directional deformation and visibility. Subject-neutral state effects must drive a bound piece in the actual shot. Reject disconnected worlds, unmapped properties and competing tracks. Static proportion geometry checks remain valid. Add browser regression coverage of real SVG bounds and deterministic captured pixels. This is a bounded rendering capability, not a physics solver or an artistic-quality certification.
+
 ## 3.0.0-rc.7-dev — action and delivery integrity (unreleased)
 
 Require visual intent, measured action coverage for native geometry, decoded action review, editorial opening/payoff review and distinct hold observations. Update storyboard FFmpeg option handling, pin current subtitles during QA, precheck publication subtitle inputs and require finished branded manifest before recording created. These are targeted fixes from the sticky-note audit; compelling animation and factual entailment still require actual inspection.

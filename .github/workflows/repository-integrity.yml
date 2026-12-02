@@ -25,6 +25,13 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
+      - name: Verify browser test prerequisite
+        run: |
+          if ! command -v google-chrome >/dev/null && ! command -v chromium >/dev/null; then
+            curl --fail --location --silent --show-error https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/vc-chrome.deb
+            sudo apt-get install -y /tmp/vc-chrome.deb
+          fi
+          node --input-type=module -e "import {findChrome} from './skills/video-creator/scripts/lib/chrome.mjs'; console.log(findChrome())"
       - name: Audit tracked files and links
         run: python .github/scripts/audit_repository.py
       - name: Verify test registration
@@ -40,6 +47,7 @@ jobs:
           node tests/test-scene-actions.mjs
           node tests/test-scene-craft.mjs
           node tests/test-spatial-projection.mjs
+          node tests/test-directional-deformation-browser.mjs
           python -I tests/test_production_vocal_activity.py
           python -I tests/test_revision.py
           python -I tests/test_storyboard.py

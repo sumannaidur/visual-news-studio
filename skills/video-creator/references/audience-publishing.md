@@ -49,3 +49,5 @@ If the owner supplies analytics later, compare actual first-seconds retention, a
 For ongoing channel work, use [discovery and editorial queue](discovery.md) to carry the actual audience hypothesis and selected topic into production and keep created/published records distinct. Do not mark a project published based on a local MP4.
 
 For each scene, judge alternatives by what the viewer can see and understand, not renderer convenience or easy preflight. Compare a feasible mixed route with the single-style route. Test the hardest representative action early. Distinguish verified findings, models, generalizations, uncertainty and future work. If the evidence does not answer the hook, revise the angle before synthesis.
+
+For physical mechanisms on the shared SVG shot engine, use the direct compiled-world binding described in [executable scene construction](executable-scene.md) instead of independently timing a cosmetic animation. Test a genuinely difficult scene with actual art and intermediate contact/deformation before completing the rest. Static evidence and accurate comparisons remain valid.

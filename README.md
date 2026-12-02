@@ -2,7 +2,7 @@
 
 A local-first Agent Skill that creates original, sourced, narrated animated explainers from a topic. Main is the only development branch.
 
-**Development version:** 3.0.0-rc.7-dev. The latest published prerelease remains [v3.0.0-rc.3](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.3). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.8-dev. The latest published prerelease remains [v3.0.0-rc.3](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.3). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 

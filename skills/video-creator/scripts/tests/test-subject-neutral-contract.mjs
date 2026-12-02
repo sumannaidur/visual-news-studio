@@ -65,3 +65,8 @@ const board={pages:[{rows:[{samples:[{frame:1},{frame:15},{frame:29}]}]}]};
 const samples=[{frame:1,phase:'before',observation:'Object at initial location'},{frame:15,phase:'during',observation:'Object crossing the surface'},{frame:29,phase:'after',observation:'Object at final location'}];
 assert.equal(verifyActionReview([{beat:'b1',status:'passed',samples}],intended,board,30).actions,1);
 assert.throws(()=>verifyActionReview([{beat:'b1',status:'passed',samples:samples.map(x=>({...x,observation:'Repeated generic observation'}))}],intended,board,30),/distinct observed/);
+
+const comparison=[{...shots[0],visual_intent:{mode:'comparison',subject:'Two relative sizes',reason:'Compare the two actual sizes',hold_reason:'Both sizes remain visible together'}}];
+const onlyHold={...intended,rows:[{...intended.rows[1],start:0}]};
+assert.equal(verifyVisualIntent(onlyHold,comparison,{shots:[{shot:'one',checks:[{id:'ratio',kind:'ratio',frames:[15]}]}]},30),true);
+assert.throws(()=>verifyVisualIntent(onlyHold,comparison,{shots:[{shot:'one',checks:[{id:'travel',kind:'travel',frames:[0,10,20]}]}]},30),/cannot be declared static/);
