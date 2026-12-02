@@ -15,6 +15,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Creative plan | [SVG construction](svg-construction-method.md), [creative-direction contract and content-to-scene execution](creative-direction.md#content-to-scene-execution), one style below |
 | Visual production | [visual-production](visual-production.md), [rendering](rendering.md), [experimental Flat Science action verification](action-verification.md) for this branch, selected style API, [character-performance-review](character-performance-review.md) where applicable |
 | Sound | [sound-design](sound-design.md) |
+| Audience retention and publishing | [audience-publishing](audience-publishing.md) |
 | Delivery | [quality-review](quality-review.md) |
 | Optional, only when needed | [executable-scene](executable-scene.md) (geometry only), [spatial projection](spatial-projection.md) (authored camera, planes, light and depth), [integrated scene craft](scene-craft.md) (bounded character, atmosphere, interaction and audio), [learning](learning.md) (general evidence-backed techniques), [editing](editing.md) (revision), [retention](retention.md) (explicitly authorized cleanup), [tested-configurations](tested-configurations.md) (historical technical evidence) |
 

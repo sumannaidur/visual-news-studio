@@ -215,6 +215,7 @@ def cmd_init(a):
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
         data["scene_contract"] = "subject-neutral-v1"
+        data["style_review_policy"] = "audience-v1"
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 

@@ -1,6 +1,6 @@
 # Adaptive Hybrid — native scene groups, real evidence and content-driven cast
 
-**Experimental candidate.** The dispatcher uses the nine existing native styles; it is not a new art engine. Use a single native backend when it serves the story. Use adaptive-hybrid if the same video benefits from two or more actual backends. More than two native groups may be used when justified. The subject-neutral gate does not support 3D groups; other combinations require actual testing. All modes remain free/local CPU-first with no new dependencies.
+**Experimental candidate.** The dispatcher uses the nine existing native styles; it is not a new art engine. Evaluate the visual needs of each shot first; use a single native backend only when it serves the entire story without sacrificing materially useful treatment changes. Use adaptive-hybrid if the same video benefits from two or more actual backends. More than two native groups may be used when justified. The subject-neutral gate does not support 3D groups; other combinations require actual testing. All modes remain free/local CPU-first with no new dependencies.
 
 ## Plan and narration
 

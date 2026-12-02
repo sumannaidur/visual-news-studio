@@ -158,6 +158,42 @@ def validate_direction(shot, assets, required):
         raise PlanError("invalid-direction", f"shot {sid}: duplicate direction asset")
 
 
+def validate_style_review(plan, styles, required=False):
+    """Check declared per-shot alternatives, not the truth of artistic judgment."""
+    review = plan.get("style_review")
+    if review is None and not required:
+        return
+    if not isinstance(review, dict) or review.get("mode") not in ("auto", "explicit"):
+        raise PlanError("style-review", "style_review mode must be auto or explicit")
+    def note(v):
+        return isinstance(v, str) and bool(v.strip()) and len(v) <= 1500
+    if not note(review.get("reason")):
+        raise PlanError("style-review", "record why the single or mixed route serves the story")
+    if review["mode"] == "explicit" and not note(review.get("constraint")):
+        raise PlanError("style-review", "identify the actual user or saved style constraint")
+    native = set(styles) - {"adaptive-hybrid", "3d-explainer"}
+    selected = []
+    for shot in plan.get("shots", []):
+        chosen = shot.get("style") if plan.get("style") == "adaptive-hybrid" else plan.get("style")
+        options = shot.get("style_options")
+        if chosen not in native or not isinstance(options, list) or not options or len(options) > len(native):
+            raise PlanError("style-review", "each shot needs supported native style options")
+        seen = set()
+        for opt in options:
+            if not isinstance(opt, dict) or opt.get("style") not in native or opt["style"] in seen or not note(opt.get("reason")):
+                raise PlanError("style-review", "unique native options with scene-specific reasons required")
+            seen.add(opt["style"])
+        if chosen not in seen or (review["mode"] == "auto" and len(seen) < 2):
+            raise PlanError("style-review", "compare at least two native options per auto shot including the selected style")
+        if not note(shot.get("style_reason")):
+            raise PlanError("style-review", "each shot needs a selection reason, even in a single-style plan")
+        selected.append(chosen)
+    if plan.get("style") == "adaptive-hybrid" and len(set(selected)) < 2:
+        raise PlanError("style-review", "hybrid needs at least two distinct native backends")
+    if not selected:
+        raise PlanError("style-review", "shot review is empty")
+
+
 def validate_plan(plan, timeline, styles):
     """Return the resolved plan or raise PlanError. Checks structure, references, coverage, ordering and bounds."""
     if plan.get("schema") != SCHEMA or plan.get("version") != VERSION:
@@ -273,6 +309,7 @@ def load_inputs(project, plan_rel):
     timeline = json.loads(tl_path.read_text(encoding="utf-8"))
     validate_timeline(timeline, project)
     styles = [k for k in json.loads((SCRIPTS / "styles" / "registry.json").read_text(encoding="utf-8")) if not k.startswith("_")]
+    validate_style_review(plan, styles, required=pj.get("style_review_policy") == "audience-v1")
     resolved = validate_plan(plan, timeline, styles)
     resolved["resolution"]["timeline_sha256"] = tl_out["sha256"]
     resolved["resolution"]["timeline"] = tl_out["path"]

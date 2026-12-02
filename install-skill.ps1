@@ -14,6 +14,8 @@ $source = Join-Path $PSScriptRoot 'skills\video-creator'
 $required = @(
     'SKILL.md',
     'scripts\doctor.py',
+    'scripts\publish.py',
+    'references\audience-publishing.md',
     'scripts\render.mjs',
     'scripts\preview-motion-audit.py',
     'scripts\preview-storyboard.py',

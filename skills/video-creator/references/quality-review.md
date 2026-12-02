@@ -86,3 +86,7 @@ For adaptive-hybrid delivery, retain the pinned manifest, every topic module, an
 ## Exact-request delivery and honest review (v3)
 
 Before reporting completion, compare the final file and resolved preferences with the original invocation and every explicit user requirement. Inspect actual output, not only preflight or stage status. Technical QA and declared preview review are not evidence of professional visual quality. New production review evidence includes all narration/pause windows in addition to shots and motion flags; review their actual subject, action, alignment and result. If a material visual defect remains, do not promote the file as finished or persuade the user to accept it. Repair the source and rerender within available budget; otherwise identify the blocked stage, concrete defects, retained candidate and precise recovery step. Do not invent native listening, source access or user approval. Provide a playable final MP4 only as complete when scope and applicable checks are satisfied. Human publication approval remains separate.
+
+## Channel publication derivative
+
+Follow [audience and publishing](audience-publishing.md) after canonical QA. The branded MP4 is a derivative with independent media/hash checks, not the video stream previously approved by canonical QA. Inspect watermark and caption placement in actual output, listen to playback, and retain the canonical MP4. No auto-upload or guarantee of views.

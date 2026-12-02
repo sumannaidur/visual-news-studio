@@ -46,3 +46,12 @@ test('changed configuration preserves earlier snapshot',async t=>{
  assert.notEqual(a.sha256,b.sha256);
  assert.equal(await readFile(join(f.out,a.path,'..','package','renderer.mjs'),'utf8'),'source');
 });
+
+test('pinned project pose-sheet PNG is preserved byte for byte',async t=>{
+ const f=await fixture(t),dir=join(f.project,'visual','pose-sheets','cast');await mkdir(dir,{recursive:true});
+ const p=join(dir,'sheet.png'),data=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=','base64');await writeFile(p,data);
+ f.inputs['scene-input-0014']={path:p,sha256:hash(data)};
+ const a=await preserveSources(f),doc=JSON.parse(await readFile(join(f.out,a.path),'utf8')),row=doc.inputs.find(x=>x.key==='scene-input-0014');
+ assert.equal(row.sha256,hash(data));assert.deepEqual(await readFile(join(f.out,a.path,'..',row.path)),data);assert.deepEqual(await preserveSources(f),a);
+ await writeFile(p,'not png');f.inputs['scene-input-0014'].sha256=hash('not png');await assert.rejects(preserveSources(f),/invalid snapshot PNG/);
+});

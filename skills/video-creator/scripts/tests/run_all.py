@@ -63,6 +63,7 @@ SUITES = [
     ("test-spatial-projection.mjs", "node", ["node"], None),
     ("test-scene-runtime-browser.mjs", "browser", ["node", "browser"], None),
     ("test_production_vocal_activity.py", "core", [], None),
+    ("test_publication.py", "ffmpeg", ["ffmpeg"], None),
     ("test-pose-sheet-contract.mjs", "node", ["node"], None),
     ("test-parametric-construction.mjs", "node", ["node"], None),
     ("test_storyboard.py", "ffmpeg", ["ffmpeg"], None),

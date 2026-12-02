@@ -1,4 +1,4 @@
-# Video Creator 3.0.0-rc.4-dev
+# Video Creator 3.0.0-rc.5-dev
 
 **Status: development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 
@@ -23,3 +23,7 @@
 ## Runtime and repository
 
 Python 3.10+, Node 22+, FFmpeg/FFprobe, Chromium, fonts and local voice runtime. No Blender or paid services. See [capabilities](references/capabilities.md). Tests and their synthetic fixtures are developer-only; the [test runner](scripts/tests/README.md) reports skipped checks separately. Historical production and diagnostic records remain in Git history and pinned releases, not a live instruction path. Preserve older projects with the matching historical version if their source APIs differ.
+
+## Audience and channel publication
+
+Per-shot style comparison for auto plans, truthful curiosity and payoff, optional owner-profile watermark, separate checked branded MP4 and platform-specific metadata package. See [audience and publishing](references/audience-publishing.md). No guaranteed reach or automatic publication.

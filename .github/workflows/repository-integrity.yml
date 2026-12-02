@@ -25,6 +25,7 @@ jobs:
         working-directory: skills/video-creator/scripts
         run: |
           set -e
+          node tests/test_source_snapshot.mjs
           node tests/test-subject-neutral-contract.mjs
           node tests/test-parametric-construction.mjs
           node tests/test-scene-world.mjs
@@ -33,6 +34,7 @@ jobs:
           node tests/test-spatial-projection.mjs
           python -I tests/test_production_vocal_activity.py
           python -I tests/test_revision.py
+          python -I tests/test_publication.py
       - name: Validate installer syntax
         shell: pwsh
         run: |

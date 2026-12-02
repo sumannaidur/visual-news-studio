@@ -2,7 +2,7 @@
 
 A local-first Agent Skill that creates original, sourced, narrated animated explainers from a topic. Main is the only development branch.
 
-**Development version:** 3.0.0-rc.4-dev. The latest published prerelease remains [v3.0.0-rc.3](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.3). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.5-dev. The latest published prerelease remains [v3.0.0-rc.3](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.3). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 
@@ -25,3 +25,5 @@ The installer supports Codex and Claude Code, not Antigravity. For Antigravity, 
 - Developer fixtures remain under scripts/tests only; never use them as production artwork.
 
 The 8 GB target and professional visual quality are not yet verified. Run `python skills/video-creator/scripts/tests/run_all.py --list` to inspect test registration. Full testing requires the listed local dependencies; skipped suites are not passes.
+
+Optional owner branding and platform-specific copy: [audience and publishing](skills/video-creator/references/audience-publishing.md). No automatic uploads or guaranteed engagement.

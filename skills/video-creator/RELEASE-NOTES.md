@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.5-dev — audience and channel publication (unreleased)
+
+Per-shot style comparison in newly initialized subject-neutral plans, bounded pose-sheet PNG snapshot support, an audience-first editorial guide and opt-in local channel publication derivatives with checked media, cover frame and native platform copy. No promise of views; full native end-to-end and artistic verification remain open. Existing projects and published rc.3 are preserved.
+
 ## 3.0.0-rc.4-dev — repository cleanup (unreleased)
 
 Retire obsolete diagnostic manuals, duplicate Paper adapter, unused Blender invocation/probe and one-time branch-cleanup workflow. Align production guidance with actual measured-beat admission, keep subject-neutral policy in revisions, register omitted regression suites and add read-only repository validation. Historical entries describe earlier versions only; use their pinned Git revision for reconstruction. The published rc.3 release is unchanged. No claim of native artistic qualification.
