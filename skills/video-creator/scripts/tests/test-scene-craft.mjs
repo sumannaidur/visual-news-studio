@@ -45,3 +45,10 @@ const layout=C.foleyLayout(args);assert.equal(layout.foley.events[0].distance,5)
 assert.throws(()=>C.foleyLayout({...args,rules:{a:{...rule.a,material:'wrong'}}}),/mismatch/);
 assert.throws(()=>C.foleyLayout({...args,rules:{...rule,c:rule.a}}),/unmatched/);
 console.log('Scene craft: rig contact, atmosphere, plane impacts, support and spatial audio passed.');
+
+const visualCraft=createSceneCraft();
+const projection={orderFaces:faces=>({faces:faces.map(f=>({id:f.id,points:[[0,0],[100,0],[100,100]],shade:.5})),ambiguous:[]}),shadow:p=>p,project:p=>({x:p[0],y:p[1]})};
+const set=visualCraft.projectedSet({projection,faces:[{id:'floor',color:'#a0a0a0',points:[[0,0,0],[1,0,0],[1,1,0]]}],shadows:[{receiver:'floor',points:[[0,0,0],[1,0,0],[1,1,0]],opacity:.2}]});
+assert.ok(set.svg.includes('#505050'));assert.ok(set.svg.includes('opacity="0.2"'));
+const camera=visualCraft.followCamera({start:0,end:2,focus:t=>[300+200*t,300],width:900,height:600,zoom:1.3});
+assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);

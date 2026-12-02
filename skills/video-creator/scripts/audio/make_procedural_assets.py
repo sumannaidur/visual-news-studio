@@ -62,6 +62,7 @@ def assets(music_seconds, ambience_seconds=None, foley=False):
             ("step-wood", 51, "pink", "bandpass=f=230:width_type=h:w=350", .22, .008, .16),
             ("step-stone", 53, "white", "bandpass=f=950:width_type=h:w=1500", .16, .003, .12),
             ("cloth-rustle", 59, "pink", "bandpass=f=1700:width_type=h:w=2200", .3, .05, .2),
+            ("paper-rustle", 67, "white", "bandpass=f=2400:width_type=h:w=2600", .18, .015, .13),
             ("wood-impact", 61, "brown", "bandpass=f=180:width_type=h:w=280", .24, .004, .2),
         ]:
             result[name] = dict(kind="foley", seconds=length, args=[
@@ -83,11 +84,16 @@ def main():
     parser.add_argument("--music-seconds", type=float, default=70.0)
     parser.add_argument("--ambience-seconds", type=float, help="also generate four original ambient beds")
     parser.add_argument("--foley", action="store_true", help="also generate six original action sounds")
+    parser.add_argument("--only", nargs="+", help="generate only explicitly requested asset names")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
     if args.ambience_seconds is not None and not 0.1 <= args.ambience_seconds <= 600:
         parser.error("--ambience-seconds must be 0.1..600")
     selected = assets(args.music_seconds, args.ambience_seconds, args.foley)
+    if args.only:
+        if len(set(args.only)) != len(args.only) or any(n not in selected for n in args.only):
+            parser.error('unknown/duplicate asset; enable --foley or --ambience-seconds when needed')
+        selected = {n:selected[n] for n in args.only}
     if args.out_dir.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
         raise SystemExit("Generated assets must live outside the Skill package")
     existing = [p for p in [args.out_dir / "assets-manifest.json", *(args.out_dir / f"{n}.wav" for n in selected)] if p.exists()]

@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.12-dev — consolidated native scene capability batch (unreleased)
+
+Adds seated transitions with planted-foot IK; shared authored articulated performance plates in the SVG shot core; projected, lit authored surfaces and shadow rendering; bounded camera-follow keys; material-mapped Foley for all current action verbs and scene-event-based spatial Foley and explicit ambience beds. Adds selective procedural sound asset generation and native Paper/Tech demonstrations. No new production models, artwork, dependencies or cleanup. These are scoped authoring/rendering capabilities, not general character generation, physical simulation or artistic acceptance.
+
 ## 3.0.0-rc.11-dev — continuous supported relocation (unreleased)
 
 Add executable pickup, lift, walking, placement and release using one persistent prop and the same gait endpoint poses. Keep both grip targets and planted feet through phase joins, enforce authored support-plane clearance, and emit grasp, step and set-down events. Include an actual native rendering demonstration. This is a bounded projected waist-level action, not general physical simulation or artistic qualification.

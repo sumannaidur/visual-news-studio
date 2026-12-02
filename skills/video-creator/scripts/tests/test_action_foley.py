@@ -72,6 +72,24 @@ with tempfile.TemporaryDirectory() as directory:
     save(policy,{"version":1,"rules":[rules["rules"][0]|{"shot":"unknown"}]})
     reject("matches no")
     save(policy,rules)
+    # Carrying and relocation use the same measured step events.
+    for verb in ('carry','relocate'):
+        save(evidence,ev|{'constructionActions':[ev['constructionActions'][0]|{'verb':verb},ev['constructionActions'][1]]})
+        save(policy,{'version':1,'rules':[rules['rules'][0]|{'verb':verb},rules['rules'][1]]})
+        assert len(m.compile_mix(video,evidence,timeline,spec,policy)[1]['events'])==3
+    save(evidence,ev|{"sceneSoundEvents":[{"id":"one","sample":24000,"action":"footstep","material":"wood","position":[50,0]},
+        {"id":"silent","sample":30000,"action":"touch","material":"glass","position":[0,0]}]})
+    tone(p/"room.wav",125,3.1)
+    manifest=m.read(p/"manifest.json")
+    manifest["assets"]["room-tone"]={"file":"room.wav","kind":"ambience","seconds":3.1,"license":"original synthetic test","sha256":m.sha(p/"room.wav")}
+    save(p/"manifest.json",manifest)
+    save(policy,{"version":1,"scene_events":True,"listener":{"position":[0,0],"pan_width":100,"reference_distance":25},"ambience":[{"shot":"w","asset":"room-tone"}]})
+    result,report=m.compile_mix(video,evidence,timeline,spec,policy)
+    assert result["foley"]["events"][0]["pan"]==.5 and result["foley"]["events"][0]["distance"]==2
+    assert report["omitted"][0]["id"]=="silent"
+    assert result["ambience"][0]["start"]==0 and result["ambience"][0]["end"]==3
+    save(evidence,ev)
+    save(policy,rules)
     (p/"step.wav").write_bytes(b"tampered")
     reject("mismatched licensed")
 print("Action Foley: actual synthetic media, exact sample conversion, explicit omissions and six rejection cases passed")

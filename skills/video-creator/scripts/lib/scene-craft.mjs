@@ -158,5 +158,37 @@ export function createSceneCraft(){
   rows.sort((a,b)=>a.sample-b.sample||(a.id<b.id?-1:a.id>b.id?1:0));
   return {foley:{schema:'video-creator.foley',version:1,sample_rate:sampleRate,source_sha256:sourceSha256,events:rows},omitted,scope:'authored spatial layout only; verify source bytes, rendered event and listening'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout};
+ // Render authored convex surfaces with a single actual projection and light.
+ // All geometry is supplied by the project; no built-in room or scenery.
+ function projectedSet({projection,faces,shadows=[]}={}){
+  if(typeof projection?.orderFaces!=='function'||typeof projection?.shadow!=='function')fail('projected set needs projection');
+  const validColor=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+  const rows=list(faces,256,'set faces'),ids=new Map();
+  for(const x of rows){if(!id(x?.id)||ids.has(x.id)||!validColor(x.color))fail('invalid set face');ids.set(x.id,x)}
+  const result=projection.orderFaces(rows);
+  const n=x=>Number(x.toFixed(3)),points=ps=>ps.map(p=>p.map(n).join(',')).join(' ');
+  const shade=(color,s)=>'#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*clamp(s,0,1)).toString(16).padStart(2,'0')).join('');
+  const shadowMap=new Map();
+  for(const s of list(shadows,64,'set shadows')){
+   if(!ids.has(s.receiver)||!Array.isArray(s.points)||s.points.length<3||s.points.length>64||!bounded(s.opacity??.2,0,.8))fail('invalid set shadow');
+   const projected=s.points.map(p=>projection.shadow(p,s.plane)).map(p=>p&&projection.project(p));
+   if(projected.some(p=>!p))continue;
+   const arr=shadowMap.get(s.receiver)??[];
+   arr.push('<polygon points="'+points(projected.map(p=>[p.x,p.y]))+'" fill="#111111" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
+  }
+  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+shade(ids.get(x.id).color,x.shade)+'"/>'+ (shadowMap.get(x.id)??[]).join('')).join('');
+  return {svg,faces:result.faces,ambiguous:result.ambiguous};
+ }
+ // Generate actual eased camera keys from the authored moving focus point.
+ // Coordinates are stage-normalized, matching both native shot engines.
+ function followCamera({start,end,focus,width,height,zoom=1.1,samples=8,limit=.2}={}){
+  if(!finite(start)||!finite(end)||end<=start||typeof focus!=='function'||!bounded(width,1,16384)||!bounded(height,1,16384)||!bounded(zoom,1,4)||!Number.isInteger(samples)||samples<2||samples>64||!bounded(limit,0,.5))fail('invalid camera follow');
+  return Array.from({length:samples},(_,i)=>{
+   const t=mix(start,end,i/(samples-1)),p=focus(t);
+   if(!point(p))fail('invalid camera focus');
+   const edge=Math.min(limit,(1-1/zoom)/2);
+   return [t,[clamp(p[0]/width-.5,-edge,edge),clamp(p[1]/height-.5,-edge,edge),zoom],'smooth'];
+  });
+ }
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera};
 }

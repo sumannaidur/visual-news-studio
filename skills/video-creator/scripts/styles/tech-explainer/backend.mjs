@@ -17,7 +17,7 @@ const BROWSER_ARGS = ['--disable-gpu'];
 // host page, kit, stylesheet and topic global, and reuses this engine, view and preflight inspection unchanged.
 // `prepare({topicOptions})` (optional, async) returns script evaluated before the topic, e.g. verified media (P017.7).
 export function createShotBackend({name, dir = here, host = 'host.html', kit = 'kit.js', styleFiles = ['tech.css'], topicGlobal = 'techTopic', label = 'Tech Explainer', prepare = null, browserArgs = BROWSER_ARGS} = {}) {
-  const core = ['engine.js', 'view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs', '../../lib/action-checks.mjs'].map(f => join(here, f));
+  const core = ['engine.js', 'view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs', '../../lib/action-checks.mjs','../paper-explainer/kit.js','../paper-explainer/construction.js'].map(f => join(here, f));
   return {
   name,
   // Files whose contents can change pixels; hashed into the checkpoint configuration.
@@ -50,6 +50,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
     const presentationSource = await readFile(join(here, '../shared/presentation.js'), 'utf8'), texture = await readFile(join(here, '../shared/texture.js'), 'utf8');
     const motionSource = await readFile(join(here, '../shared/motion.js'), 'utf8');
     const runtime = await loadSceneRuntime();
+    const actorKit=await readFile(join(here,'../paper-explainer/kit.js'),'utf8'),actorMotion=await readFile(join(here,'../paper-explainer/construction.js'),'utf8');
     return {
       version: page.version,
       close: page.close,
@@ -60,6 +61,9 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
           ${motionSource}
           ${runtime.script}
           ${engine}
+          globalThis.paperShotArt=globalThis.techShotArt;
+          ${actorKit}
+          ${actorMotion}
           ${kitSource}
           globalThis.techTopicOptions = ${JSON.stringify(topicOptions ?? null)} ?? undefined;
           ${prelude}

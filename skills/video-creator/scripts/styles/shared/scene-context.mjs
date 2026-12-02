@@ -36,7 +36,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
   if(!row||!Number.isFinite(row[which])||!row.source)fail('unmapped timing; use a measured phrase or cue');
   return {seconds:row[which],source:row.source};
  };
- const ranges={walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release'],reach:['start','contact','release','end']};
+ const ranges={walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],'seat-transition':['start','change','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release'],reach:['start','contact','release','end']};
  ctx.beats=Object.freeze({
   compile({cast,params={},worldSpec=null}={}){
    if(!beatData||coverage.length||!cast)fail('measured production schedule and project cast required; compile once');

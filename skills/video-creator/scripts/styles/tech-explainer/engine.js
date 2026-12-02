@@ -176,7 +176,7 @@
     const pres = globalThis.vcPresentation?.install({topic, captions, shots, duration, locale, preferred}) ?? null;
 
     const tracks = {}, reveals = {}, ambient = {}, strokes = {}, glows = {}, deformations = {}, cues = [];
-    const worldBindings = new Map();
+    const worldBindings = new Map(),performancePlates=new Map(),constructionActions=[];
     const worldChannels = new Set(['scale-x','scale-y','opacity','visible']);
     // Original project-authored contour drawers consume only named world properties.
     // Each independently bound piece gets a private symbol, so one subject cannot
@@ -222,6 +222,25 @@
     }
     const P = (id, art, x, y, width, layer, extra = {}) => ({id, art, position: {x, y, width}, layer, label: extra.label ?? null, ...extra});
     const plate = (id, art, layer, mode = 'cover') => P(id, art, 50, 50, 100, layer, {plate: mode});
+    // Style-neutral authored actor artwork, driven by the same compiled action.
+    // Keep the original static style layers separate; no baked subject assets.
+    const performancePlate=(id,viewBox,performance,{background='',foreground='',layer=2}={})=>{
+      if(!ID.test(id)||performancePlates.has(id)||typeof performance?.draw!=='function'||typeof performance?.at!=='function'||typeof background!=='string'||typeof foreground!=='string')fail('invalid performance plate');
+      const v=String(viewBox).trim().split(/\s+/).map(Number);
+      if(v.length!==4||!v.every(isNum)||v[2]<=0||v[3]<=0)fail('invalid performance viewBox');
+      const symbolId='vc-performance-'+id;
+      if(document.getElementById(symbolId))fail('performance symbol collision');
+      const symbol=document.createElementNS('http://www.w3.org/2000/svg','symbol');symbol.id=symbolId;symbol.setAttribute('viewBox',v.join(' '));
+      document.querySelector('body > svg').append(symbol);
+      performancePlates.set(id,{symbol,performance,background,foreground,last:null});
+      return P(id,symbolId,50,50,100,layer,{plate:'exact',flat:true});
+    };
+    function updatePerformance(binding,t){
+      const body=binding.background+binding.performance.draw(t)+binding.foreground;
+      if(!body.trim()||body.length>65536)fail('performance plate exceeds bounded SVG markup');
+      if(body===binding.last)return;
+      binding.symbol.replaceChildren(...parseContour(body).map(n=>document.importNode(n,true)));binding.last=body;
+    }
     const motion = {
       key, N,
       track: (id, keys) => { tracks[id] = keys; },
@@ -268,7 +287,8 @@
     const byId = Object.fromEntries(shots.map(s => [s.id, {id: s.id, start: s.start, end: s.end, phrases: s.range}]));
     const ctx = {phrases, duration, shots: shots.map(s => byId[s.id]), shot: id => byId[id] ?? fail(`unknown shot ${id}`),
       plan: plan ? {shots: plan.shots, cues: plan.cues} : null, cue: id => speech(id).seconds,
-      art: globalThis.techShotArt, motion, P, plate,
+      art: globalThis.techShotArt, motion, P, plate, performancePlate,
+      recordConstructionAction:report=>{if(constructionActions.length>=64)fail('too many construction actions');constructionActions.push(report);},
       aspect: (() => { const r = document.querySelector('.story-stage').getBoundingClientRect(); return r.width / r.height; })()};
     ctx.orientation = ctx.aspect > 1 ? 'landscape' : 'portrait';
     // P018.6: presentation facts for topic layout. Framed: the whole stage is text-safe (layouts are unchanged).
@@ -436,6 +456,7 @@
       camera.style.transform = `scale(${zoom}) translate(${-cx * W}px,${-cy * H}px)`;
       const worldStates=new Map();
       for (const object of globalThis.techScenes[shot.scene].objects) {
+        const perf=performancePlates.get(object.id);if(perf)updatePerformance(perf,t);
         const binding=worldBindings.get(object.id);
         if(binding&&!worldStates.has(binding.world))worldStates.set(binding.world,binding.world.at(t));
         const bound=binding?boundState(binding,worldStates.get(binding.world),object):null;
@@ -508,7 +529,7 @@
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
     globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt};
     renderAt(range?.start ?? 0);
-    return {duration, shots: summary, captions, cues, checks, phrases, ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
+    return {duration, shots: summary, captions, cues, checks, phrases, ...(constructionActions.length?{constructionActions}:{}), ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
   }
 
   const ENGINE_CSS = `

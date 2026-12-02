@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {backend as paper} from '../styles/paper-explainer/backend.mjs';
+import {backend as tech} from '../styles/tech-explainer/backend.mjs';
+const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:3000,label:'Sit down.',source:'manual'},{kind:'phrase',start:3000,end:6000,label:'Stand up.',source:'manual'}]};
+const plan={schema:'video-creator.render-plan',version:1,duration:6,sample_rate:1000,sample_count:6000,shots:[{id:'seat',start:{seconds:0,sample:0},end:{seconds:6,sample:6000},cues:[],camera:[]}],cues:{}};
+const production={beats:{cast:{worker:{kind:'person'}},rows:[{id:'lower-beat',shot:'seat',kind:'action',start:0,end:3,phraseIndex:0,actions:[{id:'lower',verb:'seat-transition',subjects:['worker'],materials:{'seat-contact':'wood'}}]},{id:'rise-beat',shot:'seat',kind:'action',start:3,end:6,phraseIndex:1,actions:[{id:'rise',verb:'seat-transition',subjects:['worker'],materials:{'seat-release':'cloth'}}]}]}};
+const topicSource=await readFile(new URL('./fixtures/seat-demonstration-topic.js',import.meta.url),'utf8');
+for(const renderer of [paper,tech]){
+ const s=await renderer.open({width:900,height:600,locale:'en-IN'});
+ try{
+   const installed=await s.install({timeline,plan,topicSource,narrationData:{production},captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
+   assert.equal(installed.beatCoverage.rows.length,2);
+   assert.deepEqual(installed.constructionActions.map(a=>a.verb),['seat-transition','seat-transition']);
+   assert.equal(installed.sceneSoundEvents.length,2);
+   assert.ok(installed.constructionActions.every(a=>a.metrics.maxFootDrift<.01));
+   const frames=[],out=process.argv[2]?join(process.argv[2],renderer.name):null;
+   if(out)await mkdir(out,{recursive:true});
+   for(let i=0;i<144;i++){
+     await s.seek(i/24);const frame=await s.capture({format:'png',scale:1});
+     if([0,36,72,108,143].includes(i))frames.push(frame);
+     if(out)await writeFile(join(out,'frame-'+String(i).padStart(4,'0')+'.png'),frame);
+   }
+   assert.notDeepEqual(frames[0],frames[1]);assert.notDeepEqual(frames[2],frames[4]);
+   await s.seek(0);assert.deepEqual(await s.capture({format:'png',scale:1}),frames[0]);
+   console.log(renderer.name+' rendered 144 seated transition frames.');
+ }finally{await s.close();}
+}

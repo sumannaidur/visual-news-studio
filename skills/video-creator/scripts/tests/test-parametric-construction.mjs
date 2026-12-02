@@ -277,3 +277,15 @@ for(const t of [1,2,6,7]){
 }
 assert.throws(()=>P.relocate({...relocationParams,to:[410,350],times:relocationTimes}),/supported endpoints/);
 console.log('Relocation: 241 poses, persistent prop and continuous phase joins.');
+
+const seat=P.seated({actor,x:340,seatY:400,ground:522,seatWidth:110});
+const stimes={start:0,change:1.5,end:3};
+for(const direction of ['sit','stand']){
+ const move=P.perform({shot:()=>({start:0,end:3})},{verb:'seat-transition',shot:'seat',times:stimes,params:{actor,seat,direction}});
+ assert.ok(move.measurement.metrics.heightChange>0);
+ assert.ok(move.measurement.metrics.maxFootDrift<.01);
+ assert.equal(move.at(3).seated,direction==='sit');
+ assert.equal(move.events[0].kind,direction==='sit'?'seat-contact':'seat-release');
+ for(let i=0;i<=90;i++)assert.ok(!/NaN|Infinity/.test(move.draw(i/30)));
+}
+console.log('Seated transitions: constant planted feet, actual vertical movement and seat contact.');

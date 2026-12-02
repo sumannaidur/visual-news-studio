@@ -210,6 +210,35 @@
     }
     return {pose,support:{x,seatY,ground,seatWidth}};
   };
+  // Lower to an authored seat or rise from it, keeping both feet on the
+  // exact same support targets. The endpoint is the existing seated pose.
+  const seatTransition=({actor,seat,direction='sit',times}={})=>{
+    actorContract(actor);
+    const {start,change,end}=times??{};
+    if(!['sit','stand'].includes(direction)||![start,change,end].every(Number.isFinite)||!(start<change&&change<end)||!seat?.pose||!seat?.support)fail('invalid seated transition');
+    const rig=actor.rig,d=rig.dimensions,base=seat.pose,support=seat.support,root=rig.evaluate(base).anchor('pelvis','centre');
+    const targets=['right','left'].map(side=>({side,sign:side==='right'?-1:1,point:rig.evaluate(base).anchor(side+'-foot','sole')}));
+    if(![support.x,support.seatY,support.ground,support.seatWidth].every(Number.isFinite)||root[0]!==support.x||targets.some(x=>Math.abs(x.point[1]-support.ground)>.01))fail('seat and feet must match authored support');
+    const leg=d.thigh+d.shin,standY=support.ground-d.ankle-leg*.95;
+    if(root[1]<=standY||root[1]-standY>leg*.7)fail('seat height outside supported transition');
+    const at=t=>{
+      if(!Number.isFinite(t))fail('invalid seat transition time');
+      const q=direction==='sit'?C.phase(t,start,change):1-C.phase(t,change,end);
+      const transient=Math.sin(Math.PI*q);
+      let pose={...base,pelvis:{offset:[root[0],standY+(root[1]-standY)*q]},torso:{angle:(base.torso?.angle??0)*q+12*transient}};
+      for(const {side,sign,point} of targets){
+        const foot=rig.contact(pose,{side,limb:'leg',target:point,angle:0,bend:sign});
+        if(!foot.reachable||foot.targetError>.01)fail('unreachable seat transition foot');
+        pose=foot.pose;
+        for(const [joint,rest] of [['upper-arm',-sign*6],['forearm',sign*12]]){
+          const id=side+'-'+joint;
+          pose[id]={angle:rest*(1-q)+(base[id]?.angle??0)*q-sign*8*transient};
+        }
+      }
+      return {pose,position:[support.x,support.seatY],seated:q===1,progress:q,root:pose.pelvis.offset,expression:{gaze:0,grip:0,effort:.1+.25*transient}};
+    };
+    return {at,events:[{at:change,kind:direction==='sit'?'seat-contact':'seat-release'}],draw:t=>{const s=at(t);return actor.draw(s.pose,s.expression)}};
+  };
   // Two to six separately generated identities retain their seats during authored
   // turns. Only actual timed phoneme curves may drive mouth animation.
   const conversation=({people,turns,start,end}={})=>{
@@ -318,6 +347,15 @@
         for(const side of ['left','right'])m.maxFootDrift=Math.max(m.maxFootDrift,dist(base.anchor(side+'-foot','sole'),k.anchor(side+'-foot','sole')));
       }
       if(m.travel<=.01||m.maxContactError>.01||m.maxFootDrift>.01||dist(initial.position,final.position)>.01)fail('reach state measurement failed');
+    }else if(verb==='seat-transition'){
+      m.heightChange=Math.abs(final.root[1]-initial.root[1]);m.maxFootDrift=0;
+      const rig=params.actor.rig,base=rig.evaluate(params.seat.pose);
+      for(const t of samples){
+        const k=rig.evaluate(action.at(t).pose);
+        for(const side of ['left','right'])m.maxFootDrift=Math.max(m.maxFootDrift,dist(base.anchor(side+'-foot','sole'),k.anchor(side+'-foot','sole')));
+      }
+      const seatedAtEnd=(params.direction??'sit')==='sit';
+      if(m.heightChange<=.01||m.maxFootDrift>.01||initial.seated===final.seated||final.seated!==seatedAtEnd)fail('seat transition state measurement failed');
     }else if(verb==='conversation'){
       m.cast=params.people.length;m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;m.audioEnvelopeSamples=0;
       for(const t of samples){
@@ -345,7 +383,7 @@
   const compileAction=(ctx,spec)=>{
     if(!ctx||typeof ctx.cue!=='function'||typeof ctx.shot!=='function'||!spec||
        typeof spec.shot!=='string'||!spec.anchors||!spec.params)fail('action needs resolved shot and cue IDs');
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],'seat-transition':['start','change','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
     if(!keys||!shot||!Number.isFinite(shot.start)||!Number.isFinite(shot.end))fail('unsupported action or shot');
     if(Object.keys(spec.anchors).length!==keys.length)fail('action anchor count mismatch');
     const times={};
@@ -362,10 +400,10 @@
   };
   // Direct resolved-time path: beat compiler supplies measured/derived phase provenance.
   const perform=(ctx,spec)=>{
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],'seat-transition':['start','change','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
     if(!keys||!times||!spec.params||keys.some((k,i)=>!Number.isFinite(times[k])||times[k]<shot.start-1e-9||times[k]>shot.end+1e-9||(i&&times[k]<=times[keys[i-1]])))fail('invalid resolved action times');
     const {params}=spec;
-    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='carry'?carry({...params,...times}):spec.verb==='relocate'?relocate({...params,times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
+    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='carry'?carry({...params,...times}):spec.verb==='relocate'?relocate({...params,times}):spec.verb==='seat-transition'?seatTransition({...params,times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
     const measurement=measureAction(spec.verb,action,params,times);
     const events=action.events.map(e=>({...e}));
     if(events.some(e=>!Number.isFinite(e.at)||e.at<measurement.start||e.at>measurement.end))fail('contact event outside action window');
@@ -387,5 +425,5 @@
       return (v[i]??0)*(1-u)+(v[i+1]??0)*u;
     };
   };
-  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,carry,relocate,reach,seated,conversation,compileAction,perform};
+  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,carry,relocate,reach,seated,seatTransition,conversation,compileAction,perform};
 })();

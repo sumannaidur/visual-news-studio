@@ -31,8 +31,87 @@ def number(x, lo, hi):
 ASSETS = {("footstep", "wood"): "step-wood",
           ("footstep", "stone"): "step-stone",
           ("grasp", "cloth"): "cloth-rustle",
+          ("grasp", "cardboard"): "paper-rustle",
+          ("touch", "paper"): "paper-rustle",
+          ("seat-contact", "wood"): "wood-impact",
+          ("seat-contact", "cloth"): "cloth-rustle",
+          ("seat-release", "cloth"): "cloth-rustle",
           ("set-down", "wood"): "wood-impact",
           ("set-down", "metal"): "metal-contact"}
+
+
+def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidence, policy):
+    """Use generated contact events plus explicitly selected setting beds.
+    Materials and ambience come from the scene author; never invent an environment."""
+    rate, count = clock["audio"]["sample_rate"], clock["audio"]["sample_count"]
+    total = count / rate
+    if "ambience" in spec:
+        raise ValueError("refuse to replace existing authored ambience")
+    def asset(name, kind):
+        row = manifest.get(name, {})
+        path = (manifest_path.parent / row.get("file", "")).resolve()
+        if row.get("kind") != kind or not row.get("license") or not path.is_file() or sha(path) != row.get("sha256"):
+            raise ValueError("missing or mismatched licensed " + kind + " asset: " + name)
+        return os.path.relpath(path, mix_spec.parent.resolve()), row
+    listener = rules.get("listener", {})
+    origin = listener.get("position", [0, 0])
+    width, ref = listener.get("pan_width", 100), listener.get("reference_distance", 100)
+    if not isinstance(origin, list) or len(origin) != 2 or not all(number(x,-1e8,1e8) for x in origin) or not number(width,.001,1e8) or not number(ref,.001,1e8):
+        raise ValueError("invalid listening perspective")
+    gain = rules.get("gain_db", -30)
+    if not number(gain,-80,-20):
+        raise ValueError("invalid scene contact gain")
+    rows = ev.get("sceneSoundEvents", [])
+    if not isinstance(rows,list) or len(rows)>64:
+        raise ValueError("invalid scene contact events")
+    events, omitted, ids = [], [], set()
+    for e in rows:
+        ident, sample = e.get("id"), e.get("sample")
+        if not isinstance(ident,str) or not ident or ident in ids or type(sample) is not int or not 0<=sample<count:
+            raise ValueError("invalid scene event identity or clock")
+        ids.add(ident)
+        action, material, pos = e.get("action"), e.get("material"), e.get("position")
+        if not isinstance(action,str) or not isinstance(material,str):
+            raise ValueError("invalid scene event material")
+        name = ASSETS.get((action,material))
+        if not name:
+            omitted.append(dict(id=ident,reason="no supported procedural material",action=action,material=material))
+            continue
+        if not isinstance(pos,list) or len(pos)!=2 or not all(number(x,-1e8,1e8) for x in pos):
+            raise ValueError("mapped contact needs generated position")
+        dx,dy = pos[0]-origin[0],pos[1]-origin[1]
+        file,_ = asset(name,"foley")
+        events.append(dict(id=ident,sample=sample,file=file,action=action,material=material,gain_db=gain,
+                           pan=max(-1,min(1,dx/width)),distance=max(1,min(100,math.hypot(dx,dy)/ref))))
+    shots = {s["id"]:s for s in ev["shots"]}
+    beds = rules.get("ambience", [])
+    if not isinstance(beds,list) or len(beds)>16:
+        raise ValueError("invalid setting beds")
+    ambience=[]
+    for bed in beds:
+        shot=shots.get(bed.get("shot"))
+        name=bed.get("asset")
+        if not shot or name not in ("room-tone","wind","rain","machine-hum"):
+            raise ValueError("unknown setting bed or shot")
+        start,end=shot["start"],shot["end"]
+        if not number(start,0,total) or not number(end,start,total) or end<=start:
+            raise ValueError("invalid setting bed clock")
+        gain=bed.get("gain_db",-32)
+        pan,distance=bed.get("pan",0),bed.get("distance",1)
+        if not number(gain,-80,-20) or not number(pan,-1,1) or not number(distance,1,100):
+            raise ValueError("invalid setting bed mix")
+        file,row=asset(name,"ambience")
+        if not number(row.get("seconds"),end-start,600):
+            raise ValueError("setting bed shorter than shot")
+        fade=min(.25,(end-start)/2)
+        ambience.append(dict(file=file,start=start,end=end,gain_db=gain,fade_in=fade,fade_out=fade,positions=[[0,pan,distance]]))
+    events.sort(key=lambda e:(e["sample"],e["id"]))
+    source=sha(evidence)
+    spec["foley"]=dict(schema="video-creator.foley",version=1,sample_rate=rate,source_sha256=source,events=events)
+    spec["ambience"]=ambience
+    return spec,dict(schema="video-creator.action-foley",version=1,status="compiled-not-listened",source_sha256=source,
+                     video_sha256=ev["media"]["sha256"],policy_sha256=sha(policy),events=events,omitted=omitted,
+                     ambience=ambience,limitations="Authored materials and settings, generated contact positions, synthetic sound; listening required.")
 
 
 def compile_mix(video, evidence, timeline, mix_spec, policy):
@@ -56,6 +135,8 @@ def compile_mix(video, evidence, timeline, mix_spec, policy):
         raise ValueError("refuse to replace existing authored Foley")
     manifest_path = mix_spec.parent/spec["manifest"]
     manifest = read(manifest_path)["assets"]
+    if rules.get("version") == 1 and rules.get("scene_events") is True:
+        return scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidence, policy)
     if rules.get("version") != 1 or not isinstance(rules.get("rules"), list):
         raise ValueError("invalid material policy")
     if len(rules["rules"]) > 64:
@@ -65,7 +146,7 @@ def compile_mix(video, evidence, timeline, mix_spec, policy):
         key = (rule["shot"], rule["verb"], rule["kind"])
         if key in rule_map or not all(isinstance(k,str) and k for k in key):
             raise ValueError("duplicate or invalid sound rule")
-        if rule["verb"] not in ("walk", "transfer") or (rule["kind"], rule["material"]) not in ASSETS:
+        if rule["verb"] not in ("walk", "transfer", "carry", "relocate", "reach", "seat-transition") or (rule["kind"], rule["material"]) not in ASSETS:
             raise ValueError("unsupported contact/material mapping")
         if not number(rule.get("gain_db",-30),-80,-20) or not number(rule.get("pan",0),-1,1) or not number(rule.get("distance",1),1,100):
             raise ValueError("invalid conservative sound gain or position")
@@ -90,7 +171,7 @@ def compile_mix(video, evidence, timeline, mix_spec, policy):
             if not number(at,action["start"],action["end"]) or at<previous or not at<min(total,bounds["end"]):
                 raise ValueError("contact event outside action/narration clock")
             previous = at
-            if kind not in {"walk":{"footstep"},"transfer":{"grasp","set-down"},"conversation":set()}.get(verb,set()):
+            if kind not in {"walk":{"footstep"},"carry":{"footstep"},"relocate":{"grasp","footstep","set-down"},"transfer":{"grasp","set-down"},"reach":{"touch"},"seat-transition":{"seat-contact","seat-release"},"conversation":set()}.get(verb,set()):
                 raise ValueError("contact kind does not match action")
             key = (shot,verb,kind)
             rule = rule_map.get(key)
