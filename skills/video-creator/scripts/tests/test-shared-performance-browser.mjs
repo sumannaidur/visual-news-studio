@@ -3,8 +3,9 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {backend as paper} from '../styles/paper-explainer/backend.mjs';
 import {backend as tech} from '../styles/tech-explainer/backend.mjs';
-const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:3000,label:'Sit down.',source:'manual'},{kind:'phrase',start:3000,end:6000,label:'Stand up.',source:'manual'}]};
-const plan={schema:'video-creator.render-plan',version:1,duration:6,sample_rate:1000,sample_count:6000,shots:[{id:'seat',start:{seconds:0,sample:0},end:{seconds:6,sample:6000},cues:[],camera:[]}],cues:{}};
+const timeline=process.argv[3]?JSON.parse(await readFile(process.argv[3],'utf8')):{audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:3000,label:'Sit down.',source:'manual'},{kind:'phrase',start:3000,end:6000,label:'Stand up.',source:'manual'}]};
+assert.equal(timeline.audio.sample_count/timeline.audio.sample_rate,6);
+const plan={schema:'video-creator.render-plan',version:1,duration:6,sample_rate:timeline.audio.sample_rate,sample_count:timeline.audio.sample_count,shots:[{id:'seat',start:{seconds:0,sample:0},end:{seconds:6,sample:timeline.audio.sample_count},cues:[],camera:[]}],cues:{}};
 const production={beats:{cast:{worker:{kind:'person'}},rows:[{id:'lower-beat',shot:'seat',kind:'action',start:0,end:3,phraseIndex:0,actions:[{id:'lower',verb:'seat-transition',subjects:['worker'],materials:{'seat-contact':'wood'}}]},{id:'rise-beat',shot:'seat',kind:'action',start:3,end:6,phraseIndex:1,actions:[{id:'rise',verb:'seat-transition',subjects:['worker'],materials:{'seat-release':'cloth'}}]}]}};
 const topicSource=await readFile(new URL('./fixtures/seat-demonstration-topic.js',import.meta.url),'utf8');
 for(const renderer of [paper,tech]){
@@ -29,6 +30,7 @@ for(const renderer of [paper,tech]){
    }
    assert.notDeepEqual(frames[0],frames[1]);assert.notDeepEqual(frames[2],frames[4]);
    await s.seek(0);assert.deepEqual(await s.capture({format:'png',scale:1}),frames[0]);
+   if(out)await writeFile(join(out,'native-evidence.json'),JSON.stringify({scope:'native-render-test-only',duration:installed.duration,shots:installed.shots,beatCoverage:installed.beatCoverage,constructionActions:installed.constructionActions,sceneSoundEvents:installed.sceneSoundEvents,frames:144,fps:24},null,2)+'\n');
    console.log(renderer.name+' rendered 144 seated transition frames.');
  }finally{await s.close();}
 }

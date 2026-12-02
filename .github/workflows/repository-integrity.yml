@@ -108,6 +108,23 @@ jobs:
           path: ${{ runner.temp }}/vc-performance-demo
           if-no-files-found: error
           retention-days: 7
+      - name: Integrated narrated character performance
+        working-directory: skills/video-creator/scripts
+        run: |
+          if ! command -v espeak-ng >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y espeak-ng
+          fi
+          python -I tests/test_narrated_performance.py "$RUNNER_TEMP/vc-narrated-performance"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: narrated-performance-integration
+          path: |
+            ${{ runner.temp }}/vc-narrated-performance/*-narrated.mp4
+            ${{ runner.temp }}/vc-narrated-performance/*-frame-*.png
+            ${{ runner.temp }}/vc-narrated-performance/*.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate installer syntax
         shell: pwsh
         run: |
