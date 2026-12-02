@@ -88,15 +88,6 @@ def detect(a):
     tools["ffmpeg"] = ff | dict(required=True, needed_for="encoding, mixing, validation")
     tools["ffprobe"] = tool("ffprobe", ["-hide_banner", "-version"], lambda t: (re.search(r"ffprobe version (\S+)", t) or [None, None])[1]) | dict(
         required=True, needed_for="media validation")
-    # Optional (P024.1B): Blender for pre-rendered artwork layers; never required, never substituted silently.
-    try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("vc_blender_layers", HERE / "blender_layers.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        tools["blender"] = mod.detect()
-    except Exception as e:
-        tools["blender"] = dict(status="unknown", required=False, reason=str(e)[:120])
     report["tools"] = tools
     # Visual styles: planned registry + installed backends probed through their own interface.
     planned = {k: v for k, v in json.loads((HERE / "styles" / "registry.json").read_text(encoding="utf-8")).items() if not k.startswith("_")}
@@ -183,6 +174,8 @@ def detect(a):
 def compatibility(a, report):
     """Explicit check of the requested combination. Never substitutes another language, voice, provider or style."""
     problems, notes = [], []
+    if a.style == "3d-explainer":
+        notes.append("3D backend probe is for legacy/diagnostic use; subject-neutral production does not support it")
     if a.style:
         s = report["styles"].get(a.style)
         if not s:
@@ -213,7 +206,7 @@ def compatibility(a, report):
             problems.append(dict(code="missing-dependency", detail=f"{name} is {t['status']}"))
     if report["system"]["disk_free_gib"] is not None and report["system"]["disk_free_gib"] < 2:
         notes.append("less than 2 GiB free disk: Full HD frame checkpoints need about 1 GB per minute")
-    return dict(requested={k: getattr(a, k) for k in ("locale", "style", "provider", "voice")}, ready=not problems, problems=problems, notes=notes)
+    return dict(requested={k: getattr(a, k) for k in ("locale", "style", "provider", "voice")}, ready=not problems, problems=problems, notes=notes, scope="runtime probe only; not full production or artistic qualification", subject_neutral_excluded_styles=["3d-explainer"])
 
 
 def human(report):

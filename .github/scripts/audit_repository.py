@@ -1,0 +1,67 @@
+"""Read-only audit of the entire tracked repository; not a semantic or visual review."""
+import ast
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+from collections import defaultdict
+from urllib.parse import unquote, urlsplit
+import wave
+
+root = Path(__file__).resolve().parents[2]
+files = [Path(p) for p in subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0") if p]
+digests = defaultdict(list)
+errors = []
+counts = defaultdict(int)
+links = re.compile(r'(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)')
+for rel in files:
+    path = root / rel
+    if not path.is_file() or path.is_symlink():
+        errors.append(f"{rel}: expected ordinary file")
+        continue
+    data = path.read_bytes()
+    digests[hashlib.sha256(data).hexdigest()].append(str(rel))
+    ext = path.suffix.lower()
+    counts[ext or "(no extension)"] += 1
+    try:
+        if ext == ".wav":
+            with wave.open(str(path), "rb") as audio:
+                assert audio.getnframes() > 0
+            if "scripts/tests/fixtures/" not in rel.as_posix():
+                errors.append(f"{rel}: unexpected bundled audio")
+            continue
+        source = data.decode("utf-8-sig")
+        if ext == ".py":
+            ast.parse(source, filename=str(rel))
+        elif ext == ".json":
+            json.loads(source)
+        elif ext in (".js", ".mjs"):
+            p = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+            if p.returncode:
+                errors.append(f"{rel}: {p.stderr.strip()}")
+        elif ext == ".md":
+            fenced = False
+            for n, line in enumerate(source.splitlines(), 1):
+                if re.match(r"^\s*(\x60{3,}|~{3,})", line):
+                    fenced = not fenced
+                    continue
+                if fenced:
+                    continue
+                for match in links.finditer(line):
+                    target = match[1].strip().split(' "')[0].strip("<>")
+                    if not target or target.startswith("#"):
+                        continue
+                    parsed = urlsplit(target)
+                    if parsed.scheme or parsed.netloc or not parsed.path:
+                        continue
+                    candidate = (path.parent / unquote(parsed.path)).resolve()
+                    if not candidate.is_relative_to(root) or not candidate.exists():
+                        errors.append(f"{rel}:{n}: missing relative link {target}")
+    except (UnicodeError, ValueError, SyntaxError, OSError, AssertionError, wave.Error) as exc:
+        errors.append(f"{rel}: {exc}")
+for group in digests.values():
+    if len(group) > 1:
+        errors.append(f"Identical tracked files: {', '.join(group)}")
+print(json.dumps({"tracked_files":len(files),"files_read":sum(counts.values()),"by_extension":dict(counts),"errors":errors},indent=2))
+raise SystemExit(bool(errors))

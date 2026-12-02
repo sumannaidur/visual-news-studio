@@ -247,7 +247,8 @@ def check_capabilities(effective, runtimes):
         problems.append(dict(code="no-style-available", detail="style is auto but no style backend is available on this host"))
     if effective["locale"] and effective["narration.provider"] == "auto" and not choices["routes"]:
         problems.append(dict(code="narration-unavailable", detail=f"no available narration route for {effective['locale']}"))
-    return dict(ready=not problems, problems=problems, available_for_auto=choices, host_invocation=report["host_invocation"])
+    candidate_choices = dict(choices, styles=[s for s in choices["styles"] if s not in report["compatibility"].get("subject_neutral_excluded_styles", ["3d-explainer"])])
+    return dict(ready=not problems, problems=problems, available_for_auto=choices, subject_neutral_auto_choices=candidate_choices, scope="runtime probe only", host_invocation=report["host_invocation"])
 
 
 def main(argv):

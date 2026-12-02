@@ -51,6 +51,16 @@ class RevisionTests(unittest.TestCase):
         self.assertFalse((child/"final.mp4").exists())
         self.assertFalse((child/"render").exists())
         self.assertEqual(m.inv.inventory(self.parent),before)
+    def test_subject_neutral_revision_retains_contract(self):
+        self.f.f.ledger["production_policy"]="preview-review-v3"
+        self.f.f.ledger["scene_contract"]="subject-neutral-v1"
+        self.f.f.save()
+        r,p,h=self.prepare(["artwork"])
+        result=m.create_revision(self.parent,r,p,h,self.dest)
+        d=m.ledger.load(Path(result["project"])/"project.json")
+        self.assertEqual(d["production_policy"],"preview-review-v3")
+        self.assertEqual(d["scene_contract"],"subject-neutral-v1")
+
     def test_facts_reuses_no_stages(self):
         r,p,h=self.prepare(["facts"])
         result=m.create_revision(self.parent,r,p,h,self.dest)

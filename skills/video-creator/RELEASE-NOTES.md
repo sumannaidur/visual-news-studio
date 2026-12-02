@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.4-dev — repository cleanup (unreleased)
+
+Retire obsolete diagnostic manuals, duplicate Paper adapter, unused Blender invocation/probe and one-time branch-cleanup workflow. Align production guidance with actual measured-beat admission, keep subject-neutral policy in revisions, register omitted regression suites and add read-only repository validation. Historical entries describe earlier versions only; use their pinned Git revision for reconstruction. The published rc.3 release is unchanged. No claim of native artistic qualification.
+
 ## 3.0.0-rc.3 — subject-neutral production candidate
 
 Consolidated release candidate: measured narration beats and pauses, current-project cast/pose-sheet admission, exact source snapshot excerpts, pinned native assemblies and storyboard inspection. Adds authored planar reach/contact/return and transactional beat coverage with exact action and timing checks. Existing audio and scene helpers remain bounded; no external models, paid APIs or new runtime dependencies.

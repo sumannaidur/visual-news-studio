@@ -24,7 +24,6 @@ Releases `v0.1.0-beta` and `v0.2.0-beta` were published with the metadata "Propr
 | Python | PSF License | Not re-verified in this review |
 | FFmpeg / FFprobe | LGPL-2.1+ or GPL, depending on how your build was configured | Check your build (`ffmpeg -L`) |
 | Chromium, or Google Chrome / Microsoft Edge | Chromium: BSD-3-Clause plus bundled components. Chrome and Edge: their vendors' terms | Not re-verified in this review |
-| Blender (optional) | GPL-2.0-or-later | Not re-verified in this review. The Skill runs Blender as a separate program and does not link to it |
 | WSL2 / Ubuntu (Mithi route) | Microsoft and Canonical terms | Not re-verified in this review |
 
 ## 3. Narration runtime packages (installed by you, run as separate processes)

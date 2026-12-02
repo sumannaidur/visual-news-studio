@@ -1,7 +1,7 @@
 // No models or browser: verify executable state and native adapter interface, not artwork quality.
 import assert from 'node:assert/strict';
 import {createSceneWorld} from '../lib/scene-world.mjs';
-import {paperSceneBuild} from '../../references/visual-library/paper-scene.mjs';
+import {paperSceneBuild} from '../styles/paper-explainer/scene-adapter.mjs';
 const clock={duration:4,cue:id=>({pickup:1,place:3})[id],shot:id=>({start:0,end:4}),turns:[{speaker:'potter',start:1,end:2}]};
 const spec={version:1,entities:[
  {id:'bench',asset:'bench',anchors:{top:[0,0]},keys:[[0,[100,200,0,1]]]},

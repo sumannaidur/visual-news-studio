@@ -46,4 +46,4 @@ Snapshot publication is cooperative and atomic at directory rename on the same f
 
 ## Editable source assembly (vns.15)
 
-For original self-contained factory modules and a native topic script, use [visual library](visual-library/README.md) and scripts/assemble-topic.mjs. Copy compatible reviewed sources or bundled original candidates into the project, preserve provenance and SHA-256, then create an explicit manifest of the factory exports and topic source. Assembly reads and verifies the pinned files and writes a self-contained browser script; it does not execute the factory, judge rights, promote artwork, or prove artistic quality. Bundled candidates have not been promoted to the per-user reviewed registry. Existing checkout and review policies still apply.
+For new work, use independently authored project-local factories and `scripts/assemble-topic.mjs` with SHA-256 pins; see [subject-neutral production](subject-neutral-production.md). Do not checkout or copy artwork from the old registry. Legacy projects should retain their pinned original sources and tool version.

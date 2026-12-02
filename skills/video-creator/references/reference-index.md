@@ -34,7 +34,7 @@ Only read the references necessary for the current task/stage. The controlling p
 - [documentary](styles/documentary.md)
 - [3d-explainer](styles/3d-explainer.md)
 
-Read the style's original construction procedure and the native API sections required by the current topic, not the entire legacy example history. Paper and Tech have prior technical full-production evidence (not approved artistic quality); the other seven have developmental keyframes/short previews. 3D is native WebGL with limited meshes/CPU resources; no verified generalized human animation. Documentary uses current-project original illustrative reconstruction or verified rights-cleared authentic evidence stills. No imported footage or stock filler. No claim of equal quality across styles.
+Read the style's original construction procedure and the native API sections required by the current topic, not the entire legacy example history. Paper and Tech have prior technical full-production evidence (not approved artistic quality); the other seven have developmental keyframes/short previews. 3D is native WebGL with limited meshes/CPU resources; it is not supported by the current subject-neutral production gate. Its backend remains available for legacy/explicit diagnostic work. No verified generalized human animation. Documentary uses current-project original illustrative reconstruction or verified rights-cleared authentic evidence stills. No imported footage or stock filler. No claim of equal quality across styles.
 
 ## Choose one locale
 
@@ -46,6 +46,6 @@ Read the style's original construction procedure and the native API sections req
 
 Installed verified local routes include Kokoro for Hindi and Mithi for the five listed locales; candidate voices still need actual runtime/synthesis verification. Native listening, alignment and human artistic approval remain separate.
 
-## Legacy / explicit reconstruction only
+## Historical compatibility
 
-These documents retain historical evidence or diagnostic instructions, not normal-production requirements: capability-charter.md, composition-atmosphere.md, creative-acceptance.md, explanatory-continuity.md, human-performance-execution.md, modular-character-experiment.md, paper-character-artwork.md, procedural-craftsmanship.md, reusable-character-artwork.md, scene-construction.md, source-assets.md. Some historical example files exist only in earlier Git history. Do not run, recreate or copy those examples into new productions, and do not use the historical asset registry as an artwork source. The visual-library directory contains only a generic Paper adapter, no bundled production artwork. Existing runtime APIs and tests remain for compatibility; historical sections in otherwise active technical/style documents are inactive whenever they conflict with the current policy.
+Earlier diagnostic experiments and old subject generators are preserved in Git history, not production guides. For legacy asset registry reconstruction only see [source-assets](source-assets.md); never use it to supply artwork for a new topic. Runtime probes and historical fixture passes are not production qualification. The current subject-neutral contract excludes 3D rendering; do not bypass it or silently substitute another style.

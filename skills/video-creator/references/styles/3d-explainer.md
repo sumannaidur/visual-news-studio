@@ -1,5 +1,7 @@
 # Style: 3D Explainer
 
+**Scope:** this backend is available for legacy reconstruction and explicit diagnostics. The current `subject-neutral-v1` production contract rejects it, including hybrid groups. Do not bypass the contract or substitute styles silently.
+
 Genuine three-dimensional explanation: real meshes in perspective, lit by a key light that casts real shadows, a camera that orbits and dollies, parts that rotate, separate into exploded views and glow when they matter. It is not isometric SVG, and it is not a video game: it is a calm product-visualisation studio for mechanisms. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to 3D.
 
 
@@ -86,4 +88,4 @@ There has been no full production and no human review. Gear teeth are a simplifi
 - **`mesh.lathe(profile, seg, {from, to})`:** surfaces of revolution (rings, shafts, bottles, lenses, pistons). Normals are smooth around the axis and crisp at profile corners. A partial sweep is a cutaway and returns `.caps` (section faces) for a separate "cut" material. `mesh.sphere(r)`.
 - **Studio reflections:** `scene.env: 0..1` adds a sky/ground gradient and softbox reflections, blurred by roughness and tinted for metals. It's off by default, so existing scenes render unchanged.
 - **Coordinated physical motion:** compose with parent nodes (for example balls as children of a cage), so relative motions add correctly. Derive speeds from the physics (pure rolling, gear ratios) and declare them as `checks.ratios: [{a: t => angleA(t), b: t => angleB(t), ratio, label}]`. Preflight's `mechanism` check verifies every frame.
-- **Renderer choice:** this WebGL path measured about 0.8 s per Full HD frame and 0.68 s at 540×960, against about 5–18 s per frame for Blender EEVEE (reference laptop). Use Blender (optional) only for static layers via `scripts/blender_layers.py`. For environments built with verified external assets (CC0 HDRIs, scanned models), see [rich artwork](../visual-production.md#rich-artwork-technique-selection-p02416b). The explanatory parts always stay WebGL geometry.
+- **Renderer choice:** use native WebGL for explicit supported diagnostic work. Older Blender-layer procedures are not part of the current skill; use the pinned historical package only for reconstruction.

@@ -1,42 +1,27 @@
-# Visual News Studio — Video Creator skill
+# Visual News Studio — Video Creator
 
-Current prerelease candidate: `3.0.0-rc.3` on `main`.
+A local-first Agent Skill that creates original, sourced, narrated animated explainers from a topic. Main is the only development branch.
 
-Turn a topic into a complete original, sourced, narrated and animated MP4 with free local tools. The skill includes nine native styles, experimental multi-style dispatch on one narration timeline, original scene and character construction, speech-timed choreography, optional authenticated documentary evidence, local narration and audio mixing.
+**Development version:** 3.0.0-rc.4-dev. The latest published prerelease remains [v3.0.0-rc.3](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.3). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
-**Start here:** [SKILL.md](skills/video-creator/SKILL.md). The [reference index](skills/video-creator/references/reference-index.md) distinguishes current production instructions from historical experiments. The [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md) contain capability history and limitations.
+## Install
 
-Installable release candidate, not production-qualified. See the [release page](https://github.com/sumannaidur/visual-news-studio/releases) for published versions and the release notes for limitations.
-
-## Current quality contract
-
-- Complete the requested task through all seven stages unless an actual blocker or requested review mode applies. A preview is not the completed video.
-- Use meaningful topic-specific artwork, continuous narration-linked visual storytelling and actual subject animation. Correct defects in source, then rerender; never approve them by rewriting a review.
-- Newly initialized production projects use preview-review-v3: mandatory pinned preview, motion audit, shot and narration/pause-window review. Production revisions preserve the mandatory policy. The gate verifies declared evidence coverage, not artistic or semantic truth.
-- Technical QA, agent editorial assessment and human/publication approval remain distinct. Do not claim professional visual quality without evidence.
-
-## Install for Codex or Claude Code on Windows
-
-Close active sessions. From PowerShell:
+Use the published release ZIP for a pinned evaluation, or clone main to test the latest development version.
 
 ```powershell
-git clone --depth 1 --branch main https://github.com/sumannaidur/visual-news-studio.git visual-news-studio-v5
-Set-Location visual-news-studio-v5
+git clone --depth 1 --branch main https://github.com/sumannaidur/visual-news-studio.git
+Set-Location visual-news-studio
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-skill.ps1 -Agent Both -Check
 ```
 
-Use `-Agent Codex` or `-Agent Claude` to install for only one host. The installer backs up the prior installed skill, checks file hashes and preserves runtime models, saved preferences, projects and Antigravity. Open a new session and check the discovered version. For a pre-existing checkout, fetch the branch and confirm the intended revision before invoking the installer.
+The installer supports Codex and Claude Code, not Antigravity. For Antigravity, close the host and copy the entire `skills/video-creator` directory into its configured skill directory (the existing Windows global installation may be under `$HOME\.gemini\config\skills`). Back up the existing installation first. Restart the host, check SKILL.md version and run doctor.py and preferences.py resolve --check. Keep models, settings and projects outside the installed package.
 
-On other hosts use their supported complete skill installation mechanism. Check Node.js, Python, FFmpeg/FFprobe, Chromium, fonts, and the configured local narration runtime on the actual execution host. A cloud coding environment does not automatically have local narration models or WSL. No paid APIs, Blender or new model downloads are required by this change.
+## Scope and constraints
 
-## Reusable skill only
+- Nine native visual backends and a mixed-style dispatcher; backend availability does not establish production readiness. 3D is excluded by the current subject-neutral production contract.
+- Original project-local drawings and traceable rights-cleared authentic evidence; no bundled production art, Blender, paid APIs or new models.
+- Measured narration, project-owned cast, authored state/action changes, source pins, complete preview and storyboard inspection before full delivery. Paper alone has the current articulated motion helpers.
+- Five locale routes through configured local narration runtimes. Technical QA, sampled visual review, continuous listening and human publication approval are distinct.
+- Developer fixtures remain under scripts/tests only; never use them as production artwork.
 
-The package includes configurable scene and character construction, speech-clock action choreography, audio-envelope jaw activity, contact-driven Foley, and the native Adaptive Hybrid dispatcher. See [construction API](skills/video-creator/references/parametric-construction.md). All actual topic-specific assets, evidence, narration and videos are created in the user's project during a skill invocation, not bundled into the skill repository. Synthetic developer fixtures remain only for regression testing; never copy them as production artwork. Previous native diagnostic runs demonstrated two- and three-style execution but did not establish professional artistic quality. Topic-specific benchmark scripts, finished scene modules, source-specific acquisition scripts and their dedicated workflows have been removed.
-
-The integrated scene-craft layer adds contact-aware pose blending, deterministic atmosphere, analytical vertical impacts, projected support checks and existing-mixer spatial audio layout. See [scene craft](skills/video-creator/references/scene-craft.md). These are bounded mathematical primitives, not a natural-animation or general physics engine. The next qualification is ordinary topic-driven Antigravity production testing, not more standalone benchmark content.
-
-## Acceptance status
-
-Development only. The prior Antigravity V2 audit records technical production completion, but not the required visual quality. V5 native installation, full rendering, synchronized playback and artistic acceptance are not yet established. Older completed project artifacts remain unchanged. Main is the canonical skill branch; historical development commits remain in Git history.
-
-See [rendering and speech review](skills/video-creator/references/rendering.md#speech-review-extension-v3), [quality review](skills/video-creator/references/quality-review.md), and [speech choreography](skills/video-creator/references/speech-choreography.md).
+The 8 GB target and professional visual quality are not yet verified. Run `python skills/video-creator/scripts/tests/run_all.py --list` to inspect test registration. Full testing requires the listed local dependencies; skipped suites are not passes.

@@ -13,7 +13,6 @@ What has actually been exercised, kept apart from minimum requirements and unver
 | Python (tools) | 3.14.3 (documented minimum 3.10; older versions untested) | `python --version` |
 | FFmpeg / FFprobe | 9.0.2 (gyan.dev full build) | `ffmpeg -version` |
 | Browser | Google Chrome 157.0.8103.79 (headless) | Render evidence `browser` field |
-| Blender (optional) | 5.2.2 LTS | `blender_layers.py detect` |
 | Hosts | Claude Code desktop (Windows); Codex (Windows, native discovery) | `README.md` host table |
 
 ### Mithi v2 Flash narration runtime (WSL2)
@@ -62,7 +61,7 @@ They may work; `doctor.py` reports what it can detect, but no run has confirmed 
 - Exposure is assessed as low for local narration. The model folder is hash-pinned rather than untrusted, and inputs are your own script text.
 - A newer PyTorch has **not** been validated with Mithi; upgrading needs a fresh narration and timing check.
 
-**Not covered:** Node.js, Chrome, FFmpeg, Blender and WSL. They aren't Python packages, and no scanner was installed. Keep them updated through their vendors.
+**Not covered:** Node.js, Chrome, FFmpeg and WSL. They aren't Python packages, and no scanner was installed. Keep them updated through their vendors.
 
 ## Runtime files
 

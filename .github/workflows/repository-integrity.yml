@@ -1,0 +1,42 @@
+name: Repository integrity and focused regressions
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Audit tracked files and links
+        run: python .github/scripts/audit_repository.py
+      - name: Verify test registration
+        run: python skills/video-creator/scripts/tests/run_all.py --list
+      - name: Run focused production and scene regressions
+        working-directory: skills/video-creator/scripts
+        run: |
+          set -e
+          node tests/test-subject-neutral-contract.mjs
+          node tests/test-parametric-construction.mjs
+          node tests/test-scene-world.mjs
+          node tests/test-scene-actions.mjs
+          node tests/test-scene-craft.mjs
+          node tests/test-spatial-projection.mjs
+          python -I tests/test_production_vocal_activity.py
+          python -I tests/test_revision.py
+      - name: Validate installer syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install-skill.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }

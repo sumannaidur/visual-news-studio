@@ -197,7 +197,7 @@ When the installed topic has `presentation.theme='visual-news'`, the existing pr
 
 ### Motion audit extension
 
-New `project.py init --production` projects use preview-review-v3, which includes the v2 motion audit and the speech review below. Existing v1 and v2 projects retain their original contract. After the complete preview, run `python scripts/preview-motion-audit.py <preview MP4> --out <project>/visual/preview-motion-audit.json`. Hash that report and add to the structured preview review:
+New `project.py init --production --subject-neutral` projects use preview-review-v3 plus measured beat, cast/source and storyboard admission; the v3 preview policy includes the v2 motion audit and the speech review below. Existing v1 and v2 projects retain their original contract. After the complete preview, run `python scripts/preview-motion-audit.py <preview MP4> --out <project>/visual/preview-motion-audit.json`. Hash that report and add to the structured preview review:
 
 ```json
 {"motionAudit":{"path":"visual/preview-motion-audit.json","sha256":"<actual audit hash>","reviews":[{"start":0.2,"end":2.0,"disposition":"justified-hold","observation":"Specific observed evidence and reason for holding it on screen."}]}}

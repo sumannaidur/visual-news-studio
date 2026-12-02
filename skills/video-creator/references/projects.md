@@ -6,7 +6,7 @@
 
 ```
 python scripts/project.py init --root <projects folder> (--topic "<text>" | --topic-file <file>) \
-       --config <resolve.json> [--capabilities <doctor-or-resolve.json>] [--id <id>] --production
+       --config <resolve.json> [--capabilities <doctor-or-resolve.json>] [--id <id>] --production --subject-neutral
 python scripts/project.py show <project>
 python scripts/project.py next <project>
 python scripts/project.py start <project> <stage> [--input <file> ...]
@@ -18,7 +18,7 @@ python scripts/project.py verify <project>
 python scripts/project.py approve <project> human-review|publication --by "<name>" [--notes "<text>"] [--reject]
 ```
 
-- **`--production`:** mandatory for all new skill-directed productions; retains the production preview-review policy. Legacy reconstruction commands remain available for existing projects.
+- **`--production --subject-neutral`:** required for new skill-directed productions. The first flag selects the v3 preview policy; the second activates measured beats, current cast/evidence and storyboard admission. Legacy reconstruction commands remain available for existing projects.
 - **`--config`:** the JSON written by `preferences.py resolve --json`. It holds the effective values and where each came from.
 - **Exit codes:** `0` ok, `1` refused or invalid, `2` usage.
 
@@ -83,4 +83,4 @@ Use [contextual learning](learning.md) for project-local application reports and
 
 ## New production review policy (P042.6A)
 
-Initialize new skill-directed productions with `project.py init ... --production`. This persists `production_policy: preview-review-v3` independently of preferences; reconfiguration does not remove it, and revisions of any marked production initialize with the current v3 policy. Existing v1/v2 projects retain their existing contract. Use the [structured preview review](rendering.md#structured-preview-review-p0425a) before full-range scale-1 capture. Include the final render evidence and MP4, actual preview review (including speech coverage for v3), preview render evidence, preview MP4 and applicable motion audit in visual-production outputs. Generic preflight success alone cannot complete that stage. Legacy unmarked projects retain their earlier contract; there is no automatic migration or protection against deliberate manifest editing. A declared review is not human approval or publication permission.
+Initialize new skill-directed productions with `project.py init ... --production --subject-neutral`. This persists `production_policy: preview-review-v3` and `scene_contract: subject-neutral-v1` independently of preferences; reconfiguration does not remove them. Revisions of subject-neutral projects retain both flags. Declare research/claims.json and its source snapshots as research outputs so revision reuse preserves verified source bytes. Existing v1/v2 projects retain their existing contract. Use the [structured preview review](rendering.md#structured-preview-review-p0425a) before full-range scale-1 capture. Include the final render evidence and MP4, actual preview review (including speech coverage for v3), preview render evidence, preview MP4 and applicable motion audit in visual-production outputs. Generic preflight success alone cannot complete that stage. Legacy unmarked projects retain their earlier contract; there is no automatic migration or protection against deliberate manifest editing. A declared review is not human approval or publication permission.

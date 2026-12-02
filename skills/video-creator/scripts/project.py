@@ -186,6 +186,8 @@ def config_from(path):
 
 
 def cmd_init(a):
+    if getattr(a,"subject_neutral",False) and not a.production:
+        raise LedgerError("--subject-neutral requires --production")
     root = Path(a.root).resolve()
     if root.is_relative_to(PACKAGE):
         raise LedgerError("projects must live outside the Skill package")
@@ -209,8 +211,6 @@ def cmd_init(a):
                                 attempts=0, started=None, finished=None, failure=None, invalidated=None, declared_inputs=[]) for n, s in STAGES.items()},
                 approvals=dict(human_review=dict(status="pending"), publication=dict(status="not-approved")),
                 history=[dict(at=now(), event="init")])
-    if getattr(a,"subject_neutral",False) and not a.production:
-        raise LedgerError("--subject-neutral requires --production")
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
