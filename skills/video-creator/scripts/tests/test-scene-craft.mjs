@@ -71,3 +71,22 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
    assert.ok(!outside.svg.includes('fill="#111111"'),'off-receiver shadow must not appear');
   }
  }
+
+ // Real projected depth controls both material contrast and shadow color.
+ import {createSpatialProjection} from '../lib/spatial-projection.mjs';
+ const fogProjection=createSpatialProjection({width:800,height:600,eye:[0,0,0],target:[0,0,1],mode:'orthographic',orthoHeight:8,ambient:1,light:[0,0,-1]});
+ const panel=(id,x,z)=>({id,color:'#202020',points:[[x,-1,z],[x,1,z],[x+1,1,z],[x+1,-1,z]]});
+ const fogFaces=[panel('near',-2,2),panel('far',1,6)];
+ const fogShadows=[{receiver:'far',points:[[1.2,-.8,5],[1.2,.8,5],[1.8,.8,5],[1.8,-.8,5]],plane:{point:[0,0,6],normal:[0,0,1]},opacity:.4}];
+ const fogOptions={projection:fogProjection,faces:fogFaces,shadows:fogShadows};
+ const clear=visualCraft.projectedSet(fogOptions);
+ assert.equal(visualCraft.projectedSet({...fogOptions,air:{color:'#e0e0e0',density:0}}).svg,clear.svg);
+ const fog=visualCraft.projectedSet({...fogOptions,air:{color:'#e0e0e0',density:.25,start:2}});
+ const colors=[...fog.svg.matchAll(/fill="(#[0-9a-f]{6})"/g)].map(m=>m[1]);
+ assert.deepEqual(colors,['#999999','#949494','#202020']);
+ assert.ok(fog.svg.includes('opacity="0.4"'));
+ assert.deepEqual(fog.faces,clear.faces);
+ assert.equal(visualCraft.projectedSet({...fogOptions,air:{color:'#e0e0e0',density:.25,start:2}}).svg,fog.svg);
+ assert.throws(()=>visualCraft.projectedSet({...fogOptions,air:{color:'#fff',density:.1}}),/projected atmosphere/);
+ assert.throws(()=>visualCraft.projectedSet({...fogOptions,air:{color:'#e0e0e0',density:-1}}),/projected atmosphere/);
+ console.log('Atmospheric perspective uses actual projected depth and consistent receiver/shadow attenuation.');

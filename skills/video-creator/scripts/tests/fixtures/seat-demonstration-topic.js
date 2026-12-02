@@ -28,7 +28,7 @@ globalThis.seatDemoTopic={
    const lower=compiled.performances.lower,rise=compiled.performances.rise;
    const action={at:t=>t<3?lower.at(t):rise.at(t),draw:t=>t<3?lower.draw(t):rise.draw(t)};
    const projected=ctx.scene.projection({width:900,height:600,eye:[0,3,-7],target:[0,1,3],light:[-1,2,-1],ambient:.55});
-   const set=ctx.scene.craft().projectedSet({projection:projected,faces:[
+   const set=ctx.scene.craft().projectedSet({projection:projected,air:{color:'#e4e9e2',density:.035,start:4},faces:[
      {id:'floor',color:'#a7b0ac',points:[[-10,0,-2],[-10,0,12],[10,0,12],[10,0,-2]]},
      {id:'wall',color:'#d4dfd9',points:[[-10,0,12],[-10,7,12],[10,7,12],[10,0,12]]},
      {id:'side',color:'#99aca8',points:[[-10,0,-2],[-10,7,-2],[-10,7,12],[-10,0,12]]}

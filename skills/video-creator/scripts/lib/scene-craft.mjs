@@ -160,7 +160,7 @@ export function createSceneCraft(){
  }
  // Render authored convex surfaces with a single actual projection and light.
  // All geometry is supplied by the project; no built-in room or scenery.
- function projectedSet({projection,faces,shadows=[]}={}){
+ function projectedSet({projection,faces,shadows=[],air=null}={}){
   if(typeof projection?.orderFaces!=='function'||typeof projection?.shadow!=='function')fail('projected set needs projection');
   const validColor=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
   const rows=list(faces,256,'set faces'),ids=new Map();
@@ -168,6 +168,16 @@ export function createSceneCraft(){
   const result=projection.orderFaces(rows);
   const n=x=>Number(x.toFixed(3)),points=ps=>ps.map(p=>p.map(n).join(',')).join(' ');
   const shade=(color,s)=>'#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*clamp(s,0,1)).toString(16).padStart(2,'0')).join('');
+  // Optional authored atmospheric perspective in the projection's world units.
+  // Use the same transmission for a receiver and its shadow, so shadows fade
+  // into the same air color rather than remaining dark on a distant surface.
+  if(air!==null&&(!air||!validColor(air.color)||!bounded(air.density,0,20)||!bounded(air.start??0,0,1e9)))fail('invalid projected atmosphere');
+  function inAir(color,depth){
+   if(air===null||air.density===0)return color;
+   if(!finite(depth)||depth<0)fail('invalid projected atmosphere depth');
+   const transmission=Math.exp(-air.density*Math.max(0,depth-(air.start??0)));
+   return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(air.color.slice(i,i+2),16),parseInt(color.slice(i,i+2),16),transmission)).toString(16).padStart(2,'0')).join('');
+  }
   // A finite receiving surface cannot cast a shadow into empty space.
   function clipToReceiver(subject,face){
   const area=ps=>ps.reduce((s,p,i)=>{const q=ps[(i+1)%ps.length];return s+p[0]*q[1]-q[0]*p[1]},0);
@@ -201,9 +211,9 @@ export function createSceneCraft(){
    const clipped=clipToReceiver(projected.map(p=>[p.x,p.y]),receiver.points);
    if(!clipped.length)continue;
    const arr=shadowMap.get(s.receiver)??[];
-   arr.push('<polygon points="'+points(clipped)+'" fill="#111111" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
+   arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir('#111111',receiver.depth)+'" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
   }
-  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+shade(ids.get(x.id).color,x.shade)+'"/>'+ (shadowMap.get(x.id)??[]).join('')).join('');
+  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+inAir(shade(ids.get(x.id).color,x.shade),x.depth)+'"/>'+ (shadowMap.get(x.id)??[]).join('')).join('');
   return {svg,faces:result.faces,ambiguous:result.ambiguous};
  }
  // Generate actual eased camera keys from the authored moving focus point.
