@@ -36,7 +36,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
   if(!row||!Number.isFinite(row[which])||!row.source)fail('unmapped timing; use a measured phrase or cue');
   return {seconds:row[which],source:row.source};
  };
- const ranges={walk:['start','end'],carry:['start','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release'],reach:['start','contact','release','end']};
+ const ranges={walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release'],reach:['start','contact','release','end']};
  ctx.beats=Object.freeze({
   compile({cast,params={},worldSpec=null}={}){
    if(!beatData||coverage.length||!cast)fail('measured production schedule and project cast required; compile once');
@@ -54,7 +54,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
       if(!Array.isArray(p.people)||!p.people.length||!p.people.every(person=>person&&owns(person.actor)))fail('conversation actor outside cast');
       p={...p,people:p.people.map(person=>({...person,...(!person.speech&&!person.vocalActivity&&ctx.narration.vocal(person.id)?{vocalActivity:ctx.narration.vocal(person.id)}:{})}))};
      }else if(!owns(p.actor))fail('actor outside cast');
-     if(['transfer','carry'].includes(a.verb)&&(!p.prop||!a.subjects.some(id=>cast[id]?.kind==='object'&&(cast[id]?.prop===p.prop||cast[id]===p.prop))))fail('prop outside cast');
+     if(['transfer','carry','relocate'].includes(a.verb)&&(!p.prop||!a.subjects.some(id=>cast[id]?.kind==='object'&&(cast[id]?.prop===p.prop||cast[id]===p.prop))))fail('prop outside cast');
      const action=ctx.beats.perform({verb:a.verb,shot:b.shot,span:{phrase_index:b.phraseIndex},at:a.at,params:p},report=>measurements.push(report));
      performances[a.id]=action;
      for(const [i,e] of action.events.entries()){

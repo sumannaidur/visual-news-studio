@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.11-dev — continuous supported relocation (unreleased)
+
+Add executable pickup, lift, walking, placement and release using one persistent prop and the same gait endpoint poses. Keep both grip targets and planted feet through phase joins, enforce authored support-plane clearance, and emit grasp, step and set-down events. Include an actual native rendering demonstration. This is a bounded projected waist-level action, not general physical simulation or artistic qualification.
+
 ## 3.0.0-rc.10-dev — two-handed carrying (unreleased)
 
 Add executable Paper carrying motion using the existing gait, oriented hand IK, single persistent prop position, layered drawing and measured footsteps. Register carry in measured beat dispatch. No built-in subject art or new dependencies. Synthetic geometry and native browser demonstration tests are provided; artistic quality and full production still need evaluation.

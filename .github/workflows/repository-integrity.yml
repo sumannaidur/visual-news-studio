@@ -70,6 +70,21 @@ jobs:
           path: ${{ runner.temp }}/vc-carry-demo
           if-no-files-found: error
           retention-days: 7
+      - name: Render continuous pickup carry placement demonstration
+        working-directory: skills/video-creator/scripts
+        run: |
+          node tests/test-relocate-browser.mjs "$RUNNER_TEMP/vc-relocate-frames"
+          mkdir -p "$RUNNER_TEMP/vc-relocate-demo"
+          ffmpeg -v error -framerate 24 -i "$RUNNER_TEMP/vc-relocate-frames/frame-%04d.png" -c:v libx264 -pix_fmt yuv420p -threads 2 "$RUNNER_TEMP/vc-relocate-demo/relocation.mp4"
+          ffprobe -v error -show_streams -of json "$RUNNER_TEMP/vc-relocate-demo/relocation.mp4" > "$RUNNER_TEMP/vc-relocate-demo/media.json"
+          ffmpeg -v error -xerror -i "$RUNNER_TEMP/vc-relocate-demo/relocation.mp4" -f null -
+          for n in 0000 0048 0096 0144 0191; do cp "$RUNNER_TEMP/vc-relocate-frames/frame-$n.png" "$RUNNER_TEMP/vc-relocate-demo/frame-$n.png"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relocation-render-demonstration
+          path: ${{ runner.temp }}/vc-relocate-demo
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate installer syntax
         shell: pwsh
         run: |

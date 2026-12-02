@@ -75,6 +75,7 @@ SUITES = [
     ("test-action-checks-browser.mjs", "browser", ["node", "browser"], None),
     ("test-directional-deformation-browser.mjs", "browser", ["node", "browser"], None),
     ("test-carry-browser.mjs", "browser", ["node", "browser"], None),
+    ("test-relocate-browser.mjs", "browser", ["node", "browser"], None),
     ("test_asset_registry.py", "core", [], None),
     ("test_dialogue.py", "core", [], None),
     ("test_plan.py", "core", [], None), ("test_project.py", "core", [], None), ("test_mithi_timing.py", "core", [], None),

@@ -253,3 +253,27 @@ for(let i=0;i<=120;i++){
 }
 assert.throws(()=>P.carry({...carryParams,offset:[0,-1000],start:0,end:4}).at(2),/unreachable carry grip/);
 console.log('Carrying: 121 poses, both grips, displacement and gait preserved.');
+
+const relocationTimes={start:0,grasp:1,lift:2,arrive:6,place:7,end:8};
+const relocationParams={...carryParams,from:[260,343],to:[410,343],supports:{from:{span:[215,305],supportY:370},to:{span:[365,455],supportY:370}}};
+const relocation=P.perform({shot:()=>({start:0,end:8})},{verb:'relocate',shot:'relocate',times:relocationTimes,params:relocationParams});
+assert.deepEqual(relocation.at(0).position,relocationParams.from);
+assert.deepEqual(relocation.at(8).position,relocationParams.to);
+assert.deepEqual(relocation.events.map(e=>e.kind),['grasp','footstep','footstep','footstep','footstep','set-down']);
+assert.ok(relocation.measurement.metrics.maxGripError<.01);
+assert.ok(relocation.measurement.metrics.liftHeight>0);
+for(let i=0;i<=240;i++){
+ const s=relocation.at(i/30),k=actor.rig.evaluate(s.pose);
+ if(s.attached)for(const c of s.contacts)assert.ok(Math.hypot(...k.anchor(c.side+'-hand','grip').map((v,j)=>v-c.target[j]))<.01);
+ assert.ok(!/NaN|Infinity/.test(relocation.draw(i/30)));
+}
+for(const t of [1,2,6,7]){
+ const a=relocation.at(t-1e-6),b=relocation.at(t+1e-6);
+ assert.ok(Math.hypot(...a.position.map((x,i)=>x-b.position[i]))<.01);
+ for(const side of ['left','right'])for(const [part,anchor] of [['hand','grip'],['foot','sole']]){
+  const x=actor.rig.evaluate(a.pose).anchor(side+'-'+part,anchor),y=actor.rig.evaluate(b.pose).anchor(side+'-'+part,anchor);
+  assert.ok(Math.hypot(...x.map((v,i)=>v-y[i]))<.01,'discontinuity '+t+'/'+side+'/'+part);
+ }
+}
+assert.throws(()=>P.relocate({...relocationParams,to:[410,350],times:relocationTimes}),/supported endpoints/);
+console.log('Relocation: 241 poses, persistent prop and continuous phase joins.');

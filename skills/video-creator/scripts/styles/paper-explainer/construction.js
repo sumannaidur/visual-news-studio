@@ -134,6 +134,50 @@
       return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression);
     }};
   };
+  // Continuous supported relocation. One persistent prop, one gait, and
+  // stationary endpoint poses taken from that exact gait. No pose resets at joins.
+  const relocate=({actor,prop,from,to,supports,times,offset=[0,-35],load=.3,...gaitParams}={})=>{
+    const {start,grasp,lift,arrive,place,end}=times??{};
+    const phaseTimes=[start,grasp,lift,arrive,place,end];
+    if(!phaseTimes.every(Number.isFinite)||phaseTimes.some((v,i)=>i&&v<=phaseTimes[i-1]))fail('ordered relocation phases required');
+    const walkParams={actor,...gaitParams,start:lift,end:arrive};
+    const gait=walk(walkParams),held=carry({...walkParams,prop,offset,load}),rig=actor.rig;
+    const beginning=held.at(lift),ending=held.at(arrive);
+    const sides=[[0,'right',-1],[1,'left',1]];
+    for(const [surface,pos,endpoint] of [[supports?.from,from,beginning],[supports?.to,to,ending]]){
+      if(!Array.isArray(pos)||pos.length!==2||!pos.every(Number.isFinite)||!surface||!Array.isArray(surface.span)||surface.span.length!==2||!surface.span.every(Number.isFinite)||!Number.isFinite(surface.supportY)||
+        Math.abs(pos[1]+prop.height/2-surface.supportY)>.01||pos[0]-prop.width/2<surface.span[0]||pos[0]+prop.width/2>surface.span[1]||endpoint.position[1]>=pos[1])
+        fail('relocation requires reachable raised carry position and supported endpoints');
+      if(!Object.values(endpoint.feet).every(foot=>foot.planted&&Math.abs(foot.sole[1]-gaitParams.origin[1])<.01))fail('relocation needs stationary double support at joins');
+    }
+    const at=t=>{
+      if(!Number.isFinite(t))fail('invalid relocation time');
+      let s;
+      if(t>=lift&&t<=arrive)s=held.at(t);
+      else {
+        const before=t<lift,base=gait.at(before?lift:arrive),endpoint=before?beginning:ending;
+        const pos=before?(t<=grasp?from.slice():C.state(t,grasp,lift,from,beginning.position)):(t<=place?C.state(t,arrive,place,ending.position,to):to.slice());
+        const weight=before?C.phase(t,start,grasp):1-C.phase(t,place,end);
+        let pose=base.pose;const contacts=[];
+        for(const [i,side,sign] of sides){
+          const g=prop.grips[i],target=[pos[0]+g[0],pos[1]+g[1]];
+          const hand=rig.contact(pose,{side,limb:'arm',target,angle:(prop.gripAngle??0)*sign,bend:sign,weight});
+          if(!hand.reachable||hand.error>.01)fail('unreachable relocation grip at '+t);
+          pose=hand.pose;contacts.push({side,target,actual:hand.endpoint,error:hand.targetError});
+        }
+        s={...base,speed:0,pose,position:pos,contacts,attached:t>=grasp&&t<=place,
+           expression:{...endpoint.expression,grip:weight,effort:endpoint.expression.effort*weight}};
+      }
+      for(const surface of [supports.from,supports.to]){
+        const overlap=s.position[0]+prop.width/2>surface.span[0]+.01&&s.position[0]-prop.width/2<surface.span[1]-.01;
+        if(overlap&&s.position[1]+prop.height/2>surface.supportY+.01)fail('relocation penetrates support plane at '+t);
+      }
+      return s;
+    };
+    return {at,events:[{at:grasp,kind:'grasp'},...held.events,{at:place,kind:'set-down'}],draw:t=>{
+      const s=at(t);return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression);
+    }};
+  };
   // One-hand reach, hold and return. Preserve the authored standing or seated
   // base pose, including feet and support; change only the selected arm.
   const reach=({actor,basePose,side,target,angle,bend=side==='left'?1:-1,times}={})=>{
@@ -246,6 +290,24 @@
       if(Math.abs(m.displacement-params.distance)>.01||Math.abs(final.speed)>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01)
         fail('walk state measurement failed');
       if(verb==='carry'&&(m.maxGripError>.01||Math.abs(m.propDisplacement-params.distance)>.01))fail('carry state measurement failed');
+    }else if(verb==='relocate'){
+      m.displacement=final.root[0]-initial.root[0];m.maxGripError=0;m.maxGroundError=0;m.maxPlantedDrift=0;m.liftHeight=0;
+      let prev=null;
+      for(const t of samples){
+        const s=action.at(t);
+        m.liftHeight=Math.max(m.liftHeight,Math.min(params.from[1],params.to[1])-s.position[1]);
+        if(s.attached)for(const c of s.contacts)m.maxGripError=Math.max(m.maxGripError,c.error);
+        for(const side of ['left','right']){
+          const foot=s.feet[side];
+          if(!foot.reachable)fail('unreachable relocation foot');
+          if(foot.planted){
+            m.maxGroundError=Math.max(m.maxGroundError,Math.abs(foot.sole[1]-params.origin[1]));
+            if(prev?.feet[side].planted&&t-prev.t<.10)m.maxPlantedDrift=Math.max(m.maxPlantedDrift,dist(foot.sole,prev.feet[side].sole));
+          }
+        }
+        prev={...s,t};
+      }
+      if(dist(initial.position,params.from)>.01||dist(final.position,params.to)>.01||Math.abs(m.displacement-params.distance)>.01||m.maxGripError>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01||m.liftHeight<=0)fail('relocation state measurement failed');
     }else if(verb==='reach'){
       m.travel=0;m.maxContactError=0;m.maxFootDrift=0;
       const rig=params.actor.rig,base=rig.evaluate(params.basePose);
@@ -283,7 +345,7 @@
   const compileAction=(ctx,spec)=>{
     if(!ctx||typeof ctx.cue!=='function'||typeof ctx.shot!=='function'||!spec||
        typeof spec.shot!=='string'||!spec.anchors||!spec.params)fail('action needs resolved shot and cue IDs');
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
     if(!keys||!shot||!Number.isFinite(shot.start)||!Number.isFinite(shot.end))fail('unsupported action or shot');
     if(Object.keys(spec.anchors).length!==keys.length)fail('action anchor count mismatch');
     const times={};
@@ -300,10 +362,10 @@
   };
   // Direct resolved-time path: beat compiler supplies measured/derived phase provenance.
   const perform=(ctx,spec)=>{
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
     if(!keys||!times||!spec.params||keys.some((k,i)=>!Number.isFinite(times[k])||times[k]<shot.start-1e-9||times[k]>shot.end+1e-9||(i&&times[k]<=times[keys[i-1]])))fail('invalid resolved action times');
     const {params}=spec;
-    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='carry'?carry({...params,...times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
+    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='carry'?carry({...params,...times}):spec.verb==='relocate'?relocate({...params,times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
     const measurement=measureAction(spec.verb,action,params,times);
     const events=action.events.map(e=>({...e}));
     if(events.some(e=>!Number.isFinite(e.at)||e.at<measurement.start||e.at>measurement.end))fail('contact event outside action window');
@@ -325,5 +387,5 @@
       return (v[i]??0)*(1-u)+(v[i+1]??0)*u;
     };
   };
-  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,carry,reach,seated,conversation,compileAction,perform};
+  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,carry,relocate,reach,seated,conversation,compileAction,perform};
 })();
