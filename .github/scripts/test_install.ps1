@@ -1,0 +1,50 @@
+# Exercise real installation, upgrade and recoverable uninstallation in a temporary project.
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$installer = Join-Path $repo 'install-skill.ps1'
+$source = Join-Path $repo 'skills/video-creator'
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('vc-install-test-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tmp | Out-Null
+function Require([bool]$Ok,[string]$Message) { if (-not $Ok) { throw $Message } }
+try {
+    $project = Join-Path $tmp 'project'
+    $custom = Join-Path $tmp 'custom-skills'
+    New-Item -ItemType Directory -Path $project,$custom | Out-Null
+    $sentinel = Join-Path $project 'project-data.txt'
+    Set-Content -LiteralPath $sentinel -Value 'preserve me'
+    & $installer -Agent Both -Scope Project -ProjectPath $project
+    $targets = @((Join-Path $project '.agents/skills/video-creator'),(Join-Path $project '.claude/skills/video-creator'))
+    foreach ($target in $targets) {
+        Require (Test-Path (Join-Path $target 'SKILL.md')) 'Missing descriptor'
+        Require (-not (Test-Path (Join-Path $target 'scripts/tests'))) 'Developer files leaked into production'
+        foreach ($file in (Get-ChildItem -LiteralPath $source -File -Recurse -Force)) {
+            $rel = $file.FullName.Substring($source.Length).TrimStart('\','/') -replace '\\','/'
+            if ($rel -match '^scripts/tests/' -or $rel -match '(^|/)(__pycache__|\.pytest_cache)(/|$)' -or $rel -match '\.py[co]$') { continue }
+            $installed = Join-Path $target $rel
+            Require (Test-Path -LiteralPath $installed -PathType Leaf) "Missing $rel"
+            Require ((Get-FileHash $installed).Hash -eq (Get-FileHash $file.FullName).Hash) "Changed $rel"
+        }
+    }
+    & $installer -Agent Codex -Scope Project -ProjectPath $project -IncludeDeveloperTests
+    Require (Test-Path (Join-Path $targets[0] 'scripts/tests/run_all.py')) 'Developer opt-in failed'
+    & $installer -Agent Codex -Scope Project -ProjectPath $project
+    Require (-not (Test-Path (Join-Path $targets[0] 'scripts/tests'))) 'Upgrade retained developer files'
+    & $installer -Agent Both -Scope Project -ProjectPath $project -Uninstall
+    & $installer -Agent Both -Scope Project -ProjectPath $project -Uninstall
+    foreach ($target in $targets) { Require (-not (Test-Path $target)) 'Uninstall failed' }
+    Require (Test-Path $sentinel) 'Uninstall damaged project data'
+    & $installer -Agent Antigravity -SkillsDirectory $custom
+    Require (Test-Path (Join-Path $custom 'video-creator/SKILL.md')) 'Explicit custom installation failed'
+    & $installer -Agent Antigravity -SkillsDirectory $custom -Uninstall
+    Require (-not (Test-Path (Join-Path $custom 'video-creator'))) 'Custom uninstall failed'
+    $foreign = Join-Path $custom 'video-creator'
+    New-Item -ItemType Directory -Path $foreign | Out-Null
+    Set-Content -LiteralPath (Join-Path $foreign 'SKILL.md') -Value 'name: other-skill'
+    $refused = $false
+    try { & $installer -Agent Antigravity -SkillsDirectory $custom -Uninstall } catch { $refused = $true }
+    Require $refused 'Uninstall accepted a foreign skill'
+    Require (Test-Path $foreign) 'Foreign directory removed'
+    Write-Host 'Install, upgrade, developer opt-in, custom target, idempotent uninstall and identity protection passed.'
+} finally {
+    Remove-Item -LiteralPath $tmp -Recurse -Force
+}

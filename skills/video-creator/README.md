@@ -22,7 +22,7 @@
 
 ## Runtime and repository
 
-Python 3.10+, Node 22+, FFmpeg/FFprobe, Chromium, fonts and local voice runtime. No Blender or paid services. See [capabilities](references/capabilities.md). Tests and their synthetic fixtures are developer-only; the [test runner](scripts/tests/README.md) reports skipped checks separately. Historical production and diagnostic records remain in Git history and pinned releases, not a live instruction path. Preserve older projects with the matching historical version if their source APIs differ.
+Python 3.10+, Node 22+, FFmpeg/FFprobe, Chromium, fonts and local voice runtime. No Blender or paid services. See [capabilities](references/capabilities.md). Tests and synthetic fixtures are developer-only and omitted by the normal installer. Run `scripts/tests/run_all.py --list` from the source checkout (or an explicit developer installation); skipped checks are not passes. Historical production and diagnostic records remain in Git history and pinned releases, not a live instruction path. Preserve older projects with the matching historical version if their source APIs differ.
 
 ## Audience and channel publication
 

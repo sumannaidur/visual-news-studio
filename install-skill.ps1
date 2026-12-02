@@ -1,15 +1,67 @@
-# Install or update the same local Video Creator skill in Codex and/or Claude Code.
+# Install, update or safely uninstall the local Video Creator skill.
 # Run from a trusted checkout of visual-news-studio. No model or tool downloads.
 [CmdletBinding()]
 param(
-    [ValidateSet('Both','Codex','Claude')]
+    [ValidateSet('Both','Codex','Claude','Antigravity')]
     [string]$Agent = 'Both',
     [ValidateSet('User','Project')]
     [string]$Scope = 'User',
     [string]$ProjectPath = (Get-Location).Path,
-    [switch]$Check
+    [switch]$Check,
+    [switch]$IncludeDeveloperTests,
+    [string]$SkillsDirectory,
+    [switch]$Uninstall
 )
 $ErrorActionPreference = 'Stop'
+if ($Agent -eq 'Antigravity') {
+    if (-not $SkillsDirectory) { throw 'Antigravity requires -SkillsDirectory pointing to its configured skills directory.' }
+    if ($PSBoundParameters.ContainsKey('Scope') -or $PSBoundParameters.ContainsKey('ProjectPath')) { throw 'Use only -SkillsDirectory for Antigravity.' }
+} elseif ($SkillsDirectory) { throw '-SkillsDirectory is supported only with -Agent Antigravity.' }
+if ($Uninstall -and ($Check -or $IncludeDeveloperTests)) { throw '-Uninstall cannot be combined with -Check or -IncludeDeveloperTests.' }
+$base = if ($Scope -eq 'User') { $HOME } else { (Resolve-Path -LiteralPath $ProjectPath).Path }
+if (-not (Test-Path -LiteralPath $base -PathType Container)) { throw 'Invalid installation base' }
+$agents = if ($Agent -eq 'Both') { @('Codex','Claude') } else { @($Agent) }
+$backupRoot = Join-Path $HOME '.video-creator-install-backups'
+$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+function Get-SkillParent([string]$Name) {
+    if ($Name -eq 'Antigravity') {
+        return (Resolve-Path -LiteralPath $SkillsDirectory).Path
+    }
+    $hostDir = if ($Name -eq 'Codex') { '.agents\skills' } else { '.claude\skills' }
+    return (Join-Path $base $hostDir)
+}
+function Assert-OrdinaryDirectory([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Refusing to operate on non-directory or linked path: $Path"
+    }
+}
+function Assert-SkillIdentity([string]$Path) {
+    Assert-OrdinaryDirectory $Path
+    $descriptor = Join-Path $Path 'SKILL.md'
+    if (-not (Test-Path -LiteralPath $descriptor -PathType Leaf)) { throw "Not a Video Creator installation: $Path" }
+    $item = Get-Item -LiteralPath $descriptor -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing linked descriptor: $descriptor" }
+    if (-not (Select-String -LiteralPath $descriptor -Pattern '^name:\s*video-creator\s*$' -Quiet)) {
+        throw "Not a Video Creator installation: $Path"
+    }
+}
+if ($Uninstall) {
+    foreach ($name in $agents) {
+        $parent = Get-SkillParent $name
+        $target = Join-Path $parent 'video-creator'
+        if (-not (Test-Path -LiteralPath $target)) { Write-Host "$name not installed: $target"; continue }
+        Assert-OrdinaryDirectory $parent
+        Assert-SkillIdentity $target
+        New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+        Assert-OrdinaryDirectory $backupRoot
+        $backup = Join-Path $backupRoot ($stamp + '-' + $name + '-uninstalled')
+        Move-Item -LiteralPath $target -Destination $backup
+        Write-Host "$name uninstalled; recoverable backup: $backup"
+    }
+    Write-Host 'Projects, preferences, models and runtimes were not modified.'
+    return
+}
 $source = Join-Path $PSScriptRoot 'skills\video-creator'
 $required = @(
     'SKILL.md',
@@ -97,12 +149,16 @@ foreach ($file in $required) {
 $versionLine = Select-String -LiteralPath (Join-Path $source 'SKILL.md') -Pattern '^\s+version:\s*(.+)$' | Select-Object -First 1
 if (-not $versionLine) { throw 'Missing skill version' }
 $version = $versionLine.Matches[0].Groups[1].Value.Trim()
-$base = if ($Scope -eq 'User') { $HOME } else { (Resolve-Path -LiteralPath $ProjectPath).Path }
-if (-not (Test-Path -LiteralPath $base -PathType Container)) { throw 'Invalid installation base' }
-$agents = if ($Agent -eq 'Both') { @('Codex','Claude') } else { @($Agent) }
-$backupRoot = Join-Path $HOME '.video-creator-install-backups'
-$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-$sourceFiles = @(Get-ChildItem -LiteralPath $source -File -Recurse -Force)
+Assert-OrdinaryDirectory $source
+foreach ($dir in (Get-ChildItem -LiteralPath $source -Directory -Recurse -Force)) {
+    Assert-OrdinaryDirectory $dir.FullName
+}
+$sourceFiles = @(Get-ChildItem -LiteralPath $source -File -Recurse -Force | Where-Object {
+    $rel = $_.FullName.Substring($source.Length).TrimStart('\','/') -replace '\\','/'
+    ($IncludeDeveloperTests -or $rel -notmatch '^scripts/tests(/|$)') -and
+    $rel -notmatch '(^|/)(__pycache__|\.pytest_cache)(/|$)' -and
+    $rel -notmatch '\.py[co]$'
+})
 $sourceHashes = @{}
 foreach ($file in $sourceFiles) {
     if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected linked source: $($file.FullName)" }
@@ -111,21 +167,21 @@ foreach ($file in $sourceFiles) {
 }
 $installed = @()
 foreach ($name in $agents) {
-    $hostDir = if ($name -eq 'Codex') { '.agents\skills' } else { '.claude\skills' }
-    $parent = Join-Path $base $hostDir
+    $parent = Get-SkillParent $name
     $target = Join-Path $parent 'video-creator'
     New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    if (Test-Path -LiteralPath $target) {
-        $existing = Get-Item -LiteralPath $target -Force
-        if (-not $existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw "Refusing to replace non-directory or linked installation: $target"
-        }
-    }
+    Assert-OrdinaryDirectory $parent
+    if (Test-Path -LiteralPath $target) { Assert-SkillIdentity $target }
     $staged = Join-Path $parent ('.vc-stage-' + $stamp)
     $backup = Join-Path $backupRoot ($stamp + '-' + $name + '-' + $Scope)
     $movedOld = $false
     try {
-        Copy-Item -LiteralPath $source -Destination $staged -Recurse -Force
+        New-Item -ItemType Directory -Path $staged | Out-Null
+        foreach ($rel in $sourceHashes.Keys) {
+            $dest = Join-Path $staged $rel
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $source $rel) -Destination $dest
+        }
         $stagedFiles = @(Get-ChildItem -LiteralPath $staged -File -Recurse -Force)
         if ($stagedFiles.Count -ne $sourceFiles.Count) { throw 'Staged package file count mismatch' }
         foreach ($rel in $sourceHashes.Keys) {
@@ -137,6 +193,7 @@ foreach ($name in $agents) {
         }
         if (Test-Path -LiteralPath $target) {
             New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+            Assert-OrdinaryDirectory $backupRoot
             Move-Item -LiteralPath $target -Destination $backup
             $movedOld = $true
         }
@@ -149,7 +206,7 @@ foreach ($name in $agents) {
     } finally {
         if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
     }
-    Write-Host "$name installed: $target ($version)"
+    Write-Host "$name installed: $target ($version, $($sourceFiles.Count) files)"
     if ($movedOld) { Write-Host "Previous skill backed up: $backup" }
     $installed += $target
 }

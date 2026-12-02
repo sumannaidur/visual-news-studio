@@ -14,7 +14,22 @@ Set-Location visual-news-studio
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-skill.ps1 -Agent Both -Check
 ```
 
-The installer supports Codex and Claude Code, not Antigravity. For Antigravity, close the host and copy the entire `skills/video-creator` directory into its configured skill directory (the existing Windows global installation may be under `$HOME\.gemini\config\skills`). Back up the existing installation first. Restart the host, check SKILL.md version and run doctor.py and preferences.py resolve --check. Keep models, settings and projects outside the installed package.
+The installer installs production files only; developer tests and fixtures remain in the repository. Use `-IncludeDeveloperTests` only for development. Existing installations are moved to recoverable backups before replacement.
+
+For Antigravity, close the host and explicitly supply its configured skills directory (example only; verify the path first):
+
+~~~powershell
+.\install-skill.ps1 -Agent Antigravity -SkillsDirectory "$HOME\.gemini\config\skills" -Check
+~~~
+
+To uninstall, close the host and run the corresponding command:
+
+~~~powershell
+.\install-skill.ps1 -Agent Both -Uninstall
+.\install-skill.ps1 -Agent Antigravity -SkillsDirectory "$HOME\.gemini\config\skills" -Uninstall
+~~~
+
+Uninstall moves the named skill to a recoverable backup; it never deletes project data, models, preferences or runtimes. Restart the host after installation and run doctor.py and preferences.py resolve --check with the actual runtime settings.
 
 ## Scope and constraints
 
