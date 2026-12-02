@@ -1,0 +1,91 @@
+// Shared camera-space geometry for independently authored planar surfaces. Not a mesh renderer.
+// Self-contained export for assemble-topic.mjs; no DOM, GPU, artwork or dependencies.
+export function createSpatialProjection(config){
+ const fail=m=>{throw Error('spatial-projection: '+m)};
+ const finite=v=>typeof v==='number'&&Number.isFinite(v);
+ const vec=v=>Array.isArray(v)&&v.length===3&&v.every(finite)&&v.every(x=>Math.abs(x)<=1e9);
+ const requireVec=(v,label)=>{if(!vec(v))fail('invalid '+label);return v.slice()};
+ const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k);
+ const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0);
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const length=a=>Math.hypot(...a);
+ const unit=(a,label)=>{const n=length(a);if(!finite(n)||n<1e-9)fail('degenerate '+label);return mul(a,1/n)};
+ const {width,height,near=0.05,mode='perspective',fov=50,orthoHeight=10}=config??{};
+ if(!finite(width)||!finite(height)||width<=0||height<=0||width>16384||height>16384||!finite(near)||near<1e-6||near>1e8||!['perspective','orthographic'].includes(mode))fail('invalid viewport or projection');
+ if(!finite(fov)||fov<=1||fov>=175||!finite(orthoHeight)||orthoHeight<=0||orthoHeight>1e9)fail('invalid lens');
+ const eye=requireVec(config.eye,'eye'),target=requireVec(config.target,'target'),up=requireVec(config.up??[0,1,0],'up');
+ const forward=unit(sub(target,eye),'view direction'),right=unit(cross(up,forward),'camera right'),vertical=unit(cross(forward,right),'camera up');
+ const focal=height/(2*Math.tan(fov*Math.PI/360)),orthoScale=height/orthoHeight;
+ const light=unit(requireVec(config.light??[-1,2,-1],'direction to light'),'light');
+ const ambient=config.ambient??0.35;
+ if(!finite(ambient)||ambient<0||ambient>1)fail('ambient must be 0..1');
+ const camera=p=>{const q=sub(requireVec(p,'world point'),eye);return [dot(q,right),dot(q,vertical),dot(q,forward)]};
+ function screen(p){
+  const k=mode==='perspective'?focal/p[2]:orthoScale;
+  const x=width/2+p[0]*k,y=height/2-p[1]*k;
+  if(!finite(x)||!finite(y))fail('nonfinite projected point');
+  return {x,y,depth:p[2],scale:k};
+ }
+ function project(p){const q=camera(p);return q[2]<near?null:screen(q)}
+ function clip(points){
+  const out=[];
+  for(let i=0;i<points.length;i++){
+   const a=points[i],b=points[(i+1)%points.length],ai=a[2]>=near,bi=b[2]>=near;
+   if(ai)out.push(a.slice());
+   if(ai!==bi){
+    const t=(near-a[2])/(b[2]-a[2]);
+    if(t>0&&t<1)out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,near]);
+   }
+  }
+  return out;
+ }
+ function polygon(points,{cull=false}={}){
+  if(!Array.isArray(points)||points.length<3||points.length>64||typeof cull!=='boolean')fail('invalid face');
+  const ps=points.map(p=>requireVec(p,'face vertex')),origin=ps[0];
+  const extent=Math.max(...ps.map(p=>length(sub(p,origin))));
+  let n=[0,0,0];for(let i=1;i<ps.length-1;i++)n=add(n,cross(sub(ps[i],origin),sub(ps[i+1],origin)));
+  const normal=unit(n,'face normal');
+  if(ps.some(p=>Math.abs(dot(normal,sub(p,origin)))>Math.max(1e-8,extent*1e-7)))fail('nonplanar face');
+  // Convex ordered surfaces only: every other point must be inside each edge.
+  for(let i=0;i<ps.length;i++){
+   const a=ps[i],edge=sub(ps[(i+1)%ps.length],a);
+   if(length(edge)<1e-9||ps.some(p=>dot(cross(edge,sub(p,a)),normal)<-Math.max(1e-8,extent*extent*1e-8)))fail('nonconvex or degenerate face');
+  }
+  const front=dot(normal,mode==='perspective'?sub(eye,origin):mul(forward,-1))>0;
+  if(cull&&!front)return null;
+  const projected=clip(ps.map(camera)).map(screen);
+  if(projected.length<3)return null;
+  const area=projected.reduce((sum,p,i)=>{const q=projected[(i+1)%projected.length];return sum+p.x*q.y-q.x*p.y},0);
+  if(Math.abs(area)<1e-8)return null;
+  const depths=projected.map(p=>p.depth),xs=projected.map(p=>p.x),ys=projected.map(p=>p.y);
+  return {points:projected.map(p=>[p.x,p.y]),front,normal,shade:ambient+(1-ambient)*Math.max(0,Math.min(1,dot(normal,light))),depth:depths.reduce((a,x)=>a+x,0)/depths.length,nearDepth:Math.min(...depths),farDepth:Math.max(...depths),bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+ }
+ function orderFaces(faces){
+  if(!Array.isArray(faces)||faces.length>256)fail('invalid face collection');
+  const ids=new Set(),rows=[];
+  for(const f of faces){
+   if(!f||typeof f.id!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(f.id)||ids.has(f.id))fail('invalid or duplicate face id');
+   ids.add(f.id);
+   const p=polygon(f.points,{cull:f.cull??false});
+   if(p)rows.push({id:f.id,...p});
+  }
+  rows.sort((a,b)=>b.depth-a.depth||(a.id<b.id?-1:a.id>b.id?1:0));
+  const ambiguous=[];
+  for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
+   const a=rows[i],b=rows[j],x=a.bounds,y=b.bounds;
+   if(x[0]<y[2]&&y[0]<x[2]&&x[1]<y[3]&&y[1]<x[3]&&a.nearDepth<=b.farDepth+1e-8&&b.nearDepth<=a.farDepth+1e-8)ambiguous.push([a.id,b.id]);
+  }
+  return {faces:rows,ambiguous,limitation:'Average-depth painter order; overlapping depth ranges require authored occlusion or a native depth-buffer renderer.'};
+ }
+ function shadow(point,plane={point:[0,0,0],normal:[0,1,0]}){
+  const p=requireVec(point,'shadow point'),o=requireVec(plane.point,'plane point'),n=unit(requireVec(plane.normal,'plane normal'),'plane normal');
+  const ray=mul(light,-1),d=dot(ray,n);
+  if(Math.abs(d)<1e-9)return null;
+  const t=dot(sub(o,p),n)/d;
+  if(t< -1e-9)return null;
+  const result=add(p,mul(ray,Math.max(0,t)));
+  if(!result.every(finite))fail('nonfinite shadow intersection');
+  return result;
+ }
+ return {project,polygon,orderFaces,shadow};
+}
