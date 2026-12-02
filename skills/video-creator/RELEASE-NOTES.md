@@ -1,5 +1,11 @@
 # Release notes
 
+## 3.0.0-rc.3 — subject-neutral production candidate
+
+Consolidated release candidate: measured narration beats and pauses, current-project cast/pose-sheet admission, exact source snapshot excerpts, pinned native assemblies and storyboard inspection. Adds authored planar reach/contact/return and transactional beat coverage with exact action and timing checks. Existing audio and scene helpers remain bounded; no external models, paid APIs or new runtime dependencies.
+
+Historical scene-quality branch commits are retained as a second parent. The subject-neutral tree intentionally supersedes the older bundled character generators rather than restoring them; current-project authored artwork remains mandatory. This release is experimental: native end-to-end production, shared articulated drawing, further actions, automatic ambience/Foley mixing, 8 GB profiling and independent artistic acceptance remain unverified.
+
 ## Adaptive Hybrid — adaptive-hybrid.5
 
 End-to-end production-contract review: exact requested task, no preview-as-final, no cosmetic approval of defects. New v3 ledgers require per-narration/pause-window review coverage in addition to motion audit and shot review, bound to the current preview. Production revisions preserve mandatory gating. Prior v1/v2 artifacts are not migrated. Choreography regression tests are included in the runner. Focused speech/motion/choreography assertions passed against fetched JavaScript; full native integration, installation and artistic acceptance remain unverified. No new dependencies.

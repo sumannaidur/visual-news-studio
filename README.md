@@ -1,10 +1,12 @@
 # Visual News Studio — Video Creator skill
 
-Current development candidate: `3.0.0-rc.2-adaptive-hybrid.5` on `main`.
+Current prerelease candidate: `3.0.0-rc.3` on `main`.
 
 Turn a topic into a complete original, sourced, narrated and animated MP4 with free local tools. The skill includes nine native styles, experimental multi-style dispatch on one narration timeline, original scene and character construction, speech-timed choreography, optional authenticated documentary evidence, local narration and audio mixing.
 
 **Start here:** [SKILL.md](skills/video-creator/SKILL.md). The [reference index](skills/video-creator/references/reference-index.md) distinguishes current production instructions from historical experiments. The [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md) contain capability history and limitations.
+
+Installable release candidate, not production-qualified. See the [release page](https://github.com/sumannaidur/visual-news-studio/releases) for published versions and the release notes for limitations.
 
 ## Current quality contract
 
