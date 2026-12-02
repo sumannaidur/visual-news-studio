@@ -9,7 +9,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Channel news discovery and editorial identity | [Visual News](visual-news.md) |
 | Research/script | [research](research.md), [narrative](narrative.md) |
 | Narration | [narration](narration.md), one locale below, [captions](captions.md) |
-| Project-authored Paper motion | [Motion contract](parametric-construction.md) |
+| Project-authored articulated motion | [Motion contract](parametric-construction.md) |
 | Rendered project cast inspection | [Pose sheets](pose-sheet.md) |
 | Candidate production integration | [Measured beats, cast and evidence](subject-neutral-production.md) |
 | Speech-clock choreography and shared state | [Speech choreography](speech-choreography.md) |
@@ -36,7 +36,7 @@ Only read the references necessary for the current task/stage. The controlling p
 - [documentary](styles/documentary.md)
 - [3d-explainer](styles/3d-explainer.md)
 
-Read the style's original construction procedure and the native API sections required by the current topic, not the entire legacy example history. Paper and Tech have prior technical full-production evidence (not approved artistic quality); the other seven have developmental keyframes/short previews. 3D is native WebGL with limited meshes/CPU resources; it is not supported by the current subject-neutral production gate. Its backend remains available for legacy/explicit diagnostic work. No verified generalized human animation. Documentary uses current-project original illustrative reconstruction or verified rights-cleared authentic evidence stills. No imported footage or stock filler. No claim of equal quality across styles.
+Read the style's original construction procedure and the native API sections required by the current topic, not the entire legacy example history. Paper and Tech have prior technical full-production evidence (not approved artistic quality); the other seven have developmental keyframes/short previews. 3D is native WebGL with limited meshes/CPU resources; it is not supported by the current subject-neutral production gate. Its backend remains available for legacy/explicit diagnostic work. Paper and Tech have shared-performance browser demonstrations; generalized human animation is not qualified. Documentary uses current-project original illustrative reconstruction or verified rights-cleared authentic evidence stills. No imported footage or stock filler. No claim of equal quality across styles.
 
 ## Choose one locale
 

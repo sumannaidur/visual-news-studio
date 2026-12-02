@@ -14,9 +14,9 @@
 | Area | Current scope |
 | --- | --- |
 | Visuals | Nine native backends, eight admitted by the subject-neutral gate; Adaptive Hybrid dispatches multiple native groups. Actual production execution still requires qualification. |
-| Human motion | Paper project-owned planar rigs with walk, reach, transfer and conversation. No shared articulated drawing, general physics solver, arbitrary-view realism or guaranteed lip-sync. |
+| Human motion | Project-owned planar rigs with walk, reach, transfer and conversation; bounded shared performance in Paper and the shared SVG shot core, with Paper/Tech browser demonstrations. No general physics solver, arbitrary-view realism or guaranteed lip-sync. |
 | Narration | Local Kokoro (Hindi) or Mithi (five supported locale routes); requires configured runtime. Verify actual speech/timing. |
-| Sound | Explicit material/contact events and existing local mixer; automated ambience/Foley layout is not qualified. |
+| Sound | Explicit material/contact events, bounded projected ambience/Foley layout and local mixer; automatic sound direction and full production audio quality are not qualified. |
 | Evidence | Project-owned original illustrations or traceable rights-cleared authentic stills; exact source snapshot excerpts are checked, not factual entailment. |
 | Delivery | Pinned preflight, preview, storyboard, rendering and QA; no claim of independent artistic acceptance or 8 GB performance. |
 

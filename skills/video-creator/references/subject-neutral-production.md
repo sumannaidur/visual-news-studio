@@ -1,6 +1,6 @@
 # Subject-neutral production candidate
 
-Initialize new candidate projects with --production --subject-neutral. Existing projects retain their pinned policy. A subject-neutral revision retains this contract. The gate verifies measured beat coverage, current source bytes, cast sheets and exact source excerpts before preflight/preview; 3D beat integration remains unsupported. Hybrid native groups must use full-bleed and a consistent theme; Visual News is optional. Backend availability reported by doctor does not qualify an end-to-end production. Shared articulated drawing remains deferred pending the visual checkpoint.
+Initialize new candidate projects with --production --subject-neutral. Existing projects retain their pinned policy. A subject-neutral revision retains this contract. The gate verifies measured beat coverage, current source bytes, cast sheets and exact source excerpts before preflight/preview; 3D beat integration remains unsupported. Hybrid native groups must use full-bleed and a consistent theme; Visual News is optional. Backend availability reported by doctor does not qualify an end-to-end production. Paper and the shared SVG shot core expose bounded shared articulated drawing; Paper/Tech browser demonstrations are not full production qualification.
 
 plan/beats.json: schema video-creator.beats, version 1; cast map of ids to {kind,module,export,sha256,sheet,inspection}. Module is under visual/cast, sheet is evidence.json, inspection is the path to a project-local JSON document {status:"declared-inspected",method:"agent-image-view"|"human-image-view",sheetSha256,sourceSha256,defects:[],cases:[case ids]}. Record only after actual inspection and repair. Hashes and declarations do not prove perception.
 
@@ -12,7 +12,7 @@ research/claims.json: schema video-creator.claims version 1, claims [{id,text,st
 
 Run existing full preflight and lower-scale complete preview, then preview-storyboard.py. Candidate final review pins storyboard {path,sha256,verdicts:[{window:1-based,verdict:"pass"} ...]}. Inspect actual decoded pages; defects require source repair and new render. Method storyboard-frames if sampled sheets viewed, continuous-playback only if actually performed. Existing v3 motion/speech/shot/join checks retained. These are declared observations, not artistic approval. Human publication approval remains separate.
 
-Not yet qualified: native end-to-end execution, shared articulated drawing, further expanded verbs (carrying while walking, seated transitions), automated sound layout, blind critic, calibrated pixel thresholds, 8 GB resource measurements and human visual comparison. Stop honestly when blocked.
+Not yet qualified: broad native end-to-end execution, general articulated acting and physical interactions beyond bounded demonstrations, automatic sound direction, blind critic, calibrated pixel thresholds, 8 GB resource measurements and human visual comparison. Stop honestly when blocked.
 
 New projects also record style_review_policy: audience-v1. The creative-plan validator requires declared per-shot style alternatives and the selected reason. Existing pinned projects are not retroactively blocked; use the current guide to revise their plan if desired. PNG pose-sheet snapshots are retained under bounded project-scoped admission, not treated as source code.
 
