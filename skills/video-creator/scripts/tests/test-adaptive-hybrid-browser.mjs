@@ -1,6 +1,6 @@
 // Native smoke test: three actual backends on a shared clock. Synthetic shapes only.
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
@@ -26,12 +26,30 @@ try{
  const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:6000,label:'Synthetic geometry only.'}]};
  const plan={style:'adaptive-hybrid',duration:6,shots,cues:{}};
  session=await backend.open({width:540,height:960,locale:'en-IN'});
- const installed=await session.install({timeline,topicSource:manifest,plan,presentation:'full-bleed',captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
+ const options={timeline,topicSource:manifest,plan,presentation:'full-bleed',captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}};
+ await assert.rejects(session.capture({format:'png',scale:1}),/install before seeking or capturing/);
+ const installed=await session.install(options);
  assert.deepEqual(installed.shots.map(s=>s.style),styles);assert.equal(installed.duration,6);
  const capture=async(t,id)=>{const state=await session.seek(t);assert.equal(state.shot,id);assert.equal(state.transition,null);assert.deepEqual(state.outside,[]);return session.capture({format:'png',scale:1});};
  const a=await capture(1,'shot-0'),b=await capture(2,'shot-1'),c=await capture(4,'shot-2');
  assert.notDeepEqual(a,b);assert.notDeepEqual(b,c);
  assert.deepEqual(await capture(1,'shot-0'),a);
  for(const [t,id] of [[.2,'shot-0'],[3,'shot-1'],[5,'shot-2']]){const r=await session.inspect(t);assert.equal(r.shot,id);assert.deepEqual(r.findings,[]);}
- console.log('Three native styles on one absolute timeline: passed');
+ // A failed style activation must never be returned as an installed renderer.
+ await session.seek(1);
+ const changed=join(project,groups[1].topic);
+ const bytes=await readFile(changed);
+ await writeFile(changed,Buffer.concat([bytes,Buffer.from('\n// changed after validation')]));
+ await assert.rejects(session.seek(2),/topic changed after validation/);
+ await writeFile(changed,bytes);
+ await assert.rejects(session.seek(2),/session closed/);
+ await assert.rejects(session.capture({format:'png',scale:1}),/session closed/);
+ await session.close();
+ await session.close();
+ // A failed first install also closes the already opened browser and blocks reuse.
+ session=await backend.open({width:540,height:960,locale:'en-IN'});
+ await assert.rejects(session.install({...options,topicSource:manifest+' '}),/hybrid manifest changed/);
+ await assert.rejects(session.install(options),/session closed/);
+ await assert.rejects(session.inspect(1),/session closed/);
+ console.log('Three native styles on one absolute timeline; failed switches and installation cannot reuse stale sessions: passed');
 }finally{if(session)await session.close();await rm(project,{recursive:true,force:true});}

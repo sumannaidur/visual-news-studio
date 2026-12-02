@@ -63,14 +63,27 @@ export async function prepareHybrid(args){
   return {...backend,sources:[...new Set(sources)],plans:['video-creator.render-plan/1'],captions:['video-creator.captions/1'],
     settings:{deviceScaleFactor:1,hybrid:'absolute-clock-cut-v1'},preflight:{checks},hasFlatScience:prepared.some(g=>g.style==='flat-science'),
     async open(openArgs){
-      let active=0,session=await prepared[0].b.open(openArgs),version=session.version,groups=[],installArgs=null,results=[],closed=false,installed=false,description=null;
+      let active=0,session=await prepared[0].b.open(openArgs),version=session.version,groups=[],installArgs=null,results=[],closed=false,installed=false,ready=false,description=null;
       const cueIds=new Set();
-      async function close(){if(session){const s=session;session=null;await s.close();}}
+      async function close(){
+        installed=false;
+        if(session){const s=session;session=null;await s.close();}
+      }
+      async function abort(error){
+        closed=true;ready=false;
+        try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],'Adaptive Hybrid: operation and cleanup failed');}
+        throw error;
+      }
+      function requireReady(){
+        if(closed)fail('session closed');
+        if(!ready||!session||!installed)fail('install before seeking or capturing');
+        return session;
+      }
       async function activate(i){
         if(closed)fail('session closed');
         if(session&&active===i&&installed)return session;
+        try{
         if(session&&(active!==i||installed))await close();
-        active=i;
         const g=groups[i];
         if(!session)session=await g.b.open(openArgs);
         if(session.version!==version)fail('native browser versions differ');
@@ -84,14 +97,19 @@ export async function prepareHybrid(args){
         if(JSON.stringify(out.shots.map(s=>[s.id,s.start,s.end]))!==JSON.stringify(g.planShots.map(s=>[s.id,s.start.seconds,s.end.seconds])))fail('native group timing differs from plan');
         checkCueUse(plan,out.planCuesUsed);
         if(results[i]&&JSON.stringify(out.shots)!==JSON.stringify(results[i].shots))fail('native reinstall timing changed');
-        results[i]=out;installed=true;
-        if(!i)description=await session.describe();
+        const nextDescription=!i?await session.describe():null;
+        results[i]=out;
+        if(!i)description=nextDescription;
+        active=i;installed=true;
         return session;
+        }catch(error){return abort(error);}
       }
-      const route=async t=>{if(!installArgs)fail('install before seeking');return activate(groupAt(groups,t));};
-      return {version,close:async()=>{closed=true;await close();},
+      const route=async t=>{requireReady();return activate(groupAt(groups,t));};
+      return {version,close:async()=>{closed=true;ready=false;await close();},
         async install(a){
+          if(closed)fail('session closed');
           if(installArgs)fail('one install per composite session');
+          try{
           if(hash(Buffer.from(a.topicSource,'utf8'))!==hash(raw))fail('hybrid manifest changed after validation');
           installArgs=a;validateGroups(doc,a.plan);
           if(a.presentation!=='full-bleed'||!a.captions)fail('hybrid requires resolved full-bleed configuration and explicit caption contract');
@@ -120,19 +138,21 @@ export async function prepareHybrid(args){
           keys.sort((a,b)=>a[1]-b[1]);if(new Set(keys.map(k=>k[0])).size!==keys.length)fail('duplicate hybrid keyframe name');
           const first=results[0],last=groups.at(-1);
           await activate(0);
+          ready=true;
           return {duration:a.plan.duration,shots:results.flatMap((r,i)=>r.shots.map(s=>({...s,style:groups[i].style}))),captions:first.captions,phrases:first.phrases,cues:allCues,
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
             sceneRuntime:{groups:results.map(r=>r.sceneRuntime??null)},
             ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
             beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:results.flatMap(r=>r.sceneSoundEvents??[]),presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
+          }catch(error){if(closed)throw error;return abort(error);}
         },
-        describe:async()=>description,
+        describe:async()=>{requireReady();return description;},
         async seek(t){const s=await route(t),v=await s.seek(t);return {...v,opacity:{...Object.fromEntries([...cueIds].map(id=>[id,0])),...v.opacity}};},
         async inspect(t){return (await route(t)).inspect(t);},
         async measureAction(t,ids){const s=await route(t);if(typeof s.measureAction!=='function')fail('action measurement only on Flat Science');return s.measureAction(t,ids);},
-        async inspectDom(w,h){return session.inspectDom(w,h);},
-        async inspectComposition(spec){return session.inspectComposition(spec);},
-        async capture(spec){return session.capture(spec);}
+        async inspectDom(w,h){return requireReady().inspectDom(w,h);},
+        async inspectComposition(spec){return requireReady().inspectComposition(spec);},
+        async capture(spec){return requireReady().capture(spec);}
       };
     }
   };
