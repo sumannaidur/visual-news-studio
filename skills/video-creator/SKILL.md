@@ -1,17 +1,17 @@
 ---
 name: video-creator
-description: Discover and explain timely news or create a sourced, narrated, topic-specific animated explainer video (nine visual styles, framed or full-bleed) from a topic, documents or research, using only free local tools. Use when the user asks to make, plan, resume, validate or revise an explainer video. Not for editing existing footage, slideshows from fixed templates, or paid/cloud video services.
+description: Discover undercovered explanatory angles and maintain a local channel topic queue, explain timely news or create a sourced, narrated, topic-specific animated explainer video (nine visual styles, framed or full-bleed) from a topic, documents or research, using only free local tools. Use when the user asks to make, plan, resume, validate or revise an explainer video. Not for editing existing footage, slideshows from fixed templates, or paid/cloud video services.
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.5-dev
+  version: 3.0.0-rc.6-dev
   status: V3 subject-neutral development candidate; nine native backends plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
 
 # Video Creator
 
-Create a complete original narrated animated explainer from a topic. A supplied topic defaults to an explainer; Visual News is opt-in for explicit news/channel/discovery requests. Choose visual styles, voices, camera, evidence and sound from content and available local tools. Optimize for truthful curiosity, audience comprehension and sustained attention, not sensationalism. Read [audience and publishing](references/audience-publishing.md) for every new film; a configured local channel profile enables its branded publication package unless explicitly declined. Do not ask for routine artistic decisions.
+Create a complete original narrated animated explainer from a topic. A supplied topic defaults to an explainer; A bare invocation or discovery request uses [discovery and editorial queue](references/discovery.md) for evergreen and timely topics; Visual News applies only to explicit current-news requests. Choose visual styles, voices, camera, evidence and sound from content and available local tools. Optimize for truthful curiosity, audience comprehension and sustained attention, not sensationalism. Read [audience and publishing](references/audience-publishing.md) for every new film; a configured local channel profile enables its branded publication package unless explicitly declined. Do not ask for routine artistic decisions.
 
 ## Non-negotiable
 
@@ -22,7 +22,9 @@ Create a complete original narrated animated explainer from a topic. A supplied 
 
 ## Start or resume
 
-Run doctor.py with actual runtime settings and preferences.py resolve --check. Explicit request > saved preferences > defaults. Choose supported locale, voice, duration and presentation; if style is auto, defer the choice until the scene-by-scene visual treatment review after research/script. Do not reconfigure to a single backend just because the topic contains numbers. use the subject-neutral-compatible auto choices in the capability report, not the general backend list. 3D is diagnostic/legacy only under the current contract. record invocation, capabilities and config. Initialize with `python scripts/project.py init --root <projects> --topic <topic> --config <config.json> --capabilities <capabilities.json> --production --subject-neutral`. Existing projects retain pinned policy. Use project.py next and verify artifacts. Candidate native paths are not all qualified; report unsupported capability instead of silently bypassing. See [production contract](references/subject-neutral-production.md), [projects](references/projects.md), [resources](references/resources.md), [preferences](references/preferences.md), [capabilities](references/capabilities.md).
+For channel work, read the discovery guide and run scripts/discovery.py list before topic selection. Respect explicit topics; compare with local history, resume active work, refresh stale candidates or research and reserve the strongest verified candidate. Use actual host web searches and audience evidence; never assert global uniqueness or reach. Link the real subject-neutral project, preserve the selected discovery evidence in research outputs, and record created only after passing canonical QA. Record publication only on an explicit owner report with actual post URL. The persistent SQLite store lives outside the skill and is not a background service.
+
+Run doctor.py with actual runtime settings and preferences.py resolve --check. Explicit request > saved preferences > defaults. Choose supported locale, voice, duration and presentation; if style is auto, defer the choice until the scene-by-scene visual treatment review after research/script. Do not reconfigure to a single backend just because the topic contains numbers. Use the subject-neutral-compatible auto choices in the capability report, not the general backend list. 3D is diagnostic/legacy only under the current contract. Record invocation, capabilities and config. Initialize with `python scripts/project.py init --root <projects> --topic <topic> --config <config.json> --capabilities <capabilities.json> --production --subject-neutral`. Existing projects retain pinned policy. Use project.py next and verify artifacts. Candidate native paths are not all qualified; report unsupported capability instead of silently bypassing. See [production contract](references/subject-neutral-production.md), [projects](references/projects.md), [resources](references/resources.md), [preferences](references/preferences.md), [capabilities](references/capabilities.md).
 
 ## Seven stages
 

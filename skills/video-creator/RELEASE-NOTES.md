@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.6-dev — persistent editorial queue (unreleased)
+
+Host-led evidence-backed discovery for evergreen and timely angles, multilingual identity and approximate duplicate checks, audience and platform positioning, SQLite queue with atomic reservation and QA-pinned completion, owner-reported publication history. Search remains a host capability; no autonomous network crawler, scheduler, upload or measured retention claim.
+
 ## 3.0.0-rc.5-dev — audience and channel publication (unreleased)
 
 Per-shot style comparison in newly initialized subject-neutral plans, bounded pose-sheet PNG snapshot support, an audience-first editorial guide and opt-in local channel publication derivatives with checked media, cover frame and native platform copy. No promise of views; full native end-to-end and artistic verification remain open. Existing projects and published rc.3 are preserved.

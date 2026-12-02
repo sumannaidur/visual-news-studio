@@ -1,0 +1,112 @@
+import argparse
+from datetime import timedelta
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import discovery as d
+
+
+def candidate():
+    ts=d.stamp()
+    return dict(schema="video-creator.discovery-candidate",version=1,concept_key="fixture-mechanism",question="Why does this synthetic fixture move?",aliases=["Synthetic fixture motion explained"],angle="Fixture",category="testing",hook="Fixture",payoff="Fixture",visual_plan="Fixture",limitations="Synthetic only",kind="evergreen",checked_at=ts,
+        sources=[dict(url="https://example.org/report",title="Primary fixture",finding="Test",publisher="A",role="primary",accessed_at=ts),dict(url="https://example.com/report",title="Independent fixture",finding="Test",publisher="B",role="independent",accessed_at=ts)],
+        coverage_checks=[dict(platform=p,query=f"fixture {n}",language="en",status="checked",checked_at=ts,observation="Synthetic test only",results=[]) for p in ("web","youtube") for n in (1,2)],
+        audience=dict(segment="Test viewers",geography="Test",locale="en-IN",need="Test",rationale="Test",distribution_strategy="Test",signals=[dict(url="https://example.org/question",observation="Synthetic only",accessed_at=ts)],platforms={p:dict(format="vertical",positioning="Test",discovery_terms="Test") for p in ("youtube","instagram")}),
+        assessment={k:dict(value=4,reason="Fixture only") for k in d.WEIGHTS})
+
+
+class QueueTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name).resolve()
+        self.db=d.connect(self.root/"queue.sqlite3")
+        self.addCleanup(self.db.close)
+
+    def cmd(self,op,**kw):
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            r=d.command(self.db,argparse.Namespace(command=op,**kw))
+            self.db.commit()
+            return r
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def add(self,c):
+        path=self.root/"candidate.json"
+        path.write_text(json.dumps(c),encoding="utf-8")
+        return self.cmd("add",file=path)
+
+    def test_queue_duplicate_and_reservation(self):
+        c=candidate()
+        r=self.add(c)
+        self.assertTrue(r["accepted"])
+        self.assertEqual(r["priority"],80)
+        c["concept_key"]="other-key"
+        self.assertFalse(self.add(c)["accepted"])
+        self.assertEqual(self.cmd("reserve")["topic"]["id"],r["id"])
+        self.assertEqual(self.cmd("reserve")["action"],"resume-existing")
+        self.cmd("block",id=r["id"],reason="test blocker")
+        self.assertEqual(self.cmd("next")["action"],"discover")
+        self.cmd("retry",id=r["id"])
+        self.assertEqual(self.cmd("next")["topic"]["id"],r["id"])
+
+    def test_reject_unverified_search_and_stale(self):
+        c=candidate()
+        c["coverage_checks"][3]["status"]="unavailable"
+        with self.assertRaises(ValueError): self.add(c)
+        c=candidate()
+        c["checked_at"]=(d.now()-timedelta(days=15)).isoformat()
+        with self.assertRaises(ValueError): self.add(c)
+
+    def test_owner_history_publication_and_accounts(self):
+        c=candidate()
+        path=self.root/"old.json"
+        path.write_text(json.dumps(c),encoding="utf-8")
+        r=self.cmd("import-history",file=path)
+        self.assertEqual(r["status"],"created")
+        self.assertFalse(self.add(c)["accepted"])
+        self.cmd("configure",youtube="https://www.youtube.com/@fixture",instagram=None)
+        with self.assertRaises(ValueError):
+            self.cmd("published",id=r["id"],platform="youtube",url="https://www.youtube.com/@fixture",confirm_owner_report=True)
+        with self.assertRaises(ValueError):
+            self.cmd("published",id=r["id"],platform="youtube",url="https://www.youtube.com/watch?v=test",confirm_owner_report=False)
+        self.cmd("published",id=r["id"],platform="youtube",url="https://www.youtube.com/watch?v=test",confirm_owner_report=True)
+        result=self.cmd("list")
+        self.assertEqual(result["published"][0]["proof"]["origin"],"owner-declared")
+        self.assertEqual(len(result["published"][0]["publications"]),1)
+        self.assertEqual(result["accounts"]["youtube"],"https://www.youtube.com/@fixture")
+
+    def test_project_proof_refuses_incomplete_then_accepts_pins(self):
+        c=candidate()
+        id=self.add(c)["id"]
+        self.cmd("reserve")
+        root=self.root/"project"
+        root.mkdir()
+        topic=root/"topic.txt";topic.write_text(c["question"],encoding="utf-8")
+        ledger=dict(schema="video-creator.project",version=1,id="fixture",scene_contract="subject-neutral-v1",topic=dict(path="topic.txt",sha256=d.digest(topic)),stages={s:dict(state="pending",outputs=[]) for s in d.STAGES})
+        pj=root/"project.json"
+        pj.write_text(json.dumps(ledger),encoding="utf-8")
+        self.cmd("link",id=id,project=root)
+        with self.assertRaises(ValueError): self.cmd("created",id=id)
+        for s in ledger["stages"].values():s["state"]="completed"
+        video=root/"video.mp4";video.write_bytes(b"fixture pin only, not media")
+        qa=root/"qa.json";qa.write_text(json.dumps(dict(schema="video-creator.qa-report",passed=True,project="fixture",deliverables=dict(video="video.mp4"))),encoding="utf-8")
+        ledger["stages"]["sound"]["outputs"]=[dict(path="video.mp4",sha256=d.digest(video))]
+        ledger["stages"]["review-delivery"]["validation"]=dict(evidence="qa.json",evidence_sha256=d.digest(qa))
+        pj.write_text(json.dumps(ledger),encoding="utf-8")
+        video.write_bytes(b"changed")
+        with self.assertRaises(ValueError): self.cmd("created",id=id)
+        video.write_bytes(b"fixture pin only, not media")
+        r=self.cmd("created",id=id)
+        self.assertEqual(r["status"],"created")
+        self.assertEqual(r["proof"]["origin"],"canonical-qa-pinned")
+
+
+if __name__=="__main__":
+    unittest.main(verbosity=2)

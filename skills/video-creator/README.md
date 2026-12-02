@@ -1,4 +1,4 @@
-# Video Creator 3.0.0-rc.5-dev
+# Video Creator 3.0.0-rc.6-dev
 
 **Status: development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 
@@ -27,3 +27,7 @@ Python 3.10+, Node 22+, FFmpeg/FFprobe, Chromium, fonts and local voice runtime.
 ## Audience and channel publication
 
 Per-shot style comparison for auto plans, truthful curiosity and payoff, optional owner-profile watermark, separate checked branded MP4 and platform-specific metadata package. See [audience and publishing](references/audience-publishing.md). No guaranteed reach or automatic publication.
+
+## Topic discovery
+
+Use [discovery and editorial queue](references/discovery.md) for host-led public research, evidence-based audience hypotheses, persistent ranked upcoming topics, duplicate checks and completed/published history. No internet-wide uniqueness or audience reach guarantee.
