@@ -53,9 +53,12 @@ The list is grouped into next, active, blocked, created, published, stale and ac
     python scripts/discovery.py retry TOPIC_ID
     python scripts/discovery.py created TOPIC_ID
 
-Link requires a real project ledger and matching pinned topic. Created requires all seven stages complete, passing canonical QA and current output hashes. A blocked or partial render is not a completed video. Retry linked work rather than discard it. The generated publication package remains separately reviewed; human approval is not granted by the queue. For an explicit topic that did not go through discovery, use owner-approved history import after creation or publication; never claim an incomplete test was created.
+Link requires a real project ledger and matching pinned topic. Created requires all seven stages complete, passing canonical QA and current output hashes. A blocked or partial render is not a completed video. Retry linked work rather than discard it. The generated publication package remains separately reviewed; human approval is not granted by the queue. For an explicit topic, write an identity JSON with concept_key, question and optional aliases. Run check before initializing; if no duplicate, track the actual project after initialization. It uses the same created gate without inventing discovery evidence. If check finds an already queued candidate, reserve that candidate only if it is the selected next topic, or ask the owner about the existing record; do not duplicate it. Never claim an incomplete test was created.
 
-    python scripts/discovery.py import-history HISTORY.json
+    python scripts/discovery.py check IDENTITY.json
+    python scripts/discovery.py track IDENTITY.json PROJECT
+
+    python scripts/discovery.py import-history HISTORY.json --confirm-owner-report
     python scripts/discovery.py published TOPIC_ID youtube ACTUAL_VIDEO_URL --confirm-owner-report
     python scripts/discovery.py published TOPIC_ID instagram ACTUAL_REEL_URL --confirm-owner-report
 

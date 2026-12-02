@@ -68,7 +68,8 @@ class QueueTests(unittest.TestCase):
         c=candidate()
         path=self.root/"old.json"
         path.write_text(json.dumps(c),encoding="utf-8")
-        r=self.cmd("import-history",file=path)
+        with self.assertRaises(ValueError): self.cmd("import-history",file=path,confirm_owner_report=False)
+        r=self.cmd("import-history",file=path,confirm_owner_report=True)
         self.assertEqual(r["status"],"created")
         self.assertFalse(self.add(c)["accepted"])
         self.cmd("configure",youtube="https://www.youtube.com/@fixture",instagram=None)
@@ -81,6 +82,19 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(result["published"][0]["proof"]["origin"],"owner-declared")
         self.assertEqual(len(result["published"][0]["publications"]),1)
         self.assertEqual(result["accounts"]["youtube"],"https://www.youtube.com/@fixture")
+
+    def test_track_explicit_and_check_history(self):
+        c=candidate()
+        path=self.root/"explicit.json";path.write_text(json.dumps(c),encoding="utf-8")
+        self.assertTrue(self.cmd("check",file=path)["accepted"])
+        project=self.root/"manual";project.mkdir()
+        topic=project/"topic.txt";topic.write_text(c["question"],encoding="utf-8")
+        (project/"project.json").write_text(json.dumps(dict(schema="video-creator.project",version=1,id="explicit",scene_contract="subject-neutral-v1",topic=dict(path="topic.txt",sha256=d.digest(topic)),stages={s:dict(state="pending",outputs=[]) for s in d.STAGES})),encoding="utf-8")
+        r=self.cmd("track",file=path,project=project)
+        self.assertEqual(r["status"],"in-production")
+        self.assertFalse(self.cmd("check",file=path)["accepted"])
+        self.assertEqual(self.cmd("next")["action"],"resume-existing")
+        self.assertFalse(self.add(c)["accepted"])
 
     def test_project_proof_refuses_incomplete_then_accepts_pins(self):
         c=candidate()
@@ -99,6 +113,7 @@ class QueueTests(unittest.TestCase):
         qa=root/"qa.json";qa.write_text(json.dumps(dict(schema="video-creator.qa-report",passed=True,project="fixture",deliverables=dict(video="video.mp4"))),encoding="utf-8")
         ledger["stages"]["sound"]["outputs"]=[dict(path="video.mp4",sha256=d.digest(video))]
         ledger["stages"]["review-delivery"]["validation"]=dict(evidence="qa.json",evidence_sha256=d.digest(qa))
+        ledger["stages"]["review-delivery"]["outputs"]=[dict(path="qa.json",sha256=d.digest(qa))]
         pj.write_text(json.dumps(ledger),encoding="utf-8")
         video.write_bytes(b"changed")
         with self.assertRaises(ValueError): self.cmd("created",id=id)

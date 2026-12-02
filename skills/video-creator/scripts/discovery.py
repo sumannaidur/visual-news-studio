@@ -234,24 +234,35 @@ def full(db,r):
     return v
 
 
-def add(db,c,history=False):
-    if history:
-        c={k:c[k] for k in ("concept_key","question","aliases") if k in c}
-        c["concept_key"]=identity(c["concept_key"])
-        note(c.get("question"),"question")
-        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*",c["concept_key"]):
-            fail("invalid concept key")
-        if not isinstance(c.get("aliases",[]),list) or len(c.get("aliases",[]))>20:
-            fail("invalid aliases")
-        for a in c.get("aliases",[]): note(a,"alias",300)
-        c["priority"]=0
-        c["history_origin"]="owner-declared; not verified by project QA"
-    else:
-        c=validate_candidate(c)
+def explicit_identity(c):
+    c={k:c[k] for k in ("concept_key","question","aliases") if k in c}
+    c["concept_key"]=identity(c["concept_key"])
+    note(c.get("question"),"question")
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*",c["concept_key"]):
+        fail("invalid concept key")
+    if not isinstance(c.get("aliases",[]),list) or len(c.get("aliases",[]))>20:
+        fail("invalid aliases")
+    for a in c.get("aliases",[]): note(a,"alias",300)
+    return c
+
+
+def duplicate(db,c):
     for old in db.execute("SELECT * FROM topics"):
         why=similar(c,json.loads(old["candidate"]))
         if why:
             return {"accepted":False,"existing_id":old["id"],"status":old["status"],"reason":why}
+    return None
+
+
+def add(db,c,history=False):
+    if history:
+        c=explicit_identity(c)
+        c["priority"]=0
+        c["history_origin"]="owner-declared; not verified by project QA"
+    else:
+        c=validate_candidate(c)
+    overlap=duplicate(db,c)
+    if overlap: return overlap
     id=uuid.uuid4().hex[:16]
     status="created" if history else "queued"
     db.execute("INSERT INTO topics(id,concept,candidate,status,priority,added,updated,proof) VALUES(?,?,?,?,?,?,?,?)",
@@ -311,9 +322,10 @@ def proof_for(r):
             path=inside(root,o["path"])
             if digest(path)!=o["sha256"]: fail("stale output "+o["path"])
             outputs[o["path"]]=o["sha256"]
-    v=d["stages"]["review-delivery"]["validation"]
+    delivery=d["stages"]["review-delivery"]
+    v=delivery["validation"]
     p=inside(root,v["evidence"])
-    if digest(p)!=v["evidence_sha256"]: fail("QA evidence changed")
+    if digest(p)!=v["evidence_sha256"] or not any(o["path"]==v["evidence"] and o["sha256"]==v["evidence_sha256"] for o in delivery["outputs"]): fail("QA evidence changed or not pinned as delivery output")
     qa=doc(p)
     if qa.get("schema")!="video-creator.qa-report" or qa.get("passed") is not True or qa.get("project")!=d["id"]:
         fail("canonical QA not passed")
@@ -344,7 +356,25 @@ def command(db,a):
                 db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(k,channel_url(k,v)))
         return dict(db.execute("SELECT key,value FROM settings"))
     if op=="add": return add(db,doc(a.file))
-    if op=="import-history": return add(db,doc(a.file),True)
+    if op=="import-history":
+        if not a.confirm_owner_report: fail("explicit owner confirmation required for historical import")
+        return add(db,doc(a.file),True)
+    if op=="check":
+        return duplicate(db,explicit_identity(doc(a.file))) or {"accepted":True,"reason":"no local identity or high-overlap match; semantic review still needed"}
+    if op=="track":
+        c=explicit_identity(doc(a.file))
+        overlap=duplicate(db,c)
+        if overlap: return overlap
+        if db.execute("SELECT 1 FROM topics WHERE status IN ('reserved','in-production')").fetchone():
+            fail("resume or explicitly block the active project before tracking another")
+        root,d,q=load_project(a.project)
+        if norm(q)!=norm(c["question"]) or d.get("scene_contract")!="subject-neutral-v1":
+            fail("explicit project must match pinned question and subject-neutral contract")
+        c.update(priority=0,origin="explicit-topic; no discovery novelty claim")
+        id=uuid.uuid4().hex[:16]
+        db.execute("INSERT INTO topics(id,concept,candidate,status,priority,added,updated,project,project_id) VALUES(?,?,?,?,?,?,?,?,?)",(id,c["concept_key"],json.dumps(c,ensure_ascii=False),"in-production",0,stamp(),stamp(),str(root),d["id"]))
+        event(db,id,"track-explicit",c)
+        return {"accepted":True,"id":id,"status":"in-production"}
     if op=="list":
         rows=[full(db,r) for r in db.execute("SELECT * FROM topics ORDER BY priority DESC,added,id")]
         return {"accounts":dict(db.execute("SELECT key,value FROM settings")),"next":[full(db,r) for r in ranked(db)],"active":[r for r in rows if r["status"] in ACTIVE],"blocked":[r for r in rows if r["status"]=="blocked"],"created":[r for r in rows if r["status"]=="created"],"published":[r for r in rows if r["status"]=="published"],"stale":[r for r in rows if r["status"]=="queued" and timestamp_future(r["candidate"]["expires_at"])<=now()]}
@@ -407,8 +437,10 @@ def main():
     p.add_argument("--db",type=Path,default=default_db())
     sub=p.add_subparsers(dest="command",required=True)
     c=sub.add_parser("configure");c.add_argument("--youtube");c.add_argument("--instagram")
-    for op in ("add","import-history"):
+    for op in ("add","import-history","check","track"):
         c=sub.add_parser(op);c.add_argument("file",type=Path)
+        if op=="track":c.add_argument("project",type=Path)
+        if op=="import-history":c.add_argument("--confirm-owner-report",action="store_true")
     for op in ("list","next","reserve"):sub.add_parser(op)
     for op in ("refresh","link","block","retry","created","published"):
         c=sub.add_parser(op);c.add_argument("id")
