@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.10-dev — two-handed carrying (unreleased)
+
+Add executable Paper carrying motion using the existing gait, oriented hand IK, single persistent prop position, layered drawing and measured footsteps. Register carry in measured beat dispatch. No built-in subject art or new dependencies. Synthetic geometry and native browser demonstration tests are provided; artistic quality and full production still need evaluation.
+
 ## 3.0.0-rc.9-dev — state-driven authored contours (unreleased)
 
 Extend shared SVG world binding with bounded per-piece contour drawers driven by named persistent state properties. Private symbols preserve instance independence, and the runtime rejects unused contour state and wholly invisible sampled state effects. Bounded Chromium startup allowance increased from roughly ten to sixty seconds without weakening browser isolation. Browser regressions exercise actual geometry and captured frame differences. This enables original shape-changing artwork; it does not generate anatomy or simulate material physics.

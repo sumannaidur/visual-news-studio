@@ -238,3 +238,18 @@ if(process.argv.includes('--browser')){
   console.log('Native Paper performance benchmark capture and repeat seek passed');
  }finally{await ps.close();}
 }
+
+// Carrying: the authored prop follows both oriented grips during the real gait.
+const carryParams={actor,prop:P.boxProp({width:70,height:54,gripAngle:20}),origin:[260,522],distance:150,steps:4,facing:'camera',offset:[0,-35]};
+const carried=P.perform({shot:()=>({start:0,end:4})},{verb:'carry',shot:'carry',times:{start:0,end:4},params:carryParams});
+assert.equal(carried.events.length,4);
+assert.ok(carried.measurement.metrics.maxGripError<.01);
+assert.ok(Math.abs(carried.measurement.metrics.propDisplacement-150)<.01);
+for(let i=0;i<=120;i++){
+ const s=carried.at(i/30),k=actor.rig.evaluate(s.pose);
+ for(const c of s.contacts)assert.ok(Math.hypot(...k.anchor(c.side+'-hand','grip').map((v,j)=>v-c.target[j]))<.01);
+ for(const side of ['left','right'])assert.ok(Math.hypot(...k.anchor(side+'-foot','sole').map((v,j)=>v-s.feet[side].sole[j]))<.01);
+ assert.ok(!/NaN|Infinity/.test(carried.draw(i/30)));
+}
+assert.throws(()=>P.carry({...carryParams,offset:[0,-1000],start:0,end:4}).at(2),/unreachable carry grip/);
+console.log('Carrying: 121 poses, both grips, displacement and gait preserved.');

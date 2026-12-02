@@ -53,6 +53,23 @@ jobs:
           python -I tests/test_storyboard.py
           python -I tests/test_publication.py
           python -I tests/test_discovery.py
+      - name: Render actual character carrying demonstration
+        working-directory: skills/video-creator/scripts
+        run: |
+          node tests/test-carry-browser.mjs "$RUNNER_TEMP/vc-carry-frames"
+          mkdir -p "$RUNNER_TEMP/vc-carry-demo"
+          ffmpeg -v error -framerate 24 -i "$RUNNER_TEMP/vc-carry-frames/frame-%04d.png" -c:v libx264 -pix_fmt yuv420p -threads 2 "$RUNNER_TEMP/vc-carry-demo/carry.mp4"
+          ffprobe -v error -show_streams -of json "$RUNNER_TEMP/vc-carry-demo/carry.mp4" > "$RUNNER_TEMP/vc-carry-demo/media.json"
+          ffmpeg -v error -xerror -i "$RUNNER_TEMP/vc-carry-demo/carry.mp4" -f null -
+          cp "$RUNNER_TEMP/vc-carry-frames/frame-0000.png" "$RUNNER_TEMP/vc-carry-demo/start.png"
+          cp "$RUNNER_TEMP/vc-carry-frames/frame-0048.png" "$RUNNER_TEMP/vc-carry-demo/middle.png"
+          cp "$RUNNER_TEMP/vc-carry-frames/frame-0095.png" "$RUNNER_TEMP/vc-carry-demo/end.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carry-render-demonstration
+          path: ${{ runner.temp }}/vc-carry-demo
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate installer syntax
         shell: pwsh
         run: |

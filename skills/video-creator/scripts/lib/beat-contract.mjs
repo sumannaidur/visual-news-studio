@@ -20,7 +20,7 @@ export function resolveBeats(spec,timeline,shots){
   if(row.kind==='action'){
    if(!Array.isArray(row.actions)||!row.actions.length||row.actions.length>16)fail('missing actions');
    for(const x of row.actions){
-    if(!id(x?.id)||actions.has(x.id)||!['walk','transfer','conversation','reach','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action');
+    if(!id(x?.id)||actions.has(x.id)||!['walk','carry','transfer','conversation','reach','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action');
     actions.add(x.id);
     if(x.verb==='state'){if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!e||!x.subjects.includes(e.entity)))fail('state effects need named subjects')}
     else if(!p||!x.subjects.some(k=>cast[k].kind==='person'))fail('human action needs measured phrase and person');

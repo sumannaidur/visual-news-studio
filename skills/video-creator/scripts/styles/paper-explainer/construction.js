@@ -102,6 +102,38 @@
     }
     return {at,events,draw:t=>{const s=at(t);return actor.draw(s.pose,s.expression)}};
   };
+  // Carry an already-held object during an authored level-ground walk.
+  // Feet come from the existing deterministic gait; both oriented hand targets
+  // follow the same prop position, not separate hand animation tracks.
+  const carry=({actor,prop,offset=[0,-35],load=.3,...gaitParams}={})=>{
+    actorContract(actor,true);
+    if(!prop||typeof prop.draw!=='function'||!Number.isFinite(prop.width)||prop.width<=0||
+      !Number.isFinite(prop.height)||prop.height<=0||!Array.isArray(prop.grips)||prop.grips.length!==2||
+      prop.grips.some(g=>!Array.isArray(g)||g.length!==2||!g.every(Number.isFinite))||
+      !Number.isFinite(prop.gripAngle??0)||Math.abs(prop.gripAngle??0)>90||
+      !Array.isArray(offset)||offset.length!==2||!offset.every(Number.isFinite)||
+      !Number.isFinite(load)||load<0||load>1)fail('invalid carry prop or grip staging');
+    const gait=walk({actor,...gaitParams}),rig=actor.rig;
+    const at=t=>{
+      const state=gait.at(t);
+      let pose={...state.pose};
+      const root=rig.evaluate(pose).anchor('pelvis','centre');
+      const position=[root[0]+offset[0],root[1]+offset[1]];
+      if(position[1]+prop.height/2>gaitParams.origin[1])fail('carried object intersects ground');
+      const contacts=[];
+      for(const [i,side,sign] of [[0,'right',-1],[1,'left',1]]){
+        const g=prop.grips[i],target=[position[0]+g[0],position[1]+g[1]];
+        const hand=rig.contact(pose,{side,limb:'arm',target,angle:(prop.gripAngle??0)*sign,bend:sign});
+        if(!hand.reachable||hand.targetError>.01)fail('unreachable carry grip at '+t);
+        pose=hand.pose;contacts.push({side,target,actual:hand.endpoint,error:hand.targetError});
+      }
+      return {...state,pose,position,contacts,attached:true,expression:{...state.expression,grip:1,effort:.15+.55*load}};
+    };
+    return {at,events:gait.events.map(e=>({...e})),draw:t=>{
+      const s=at(t);
+      return actor.body(s.pose,s.expression)+prop.draw(s.position)+actor.hands(s.pose,s.expression);
+    }};
+  };
   // One-hand reach, hold and return. Preserve the authored standing or seated
   // base pose, including feet and support; change only the selected arm.
   const reach=({actor,basePose,side,target,angle,bend=side==='left'?1:-1,times}={})=>{
@@ -194,11 +226,13 @@
       }
       if(m.displacement<=.01||m.liftHeight<=.01||!m.attachedSamples||m.maxGripError>.01||
         dist(initial.position,params.from)>.01||dist(final.position,params.to)>.01)fail('transfer state measurement failed');
-    }else if(verb==='walk'){
+    }else if(verb==='walk'||verb==='carry'){
       m.displacement=final.root[0]-initial.root[0];m.maxPlantedDrift=0;m.maxGroundError=0;m.contactEvents=action.events.length;
+      if(verb==='carry'){m.maxGripError=0;m.propDisplacement=final.position[0]-initial.position[0];}
       let prev=null;
       for(const t of samples){
         const s=action.at(t);
+        if(verb==='carry')for(const c of s.contacts)m.maxGripError=Math.max(m.maxGripError,c.error);
         for(const side of ['left','right']){
           const foot=s.feet[side];
           if(!foot.reachable)fail('walk measurement unreachable foot');
@@ -211,6 +245,7 @@
       }
       if(Math.abs(m.displacement-params.distance)>.01||Math.abs(final.speed)>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01)
         fail('walk state measurement failed');
+      if(verb==='carry'&&(m.maxGripError>.01||Math.abs(m.propDisplacement-params.distance)>.01))fail('carry state measurement failed');
     }else if(verb==='reach'){
       m.travel=0;m.maxContactError=0;m.maxFootDrift=0;
       const rig=params.actor.rig,base=rig.evaluate(params.basePose);
@@ -248,7 +283,7 @@
   const compileAction=(ctx,spec)=>{
     if(!ctx||typeof ctx.cue!=='function'||typeof ctx.shot!=='function'||!spec||
        typeof spec.shot!=='string'||!spec.anchors||!spec.params)fail('action needs resolved shot and cue IDs');
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
     if(!keys||!shot||!Number.isFinite(shot.start)||!Number.isFinite(shot.end))fail('unsupported action or shot');
     if(Object.keys(spec.anchors).length!==keys.length)fail('action anchor count mismatch');
     const times={};
@@ -265,10 +300,10 @@
   };
   // Direct resolved-time path: beat compiler supplies measured/derived phase provenance.
   const perform=(ctx,spec)=>{
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],carry:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
     if(!keys||!times||!spec.params||keys.some((k,i)=>!Number.isFinite(times[k])||times[k]<shot.start-1e-9||times[k]>shot.end+1e-9||(i&&times[k]<=times[keys[i-1]])))fail('invalid resolved action times');
     const {params}=spec;
-    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
+    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='carry'?carry({...params,...times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
     const measurement=measureAction(spec.verb,action,params,times);
     const events=action.events.map(e=>({...e}));
     if(events.some(e=>!Number.isFinite(e.at)||e.at<measurement.start||e.at>measurement.end))fail('contact event outside action window');
@@ -290,5 +325,5 @@
       return (v[i]??0)*(1-u)+(v[i+1]??0)*u;
     };
   };
-  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,reach,seated,conversation,compileAction,perform};
+  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,carry,reach,seated,conversation,compileAction,perform};
 })();
