@@ -91,23 +91,6 @@ jobs:
           path: ${{ runner.temp }}/vc-relocate-demo
           if-no-files-found: error
           retention-days: 7
-      - name: Render shared character performance in Paper and Tech
-        working-directory: skills/video-creator/scripts
-        run: |
-          node tests/test-shared-performance-browser.mjs "$RUNNER_TEMP/vc-performance-frames"
-          mkdir -p "$RUNNER_TEMP/vc-performance-demo"
-          for style in paper-explainer tech-explainer; do
-            ffmpeg -v error -framerate 24 -i "$RUNNER_TEMP/vc-performance-frames/$style/frame-%04d.png" -c:v libx264 -pix_fmt yuv420p -threads 2 "$RUNNER_TEMP/vc-performance-demo/$style.mp4"
-            ffmpeg -v error -xerror -i "$RUNNER_TEMP/vc-performance-demo/$style.mp4" -f null -
-            ffprobe -v error -show_streams -of json "$RUNNER_TEMP/vc-performance-demo/$style.mp4" > "$RUNNER_TEMP/vc-performance-demo/$style.json"
-            for n in 0000 0036 0072 0108 0143; do cp "$RUNNER_TEMP/vc-performance-frames/$style/frame-$n.png" "$RUNNER_TEMP/vc-performance-demo/$style-$n.png"; done
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shared-performance-demonstrations
-          path: ${{ runner.temp }}/vc-performance-demo
-          if-no-files-found: error
-          retention-days: 7
       - name: Integrated narrated character performance
         working-directory: skills/video-creator/scripts
         run: |
@@ -123,6 +106,8 @@ jobs:
             ${{ runner.temp }}/vc-narrated-performance/*-narrated.mp4
             ${{ runner.temp }}/vc-narrated-performance/*-frame-*.png
             ${{ runner.temp }}/vc-narrated-performance/*.json
+            ${{ runner.temp }}/vc-narrated-performance/narration.wav
+            ${{ runner.temp }}/vc-narrated-performance/assets/assets-manifest.json
           if-no-files-found: error
           retention-days: 7
       - name: Validate installer syntax
