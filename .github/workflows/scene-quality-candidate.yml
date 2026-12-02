@@ -1,0 +1,47 @@
+name: Bounded construction quality comparison
+on:
+  push:
+    branches: [scene-quality-candidate]
+    paths:
+      - 'skills/video-creator/scripts/**'
+      - '.github/workflows/scene-quality-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native runtime and construction candidate
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          node --version
+          google-chrome --version
+          cd skills/video-creator/scripts
+          node tests/test-scene-runtime-browser.mjs
+          /usr/bin/time -v node tests/test-parametric-construction.mjs --browser --out "$RUNNER_TEMP/candidate" 2>&1 | tee "$RUNNER_TEMP/candidate-resources.txt"
+      - uses: actions/checkout@v4
+        with:
+          ref: 04549bc41510407b6a58f82e5d580268e402ec3d
+          path: baseline-checkout
+      - name: Baseline comparison
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          cd baseline-checkout/skills/video-creator/scripts
+          /usr/bin/time -v node tests/test-parametric-construction.mjs --browser --out "$RUNNER_TEMP/baseline" 2>&1 | tee "$RUNNER_TEMP/baseline-resources.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scene-quality-comparison
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/baseline/
+            ${{ runner.temp }}/candidate/
+            ${{ runner.temp }}/*-resources.txt

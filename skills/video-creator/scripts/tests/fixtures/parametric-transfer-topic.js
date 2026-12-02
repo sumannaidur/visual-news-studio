@@ -6,8 +6,8 @@ globalThis.paperTopic={
   css:'.piece-art{filter:none}',
   build(ctx){
     const P=globalThis.paperConstruction;
-    const actor=P.person({height:390,build:1,face:.99,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',hairstyle:'swept'});
-    const prop=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39'});
+    const actor=P.person({height:390,build:1,face:.99,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',hairstyle:'swept',refined:true});
+    const prop=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39',gripAngle:70});
     // Synthetic timing fixture: six explicit, resolved speech anchors.
     const anchors=Object.fromEntries(['reach','grasp','lift','travel','place','release'].map(id=>[id,id]));
     const supports={from:P.workSurface({x:270,y:382,width:132,ground:518,wood:'#a57e57',frame:'#5a6a66'}),to:P.workSurface({x:430,y:337,width:138,ground:518,wood:'#a57e57',frame:'#5a6a66'})};

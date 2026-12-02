@@ -173,6 +173,12 @@ for(let i=0;i<=180;i++){
 
 
 
+const profile=P.person({height:390,skin:'#b98059',hair:'#293334',shirt:'#567f77',trousers:'#3d505c',shoes:'#313c3e',view:'profile',facing:1,refined:true});
+const profileWalk=P.compileAction({shot:()=>({start:0,end:5}),cue:id=>({start:.2,end:4.2})[id]},{verb:'walk',shot:'walk',anchors:{start:'start',end:'end'},params:{actor:profile,origin:[260,522],distance:150,steps:4}});
+assert.equal(profileWalk.measurement.status,'passed');
+assert.ok(profileWalk.at(1.6).root[1]<walking.at(1.6).root[1]);
+assert.ok(profile.draw(profileWalk.at(1.6).pose).includes('<path'));
+assert.throws(()=>P.walk({actor:profile,origin:[260,522],distance:-150,start:0,end:4}),/face travel/);
 if(process.argv.includes('--browser')){
  const topicSource=await readFile(new URL('./fixtures/parametric-transfer-topic.js',import.meta.url),'utf8');
  const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:6000,label:'Synthetic transfer benchmark.'}]};

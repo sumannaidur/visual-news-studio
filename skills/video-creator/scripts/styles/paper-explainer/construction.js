@@ -13,16 +13,19 @@
   const outline='#39434a';
   // Front/near-front illustrative adults only. Identity, anatomy and clothes
   // are authored through parameters; all paths are generated for this actor.
-  const person=({height=360,build=1,face=1,skin,hair,shirt,trousers,shoes,hairstyle='short',proportions={},yaw=0}={})=>{
+  const person=({height=360,build=1,face=1,skin,hair,shirt,trousers,shoes,hairstyle='short',proportions={},yaw=0,view='front',facing=1,refined=false}={})=>{
     positive(height);if(!(build>=.75&&build<=1.35&&face>=.8&&face<=1.2))fail('build or face outside supported range');
     [skin,hair,shirt,trousers,shoes].forEach(color);
     if(!['short','swept','cropped'].includes(hairstyle))fail('unsupported hair');
     // Fixed oblique projection. Joint contact remains in the projected plane.
     if(!Number.isFinite(yaw)||Math.abs(yaw)>45)fail('yaw must be -45..45 degrees');
-    const turn=Math.sin(yaw*Math.PI/180),breadth=Math.cos(yaw*Math.PI/180),near=turn>=0?'right':'left';
+    if(!['front','profile'].includes(view)||![-1,1].includes(facing)||typeof refined!=='boolean'||view==='profile'&&yaw!==0)fail('invalid character view');
+    const profile=view==='profile';
+    if(profile)yaw=90*facing;
+    const turn=Math.sin(yaw*Math.PI/180),breadth=profile?.22:Math.cos(yaw*Math.PI/180),near=turn>=0?'right':'left';
     const original={shoulder:.13*build,hip:.075*build,...proportions};
     const rig=A.characterRig({height,proportions:{...original,shoulder:original.shoulder*breadth,hip:original.hip*breadth}}),d=rig.dimensions;
-    const parts={},w=d.shoulder*1.12,h=d.torso,hip=d.hip*1.4,head=d.head,r=head*.35*face;
+    const parts={},w=profile?height*original.shoulder*.63:d.shoulder*1.12,h=d.torso,hip=profile?height*original.hip*.82:d.hip*1.4,head=d.head,r=head*.35*face;
     const shade=A.mix(skin,'#4a3026',.25),clothShade=A.mix(shirt,'#283740',.21),pantsShade=A.mix(trousers,'#19232e',.25);
     const taper=(l,a,b,fill)=>path('M'+(-a)+' -4 Q'+(-a*1.2)+' '+l*.35+' '+(-b)+' '+l+' Q0 '+(l+b*.46)+' '+b+' '+l+' Q'+a*1.1+' '+l*.38+' '+a+' -4 Q0 '+(-a*.4)+' '+(-a)+' -4Z',fill,outline,1.25);
     parts.pelvis=path('M'+(-hip)+' -9 Q0 -15 '+hip+' -9 L'+hip*.92+' 17 Q0 23 '+(-hip*.92)+' 17Z',trousers,outline,1.4);
@@ -44,6 +47,16 @@
     const headBase=parts.head;
     const faceAt=({gaze=0,effort=0,blink=0,mouthOpen=0,mouthRound=0,mouthWide=0}={})=>{
       if(![gaze,effort,blink,mouthOpen,mouthRound,mouthWide].every(Number.isFinite)||Math.abs(gaze)>1||[effort,blink,mouthOpen,mouthRound,mouthWide].some(v=>v<0||v>1))fail('face channel out of range');
+      if(profile){
+        const ey=-head*.52,mx=r*.52,my=-head*.23;
+        let o=path('M'+(-r*.89)+' '+(-head*.58)+' Q'+(-r*1.1)+' '+(-head*.99)+' '+(-r*.1)+' '+(-head)+' Q'+r*.80+' '+(-head*1.02)+' '+r*.82+' '+(-head*.69)+' L'+r*.74+' '+(-head*.53)+' L'+r*1.13+' '+(-head*.39)+' L'+r*.69+' '+(-head*.34)+' L'+r*.73+' '+(-head*.25)+' Q'+r*.63+' '+(-head*.07)+' '+r*.23+' 0 Q'+(-r*.72)+' '+(-head*.05)+' '+(-r*.88)+' '+(-head*.31)+'Z',skin,outline,1.2)
+          +path('M'+(-r*.91)+' '+(-head*.54)+' Q'+(-r*1.16)+' '+(-head*1.12)+' 0 '+(-head*1.04)+' Q'+r*.94+' '+(-head*1.04)+' '+r*.84+' '+(-head*.68)+' Q'+r*.31+' '+(-head*.86)+' '+(-r*.24)+' '+(-head*.70)+' L'+(-r*.36)+' '+(-head*.47)+'Z',hair)
+          +ellipse(-r*.34,-head*.43,head*.073,head*.102,shade)
+          +path('M'+r*.21+' '+(ey-head*.09)+' Q'+r*.42+' '+(ey-head*.12)+' '+r*.65+' '+(ey-head*.06),'none',hair,1.2);
+        o+=blink>.85?line([r*.24,ey],[r*.61,ey],shade,1.2):ellipse(r*.43,ey,r*.18,head*.038*(1-blink),'#f7eee1')+ellipse(r*.49,ey,r*.075,head*.035*(1-blink),'#30363a');
+        o+=mouthOpen>.025?ellipse(mx,my,r*.16,head*.085*mouthOpen,'#583b35'):line([mx-r*.12,my],[mx+r*.12,my],shade,1.1);
+        return '<g transform="scale('+facing+' 1)">'+o+'</g>';
+      }
       if(yaw!==0){
         const dir=Math.sign(turn),q=Math.abs(turn),nose=r*(.81+q*.25),jaw=r*.36*q,ey=-head*.49;
         let o=ellipse(-r*.92,-head*.48,head*.074,head*.12,shade)
@@ -84,8 +97,8 @@
       parts[side+'-hand']=path('M'+(-a)+' 0 Q'+(-a*1.25)+' '+b*.23+' '+(-a)+' '+b*.72+' Q'+(-a*.6)+' '+b+' '+a*.55+' '+b*.91+' L'+a+' '+b*.47+' Q'+a*1.65+' '+b*.3+' '+a+' '+b*.18+' L'+a*.65+' 0Z',skin,outline,1)+line([-a*.28,b*.54],[a*.45,b*.56],shade,.8)+line([-a*.28,b*.72],[a*.35,b*.73],shade,.8);
       parts[side+'-thigh']=taper(d.thigh,hip*.55,hip*.4,trousers);
       parts[side+'-shin']=taper(d.shin,hip*.4,hip*.29,pantsShade)+line([hip*.13,10],[hip*.16,d.shin*.82],trousers,2);
-      const fw=d.foot;
-      parts[side+'-foot']=path('M'+(-s*fw*.37)+' -3 L'+s*fw*.44+' -3 Q'+s*fw*.83+' '+d.ankle*.4+' '+s*fw+' '+d.ankle*.72+' L'+s*fw+' '+d.ankle+' L'+(-s*fw*.37)+' '+d.ankle+'Z',shoes,outline,1.5)+line([-s*fw*.32,d.ankle-2],[s*fw*.96,d.ankle-2],'#aab0a7',1.5);
+      const fw=d.foot,footDir=profile?facing:s;
+      parts[side+'-foot']=path('M'+(-footDir*fw*.37)+' -3 L'+footDir*fw*.44+' -3 Q'+footDir*fw*.83+' '+d.ankle*.4+' '+footDir*fw+' '+d.ankle*.72+' L'+footDir*fw+' '+d.ankle+' L'+(-footDir*fw*.37)+' '+d.ankle+'Z',shoes,outline,1.5)+line([-footDir*fw*.32,d.ankle-2],[footDir*fw*.96,d.ankle-2],'#aab0a7',1.5);
     }
     // Continuous tailored contours tied to fixed-length bones.
     const contour=(points,widths,fill)=>A.limbContour(points,{widths,fill,stroke:outline,strokeWidth:1.15});
@@ -106,9 +119,11 @@
       for(const side of order){
         if(yaw!==0&&side===near)out+=core();
         const a=k.point(side+'-upper-arm',[0,0]),b=k.anchor(side+'-upper-arm','elbow'),z=k.anchor(side+'-forearm','wrist'),c=lerp(b,z,.22);
-        out+=k.group(side+'-forearm',taper(d.forearm,w*.18,w*.13,skin));
-        out+=contour([a,b,c],widths([w*.53,w*.39,w*.32]),yaw!==0&&side!==near?clothShade:shirt);
-        const n=[-(z[1]-b[1])/Math.hypot(z[0]-b[0],z[1]-b[1]),(z[0]-b[0])/Math.hypot(z[0]-b[0],z[1]-b[1])],cw=w*.16*scale;
+        const sleeve=profile||refined,paint=yaw!==0&&side!==near?clothShade:shirt;
+        out+=k.group(side+'-forearm',taper(d.forearm,sleeve?d.upperArm*.115:w*.18,sleeve?d.upperArm*.085:w*.13,skin));
+        if(sleeve)out+=ellipse(a[0],a[1],d.upperArm*.18*scale,d.upperArm*.17*scale,paint);
+        out+=contour([a,b,c],widths(sleeve?[d.upperArm*.32,d.upperArm*.235,d.upperArm*.22]:[w*.53,w*.39,w*.32]),paint);
+        const n=[-(z[1]-b[1])/Math.hypot(z[0]-b[0],z[1]-b[1]),(z[0]-b[0])/Math.hypot(z[0]-b[0],z[1]-b[1])],cw=(profile||refined?d.upperArm*.11:w*.16)*scale;
         out+=line([c[0]-n[0]*cw,c[1]-n[1]*cw],[c[0]+n[0]*cw,c[1]+n[1]*cw],clothShade,2*scale);
       }
       return out+k.group('head',faceAt(expression));
@@ -122,7 +137,7 @@
         return k.group(side+'-hand','<g transform="scale('+s+' 1)">'+palm+line([-a*.3,b*.50],[a*.5,b*.53],shade,.85)+line([-a*.22,end*.83],[a*.42,end*.86],shade,.8)+'</g>');
       }).join('');
     };
-    return {rig,body:drawBody,hands:drawHands,draw:(pose,expression={})=>drawBody(pose,expression)+drawHands(pose,expression)};
+    return {rig,view,facing,body:drawBody,hands:drawHands,draw:(pose,expression={})=>drawBody(pose,expression)+drawHands(pose,expression)};
   };
 
   // A perspective interior shell; all content, equipment and layout supplied by caller.
@@ -230,10 +245,11 @@
     if(!actor?.rig||!Array.isArray(origin)||origin.length!==2||!origin.every(Number.isFinite)||
       ![distance,start,end].every(Number.isFinite)||distance===0||start<0||end<=start||
       !Number.isInteger(steps)||steps<2||steps>24||steps%2)fail('invalid walk interval or distance');
+    if(actor.view==='profile'&&actor.facing!==Math.sign(distance))fail('profile must face travel direction');
     const span=end-start,cycles=steps/2,period=span/(cycles+.5),finish=cycles*period;
     const brake=period*.32,settle=span-finish-brake/2;
     const gait=A.walkCycle(actor.rig,{origin,direction:Math.sign(distance),stride:Math.abs(distance)/cycles,period,
-      heightRatio:.91,armSwing:14,stop:{at:finish,duration:brake,settle}});
+      heightRatio:actor.view==='profile'?.975:.91, ...(actor.view==='profile'?{bob:actor.rig.dimensions.thigh*.012,lift:actor.rig.dimensions.thigh*.14}:{}),armSwing:actor.view==='profile'?20:14,stop:{at:finish,duration:brake,settle}});
     const at=t=>{
       if(!Number.isFinite(t))fail('invalid walk time');
       const s=gait.at(Math.max(0,Math.min(span,t-start)));
