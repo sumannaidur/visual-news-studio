@@ -150,3 +150,66 @@ export async function launch({chrome, width, height, browserArgs = []}) {
     return {call, evaluate, version, close, blocked};
   } catch (error) { await close(); throw error; }
 }
+
+// Both native SVG hosts share browser ownership, readiness and frame diagnostics.
+// A failed host or source preparation must not leak the browser on a small machine.
+export async function openRenderHost({chrome, width, height, browserArgs, hostUrl, renderFunction, label}, prepare, launchPage = launch, pause = delay) {
+  if (!/^[A-Za-z_$][\\w$]*$/.test(renderFunction)) throw Error('invalid render function');
+  const page = await launchPage({chrome, width, height, browserArgs});
+  try {
+    const navigation = await page.call('Page.navigate', {url: hostUrl});
+    if (navigation?.errorText) throw Error(label + ' host navigation failed: ' + navigation.errorText);
+    let ready;
+    for (let tries = 0; tries < 50 && !ready; tries++) {
+      try {
+        ready = await page.evaluate('document.readyState==="complete" && typeof ' + renderFunction + '==="function" ? document.fonts.ready.then(()=>true) : null');
+      } catch (error) {
+        if (error.code === 'network-blocked') throw error;
+      }
+      if (!ready) await pause(100);
+    }
+    if (!ready) throw Error(label + ' host page did not load');
+    return await prepare(page);
+  } catch (error) {
+    await page.close();
+    throw error;
+  }
+}
+
+export function seekRenderHost(evaluate, shotGlobal, t) {
+  if (!['paperShots','techShots'].includes(shotGlobal) || !Number.isFinite(t)) throw Error('invalid native frame seek');
+  return evaluate(`(() => {
+        const state=${shotGlobal}.renderAt(${t});
+        const outside=[], box=el=>el.getBoundingClientRect();
+        const safe=box(document.querySelector('[data-safe]')), stage=box(document.querySelector('.story-stage'));
+        const inside=(r,b,m=1)=>r.left>=b.left-m&&r.top>=b.top-m&&r.right<=b.right+m&&r.bottom<=b.bottom+m;
+        const shown=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)<=.005)return false}return true};
+        const fb=document.documentElement.dataset.presentation==='full-bleed', textBox=fb?safe:stage;
+        if(!fb&&!inside(stage,safe)) outside.push('stage');
+        const footer=document.querySelector('footer');
+        if(shown(footer)&&!inside(box(footer),safe)) outside.push('caption');
+        const hook=document.querySelector('#vc-hook .vc-hook-text');
+        if(hook&&shown(hook)&&!inside(box(hook),safe)) outside.push('hook');
+        const title=box(document.querySelector('h1'));
+        if(title.width||title.height) outside.push('headline-visible');
+        const labels=[];
+        for(const el of document.querySelectorAll('[data-text]:not([hidden])')) {
+          if(!shown(el)) continue;
+          const r=box(el), range=document.createRange();
+          range.selectNodeContents(el);
+          if([...range.getClientRects()].some(q=>q.width&&(q.left<r.left-2||q.right>r.right+2||q.top<r.top-2||q.bottom>r.bottom+2))) outside.push('text-overflow:'+el.textContent);
+          if(el.classList.contains('piece-label')) {
+            labels.push({id:el.parentElement.id,x:r.x,y:r.y,width:r.width,height:r.height});
+            if(!inside(r,textBox,0)) outside.push('label-clipped:'+el.textContent);
+          }
+        }
+        for(const el of document.querySelectorAll('.piece.plate.cover')) if(!inside(stage,box(el),.5)) outside.push('plate-gap:'+el.id);
+        if(document.documentElement.scrollWidth!==innerWidth||document.documentElement.scrollHeight!==innerHeight) outside.push('viewport');
+        for(const {id,after} of ${shotGlobal}.checks.absentAfter) {
+          const el=document.getElementById(id);
+          if(${t}>after && el && Number(el.style.opacity)>.005) outside.push('present-after:'+id);
+        }
+        const opacity=Object.fromEntries([...document.querySelectorAll('.piece')].map(el=>[el.id,Number(el.style.opacity)]));
+        return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({...state,labels,opacity,outside}))));
+      })()`);
+}

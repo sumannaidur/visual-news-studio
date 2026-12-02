@@ -3,8 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
-import { findChrome, launch } from '../../lib/chrome.mjs';
+import { findChrome, openRenderHost, seekRenderHost } from '../../lib/chrome.mjs';
 import { inspectComposition } from '../../lib/composition.mjs';
 import { measureActionDOM } from '../../lib/action-checks.mjs';
 import { inspectDom } from '../../lib/prerender.mjs';
@@ -35,17 +34,8 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
     try { return {ok: true, browser: findChrome(chrome)}; } catch (error) { return {ok: false, code: error.code ?? 'missing-browser', reason: error.message}; }
   },
   async open({chrome, width, height, locale, font}) {
-    const page = await launch({chrome, width, height, browserArgs});
+    return openRenderHost({chrome, width, height, browserArgs, hostUrl: pathToFileURL(join(dir, host)).href, renderFunction: 'renderTechScene', label}, async page => {
     const {call, evaluate} = page;
-    try {
-      await call('Page.navigate', {url: pathToFileURL(join(dir, host)).href});
-      let ready;
-      for (let tries = 0; tries < 50 && !ready; tries++) {
-        ready = await evaluate('document.readyState==="complete" && typeof renderTechScene==="function" ? document.fonts.ready.then(()=>true) : null').catch(() => null);
-        if (!ready) await delay(100);
-      }
-      if (!ready) throw new Error(`${label} host page did not load`);
-    } catch (error) { await page.close(); throw error; }
     const engine = await readFile(join(here, 'engine.js'), 'utf8'), kitSource = await readFile(join(dir, kit), 'utf8');
     const presentationSource = await readFile(join(here, '../shared/presentation.js'), 'utf8'), texture = await readFile(join(here, '../shared/texture.js'), 'utf8');
     const motionSource = await readFile(join(here, '../shared/motion.js'), 'utf8');
@@ -78,40 +68,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
       inspectDom: (width, height) => evaluate(`(${inspectDom})(${Number(width)}, ${Number(height)})`),
       describe: () => evaluate(`({presentation: document.documentElement.dataset.presentation ?? 'framed', lang: document.documentElement.lang, captionFont: getComputedStyle(document.querySelector('footer')).fontFamily,
         labelFont: getComputedStyle(document.documentElement).getPropertyValue('--vc-font').trim()})`),
-      seek: t => evaluate(`(() => {
-        const state=techShots.renderAt(${t});
-        const outside=[], box=el=>el.getBoundingClientRect();
-        const safe=box(document.querySelector('[data-safe]')), stage=box(document.querySelector('.story-stage'));
-        const inside=(r,b,m=1)=>r.left>=b.left-m&&r.top>=b.top-m&&r.right<=b.right+m&&r.bottom<=b.bottom+m;
-        const shown=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)<=.005)return false}return true};
-        const fb=document.documentElement.dataset.presentation==='full-bleed', textBox=fb?safe:stage;
-        if(!fb&&!inside(stage,safe)) outside.push('stage');
-        const footer=document.querySelector('footer');
-        if(shown(footer)&&!inside(box(footer),safe)) outside.push('caption');
-        const hook=document.querySelector('#vc-hook .vc-hook-text');
-        if(hook&&shown(hook)&&!inside(box(hook),safe)) outside.push('hook');
-        const title=box(document.querySelector('h1'));
-        if(title.width||title.height) outside.push('headline-visible');
-        const labels=[];
-        for(const el of document.querySelectorAll('[data-text]:not([hidden])')) {
-          if(!shown(el)) continue;
-          const r=box(el), range=document.createRange();
-          range.selectNodeContents(el);
-          if([...range.getClientRects()].some(q=>q.width&&(q.left<r.left-2||q.right>r.right+2||q.top<r.top-2||q.bottom>r.bottom+2))) outside.push('text-overflow:'+el.textContent);
-          if(el.classList.contains('piece-label')) {
-            labels.push({id:el.parentElement.id,x:r.x,y:r.y,width:r.width,height:r.height});
-            if(!inside(r,textBox,0)) outside.push('label-clipped:'+el.textContent);
-          }
-        }
-        for(const el of document.querySelectorAll('.piece.plate.cover')) if(!inside(stage,box(el),.5)) outside.push('plate-gap:'+el.id);
-        if(document.documentElement.scrollWidth!==innerWidth||document.documentElement.scrollHeight!==innerHeight) outside.push('viewport');
-        for(const {id,after} of techShots.checks.absentAfter) {
-          const el=document.getElementById(id);
-          if(${t}>after && el && Number(el.style.opacity)>.005) outside.push('present-after:'+id);
-        }
-        const opacity=Object.fromEntries([...document.querySelectorAll('.piece')].map(el=>[el.id,Number(el.style.opacity)]));
-        return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({...state,labels,opacity,outside}))));
-      })()`),
+      seek: t => seekRenderHost(evaluate, 'techShots', t),
       // Preflight: structured geometry findings for time t without capturing pixels or waiting for paint.
       // Labels (text) must stay inside the stage; art objects only when the topic declares `required: true`.
       // Undeclared art may overflow (decorative bleed, off-screen entrances); required bounds are exempt during transitions.
@@ -228,6 +185,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
         format, fromSurface: true, ...(format === 'jpeg' ? {quality} : {}), clip: {x: 0, y: 0, width, height, scale},
       })).data, 'base64'),
     };
+    });
   },
 };
 }
