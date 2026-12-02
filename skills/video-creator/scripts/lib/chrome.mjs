@@ -154,7 +154,7 @@ export async function launch({chrome, width, height, browserArgs = []}) {
 // Both native SVG hosts share browser ownership, readiness and frame diagnostics.
 // A failed host or source preparation must not leak the browser on a small machine.
 export async function openRenderHost({chrome, width, height, browserArgs, hostUrl, renderFunction, label}, prepare, launchPage = launch, pause = delay) {
-  if (!/^[A-Za-z_$][\\w$]*$/.test(renderFunction)) throw Error('invalid render function');
+  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(renderFunction)) throw Error('invalid render function');
   const page = await launchPage({chrome, width, height, browserArgs});
   try {
     const navigation = await page.call('Page.navigate', {url: hostUrl});
