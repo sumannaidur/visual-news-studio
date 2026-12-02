@@ -102,6 +102,8 @@ The limiter has latency compensation on (`latency=1`); without it P013 measured 
 
 These are technical measurements. They do not establish human intelligibility or musical quality; a human listening check is still required.
 
+For listener-relative positions and explicit material/event matching from shared scene state, use the optional [integrated scene craft](scene-craft.md#sound-design) helper. It emits mixer-compatible positions and Foley layout, not media or verified provenance. Verify actual source hashes, rights and audio through existing gates.
+
 ## Environmental ambience and spatial positioning (P035.3)
 
 Generate optional original beds with `make_procedural_assets.py <out_dir> --music-seconds 70 --ambience-seconds 70` (0.1–600 seconds). The four new synthetic assets are room-tone, wind, rain and machine-hum; their manifest hashes and commands establish procedural provenance, not realistic field recordings. Choose only sources the scene needs.

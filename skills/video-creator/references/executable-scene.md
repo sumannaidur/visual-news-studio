@@ -42,6 +42,8 @@ The compiler returns `{spec,actions}`: pass `spec` to createSceneWorld with the 
 
 Structural regression: `node scripts/tests/test-scene-actions.mjs`. No additional dependencies or generated production assets.
 
+For independently authored contact-aware poses, atmosphere, vertical impacts and audio placement, see [integrated scene craft](scene-craft.md). Compose with the same measured clock and current project sources; native render and inspection remain mandatory.
+
 ## Native Paper adapter
 
 Create paperTopic with stageLayout:'final', css:paperKit.css, and shots listing the resolved shot ids in order, with scene IDs matching config.shots[id].scene or world-<id>. In build(ctx), call vcSceneAssets.paperSceneBuild(ctx,world,config). Config contains width (default720), shots mapping each id to {entities:[ids],camera:[one native [cx,cy,zoom,ease?] view for each actual planned camera moment],scene?}, background({shot,t,state,width,height}) and optional foreground(same args) returning authored SVG. drawers maps entity asset id to a function receiving {entity,state,t,shot,width,height}, returns local SVG. It applies world translation, rotation, scale and authored depth order on a single exact-aspect native dynamic plate; camera is the existing planCamera helper. Keep background coverage and caption-safe framing at all intended camera views. Split into native layers when required; the native 64KiB dynamic markup limit remains. No automatic camera planning, parallax, transitions, subject design or material generation. Register genuine visibility cues separately when an object appears/disappears; ctx.cue resolves action times without claiming visibility checks.

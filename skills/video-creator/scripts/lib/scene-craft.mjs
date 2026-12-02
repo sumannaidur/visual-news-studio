@@ -1,0 +1,162 @@
+// Bounded, reusable scene craft. No finished art, media, DOM or dependencies.
+// Self-contained named export for assemble-topic.mjs.
+export function createSceneCraft(){
+ const fail=m=>{throw Error('scene-craft: '+m)};
+ const finite=v=>typeof v==='number'&&Number.isFinite(v);
+ const bounded=(v,a,b)=>finite(v)&&v>=a&&v<=b;
+ const point=v=>Array.isArray(v)&&v.length===2&&v.every(x=>bounded(x,-1e8,1e8));
+ const id=v=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(v);
+ const list=(v,max,label)=>{if(!Array.isArray(v)||v.length>max)fail('invalid '+label);return v};
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const smooth=u=>u*u*(3-2*u),mix=(a,b,u)=>a*(1-u)+b*u;
+ const copy=v=>JSON.parse(JSON.stringify(v));
+ // Blend authored rig poses, then apply independently authored contact constraints.
+ function performance({rig,duration,keys,contacts=[],limits={},balance=null,tolerance=.05}={}){
+  if(!rig||!Array.isArray(rig.joints)||typeof rig.evaluate!=='function'||typeof rig.contact!=='function'||!bounded(duration,.001,300)||!bounded(tolerance,0,10))fail('invalid performance rig or clock');
+  const joints=rig.joints;
+  function normalize(p){
+   rig.evaluate(p);
+   const out={};
+   for(const j of joints){
+    const q=p[j]??{},angle=q.angle??0;
+    if(!bounded(angle,-7200,7200))fail('invalid authored angle');
+    out[j]={angle,...(j==='pelvis'?{offset:(q.offset??[0,0]).slice(),scale:q.scale??1}:{})};
+    if(j==='pelvis'&&(!point(out[j].offset)||!bounded(out[j].scale,.01,100)))fail('invalid pelvis placement');
+   }
+   return out;
+  }
+  const poses=list(keys,512,'pose keys').map(k=>{
+   if(!Array.isArray(k)||k.length!==2||!bounded(k[0],0,duration))fail('invalid pose key');
+   return [k[0],normalize(k[1])];
+  });
+  if(poses.length<2||poses[0][0]!==0||poses.at(-1)[0]!==duration||poses.some((k,i)=>i&&k[0]<=poses[i-1][0]))fail('pose keys must span clock and strictly increase');
+  const rules=Object.entries(limits).map(([j,v])=>{
+   if(!joints.includes(j)||!Array.isArray(v)||v.length!==2||!v.every(finite)||v[0]>v[1])fail('invalid joint limit');
+   return [j,v.slice()];
+  });
+  const holds=list(contacts,128,'contacts').map(c=>{
+   if(!c||!['left','right'].includes(c.side)||!['arm','leg'].includes(c.limb)||!bounded(c.from,0,duration)||!bounded(c.to,0,duration)||c.to<=c.from||(!point(c.target)&&typeof c.target!=='function')||!finite(c.angle)||![-1,1].includes(c.bend??1))fail('invalid contact interval');
+   const span=c.to-c.from,enter=c.enter??(c.from===0?0:Math.min(.2,span/3)),exit=c.exit??(c.to===duration?0:Math.min(.2,span/3));
+   if(!bounded(enter,0,span)||!bounded(exit,0,span)||enter+exit>span||(c.from>0&&enter===0)||(c.to<duration&&exit===0))fail('contact ramps must avoid interior snaps');
+   return {...c,target:Array.isArray(c.target)?c.target.slice():c.target,enter,exit,bend:c.bend??1,support:c.support===true};
+  }).sort((a,b)=>a.from-b.from);
+  for(let i=0;i<holds.length;i++)for(let j=i+1;j<holds.length;j++)if(holds[i].side===holds[j].side&&holds[i].limb===holds[j].limb&&holds[j].from<holds[i].to)fail('overlapping limb contacts');
+  if(balance!==null&&(!balance||!bounded(balance.footHalfWidth,0,1e5)||!bounded(balance.margin??0,0,1e5)))fail('invalid balance proxy');
+  function at(t){
+   if(!bounded(t,0,duration))fail('performance time outside clock');
+   const i=poses.findIndex(k=>k[0]>t);let pose;
+   if(i<0)pose=copy(poses.at(-1)[1]);
+   else{
+    const a=poses[i-1],b=poses[i],q=smooth((t-a[0])/(b[0]-a[0]));
+    pose=Object.fromEntries(joints.map(j=>[j,{angle:mix(a[1][j].angle,b[1][j].angle,q),...(j==='pelvis'?{offset:a[1][j].offset.map((v,k)=>mix(v,b[1][j].offset[k],q)),scale:mix(a[1][j].scale,b[1][j].scale,q)}:{})}]));
+   }
+   const results=[];
+   for(const c of holds){
+    if(t<c.from||t>c.to)continue;
+    const w=Math.min(c.enter?smooth(clamp((t-c.from)/c.enter,0,1)):1,c.exit?smooth(clamp((c.to-t)/c.exit,0,1)):1);
+    if(w<=0)continue;
+    const target=typeof c.target==='function'?c.target(t):c.target;
+    if(!point(target))fail('invalid evaluated contact target');
+    const solved=rig.contact(pose,{side:c.side,limb:c.limb,target,angle:c.angle,bend:c.bend,weight:w});
+    pose=solved.pose;
+    results.push({side:c.side,limb:c.limb,weight:w,reachable:solved.reachable,error:solved.error,targetError:solved.targetError,support:c.support&&c.limb==='leg',target:target.slice()});
+   }
+   const evaluated=rig.evaluate(pose);
+   const violations=rules.filter(([j,v])=>(pose[j]?.angle??0)<v[0]-1e-8||(pose[j]?.angle??0)>v[1]+1e-8).map(([j])=>j);
+   const supports=results.filter(x=>x.support&&x.weight>=1-1e-8&&x.reachable&&x.targetError<=tolerance);
+   let balanceError=null;
+   if(balance&&supports.length){
+    const xs=supports.map(s=>s.target[0]),lo=Math.min(...xs)-balance.footHalfWidth,hi=Math.max(...xs)+balance.footHalfWidth;
+    const x=evaluated.anchor('pelvis','centre')[0];balanceError=Math.max(0,lo-x,x-hi);
+   }
+   return {pose,contacts:results,violations,balanceError,passed:!violations.length&&results.every(c=>c.reachable&&c.error<=tolerance&&(c.weight<1-1e-8||c.targetError<=tolerance))&&(balanceError===null||balanceError<=(balance.margin??0))};
+  }
+  function audit(fps=30){
+   if(!Number.isInteger(fps)||fps<1||fps>60)fail('invalid performance audit rate');
+   const times=new Set([0,duration,...poses.map(k=>k[0]),...holds.flatMap(c=>[c.from,c.from+c.enter,c.to-c.exit,c.to])]);
+   for(let i=0;i<Math.ceil(duration*fps);i++)times.add(i/fps);
+   let failed=0,maxContactError=0,maxBalanceError=0,balanceSamples=0;const first=[];
+   for(const t of [...times].sort((a,b)=>a-b)){
+    const s=at(t);
+    if(!s.passed){failed++;if(first.length<12)first.push({t,violations:s.violations,contacts:s.contacts,balanceError:s.balanceError})}
+    for(const c of s.contacts)maxContactError=Math.max(maxContactError,c.error);
+    if(s.balanceError!==null){balanceSamples++;maxBalanceError=Math.max(maxBalanceError,s.balanceError)}
+   }
+   return {passed:failed===0,samples:times.size,failed,maxContactError,maxBalanceError,balanceSamples,first,scope:'sampled planar authored rig state; not anatomical or dynamic balance certification'};
+  }
+  return {at,audit};
+ }
+ // Numeric atmospheric field; caller draws scene-appropriate material and contours.
+ function atmosphere({seed=1,count=0,width,height,velocity=[0,0],size=[.2,1],opacity=[.1,.5],depth=[0,1],haze=0}={}){
+  if(!Number.isSafeInteger(seed)||!Number.isInteger(count)||count<0||count>512||!bounded(width,.001,1e6)||!bounded(height,.001,1e6)||!point(velocity)||!bounded(haze,0,20))fail('invalid atmosphere');
+  for(const [range,lo,hi] of [[size,.001,1e4],[opacity,0,1],[depth,0,1]])if(!Array.isArray(range)||range.length!==2||!range.every(v=>bounded(v,lo,hi))||range[0]>range[1])fail('invalid atmosphere range');
+  let state=seed>>>0;
+  const rand=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296};
+  const range=r=>mix(r[0],r[1],rand()),wrap=(v,max)=>((v%max)+max)%max;
+  const particles=Array.from({length:count},(_,i)=>({id:i,x:rand()*width,y:rand()*height,depth:range(depth),size:range(size),opacity:range(opacity)}));
+  const transmission=d=>{if(!bounded(d,0,1))fail('invalid haze depth');return Math.exp(-haze*d)};
+  return {transmission,at(t){
+   if(!bounded(t,0,600))fail('invalid atmosphere time');
+   return particles.map(p=>({...p,x:wrap(p.x+velocity[0]*t*(.4+.6*(1-p.depth)),width),y:wrap(p.y+velocity[1]*t*(.4+.6*(1-p.depth)),height),opacity:p.opacity*transmission(p.depth)}));
+  }};
+ }
+ // Analytical vertical point motion and impacts against one stationary plane.
+ function gravity({height,velocity=0,acceleration=9.81,restitution=0,stopSpeed=.05,duration}={}){
+  if(!bounded(height,0,1e6)||!bounded(velocity,-1e5,1e5)||!bounded(acceleration,.001,1e5)||!bounded(restitution,0,.95)||!bounded(stopSpeed,.0001,1e4)||!bounded(duration,.001,300))fail('invalid gravity parameters');
+  let start=0,y=height,v=velocity,rest=y===0&&v===0;const arcs=[],events=[];
+  while(!rest&&start<duration){
+   const disc=Math.sqrt(v*v+2*acceleration*y);
+   const dt=v>=0?(v+disc)/acceleration:(y===0?0:2*y/(disc-v));
+   if(!finite(dt)||dt<0)fail('invalid impact time');
+   const hit=start+dt;
+   arcs.push({start,end:Math.min(hit,duration),y,v});
+   if(hit>duration)break;
+   const incoming=Math.max(0,disc),outgoing=incoming*restitution;
+   events.push({at:hit,kind:'impact',speed:incoming});
+   if(events.length>64)fail('impact budget exceeded');
+   start=hit;y=0;v=outgoing;if(outgoing<stopSpeed)rest=true;
+  }
+  function at(t){
+   if(!bounded(t,0,duration))fail('gravity time outside clock');
+   const impact=events.find(e=>e.at===t);
+   if(impact){const speed=impact.speed*restitution;return {height:0,velocity:speed<stopSpeed?0:speed,supported:speed<stopSpeed}}
+   const a=arcs.findLast(a=>a.start<=t&&t<=a.end);
+   if(!a)return {height:0,velocity:0,supported:true};
+   const u=t-a.start;return {height:Math.max(0,a.y+a.v*u-.5*acceleration*u*u),velocity:a.v-acceleration*u,supported:false};
+  }
+  return {at,events:events.map(e=>({...e})),scope:'vertical point against one plane; no general collisions or rigid-body physics'};
+ }
+ function contactGeometry(a,b,{tolerance=.01}={}){
+  const valid=v=>Array.isArray(v)&&v.length===4&&v.every(finite)&&v[0]<v[2]&&v[1]<v[3];
+  if(!valid(a)||!valid(b)||!bounded(tolerance,0,1e5))fail('invalid contact bounds');
+  const x=Math.min(a[2],b[2])-Math.max(a[0],b[0]),y=Math.min(a[3],b[3])-Math.max(a[1],b[1]);
+  return {overlap:x>tolerance&&y>tolerance,overlapWidth:Math.max(0,x),overlapHeight:Math.max(0,y),supported:a[0]>=b[0]-tolerance&&a[2]<=b[2]+tolerance&&Math.abs(a[3]-b[1])<=tolerance,verticalGap:b[1]-a[3]};
+ }
+ // Positions compatible with existing equal-power pan and inverse-distance mixer.
+ function spatial({source,listener,referenceDistance=1,panWidth=1}={}){
+  if(!point(source)||!point(listener)||!bounded(referenceDistance,.001,1e8)||!bounded(panWidth,.001,1e8))fail('invalid listening geometry');
+  const dx=source[0]-listener[0],dy=source[1]-listener[1];
+  return {pan:clamp(dx/panWidth,-1,1),distance:clamp(Math.hypot(dx,dy)/referenceDistance,1,100)};
+ }
+ function ambiencePositions({start,end,sourceAt,listenerAt,referenceDistance=1,panWidth=1,keys=8}={}){
+  if(!bounded(start,0,600)||!bounded(end,0,600)||end<=start||typeof sourceAt!=='function'||typeof listenerAt!=='function'||!Number.isInteger(keys)||keys<2||keys>32)fail('invalid ambience window');
+  return Array.from({length:keys},(_,i)=>{const local=(end-start)*i/(keys-1),t=start+local,p=spatial({source:sourceAt(t),listener:listenerAt(t),referenceDistance,panWidth});return [local,p.pan,p.distance]});
+ }
+ function foleyLayout({events,sampleRate,sampleCount,sourceSha256,rules,listenerAt,referenceDistance=1,panWidth=1}={}){
+  if(!Number.isSafeInteger(sampleRate)||!bounded(sampleRate,1,192000)||!Number.isSafeInteger(sampleCount)||sampleCount<=0||typeof sourceSha256!=='string'||!/^[a-f0-9]{64}$/.test(sourceSha256)||typeof listenerAt!=='function'||!rules||typeof rules!=='object'||Array.isArray(rules))fail('invalid Foley layout clock');
+  const seen=new Set(),used=new Set(),rows=[],omitted=[];
+  for(const e of list(events,64,'Foley events')){
+   if(!e||!id(e.id)||seen.has(e.id)||!Number.isSafeInteger(e.sample)||e.sample<0||e.sample>=sampleCount||typeof e.action!=='string'||!e.action.trim()||typeof e.material!=='string'||!e.material.trim())fail('invalid Foley event');
+   seen.add(e.id);
+   if(!Object.hasOwn(rules,e.id)){omitted.push(e.id);continue}
+   const rule=rules[e.id];
+   if(!rule||rule.action!==e.action||rule.material!==e.material||typeof rule.file!=='string'||!rule.file.trim()||!bounded(rule.gain_db,-80,0)||!point(e.position))fail('Foley rule or position mismatch');
+   const p=spatial({source:e.position,listener:listenerAt(e.sample/sampleRate),referenceDistance,panWidth});
+   rows.push({id:e.id,sample:e.sample,action:e.action,material:e.material,file:rule.file,gain_db:rule.gain_db,...p});used.add(e.id);
+  }
+  if(Object.keys(rules).some(k=>!used.has(k)))fail('unmatched Foley rule');
+  rows.sort((a,b)=>a.sample-b.sample||(a.id<b.id?-1:a.id>b.id?1:0));
+  return {foley:{schema:'video-creator.foley',version:1,sample_rate:sampleRate,source_sha256:sourceSha256,events:rows},omitted,scope:'authored spatial layout only; verify source bytes, rendered event and listening'};
+ }
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout};
+}
