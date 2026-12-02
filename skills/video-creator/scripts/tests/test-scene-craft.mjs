@@ -90,3 +90,21 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>visualCraft.projectedSet({...fogOptions,air:{color:'#fff',density:.1}}),/projected atmosphere/);
  assert.throws(()=>visualCraft.projectedSet({...fogOptions,air:{color:'#e0e0e0',density:-1}}),/projected atmosphere/);
  console.log('Atmospheric perspective uses actual projected depth and consistent receiver/shadow attenuation.');
+
+ // Native camera transform: scale(z) translate(-cx*W,-cy*H), around stage centre.
+ const frameOptions={start:0,end:2,width:900,height:600,focus:t=>[350+t*100,300],bounds:t=>[250-t*50,150,450+t*100,450],zoom:3,margin:.05,samples:5,curve:'linear'};
+ const framed=visualCraft.followCamera(frameOptions);
+ assert.equal(framed.length,5);
+ assert.ok(framed[0][1][2]>framed.at(-1)[1][2]);
+ for(const [t,[cx,cy,z],curve] of framed){
+   assert.equal(curve,'linear');
+   const [l,top,r,b]=frameOptions.bounds(t),W=900,H=600;
+   for(const x of [l,r])assert.ok(.5+(x/W-.5-cx)*z>=.05-1e-8&&.5+(x/W-.5-cx)*z<=.95+1e-8);
+   for(const y of [top,b])assert.ok(.5+(y/H-.5-cy)*z>=.05-1e-8&&.5+(y/H-.5-cy)*z<=.95+1e-8);
+   assert.ok(Math.abs(cx)<=(1-1/z)/2+1e-9&&Math.abs(cy)<=(1-1/z)/2+1e-9);
+ }
+ assert.deepEqual(visualCraft.followCamera(frameOptions),framed);
+ assert.throws(()=>visualCraft.followCamera({...frameOptions,bounds:()=>[-20,10,500,400]}),/cannot fit/);
+ assert.throws(()=>visualCraft.followCamera({...frameOptions,bounds:()=>[500,0,100,100]}),/invalid camera subject bounds/);
+ assert.throws(()=>visualCraft.followCamera({...frameOptions,curve:'overshoot'}),/invalid camera follow/);
+ console.log('Camera subject bounds, zoom adaptation, stage coverage and deterministic keyframes passed.');

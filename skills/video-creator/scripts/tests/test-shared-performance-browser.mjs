@@ -18,7 +18,12 @@ for(const renderer of [paper,tech]){
    const frames=[],out=process.argv[2]?join(process.argv[2],renderer.name):null;
    if(out)await mkdir(out,{recursive:true});
    for(let i=0;i<144;i++){
-     await s.seek(i/24);const frame=await s.capture({format:'png',scale:1});
+     const state=await s.seek(i/24);
+     const [cx,cy,z]=state.camera;
+     assert.ok(z>=1&&z<=1.18+1e-8);
+     for(const x of [300,600])assert.ok(.5+(x/900-.5-cx)*z>=.04-1e-6&&.5+(x/900-.5-cx)*z<=.96+1e-6);
+     for(const y of [70,540])assert.ok(.5+(y/600-.5-cy)*z>=.04-1e-6&&.5+(y/600-.5-cy)*z<=.96+1e-6);
+     const frame=await s.capture({format:'png',scale:1});
      if([0,36,72,108,143].includes(i))frames.push(frame);
      if(out)await writeFile(join(out,'frame-'+String(i).padStart(4,'0')+'.png'),frame);
    }

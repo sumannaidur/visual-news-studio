@@ -218,13 +218,32 @@ export function createSceneCraft(){
  }
  // Generate actual eased camera keys from the authored moving focus point.
  // Coordinates are stage-normalized, matching both native shot engines.
- function followCamera({start,end,focus,width,height,zoom=1.1,samples=8,limit=.2}={}){
-  if(!finite(start)||!finite(end)||end<=start||typeof focus!=='function'||!bounded(width,1,16384)||!bounded(height,1,16384)||!bounded(zoom,1,4)||!Number.isInteger(samples)||samples<2||samples>64||!bounded(limit,0,.5))fail('invalid camera follow');
+ function followCamera({start,end,focus,width,height,zoom=1.1,samples=8,limit=.2,bounds=null,margin=.04,curve='smooth'}={}){
+  if(!finite(start)||!finite(end)||end<=start||typeof focus!=='function'||!bounded(width,1,16384)||!bounded(height,1,16384)||!bounded(zoom,1,4)||!Number.isInteger(samples)||samples<2||samples>64||!bounded(limit,0,.5)||(bounds!==null&&typeof bounds!=='function')||!bounded(margin,0,.45)||!['smooth','linear'].includes(curve))fail('invalid camera follow');
   return Array.from({length:samples},(_,i)=>{
    const t=mix(start,end,i/(samples-1)),p=focus(t);
    if(!point(p))fail('invalid camera focus');
-   const edge=Math.min(limit,(1-1/zoom)/2);
-   return [t,[clamp(p[0]/width-.5,-edge,edge),clamp(p[1]/height-.5,-edge,edge),zoom],'smooth'];
+   const desired=[p[0]/width-.5,p[1]/height-.5];
+   const edge=z=>Math.min(limit,(1-1/z)/2);
+   if(bounds===null)return [t,[...desired.map(v=>clamp(v,-edge(zoom),edge(zoom))),zoom],curve];
+   // Project-authored [left,top,right,bottom] region, in the same stage plane.
+   // Choose the tightest allowed zoom with enough room for every bound.
+   const b=bounds(t);
+   if(!Array.isArray(b)||b.length!==4||!b.every(finite)||b[0]>=b[2]||b[1]>=b[3])fail('invalid camera subject bounds');
+   const lo=[b[0]/width-.5,b[1]/height-.5],hi=[b[2]/width-.5,b[3]/height-.5];
+   function window(z){
+    const e=edge(z),half=(.5-margin)/z;
+    return lo.map((v,j)=>[Math.max(-e,hi[j]-half),Math.min(e,v+half)]);
+   }
+   const fits=w=>w.every(([a,b])=>a<=b);
+   if(!fits(window(1)))fail('camera subject bounds cannot fit within requested margin and stage');
+   let z=zoom;
+   if(!fits(window(z))){
+    let a=1,b=z;
+    for(let k=0;k<28;k++){const mid=(a+b)/2;if(fits(window(mid)))a=mid;else b=mid}
+    z=a;
+   }
+   return [t,[...window(z).map(([a,b],j)=>clamp(desired[j],a,b)),z],curve];
   });
  }
  return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera};

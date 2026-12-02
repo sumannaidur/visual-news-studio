@@ -36,7 +36,7 @@ globalThis.seatDemoTopic={
    const room='<rect width="900" height="600" fill="#e4e9e2"/>'+set.svg+
      '<rect x="580" y="64" width="210" height="222" fill="#acc6d2" stroke="#f0f3ef" stroke-width="12"/><path d="M685 70V280M586 175H784" stroke="#f0f3ef" stroke-width="7"/>'+
      '<ellipse cx="450" cy="523" rx="88" ry="13" fill="#465348" opacity=".2"/><g stroke="#706655" stroke-width="10" fill="none"><path d="M400 400V522M500 400V522M400 400V315M500 400V315"/></g><rect x="394" y="315" width="112" height="63" rx="6" fill="#9b896b"/><rect x="395" y="400" width="110" height="12" rx="2" fill="#806c50"/>';
-   const camera=ctx.scene.craft().followCamera({start:0,end:6,focus:t=>[450,action.at(t).root[1]-40],width:900,height:600,zoom:1.04,samples:8});
+   const camera=ctx.scene.craft().followCamera({start:0,end:6,focus:t=>[450,action.at(t).root[1]-40],width:900,height:600,zoom:1.18,samples:12,bounds:()=>[300,70,600,540],margin:.04,curve:'linear'});
    const objects=[ctx.performancePlate?ctx.performancePlate('seat-world','0 0 900 600',action,{background:room}):ctx.dynamic('seat-world','0 0 900 600',t=>room+action.draw(t),50,50,100,2,{plate:'exact',flat:true})];
    return {scenes:{seat:{objects}},cameras:{seat:camera}};
  }
