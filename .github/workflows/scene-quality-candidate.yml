@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   compare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -27,10 +27,12 @@ jobs:
           node tests/test-scene-runtime-browser.mjs
           /usr/bin/time -v node tests/test-parametric-construction.mjs --browser --out "$RUNNER_TEMP/candidate" 2>&1 | tee "$RUNNER_TEMP/candidate-resources.txt"
       - uses: actions/checkout@v4
+        if: always()
         with:
           ref: 04549bc41510407b6a58f82e5d580268e402ec3d
           path: baseline-checkout
       - name: Baseline comparison
+        if: always()
         timeout-minutes: 4
         run: |
           set -o pipefail
