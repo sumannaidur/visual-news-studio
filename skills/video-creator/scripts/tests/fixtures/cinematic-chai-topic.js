@@ -3,6 +3,10 @@
 (() => {
   const {sym, rnd} = globalThis.paperShotArt;
   const A = globalThis.paperKit.art;
+  
+  // Abstract local regression markers: test layout, transforms and layering only.
+  const blockMarker=(x,y,w,h,{wall='#c0b7a3'}={})=>'<rect x="'+x+'" y="'+(y-h)+'" width="'+w+'" height="'+h+'" fill="'+wall+'"/>';
+  const depthMarker=(x,y,r)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#78917a"/>';
   const lit = A.light({dir: [.48,.87]});
   const cut = (d, fill, depth=5) => A.piece(d,{fill,lit,depth});
   const rect = (x,y,w,h,c,rx=0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${c}"/>`;
@@ -25,11 +29,11 @@
     symbols() {
       const sky=A.sky(1000,1778,{id:'chai-sky-grad',top:'#b2c8bf',bottom:'#f0d9ac',sun:{x:174,y:246,r:62}});
       const street=rect(0,1010,1000,768,'#c0a37e') +
-        A.facade(-80,1080,340,670,{seed:31,floors:2,cols:2,wall:'#d5b794',roof:'#94745e',chimney:false,lit})+
-        A.facade(718,1090,365,730,{seed:32,floors:2,cols:2,wall:'#c6b49b',roof:'#8a7563',chimney:false,lit})+
+        blockMarker(-80,1080,340,670,{seed:31,floors:2,cols:2,wall:'#d5b794',roof:'#94745e',chimney:false,lit})+
+        blockMarker(718,1090,365,730,{seed:32,floors:2,cols:2,wall:'#c6b49b',roof:'#8a7563',chimney:false,lit})+
         line('M0 1130Q520 1090 1000 1150','#e6d1ac',17)+
         Array.from({length:36},(_,i)=>{const x=rnd(i+20)*1000,y=1190+rnd(i+900)*570;return line(`M${x} ${y}l${18+rnd(i+70)*42} -3`,'#82694d',2,.28)}).join('')+
-        A.foliage(848,480,115,{seed:8,height:450,lit});
+        depthMarker(848,480,115,{seed:8,height:450,lit});
       const wall=rect(135,520,730,725,'#dfbd85')+
         A.masonry(135,810,730,435,{seed:7,brick:[98,39],colors:['#c49b70','#caa37b','#b88d66'],coping:null,lit})+
         cut('M164 551H835V1045H164Z','#594b3c',8)+
@@ -61,8 +65,8 @@
         [960,1000,1040].map(y=>`<circle cx="448" cy="${y}" r="4" fill="#d2c299"/>`).join('');
       const foreground=cut('M0 1450Q94 1420 155 1490L121 1778H0Z','#71694e',6)+
         cut('M1000 1410Q917 1380 874 1500L930 1778H1000Z','#6d694e',6)+
-        A.foliage(22,1480,85,{seed:17,height:300,lit})+
-        A.foliage(988,1505,80,{seed:19,height:285,lit});
+        depthMarker(22,1480,85,{seed:17,height:300,lit})+
+        depthMarker(988,1505,80,{seed:19,height:285,lit});
       return [sym('chai-sky',vb,sky),sym('chai-street',vb,street),sym('chai-stall',vb,wall),
         sym('chai-person',vb,person),sym('chai-counter',vb,counter),sym('chai-foreground',vb,foreground),
         sym('chai-glass','0 0 100 130',glass()),sym('chai-kettle','0 0 270 235',kettle()),

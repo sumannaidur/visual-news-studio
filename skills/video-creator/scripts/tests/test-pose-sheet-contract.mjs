@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {poseCells} from '../lib/pose-sheet-contract.mjs';
+const prop={kind:'object',draw:s=>'<path d="M0 0h'+s.w+'"/>',cases:[{id:'closed',viewBox:[0,0,100,100],state:{w:10}},{id:'open',viewBox:[0,0,100,100],state:{w:30}}]};
+const out=poseCells(prop);
+assert.equal(out.cells.length,2);
+assert.notEqual(out.cells[0].svg,out.cells[1].svg);
+assert.deepEqual(out.missing,[]);
+assert.throws(()=>poseCells({...prop,cases:[prop.cases[0],prop.cases[0]]}),/unique case/);
+assert.throws(()=>poseCells({...prop,draw:()=>''}),/invalid or nondeterministic/);
+let count=0;assert.throws(()=>poseCells({...prop,draw:()=>'<path d="M'+count+++' 0"/>'}),/nondeterministic/);
+assert.throws(()=>poseCells({...prop,cases:[{...prop.cases[0],viewBox:[0,0,0,100]}]}),/viewBox/);
+assert.throws(()=>poseCells({kind:'person',cases:prop.cases}),/actual project actor/);
+console.log('Pose-sheet project case contract passed');

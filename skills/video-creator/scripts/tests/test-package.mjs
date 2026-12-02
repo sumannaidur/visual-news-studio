@@ -60,6 +60,9 @@ const forbiddenMotion=['person','interior','workSurface','boxProp','chair'].filt
 const fixtureRefs=[];
 for(const f of scripts)if(/synthetic-contact-markers|vcSyntheticSubjects/.test(await readFile(join(pkg,'scripts',f),'utf8')))fixtureRefs.push(f);
 check('motion runtime contains no packaged construction subjects or test marker references',forbiddenMotion.length===0&&fixtureRefs.length===0,{forbiddenMotion,fixtureRefs});
+const paperKitSource=await readFile(join(pkg,'scripts/styles/paper-explainer/kit.js'),'utf8');
+const stockPaper=['figure','figureFace','facade','foliage'].filter(name=>new RegExp('\\b(?:const|function)\\s+'+name+'\\b').test(paperKitSource));
+check('Paper runtime has no stock figure, building or tree factories',stockPaper.length===0,{stockPaper});
 const copy = join(work, 'installed', 'video-creator');
 await cp(pkg, copy, {recursive: true});
 const renderer = join(copy, 'scripts', 'render.mjs');

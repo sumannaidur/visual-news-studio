@@ -59,9 +59,10 @@ export const backend = {
           globalThis.paperTopicOptions = ${JSON.stringify(topicOptions ?? null)} ?? undefined;
           ${topicSource}
           const topic = globalThis.paperTopic;
+          delete globalThis.vcPoseSheetReport;
           const result = installPaperShots({timeline: ${JSON.stringify(timeline)}, narrationData: ${JSON.stringify(narrationData??null)}, topic,
             locale: ${JSON.stringify(locale ?? null)}, font: ${JSON.stringify(font ?? null)}${plan ? `, plan: ${JSON.stringify(plan)}` : ''}${captions ? `, captions: ${JSON.stringify(captions)}` : ''}${presentation ? `, presentation: ${JSON.stringify(presentation)}` : ''}});
-          return {...result, sceneRuntime: vcSceneRuntime.metadata, composition: topic.composition}; })()`);
+          return {...result, sceneRuntime: vcSceneRuntime.metadata, composition: topic.composition, ...(globalThis.vcPoseSheetReport ? {poseSheetReport:globalThis.vcPoseSheetReport} : {})}; })()`);
       },
       inspectComposition: spec => evaluate(`(${inspectComposition})(${JSON.stringify(spec)})`),
       inspectDom: (width, height) => evaluate(`(${inspectDom})(${Number(width)}, ${Number(height)})`),

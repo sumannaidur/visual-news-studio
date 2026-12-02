@@ -534,22 +534,7 @@ for(const bad of [{center:[NaN,0]},{keys:[{t:1,radii:Array(8).fill(1)},{t:1,radi
 }
 console.log('Paper radial transformation: passed');
 
-const stock=sandbox.paperKit.art.figure({cap:null});
-const neutralHead=stock.headAt({}, {id:'test-face'});
-const gazeHead=stock.headAt({gazeX:1,gazeY:-1,browLeft:1},{id:'test-face'});
-const closedHead=stock.headAt({lidLeft:1,lidRight:1},{id:'test-face'});
-assert.notEqual(neutralHead,gazeHead);
-assert.notEqual(neutralHead,stock.headAt({smile:1,mouthOpen:.5},{id:'test-face'}));
-assert.ok(neutralHead.includes('test-face-eye-Left'));
-assert.ok(!closedHead.includes('test-face-eye-Left'));
-assert.equal(stock.headAt({}, {id:'test-face'}),neutralHead);
-assert.throws(()=>stock.headAt({gazeX:2},{id:'test-face'}),/outside range/);
-assert.throws(()=>stock.headAt({mouthOpen:NaN},{id:'test-face'}),/number/);
-assert.throws(()=>stock.headAt({}),/unique id/);
-assert.ok(stock.head.includes('M160 84Q170 78 182 84'));
-console.log('Paper stock figure expressive head: passed');
-
- 
+for(const name of ['figure','facade','foliage'])assert.equal(sandbox.paperKit.art[name],undefined);
 // P001.1: use the real world camera for shared pose/support geometry.
 const studyCamera = camera({cx:500,horizon:200,focal:400,eyeHeight:1.5,x:0,z:0,yaw:15});
 const studyAnchors={hip:[0,4,.5],knee:[0,3.6,.5],ankle:[0,3.6,.05],sole:[0,3.6,0],floor:[0,3.6,0],seat:[0,4,.5],left:[-.3,4,.5],right:[.3,4,.5],front:[.3,3.6,.5]};

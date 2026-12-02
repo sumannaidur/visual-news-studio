@@ -56,6 +56,7 @@ SUITES = [
     ("test_source_snapshot.mjs", "node", ["node"], None),
     ("test-preview-review.mjs", "node", ["node"], None),
     ("test-speech-choreography.mjs", "node", ["node"], None),
+    ("test-pose-sheet-contract.mjs", "node", ["node"], None),
     ("test-parametric-construction.mjs", "node", ["node"], None),
     ("test_storyboard.py", "ffmpeg", ["ffmpeg"], None),
     ("test_action_foley.py", "ffmpeg", ["ffmpeg"], None),

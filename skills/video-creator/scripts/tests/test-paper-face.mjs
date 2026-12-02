@@ -1,4 +1,4 @@
-// P042.4A: rendered stock-head performance; no lip-sync or natural acting claim.
+// P042.4A: rendered abstract expression-channel markers; no lip-sync or natural acting claim.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -10,7 +10,12 @@ const timeline={audio:{sample_rate:1000,sample_count:4000},records:[{kind:'phras
 const captions={schema:'video-creator.captions',version:1,visible:false,cues:[]};
 const topicSource=`(()=>{
   const A=paperKit.art,{f}=paperShotArt,vb='0 0 540 960';
-  const actor=A.figure({cap:null,shirt:'#eee4d1',vest:'#4a7975'});
+  const actor={body:'',headAt(face){
+    // Abstract channel probes, not a face or a reusable illustrated subject.
+    return '<rect x="126" y="56" width="80" height="88" fill="#465b67"/>'+
+      '<circle cx="'+(154+12*face.gazeX)+'" cy="'+(85+8*face.gazeY)+'" r="9" fill="#ebbd55" opacity="'+(1-face.lidLeft)+'"/>'+
+      '<rect x="149" y="108" width="'+(25+9*face.smile)+'" height="'+(5+20*face.mouthOpen)+'" fill="#e7e5cf"/>';
+  }};
   const perf=A.characterPerformance({tracks:{
     gazeX:[[0,0],[1,1],[3,0]],gazeY:[[0,0],[1,-1],[3,0]],
     browLeft:[[0,0],[1,1],[3,0]],smile:[[0,0],[1,-.5],[3,1]],
@@ -50,6 +55,6 @@ const difference=(a,b)=>{let n=0;for(let y=220;y<465;y++)for(let x=160;x<425;x++
 const changes={look:difference(frames.neutral,frames.look),blink:difference(frames.look,frames.blink),smile:difference(frames.neutral,frames.smile),repeat:difference(frames.neutral,frames['neutral-repeat'])};
 assert.ok(changes.look>100&&changes.blink>100&&changes.smile>100,'visible face changes');
 assert.ok(changes.repeat<100,'repeat sampled face stable');
-const evidence={width,height,hashes,changes,scope:'synthetic stock-face samples; no acting or lip-sync acceptance'};
+const evidence={width,height,hashes,changes,scope:'synthetic expression-channel marker samples; no acting or lip-sync acceptance'};
 if(out)await writeFile(join(out,'evidence.json'),JSON.stringify(evidence,null,2)+'\n',{flag:'wx'});
 console.log('Paper expressive head browser comparison: passed');

@@ -327,11 +327,7 @@
     return {poseAt,at};
   };
 
-  // ---------- P018.4 construction: recognizable objects built from components (not decorated basic shapes) ----------
-  // Reference characteristics (P018.1 audit, Painted Story / Paper Collage): buildings with windows, frames, sills,
-  // shutters and roof tiles; stone and brick masonry; layered foliage; water with depth and ripples; characters with
-  // faces and posable limbs. Each helper returns SVG markup in the caller's coordinates; seeds give variation, the topic
-  // decides what, where and how many. Light comes from `lit` (see light()) so all parts share one key light.
+  // Generic rectangular material treatments. No buildings, vegetation or people.
   let constructN = 0;
   // Coursed brick/stone masonry in a rectangle: per-brick tone variation, chipped bricks, lit top edges, mortar, an
   // optional coping course on top and weathering/moss at the foot.
@@ -353,67 +349,6 @@
       `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${mortar}"/><g clip-path="url(#${id})">${b}` +
       Array.from({length: Math.round(w / 90)}, (_, i) => `<path d="M${f(x + rnd(seed + 600 + i) * w)} ${f(y + h * (.2 + rnd(seed + 700 + i) * .3))}v${f(h * (.3 + rnd(seed + 800 + i) * .5))}" stroke="#2f2a22" stroke-opacity=".16" stroke-width="${f(6 + rnd(seed + 900 + i) * 10)}" stroke-linecap="round"/>`).join('') +
       `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id}-m)"/></g>${cop}`;
-  };
-  // A building facade standing on ground line y (bottom-left corner x): wall, quoins, string courses, framed windows
-  // with mullions, sills, lintels, optional shutters and flower boxes, a panelled door with steps, a tiled roof with
-  // chimney pots. floors x columns follow from size unless given.
-  const facade = (x, y, w, h, {seed = 1, floors = Math.max(1, Math.round(h / 150)), cols = Math.max(1, Math.round(w / 120)), wall = '#e9d6b4', trim = '#f7efe0',
-    glass = '#3e5468', roof = '#9c4a35', shutter = null, door = '#4f6b5a', chimney = true, lit = light(), texture = null} = {}) => {
-    const top = y - h, fh = h / floors, out = [];
-    const roofH = Math.min(120, w * .28);
-    out.push(cut(`M${x - 14} ${top}L${x + w * .12} ${top - roofH}L${x + w * .88} ${top - roofH}L${x + w + 14} ${top}Z`, {fill: roof, depth: 6, lit, rim: .5}));
-    for (let r = 1; r < roofH / 14; r++) out.push(`<path d="M${f(x - 14 + w * .12 * r * 14 / roofH)} ${f(top - r * 14)}H${f(x + w + 14 - w * .12 * r * 14 / roofH)}" stroke="${mix(roof, '#000000', .3)}" stroke-width="2" opacity=".55"/>`);
-    if (chimney) {
-      const cx = x + w * (.25 + rnd(seed) * .45);
-      out.push(cut(`M${f(cx)} ${f(top - roofH + 20)}V${f(top - roofH - 60)}H${f(cx + 46)}V${f(top - roofH + 20)}Z`, {fill: mix(roof, '#6b5b4f', .5), depth: 5, lit, rim: .4}) +
-        `<rect x="${f(cx - 5)}" y="${f(top - roofH - 68)}" width="56" height="10" rx="2" fill="#5b4c42"/><rect x="${f(cx + 8)}" y="${f(top - roofH - 88)}" width="12" height="22" rx="3" fill="#a5523a"/><rect x="${f(cx + 26)}" y="${f(top - roofH - 84)}" width="12" height="18" rx="3" fill="#a5523a"/>`);
-    }
-    out.push(cut(`M${x} ${y}V${top}H${x + w}V${y}Z`, {fill: wall, depth: 9, lit, rim: .45, texture}));
-    for (let q = 0; q < h / 34; q++) out.push(`<rect x="${q % 2 ? x : x - 2}" y="${f(y - (q + 1) * 34 + 2)}" width="${q % 2 ? 22 : 30}" height="30" fill="${mix(wall, '#000000', .1)}"/><rect x="${q % 2 ? x + w - 22 : x + w - 28}" y="${f(y - (q + 1) * 34 + 2)}" width="${q % 2 ? 22 : 30}" height="30" fill="${mix(wall, '#000000', .1)}"/>`);
-    const ww = Math.min(64, w / cols * .5), wh = Math.min(96, fh * .55);
-    for (let fl = 0; fl < floors; fl++) {
-      const fy = y - fl * fh;
-      if (fl) out.push(`<rect x="${x}" y="${f(fy - 6)}" width="${w}" height="10" fill="${trim}"/><rect x="${x}" y="${f(fy + 3)}" width="${w}" height="3" fill="#000000" opacity=".12"/>`);
-      for (let c = 0; c < cols; c++) {
-        const cx = x + (c + .5) * w / cols, isDoor = fl === 0 && c === Math.floor(cols / 2);
-        if (isDoor) {
-          const dw = Math.min(70, w / cols * .62), dh = Math.min(fh * .78, 120), dy = fy - dh;
-          out.push(`<path d="M${f(cx - dw / 2 - 8)} ${fy}V${f(dy + dw / 2)}A${f(dw / 2 + 8)} ${f(dw / 2 + 8)} 0 0 1 ${f(cx + dw / 2 + 8)} ${f(dy + dw / 2)}V${fy}Z" fill="${trim}"/>` +
-            `<path d="M${f(cx - dw / 2)} ${fy}V${f(dy + dw / 2)}A${f(dw / 2)} ${f(dw / 2)} 0 0 1 ${f(cx + dw / 2)} ${f(dy + dw / 2)}V${fy}Z" fill="${door}"/>` +
-            `<rect x="${f(cx - dw * .36)}" y="${f(dy + dw * .62)}" width="${f(dw * .3)}" height="${f(dh * .3)}" rx="3" fill="none" stroke="#000000" stroke-opacity=".25" stroke-width="2.5"/>` +
-            `<rect x="${f(cx + dw * .06)}" y="${f(dy + dw * .62)}" width="${f(dw * .3)}" height="${f(dh * .3)}" rx="3" fill="none" stroke="#000000" stroke-opacity=".25" stroke-width="2.5"/>` +
-            `<circle cx="${f(cx + dw * .3)}" cy="${f(fy - dh * .42)}" r="4" fill="#d9b25a"/><rect x="${f(cx - dw / 2 - 16)}" y="${f(fy - 3)}" width="${f(dw + 32)}" height="9" fill="#b7ab98"/>`);
-          continue;
-        }
-        const wy = fy - fh * .5 - wh / 2 + (fl ? 0 : 6);
-        if (shutter) out.push(`<rect x="${f(cx - ww / 2 - ww * .52)}" y="${f(wy)}" width="${f(ww * .48)}" height="${f(wh)}" fill="${shutter}"/><rect x="${f(cx + ww / 2 + ww * .04)}" y="${f(wy)}" width="${f(ww * .48)}" height="${f(wh)}" fill="${shutter}"/>` +
-          [0, 1, 2, 3].map(i => `<path d="M${f(cx - ww / 2 - ww * .5)} ${f(wy + wh * (i + .6) / 4.4)}h${f(ww * .44)}M${f(cx + ww / 2 + ww * .06)} ${f(wy + wh * (i + .6) / 4.4)}h${f(ww * .44)}" stroke="#000000" stroke-opacity=".2" stroke-width="2"/>`).join(''));
-        const lintelArch = rnd(seed + fl * 13 + c) > .5;
-        out.push(`<rect x="${f(cx - ww / 2 - 7)}" y="${f(wy - 7)}" width="${f(ww + 14)}" height="${f(wh + 14)}" rx="${lintelArch ? f(ww / 2 + 7) : 3}" ry="${lintelArch ? 22 : 3}" fill="${trim}"/>` +
-          `<rect x="${f(cx - ww / 2)}" y="${f(wy)}" width="${f(ww)}" height="${f(wh)}" rx="${lintelArch ? f(ww / 2) : 2}" ry="${lintelArch ? 16 : 2}" fill="${glass}"/>` +
-          `<path d="M${f(cx - ww / 2 + 4)} ${f(wy + wh * .75)}L${f(cx + ww * .1)} ${f(wy + 6)}L${f(cx + ww * .3)} ${f(wy + 6)}L${f(cx - ww / 2 + 4)} ${f(wy + wh * .95)}Z" fill="#ffffff" opacity=".14"/>` +
-          `<path d="M${f(cx)} ${f(wy + 2)}V${f(wy + wh)}M${f(cx - ww / 2)} ${f(wy + wh * .48)}H${f(cx + ww / 2)}" stroke="${trim}" stroke-width="5"/>` +
-          `<rect x="${f(cx - ww / 2 - 12)}" y="${f(wy + wh + 4)}" width="${f(ww + 24)}" height="9" fill="${trim}"/><rect x="${f(cx - ww / 2 - 12)}" y="${f(wy + wh + 13)}" width="${f(ww + 24)}" height="4" fill="#000000" opacity=".15"/>`);
-        if (fl && rnd(seed + 50 + fl * 7 + c) > .55) out.push(`<rect x="${f(cx - ww / 2 - 4)}" y="${f(wy + wh + 13)}" width="${f(ww + 8)}" height="16" fill="#7a4e2e"/>` +
-          [0, 1, 2, 3].map(i => `<circle cx="${f(cx - ww / 2 + 4 + i * (ww / 3.4))}" cy="${f(wy + wh + 10)}" r="${f(8 + rnd(seed + i) * 3)}" fill="${['#d9534f', '#f0c24b', '#e87ca0', '#5c8a4f'][(i + c) % 4]}"/>`).join(''));
-      }
-    }
-    return out.join('');
-  };
-  // A tree: tapering trunk with two branches and a canopy of overlapping leaf clusters (dark back clusters away from
-  // the light, mid clusters, small highlight clusters toward the light) plus leaf flecks.
-  const foliage = (cx, cy, r, {seed = 1, colors = ['#3f6b3c', '#5b8a4a', '#86ad5d'], trunk = '#6b4a33', lit = light(), height = r * 1.6} = {}) => {
-    const [dx, dy] = lit.dir, base = cy + height;
-    let s = cut(`M${f(cx - r * .09)} ${f(base)}C${f(cx - r * .06)} ${f(cy + height * .5)} ${f(cx - r * .02)} ${f(cy + r * .3)} ${f(cx - r * .3)} ${f(cy - r * .1)}L${f(cx - r * .22)} ${f(cy - r * .14)}C${f(cx)} ${f(cy + r * .1)} ${f(cx + r * .05)} ${f(cy)} ${f(cx + r * .3)} ${f(cy - r * .25)}L${f(cx + r * .36)} ${f(cy - r * .18)}C${f(cx + r * .1)} ${f(cy + r * .2)} ${f(cx + r * .08)} ${f(cy + height * .5)} ${f(cx + r * .1)} ${f(base)}Z`, {fill: trunk, depth: 5, lit, rim: .35});
-    const cl = (k, n, rr, spread, col, rim) => Array.from({length: n}, (_, i) => {
-      const a = rnd(seed + k * 50 + i) * Math.PI * 2, d = spread * Math.sqrt(rnd(seed + k * 70 + i));
-      const x = cx + Math.cos(a) * d * r - dx * k * r * .1, y = cy - r * .25 + Math.sin(a) * d * r * .8 - dy * k * r * .1;
-      return cut(blob(x, y, rr * r * (.8 + rnd(seed + k * 90 + i) * .4), rr * r * .85, 11, .16, seed + k * 13 + i), {fill: col, depth: 6, lit, rim});
-    }).join('');
-    s += cl(-1, 6, .42, .55, colors[0], .2) + cl(0, 6, .34, .5, colors[1], .35) + cl(1, 4, .2, .45, colors[2], .5);
-    s += Array.from({length: 26}, (_, i) => { const a = rnd(seed + 300 + i) * 6.28, d = rnd(seed + 330 + i) * r * .85;
-      return `<ellipse cx="${f(cx + Math.cos(a) * d)}" cy="${f(cy - r * .25 + Math.sin(a) * d * .8)}" rx="7" ry="4" transform="rotate(${f(a * 57)} ${f(cx + Math.cos(a) * d)} ${f(cy - r * .25 + Math.sin(a) * d * .8)})" fill="${colors[2]}" opacity=".8"/>`; }).join('');
-    return s;
   };
   // Water body: depth gradient, darker edge under the bank, staggered ripple highlights and a few glints.
   const water = (x, y, w, h, {id, color = '#5d8ea0', deep = '#2f5566', seed = 1, ripples = 18} = {}) => {
@@ -560,89 +495,6 @@
     };
     return {at,render,boundaries:()=>rows.map(row=>row.map(p=>p.slice()))};
   }
-  // P042.4A: opt-in stock-figure facial artwork from normalized performance channels.
-  function figureFace(face={}, {id, hair='#2f2621'}={}) {
-    if(typeof id!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(id))fail('figureFace needs unique id');
-    if(typeof hair!=='string'||!/^#[0-9a-f]{6}$/i.test(hair))fail('figureFace hair must be six-digit hex');
-    if(!face||typeof face!=='object'||Array.isArray(face))fail('invalid figure face');
-    const channel=(name,lo,hi)=>{
-      const v=num(face[name]??0,'figure face '+name);
-      if(v<lo||v>hi)fail('figure face channel outside range: '+name);
-      return v;
-    };
-    const gx=channel('gazeX',-1,1),gy=channel('gazeY',-1,1);
-    const eye=(side,x,rx,ry,pr)=>{
-      const lid=channel('lid'+side,0,1),brow=channel('brow'+side,-1,1);
-      const y=100+4*lid,aperture=ry*(1-lid),cid=id+'-eye-'+side;
-      const px=x+(rx-pr-1)*gx,py=100+(ry-pr-1)*gy;
-      let out='';
-      if(aperture>.001){
-        const shape='<ellipse cx="'+x+'" cy="'+f(y)+'" rx="'+rx+'" ry="'+f(aperture)+'"/>';
-        out+='<clipPath id="'+cid+'">'+shape+'</clipPath><g clip-path="url(#'+cid+')">'+
-          '<rect x="'+(x-rx)+'" y="'+(100-ry)+'" width="'+(2*rx)+'" height="'+(2*ry+5)+'" fill="#fff"/>'+
-          '<circle cx="'+f(px)+'" cy="'+f(py)+'" r="'+pr+'" fill="#2a2420"/>'+
-          '<circle cx="'+f(px+1.5)+'" cy="'+f(py-2)+'" r="1.4" fill="#fff"/></g>';
-      }
-      const ey=y+aperture;
-      out+='<path d="M'+(x-rx)+' '+f(ey)+'Q'+x+' '+f(ey+2*lid)+' '+(x+rx)+' '+f(ey)+'" fill="none" stroke="#2a2420" stroke-width="2" stroke-linecap="round" opacity="'+f(.22+.78*lid)+'"/>';
-      const by=83-4*brow;
-      out+='<path d="M'+(x-rx)+' '+f(by+2)+'Q'+x+' '+f(by-4-2*brow)+' '+(x+rx)+' '+f(by+2)+'" stroke="'+hair+'" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
-      return out;
-    };
-    const smile=channel('smile',-1,1),open=channel('mouthOpen',0,1),round=channel('mouthRound',0,1),wide=channel('mouthWide',0,1);
-    const half=15*(1-.48*round)+3*wide,cy=135,cx=162,corner=cy-3*smile,mid=cy+4*smile;
-    const top=mid-open*(3+4*round),bottom=mid+open*(9+5*round);
-    const m='M'+f(cx-half)+' '+f(corner)+'Q'+cx+' '+f(top)+' '+f(cx+half)+' '+f(corner)+'Q'+cx+' '+f(bottom)+' '+f(cx-half)+' '+f(corner)+'Z';
-    return eye('Left',170,9,11,5)+eye('Right',138,7,10,4)+
-      '<path d="'+m+'" fill="'+(open>.02?'#6b2f2a':'none')+'" stroke="#6b2f2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
-  }
-  // A posable cut-paper figure in a shared 300x640 viewBox (stand on y≈630, facing right in three-quarter view). Returns
-  // the parts as markup plus transform origins (CSS, relative to the part box) for the engine's `origin` option, so the
-  // topic can place body, head, near arm and eyelids as separate objects at the same position and width:
-  //   body (legs, boots, torso, far arm), head (neck, face, ear, hair, optional cap), arm (near arm; pivot = shoulder),
-  //   blink (closed eyelids, normally hidden; see motion.blink).
-  const figure = ({skin = '#c98d63', hair = '#2f2621', shirt = '#f1ebe0', vest = '#3e5a7a', trousers = '#4a4038', boots = '#2a211c', cap = '#2f3f55', scarf = null, lit = light(), mouth = 'smile'} = {}) => {
-    const C = (d, fill, o = {}) => cut(d, {fill, depth: 4, lit, rim: .4, ...o});
-    const shade = c => mix(c, '#000000', .22);
-    const body =
-      // far arm (behind)
-      C('M118 196C104 226 100 282 106 330C108 344 124 346 126 332C128 290 132 244 140 208Z', shade(shirt)) + C('M104 326C100 342 106 356 118 356C128 356 130 342 126 330Z', shade(skin)) +
-      // legs and boots
-      C('M120 352L112 600L146 602L156 400L168 600L202 598L192 352Z', trousers) + `<path d="M156 400L156 360" stroke="#000000" stroke-opacity=".25" stroke-width="3"/>` +
-      C('M106 594C104 616 110 628 122 630L170 630C176 616 162 604 148 598Z', boots) + C('M164 592C162 614 168 628 180 630L226 630C232 614 218 600 202 594Z', boots) +
-      // torso: shirt, vest with buttons, belt, collar, scarf
-      C('M110 196C112 172 136 160 156 160C182 160 200 172 204 198L202 360L114 360Z', shirt) +
-      C('M116 206C118 186 130 176 140 174L158 250L174 174C188 178 198 190 198 208L196 356L118 356Z', vest) +
-      [0, 1, 2, 3].map(i => `<circle cx="${160 + i * 1.5}" cy="${264 + i * 22}" r="4.5" fill="#d9b25a"/>`).join('') +
-      `<rect x="114" y="338" width="88" height="16" rx="3" fill="#2b211b"/><rect x="152" y="337" width="18" height="18" rx="3" fill="none" stroke="#d9b25a" stroke-width="3"/>` +
-      C('M138 168L158 196L176 168C170 158 146 158 138 168Z', mix(shirt, '#ffffff', .3)) +
-      (scarf ? C('M136 170C150 186 170 186 182 170L186 182C170 198 148 198 132 182Z', scarf) : '');
-    const eyes = `<ellipse cx="170" cy="100" rx="9" ry="11" fill="#ffffff"/><circle cx="173" cy="101" r="6" fill="#2a2420"/><circle cx="175" cy="98" r="2" fill="#ffffff"/>` +
-      `<ellipse cx="138" cy="100" rx="7" ry="10" fill="#ffffff"/><circle cx="141" cy="101" r="5" fill="#2a2420"/><circle cx="142.5" cy="98.5" r="1.6" fill="#ffffff"/>`;
-    const mouths = {smile: 'M146 134C154 144 170 144 178 132', open: 'M148 132C154 148 172 148 178 130Z', flat: 'M150 136H176'};
-    const headShell =
-      C('M136 146L136 172L172 172L170 144Z', shade(skin)) +
-      C('M104 98C104 62 128 40 156 40C186 40 206 62 206 96C206 108 212 116 214 124C214 130 206 132 204 136C200 156 182 168 158 168C126 168 104 140 104 98Z', skin, {rim: .5}) +
-      C('M110 104C102 102 98 112 104 122C108 128 116 126 118 120Z', shade(skin)) +
-      `<path d="M106 92C104 60 130 38 158 40C178 42 194 52 200 68C186 60 160 60 140 66C130 72 120 86 118 104C114 100 110 96 106 92Z" fill="${hair}"/>` +
-      (cap ? C('M98 70C98 40 126 22 158 22C188 22 208 40 208 66L98 74Z', cap) + C('M190 62C214 60 236 64 244 72C232 78 212 78 196 74Z', shade(cap)) + `<rect x="100" y="66" width="108" height="8" rx="3" fill="${shade(cap)}"/>` : '') +
-      '';
-    const faceDetail = `<path d="M188 104C196 114 198 122 190 124" stroke="${shade(skin)}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
-      `<ellipse cx="184" cy="124" rx="10" ry="6" fill="#e0776b" opacity=".35"/><ellipse cx="128" cy="122" rx="9" ry="6" fill="#e0776b" opacity=".3"/>`;
-    const head = headShell + eyes + `<path d="M160 84Q170 78 182 84M128 86Q138 80 148 86" stroke="${hair}" stroke-width="4" fill="none" stroke-linecap="round"/>` + faceDetail +
-      `<path d="${mouths[mouth] ?? mouths.smile}" stroke="#6b2f2a" stroke-width="4" fill="${mouth === 'open' ? '#6b2f2a' : 'none'}" stroke-linecap="round"/>`;
-    const blink = `<path d="M160 90C164 86 178 86 182 92L182 104C176 110 164 110 160 104Z" fill="${skin}"/><path d="M160 104C166 110 176 110 182 104" stroke="#2a2420" stroke-width="2.5" fill="none"/>` +
-      `<path d="M130 92C134 88 144 88 146 94L146 104C142 110 132 110 130 104Z" fill="${skin}"/><path d="M130 104C134 109 142 109 146 104" stroke="#2a2420" stroke-width="2.5" fill="none"/>`;
-    // near arm: upper arm from the shoulder (196,196), forearm bent forward, hand
-    const arm = C('M188 186C204 182 218 194 216 214L210 290C208 302 192 302 192 290L190 222Z', shirt) +
-      C('M194 284C200 272 214 272 220 282L252 318C258 328 248 338 240 332L200 302Z', shirt) +
-      C('M240 316C252 308 268 314 270 328C272 340 260 348 248 344C242 342 236 334 238 326Z', skin) +
-      `<path d="M200 214C204 240 204 262 202 286" stroke="#000000" stroke-opacity=".12" stroke-width="4" fill="none"/>`;
-    // Reuse the already-built shell. Stable IDs and no cut()/counter calls during headAt.
-    const headAt = (face={}, {id}={}) => headShell + figureFace(face,{id,hair}) + faceDetail;
-    return {body, head, headAt, arm, blink, origin: {arm: `${(198 / 300 * 100).toFixed(1)}% ${(196 / 640 * 100).toFixed(1)}%`, head: `${(156 / 300 * 100).toFixed(1)}% ${(168 / 640 * 100).toFixed(1)}%`}, viewBox: '0 0 300 640'};
-  };
-
   // ---------- P023.1 craft: hand-cut paper (extracted from E21; reference study: layered cut-paper illustration) ----------
   // Observed in professional layered paper work: wide, low-opacity shadows that are darkest at the cut edge and fade
   // outward, all along one light; crisp but irregular hand-cut silhouettes; a lighter paper core visible on cut edges;
@@ -1357,5 +1209,5 @@
   }
 
   globalThis.paperKit = {art: {fibres, sheet, layered, castShadow, ring, connector, tileTexture, parts,
-    light, mix, cut, gouache, wave, ridge, strata, sky, haze, textures, groundPlane, worldCamera, cameraPath, rig2D, twoBoneIK, characterRig, walkCycle, characterPerformance, speechPerformance, characterIdentity, limbContour, structureStudy, masonry, facade, foliage, water, profileBands, flowPath, radialMorph, figure, deckle, penumbra, piece, folded, vellum, recede}, css, LABEL_STYLES, motion};
+    light, mix, cut, gouache, wave, ridge, strata, sky, haze, textures, groundPlane, worldCamera, cameraPath, rig2D, twoBoneIK, characterRig, walkCycle, characterPerformance, speechPerformance, characterIdentity, limbContour, structureStudy, masonry, water, profileBands, flowPath, radialMorph, deckle, penumbra, piece, folded, vellum, recede}, css, LABEL_STYLES, motion};
 })();

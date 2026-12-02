@@ -14,7 +14,11 @@
   const lit = A.light({dir: [.6, .8]});
   const INK = '#2b2622';
   const C = (d, fill, o = {}) => A.cut(d, {fill, lit, depth: 5, rim: .4, ...o});
-  const MAN = A.figure({skin: '#c58b62', hair: '#3a2c24', shirt: '#efe7d8', vest: '#2f5d62', trousers: '#4a4038', cap: '#3d3a52', scarf: '#c0533c'});
+  const MAN={viewBox:'0 0 300 640',body:'<rect x="125" y="170" width="60" height="450" fill="#657684"/>',head:'<circle cx="156" cy="115" r="45" fill="#bd9c6a"/>',arm:'<rect x="190" y="196" width="20" height="150" fill="#bd9c6a"/>',blink:'<path d="M145 105h22" stroke="#24313a" stroke-width="5"/>',origin:{arm:'66% 31%',head:'52% 26%'}};
+  // Abstract local regression markers: test layout, transforms and layering only.
+  const blockMarker=(x,y,w,h,{wall='#c0b7a3'}={})=>'<rect x="'+x+'" y="'+(y-h)+'" width="'+w+'" height="'+h+'" fill="'+wall+'"/>';
+  const depthMarker=(x,y,r)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#78917a"/>';
+
 
   // ---------- narrowboat (side view, bow to the right) in a 640x240 box; waterline at y=176 ----------
   const boat = () => {
@@ -74,9 +78,9 @@
       Array.from({length: 9}, (_, i) => A.cut(blob(lx1 + 30 + i * 42, up + 76, 30, 20, 9, .2, 50 + i), {fill: i % 2 ? '#4f7a46' : '#5f8a4f', depth: 5, lit, rim: .35})).join('') + C(`M0 ${low}H${lx1}V${VH}H0Z`, '#86a05a', {depth: 9});
     const lock = A.masonry(lx0, up + 6, lx1 - lx0, low - up + 60, {seed: 7, brick: [34, 15], gap: 2.4, lit}) + C(`M${lx0 - 6} ${up - 2}H${lx1 + 6}V${up + 14}H${lx0 - 6}Z`, '#c9c0ae', {depth: 3});
     const waterUp = A.water(lx1, up - 2, W - lx1, 46, {id: 'cx-w1', seed: 2, ripples: 6}), waterLow = A.water(0, low - 2, lx0, 60, {id: 'cx-w2', seed: 4, ripples: 9});
-    const houses = A.facade(660, up - 4, 150, 230, {seed: 3, floors: 2, cols: 2, wall: '#ecd9b6', shutter: '#4f6b8a', lit, texture: 'cx-paper'}) +
-      A.facade(822, up - 4, 170, 300, {seed: 5, floors: 3, cols: 2, wall: '#d9b48f', roof: '#7d4a3a', shutter: null, door: '#8f2f2a', lit, texture: 'cx-paper'});
-    const trees = A.foliage(560, up - 210, 70, {seed: 4, lit, height: 200}) + A.foliage(120, low - 220, 90, {seed: 9, lit, height: 230}) + A.foliage(330, low - 160, 60, {seed: 12, lit, height: 160});
+    const houses = blockMarker(660, up - 4, 150, 230, {seed: 3, floors: 2, cols: 2, wall: '#ecd9b6', shutter: '#4f6b8a', lit, texture: 'cx-paper'}) +
+      blockMarker(822, up - 4, 170, 300, {seed: 5, floors: 3, cols: 2, wall: '#d9b48f', roof: '#7d4a3a', shutter: null, door: '#8f2f2a', lit, texture: 'cx-paper'});
+    const trees = depthMarker(560, up - 210, 70, {seed: 4, lit, height: 200}) + depthMarker(120, low - 220, 90, {seed: 9, lit, height: 230}) + depthMarker(330, low - 160, 60, {seed: 12, lit, height: 160});
     const fore = C(`${A.wave(W, VH * .86, {seed: 6, amp: 18})}L${W} ${VH}L0 ${VH}Z`, '#6f8b4d', {depth: 10}) + reeds(30, VH * .87, 16, 3) + reeds(700, VH * .865, 14, 7) +
       bollard(420, low + 2) + lamp(700, up - 2);
     return {sky, far, ground: upperGround + lock + waterUp + waterLow + houses + fore, trees};
@@ -86,9 +90,9 @@
   const chamber = () => {
     const g = G();
     const sky = A.sky(W, g.bank + 20, {id: 'cx-sky2', top: '#b9d3df', bottom: '#f1e6cf'}) + `<rect width="${W}" height="${g.bank + 20}" fill="url(#cx-paper)"/>`;
-    const town = A.facade(40, g.bank - 30, 140, 190, {seed: 8, floors: 2, cols: 2, wall: '#e6d0ab', shutter: '#4f6b8a', lit, texture: 'cx-paper'}) +
-      A.facade(196, g.bank - 30, 120, 150, {seed: 2, floors: 1, cols: 2, wall: '#d9b48f', roof: '#7d4a3a', lit, texture: 'cx-paper'}) +
-      A.foliage(400, g.bank - 230, 80, {seed: 5, lit, height: 200}) + A.facade(560, g.bank - 30, 150, 210, {seed: 11, floors: 2, cols: 2, wall: '#efe0c4', shutter: '#5f7f48', lit, texture: 'cx-paper'});
+    const town = blockMarker(40, g.bank - 30, 140, 190, {seed: 8, floors: 2, cols: 2, wall: '#e6d0ab', shutter: '#4f6b8a', lit, texture: 'cx-paper'}) +
+      blockMarker(196, g.bank - 30, 120, 150, {seed: 2, floors: 1, cols: 2, wall: '#d9b48f', roof: '#7d4a3a', lit, texture: 'cx-paper'}) +
+      depthMarker(400, g.bank - 230, 80, {seed: 5, lit, height: 200}) + blockMarker(560, g.bank - 30, 150, 210, {seed: 11, floors: 2, cols: 2, wall: '#efe0c4', shutter: '#5f7f48', lit, texture: 'cx-paper'});
     const bankStrip = C(`M0 ${g.bank - 30}H${W}V${g.bank + 30}H0Z`, '#8ea661', {depth: 6});
     const wall = A.masonry(g.x0, g.bank + 26, g.x1 - g.x0, g.floor - g.bank - 26, {seed: 3, brick: [56, 24], lit}) +
       `<rect x="${g.x0}" y="${f(g.floor - 8)}" width="${g.x1 - g.x0}" height="14" fill="#5a4c40"/>` +
