@@ -36,35 +36,36 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
   if(!row||!Number.isFinite(row[which])||!row.source)fail('unmapped timing; use a measured phrase or cue');
   return {seconds:row[which],source:row.source};
  };
- const ranges={walk:['start','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release']};
+ const ranges={walk:['start','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release'],reach:['start','contact','release','end']};
  ctx.beats=Object.freeze({
   compile({cast,params={},worldSpec=null}={}){
    if(!beatData||coverage.length||!cast)fail('measured production schedule and project cast required; compile once');
-   const shots=new Set(ctx.shots.map(s=>s.id)),rows=beatData.rows.filter(b=>shots.has(b.shot)),stateActions=[],performances={},events=[];
+   const shots=new Set(ctx.shots.map(s=>s.id)),rows=beatData.rows.filter(b=>shots.has(b.shot)),stateActions=[],performances=Object.create(null),events=[],pending=[],measurements=[];
    if(!rows.length)fail('no group beats');
    for(const b of rows){
     const ids=b.kind==='hold'?b.hold.subjects:b.actions.flatMap(a=>a.subjects);
-    for(const id of ids)if(cast[id]?.kind!==beatData.cast[id]?.kind)fail('missing project cast '+id);
-    if(b.kind==='hold'){coverage.push({id:b.id,status:'executed',kind:'hold',type:b.hold.type,start:b.start,end:b.end});continue;}
+    for(const id of ids)if(!Object.hasOwn(cast,id)||cast[id]?.kind!==beatData.cast[id]?.kind)fail('missing project cast '+id);
+    if(b.kind==='hold'){pending.push({id:b.id,status:'executed',kind:'hold',type:b.hold.type,start:b.start,end:b.end});continue;}
     for(const a of b.actions){
      if(a.verb==='state'){stateActions.push({id:a.id,start:b.start,end:b.end,effects:a.effects});continue}
      let p=params[a.id];if(!p)fail('missing verb parameters '+a.id);
-     const owns=actor=>a.subjects.some(id=>cast[id]?.actor===actor||cast[id]?.cases?.some(c=>c.actor===actor));
+     const owns=actor=>!!actor&&a.subjects.some(id=>cast[id]?.kind==='person'&&(cast[id]?.actor===actor||cast[id]?.cases?.some(c=>c.actor===actor)));
      if(a.verb==='conversation'){
-      if(!p.people?.every(person=>owns(person.actor)))fail('conversation actor outside cast');
+      if(!Array.isArray(p.people)||!p.people.length||!p.people.every(person=>person&&owns(person.actor)))fail('conversation actor outside cast');
       p={...p,people:p.people.map(person=>({...person,...(!person.speech&&!person.vocalActivity&&ctx.narration.vocal(person.id)?{vocalActivity:ctx.narration.vocal(person.id)}:{})}))};
      }else if(!owns(p.actor))fail('actor outside cast');
-     if(a.verb==='transfer'&&!a.subjects.some(id=>cast[id]?.prop===p.prop||cast[id]===p.prop))fail('prop outside cast');
-     const action=ctx.beats.perform({verb:a.verb,shot:b.shot,span:{phrase_index:b.phraseIndex},at:a.at,params:p});
+     if(a.verb==='transfer'&&(!p.prop||!a.subjects.some(id=>cast[id]?.kind==='object'&&(cast[id]?.prop===p.prop||cast[id]===p.prop))))fail('prop outside cast');
+     const action=ctx.beats.perform({verb:a.verb,shot:b.shot,span:{phrase_index:b.phraseIndex},at:a.at,params:p},report=>measurements.push(report));
      performances[a.id]=action;
      for(const [i,e] of action.events.entries()){
       const material=a.materials?.[e.kind];if(!material)continue;
       const st=action.at(e.at),position=e.kind==='footstep'?st.feet[e.side].sole:st.position,sample=Math.round(e.at*rate);
       if(!Array.isArray(position)||position.length!==2||!position.every(Number.isFinite))fail('invalid contact position');
+      if(!Number.isSafeInteger(sample)||sample<0||sample>timeline.audio.sample_count)fail('contact outside narration');
       if(sample<timeline.audio.sample_count)events.push({id:a.id+'-'+i,sample,action:e.kind,material,position});
      }
     }
-    coverage.push({id:b.id,status:'executed',kind:'action',start:b.start,end:b.end,actions:b.actions.map(a=>a.id)});
+    pending.push({id:b.id,status:'executed',kind:'action',start:b.start,end:b.end,actions:b.actions.map(a=>a.id)});
    }
    let world=null;
    if(stateActions.length){
@@ -73,11 +74,16 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     for(const a of stateActions){const x=world.at(a.start),y=world.at(a.end);if(!a.effects.some(e=>JSON.stringify(x.pose(e.entity))!==JSON.stringify(y.pose(e.entity))||JSON.stringify(x.properties(e.entity))!==JSON.stringify(y.properties(e.entity))))fail('no measured state change '+a.id);}
     events.push(...world.soundEvents(rate));
    }
+   if(events.some(e=>!Number.isSafeInteger(e.sample)||e.sample<0||e.sample>timeline.audio.sample_count))fail('sound outside narration');
    if(events.length>64||new Set(events.map(e=>e.id)).size!==events.length)fail('sound event budget or duplicate');
-   ctx.sceneSoundEvents=()=>events.slice();
-   return {world,performances,rows:coverage.slice(),soundEvents:events};
+   const soundEvents=events.filter(e=>e.sample<timeline.audio.sample_count).sort((a,b)=>a.sample-b.sample||a.id.localeCompare(b.id));
+   // Publish successful coverage only after every action and world check completes.
+   for(const report of measurements)ctx.recordConstructionAction?.(report);
+   coverage.push(...pending);
+   ctx.sceneSoundEvents=()=>soundEvents.map(e=>({...e,...(e.position?{position:e.position.slice()}: {})}));
+   return {world,performances,rows:coverage.slice(),soundEvents:ctx.sceneSoundEvents()};
   },
-  perform(spec){
+  perform(spec,record=null){
    const perform=globalThis.paperConstruction?.perform;
    if(typeof perform!=='function'||!ranges[spec?.verb])fail('human verb unsupported by this native style');
    const keys=ranges[spec.verb],shot=ctx.shot(spec.shot);
@@ -98,7 +104,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
    }
    if(pins[0].seconds<a.seconds-1e-9||pins.at(-1).seconds>z.seconds+1e-9)fail('action phases outside spoken phrase');
    const times=Object.fromEntries(keys.map((k,i)=>[k,pins[i].seconds]));
-   return perform(ctx,{verb:spec.verb,shot:spec.shot,params:spec.params,times,anchors:Object.fromEntries(keys.map((k,i)=>[k,pins[i]])),phraseIndex:span});
+   return perform(record?{...ctx,recordConstructionAction:record}:ctx,{verb:spec.verb,shot:spec.shot,params:spec.params,times,anchors:Object.fromEntries(keys.map((k,i)=>[k,pins[i]])),phraseIndex:span});
   }
  });
 }

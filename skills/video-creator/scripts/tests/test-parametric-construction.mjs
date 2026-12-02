@@ -41,6 +41,20 @@ const first=action.draw(3);action.draw(0);assert.equal(action.draw(3),first);
 assert.notEqual(action.draw(0),first);
 assert.throws(()=>P.transfer({actor,prop,root:[420,337],ground:522,from:[343,350],to:[497,305],clearance:15,times:{...times,grasp:3}}),/ordered action/);
 console.log('Parametric construction: 241 sampled poses, fixed limb lengths, planted feet, reachable two-hand contact');
+// Synthetic rig only; verify a nearby authored hand target and a stationary support.
+const reachBase=action.at(times.grasp).pose;
+const changed={...reachBase,'left-upper-arm':{angle:reachBase['left-upper-arm'].angle+5}};
+const goal=actor.rig.evaluate(changed),goalMatrix=goal.matrix('left-hand');
+const reachTimes={start:0,contact:1,release:2,end:3};
+const reachParams={actor,basePose:reachBase,side:'left',target:goal.anchor('left-hand','grip'),angle:Math.atan2(goalMatrix[1],goalMatrix[0])*180/Math.PI};
+const reaching=P.perform({shot:()=>({start:0,end:3})},{verb:'reach',shot:'test',times:reachTimes,params:reachParams});
+assert.ok(reaching.measurement.metrics.travel>.01);
+assert.ok(reaching.measurement.metrics.maxContactError<.01);
+assert.ok(reaching.measurement.metrics.maxFootDrift<.01);
+assert.deepEqual(reaching.at(0).pose,reachBase);
+assert.deepEqual(reaching.at(3).pose,reachBase);
+assert.equal(reaching.events[0].kind,'touch');
+assert.throws(()=>P.reach({...reachParams,target:[100000,100000],times:reachTimes}).at(1),/unreachable reach/);
 
 const sideGrip=P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39',gripAngle:70});
 assert.throws(()=>P.boxProp({width:94,height:64,wood:'#c9985c',edge:'#895b39',gripAngle:91}),/invalid grip angle/);

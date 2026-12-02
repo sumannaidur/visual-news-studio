@@ -7,7 +7,9 @@ export function resolveBeats(spec,timeline,shots){
  const phrases=timeline.records.filter(r=>r.kind==='phrase'),seen=new Set(),actions=new Set();let cursor=0;
  const rows=spec.beats.map(row=>{
   if(!row||!id(row.id)||seen.has(row.id)||!id(row.shot))fail('invalid beat');seen.add(row.id);
-  const span=row.span??{},p=Number.isInteger(span.phrase_index)?phrases[span.phrase_index]:null;
+  const span=row.span??{};
+  if(Object.hasOwn(span,'phrase_index')&&(!Number.isInteger(span.phrase_index)||Object.hasOwn(span,'start_sample')||Object.hasOwn(span,'end_sample')))fail('ambiguous or invalid phrase span');
+  const p=Number.isInteger(span.phrase_index)?phrases[span.phrase_index]:null;
   if(Number.isInteger(span.phrase_index)&&!p)fail('unknown phrase');
   const a=p?p.start:span.start_sample,z=p?p.end:span.end_sample;
   if(!Number.isSafeInteger(a)||!Number.isSafeInteger(z)||a!==cursor||z<=a||z>count)fail('gaps or overlaps in measured beats');
@@ -18,9 +20,9 @@ export function resolveBeats(spec,timeline,shots){
   if(row.kind==='action'){
    if(!Array.isArray(row.actions)||!row.actions.length||row.actions.length>16)fail('missing actions');
    for(const x of row.actions){
-    if(!id(x?.id)||actions.has(x.id)||!['walk','transfer','conversation','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action');
+    if(!id(x?.id)||actions.has(x.id)||!['walk','transfer','conversation','reach','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action');
     actions.add(x.id);
-    if(x.verb==='state'){if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!x.subjects.includes(e.entity)))fail('state effects need named subjects')}
+    if(x.verb==='state'){if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!e||!x.subjects.includes(e.entity)))fail('state effects need named subjects')}
     else if(!p||!x.subjects.some(k=>cast[k].kind==='person'))fail('human action needs measured phrase and person');
    }
   }else if(row.kind!=='hold'||!['establishing','evidence-read','data-compare','continuity','explanation'].includes(row.hold?.type)||!subjects(row.hold.subjects))fail('typed hold needs subjects');

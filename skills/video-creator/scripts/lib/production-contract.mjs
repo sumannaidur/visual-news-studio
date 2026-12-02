@@ -67,6 +67,10 @@ export async function productionInputs({args,timeline,plan,backend}){
 }
 export function requireBeatExecution(production,installed){
  if(!production.beats)return;
- const expected=production.beats.rows.map(x=>x.id),rows=installed.beatCoverage?.rows;
- if(!Array.isArray(rows)||rows.length!==expected.length||rows.some((x,i)=>x.id!==expected[i]||x.status!=='executed'))fail('native topic did not compile entire beat schedule');
+ const expected=production.beats.rows,rows=installed.beatCoverage?.rows;
+ if(!Array.isArray(rows)||rows.length!==expected.length||rows.some((x,i)=>{
+  const b=expected[i];
+  return !x||x.id!==b.id||x.status!=='executed'||x.kind!==b.kind||x.start!==b.start||x.end!==b.end||
+   (b.kind==='hold'?x.type!==b.hold.type:JSON.stringify(x.actions)!==JSON.stringify(b.actions.map(a=>a.id)));
+ }))fail('native topic did not compile entire beat schedule');
 }

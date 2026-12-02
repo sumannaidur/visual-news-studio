@@ -102,6 +102,22 @@
     }
     return {at,events,draw:t=>{const s=at(t);return actor.draw(s.pose,s.expression)}};
   };
+  // One-hand reach, hold and return. Preserve the authored standing or seated
+  // base pose, including feet and support; change only the selected arm.
+  const reach=({actor,basePose,side,target,angle,bend=side==='left'?1:-1,times}={})=>{
+    actorContract(actor);
+    const {start,contact,release,end}=times??{};
+    if(!basePose||typeof basePose!=='object'||Array.isArray(basePose)||!['left','right'].includes(side)||!Array.isArray(target)||target.length!==2||!target.every(Number.isFinite)||!Number.isFinite(angle)||![1,-1].includes(bend)||![start,contact,release,end].every(Number.isFinite)||!(start<contact&&contact<release&&release<end))fail('invalid reach staging or phases');
+    const at=t=>{
+      if(!Number.isFinite(t))fail('invalid reach time');
+      const weight=t<contact?C.phase(t,start,contact):t<=release?1:1-C.phase(t,release,end);
+      const hand=actor.rig.contact(basePose,{side,limb:'arm',target,angle,bend,weight});
+      if(!hand.reachable||hand.error>.01)fail('unreachable reach contact at '+t);
+      return {pose:hand.pose,position:hand.endpoint,targetError:hand.targetError,weight,expression:{grip:0,effort:weight*.2}};
+    };
+    return {at,events:[{at:contact,kind:'touch'}],draw:t=>{const s=at(t);return actor.draw(s.pose,s.expression)}};
+  };
+
   // Front-view seated pose on a real authored support plane. The knees are
   // spread in this projected view; no unsupported profile/foreshortening claims.
   const seated=({actor,x,seatY,ground,seatWidth,stance=1.7}={})=>{
@@ -195,6 +211,16 @@
       }
       if(Math.abs(m.displacement-params.distance)>.01||Math.abs(final.speed)>.01||m.maxGroundError>.01||m.maxPlantedDrift>.01)
         fail('walk state measurement failed');
+    }else if(verb==='reach'){
+      m.travel=0;m.maxContactError=0;m.maxFootDrift=0;
+      const rig=params.actor.rig,base=rig.evaluate(params.basePose);
+      for(const t of samples){
+        const s=action.at(t),k=rig.evaluate(s.pose);
+        m.travel=Math.max(m.travel,dist(initial.position,s.position));
+        if(s.weight===1)m.maxContactError=Math.max(m.maxContactError,s.targetError);
+        for(const side of ['left','right'])m.maxFootDrift=Math.max(m.maxFootDrift,dist(base.anchor(side+'-foot','sole'),k.anchor(side+'-foot','sole')));
+      }
+      if(m.travel<=.01||m.maxContactError>.01||m.maxFootDrift>.01||dist(initial.position,final.position)>.01)fail('reach state measurement failed');
     }else if(verb==='conversation'){
       m.cast=params.people.length;m.turns=params.turns.length;m.maxFootError=0;m.gesturingTurns=0;m.timedSpeakerSamples=0;m.audioEnvelopeSamples=0;
       for(const t of samples){
@@ -222,7 +248,7 @@
   const compileAction=(ctx,spec)=>{
     if(!ctx||typeof ctx.cue!=='function'||typeof ctx.shot!=='function'||!spec||
        typeof spec.shot!=='string'||!spec.anchors||!spec.params)fail('action needs resolved shot and cue IDs');
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end']}[spec.verb];
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb];
     if(!keys||!shot||!Number.isFinite(shot.start)||!Number.isFinite(shot.end))fail('unsupported action or shot');
     if(Object.keys(spec.anchors).length!==keys.length)fail('action anchor count mismatch');
     const times={};
@@ -239,10 +265,10 @@
   };
   // Direct resolved-time path: beat compiler supplies measured/derived phase provenance.
   const perform=(ctx,spec)=>{
-    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end']}[spec.verb],times=spec.times;
+    const shot=ctx.shot(spec.shot), keys={transfer:['reach','grasp','lift','travel','place','release'],walk:['start','end'],conversation:['start','end'],reach:['start','contact','release','end']}[spec.verb],times=spec.times;
     if(!keys||!times||!spec.params||keys.some((k,i)=>!Number.isFinite(times[k])||times[k]<shot.start-1e-9||times[k]>shot.end+1e-9||(i&&times[k]<=times[keys[i-1]])))fail('invalid resolved action times');
     const {params}=spec;
-    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):conversation({...params,...times});
+    const action=spec.verb==='transfer'?transfer({...params,times}):spec.verb==='walk'?walk({...params,...times}):spec.verb==='reach'?reach({...params,times}):conversation({...params,...times});
     const measurement=measureAction(spec.verb,action,params,times);
     const events=action.events.map(e=>({...e}));
     if(events.some(e=>!Number.isFinite(e.at)||e.at<measurement.start||e.at>measurement.end))fail('contact event outside action window');
@@ -264,5 +290,5 @@
       return (v[i]??0)*(1-u)+(v[i+1]??0)*u;
     };
   };
-  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,seated,conversation,compileAction,perform};
+  globalThis.paperConstruction={version:2,vocalEnvelope,transfer,walk,reach,seated,conversation,compileAction,perform};
 })();
