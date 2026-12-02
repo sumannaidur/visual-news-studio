@@ -1,0 +1,72 @@
+// Candidate production admission, using the same inputs for preflight and render.
+import {readFile,realpath,stat} from 'node:fs/promises';
+import {resolve,relative,isAbsolute,sep,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {assembleSources} from './assemble-sources.mjs';
+import {resolveBeats} from './beat-contract.mjs';
+import {verifyClaims} from './claim-contract.mjs';
+const pkg=fileURLToPath(new URL('../..',import.meta.url));
+const hash=b=>createHash('sha256').update(b).digest('hex'),inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
+const fail=m=>{throw Error('subject-neutral production: '+m)};
+export const productionSources=['production-contract.mjs','assemble-sources.mjs','beat-contract.mjs','claim-contract.mjs'].map(x=>fileURLToPath(new URL(x,import.meta.url)));
+export async function productionInputs({args,timeline,plan,backend}){
+ const root=await realpath(args.project),sources={};let manifest;
+ try{manifest=JSON.parse(await readFile(resolve(root,'project.json'),'utf8'))}catch(e){if(e.code==='ENOENT')return {sources};throw e}
+ if(manifest.scene_contract===undefined)return {sources};
+ if(manifest.scene_contract!=='subject-neutral-v1'||manifest.production_policy!=='preview-review-v3'||!plan)fail('unsupported contract or missing plan');
+ if(backend.name==='3d-explainer'||backend.name==='adaptive-hybrid'&&plan.shots.some(s=>s.style==='3d-explainer'))fail('3D beat integration is not qualified; do not substitute style silently');
+ let n=0,total=0;
+ async function pin(p,expected,max=4*1024*1024){
+  if(typeof p!=='string'||!p||isAbsolute(p))fail('relative path required');
+  const f=await realpath(resolve(root,p)),st=await stat(f);
+  if(!inside(root,f)||!st.isFile()||st.size>max)fail('invalid project file '+p);
+  total+=st.size;if(total>128*1024*1024)fail('inspection input budget exceeded');
+  const bytes=await readFile(f),sha256=hash(bytes);
+  if(expected!==undefined&&sha256!==expected)fail('stale hash '+p);
+  sources['scene-input-'+String(++n).padStart(4,'0')]={path:f,sha256};
+  return {bytes,sha256,path:f};
+ }
+ const json=async(p,expected)=>JSON.parse((await pin(p,expected)).bytes);
+ const spec=await json('plan/beats.json'),beats=resolveBeats(spec,timeline,plan.shots);
+ const ledger=await json('research/claims.json'),snapshots=new Map();
+ for(const c of ledger.claims??[])for(const s of c.sources??[]){
+  const key=s.snapshot?.path;if(!key?.startsWith('research/snapshots/'))fail('snapshot path');
+  const v=await pin(key,s.snapshot.sha256);
+  if(!inside(resolve(root,'research/snapshots'),v.path))fail('snapshot path escape');
+  snapshots.set(key,v.bytes.toString('utf8'));
+ }
+ const claims=verifyClaims(ledger,s=>snapshots.get(s.path)),statuses=new Map(claims.map(c=>[c.id,c.status]));
+ for(const row of beats.rows)for(const id of row.claims)if(!['verified','uncertain','owner-supplied'].includes(statuses.get(id)))fail('unknown or contradicted beat claim '+id);
+ const groups=backend.name==='adaptive-hybrid'?(await json(relative(root,await realpath(args.topic)))).groups.map(g=>({topic:g.topic,shots:g.shots,assets:g.assets})): [{topic:relative(root,await realpath(args.topic)).split(sep).join('/'),shots:plan.shots.map(s=>s.id),assets:args.options?.assets}];
+ if(!Array.isArray(spec.assemblies)||spec.assemblies.length!==groups.length)fail('one assembly per native group required');
+ for(const g of groups){
+  const row=spec.assemblies.find(a=>a.topic===g.topic);if(!row)fail('missing assembly '+g.topic);
+  const assembly=await json(row.manifest),cache=new Map();
+  if(!Array.isArray(assembly.assets)||assembly.assets.length>32||!assembly.topic)fail('invalid assembly');
+  for(const x of [...assembly.assets,assembly.topic]){const v=await pin(x.path,x.sha256,262144);cache.set(x.path,v.bytes.toString('utf8'))}
+  if(assembleSources(assembly,x=>cache.get(x.path)).output!==(await pin(g.topic,undefined,2*1024*1024)).bytes.toString('utf8'))fail('topic not exact assembly of current sources');
+  const ids=new Set(beats.rows.filter(x=>g.shots.includes(x.shot)).flatMap(x=>x.kind==='hold'?x.hold.subjects:x.actions.flatMap(a=>a.subjects)));
+  for(const id of ids){const c=beats.cast[id];if(!assembly.assets.some(a=>a.path===c.module&&a.sha256===c.sha256&&a.export===c.export))fail('cast absent from assembled topic '+id);}
+  if(g.assets?.manifest){const a=await json(relative(root,resolve(root,g.assets.manifest)),g.assets.sha256);for(const asset of a.assets??[])for(const id of asset.claimIds??[])if(statuses.get(id)!=='verified')fail('evidence claim is not verified '+id);}
+ }
+ for(const [id,c] of Object.entries(beats.cast)){
+  const source=await pin(c.module,c.sha256,262144);
+  if(!inside(resolve(root,'visual/cast'),source.path)||typeof c.sheet!=='string'||!c.sheet.startsWith('visual/pose-sheets/'))fail('cast or sheet path '+id);
+  const ev=await json(c.sheet),dir=dirname(c.sheet);
+  if(ev.schema!=='video-creator.pose-sheet-evidence'||ev.version!==1||ev.status!=='captured-not-reviewed'||ev.kind!==c.kind||ev.source?.path!==c.module||ev.source?.export!==c.export||ev.source?.sha256!==c.sha256||!Array.isArray(ev.frames)||!ev.frames.length||ev.frames.length>12||!Array.isArray(ev.missing)||ev.missing.length)fail('missing/stale pose cases '+id);
+  if(!/^[a-f0-9]{64}$/.test(ev.sheet?.sha256??'')||ev.sheet.file!=='sheet.png')fail('missing sheet pin');
+  const sheet=await pin(dir+'/'+ev.sheet.file,ev.sheet.sha256,16*1024*1024),review=await json(c.inspection);
+  if(review.status!=='declared-inspected'||review.sheetSha256!==sheet.sha256||review.sourceSha256!==c.sha256||!Array.isArray(review.defects)||review.defects.length||!['agent-image-view','human-image-view'].includes(review.method))fail('current declared inspection required '+id);
+  const cases=new Set(ev.frames.map(f=>f.id));if(cases.size!==ev.frames.length||!Array.isArray(review.cases)||review.cases.length!==cases.size||review.cases.some(x=>!cases.delete(x))||cases.size)fail('case mismatch');
+  for(const f of ev.frames){if(!/^[a-z][a-z0-9-]{0,63}$/.test(f.id)||f.file!==f.id+'.png'||!(/^[a-f0-9]{64}$/).test(f.sha256??''))fail('invalid frame pin');await pin(dir+'/'+f.file,f.sha256,8*1024*1024)}
+  if(!Array.isArray(ev.runtimePins)||!ev.runtimePins.length||ev.runtimePins.length>64)fail('missing runtime pins');
+  for(const p of ev.runtimePins){const f=await realpath(resolve(pkg,p.path));if(!inside(pkg,f)||hash(await readFile(f))!==p.sha256)fail('pose runtime changed; recapture '+id);}
+ }
+ return {sources,beats,claims};
+}
+export function requireBeatExecution(production,installed){
+ if(!production.beats)return;
+ const expected=production.beats.rows.map(x=>x.id),rows=installed.beatCoverage?.rows;
+ if(!Array.isArray(rows)||rows.length!==expected.length||rows.some((x,i)=>x.id!==expected[i]||x.status!=='executed'))fail('native topic did not compile entire beat schedule');
+}

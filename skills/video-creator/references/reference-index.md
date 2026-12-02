@@ -10,6 +10,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Narration | [narration](narration.md), one locale below, [captions](captions.md) |
 | Project-authored Paper motion | [Motion contract](parametric-construction.md) |
 | Rendered project cast inspection | [Pose sheets](pose-sheet.md) |
+| Candidate production integration | [Measured beats, cast and evidence](subject-neutral-production.md) |
 | Speech-clock choreography and shared state | [Speech choreography](speech-choreography.md) |
 | Creative plan | [SVG construction](svg-construction-method.md), [creative-direction contract and content-to-scene execution](creative-direction.md#content-to-scene-execution), one style below |
 | Visual production | [visual-production](visual-production.md), [rendering](rendering.md), [experimental Flat Science action verification](action-verification.md) for this branch, selected style API, [character-performance-review](character-performance-review.md) where applicable |

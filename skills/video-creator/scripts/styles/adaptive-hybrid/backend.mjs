@@ -77,7 +77,8 @@ export async function prepareHybrid(args){
         const plan={...installArgs.plan,shots:g.planShots,cues:g.cues,hybridRange:{start:g.start,end:g.end}};
         const buf=await readFile(g.topic);if(hash(buf)!==g.sha256)fail('topic changed after validation: '+g.topic);
         const out=await session.install({...installArgs,plan,topicSource:buf.toString('utf8'),topicOptions:g.assets?{assets:g.assets}:undefined,presentation:'full-bleed'});
-        if(out.presentation?.theme!=='visual-news'||out.presentation.mode!=='full-bleed')fail('every group must use the Visual News full-bleed theme');
+        if(out.presentation?.mode!=='full-bleed')fail('every group must use full-bleed');
+        if(i&&out.presentation?.theme!==results[0]?.presentation?.theme)fail('native groups need consistent theme');
         if(i&&out.presentation.hook)fail('opening hook belongs only in first group');
         if(!i&&out.presentation.hook?.until>g.end)fail('opening hook crosses style boundary');
         if(JSON.stringify(out.shots.map(s=>[s.id,s.start,s.end]))!==JSON.stringify(g.planShots.map(s=>[s.id,s.start.seconds,s.end.seconds])))fail('native group timing differs from plan');
@@ -123,7 +124,7 @@ export async function prepareHybrid(args){
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
             sceneRuntime:{groups:results.map(r=>r.sceneRuntime??null)},
             ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
-            presentation:{...first.presentation,theme:'visual-news'},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
+            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:results.flatMap(r=>r.sceneSoundEvents??[]),presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
         },
         describe:async()=>description,
         async seek(t){const s=await route(t),v=await s.seek(t);return {...v,opacity:{...Object.fromEntries([...cueIds].map(id=>[id,0])),...v.opacity}};},

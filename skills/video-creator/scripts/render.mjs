@@ -34,6 +34,7 @@ import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
 import { verifyPreviewReview, requireProductionPreview } from './lib/preview-review.mjs';
 import {loadNarrationData,narrationDataSource} from './lib/narration-data.mjs';
+import {productionInputs,productionSources,requireBeatExecution} from './lib/production-contract.mjs';
 
 export const INTERRUPTED = 75, LOCKED = 3, RESOURCE_PAUSED = 76;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -204,20 +205,21 @@ export async function presentationFor({args, backend}) {
   return mode;
 }
 
-export async function configuration({args, backend, audioFile, presentation = null, narration = {sources:{}}}) {
+export async function configuration({args, backend, audioFile, presentation = null, narration = {sources:{}}, production = {sources:{}}}) {
   const sources = {renderer: fileURLToPath(import.meta.url), topic: args.topic, timeline: args.timeline, audio: audioFile,
     'source-snapshot': join(here,'lib/source-snapshot.mjs'),
     'preview-review': join(here,'lib/preview-review.mjs'),
     'prerender': join(here,'lib/prerender.mjs'),
     'resource-guard': join(here,'lib/resource-guard.mjs'),
     'narration-data-loader': narrationDataSource,
+    ...Object.fromEntries(productionSources.map(f=>['contract:'+basename(f),f])),
     ...(args['action-checks'] ? {'action-checks': args['action-checks'], 'action-preflight': join(here,'preflight.mjs')} : {}),
     ...(args.plan ? {plan: args.plan, 'plan-loader': fileURLToPath(new URL('./lib/resolved-plan.mjs', import.meta.url))} : {}),
     ...(args.captions ? {captions: args.captions, 'captions-loader': fileURLToPath(new URL('./lib/captions.mjs', import.meta.url))} : {}),
     ...Object.fromEntries(backend.sources.map((f,i) => ['backend:' + (backend.name === 'adaptive-hybrid' ? i + ':' : '') + basename(f), f]))};
   const inputs = {};
   for (const [key, f] of Object.entries(sources)) inputs[key] = {path: f, sha256: await hashFile(f)};
-  for(const [key,pin] of Object.entries(narration.sources)){if(await hashFile(pin.path)!==pin.sha256)die('Narration sidecar changed during load');inputs[key]=pin;}
+  for(const [key,pin] of Object.entries({...narration.sources,...production.sources})){if(await hashFile(pin.path)!==pin.sha256)die('Narration sidecar changed during load');inputs[key]=pin;}
   if (args['capture-seeks'] === 3 && (backend.name !== 'paper-explainer' || args.backend)) die('Triple seek is experimental and restricted to the packaged Paper Explainer backend');
   const settings = {style: backend.name, width: args.width, height: args.height, scale: args.scale, fps: args.fps, quality: args.quality,
     ...(args['capture-seeks'] === 3 ? {captureSeeks: 3} : {}),
@@ -252,7 +254,8 @@ export async function render(argv) {
   try {
     const presentation = await presentationFor({args, backend});
     const narration=await loadNarrationData({args,timeline});
-    const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration});
+    const production=await productionInputs({args,timeline,plan,backend});
+    const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
     const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
     const framesDir = join(args.out, 'frames');
     const fps = args.fps, scale = args.scale;
@@ -287,7 +290,8 @@ export async function render(argv) {
         if (args['action-checks'] && (pre.checks?.['action-geometry']?.status !== 'passed' || pre.actionGeometry?.status !== 'passed' || !(pre.actionGeometry.samples > 0) || !pre.actionGeometry.checks?.length || pre.actionGeometry.checks.some(c => c.status !== 'passed'))) die('Action geometry evidence is missing or failed; rerun preflight with --action-checks', 'action-checks-failed');
         evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
-      Object.assign(evidence, await session.install({timeline,narrationData:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
+      Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
+      requireBeatExecution(production,evidence);
       if (plan) { checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source; }
       if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile});
       if (session.describe) evidence.presentation = {...(evidence.presentation ?? {}), ...await session.describe()};

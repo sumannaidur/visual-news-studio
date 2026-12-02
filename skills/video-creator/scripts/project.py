@@ -209,8 +209,12 @@ def cmd_init(a):
                                 attempts=0, started=None, finished=None, failure=None, invalidated=None, declared_inputs=[]) for n, s in STAGES.items()},
                 approvals=dict(human_review=dict(status="pending"), publication=dict(status="not-approved")),
                 history=[dict(at=now(), event="init")])
+    if getattr(a,"subject_neutral",False) and not a.production:
+        raise LedgerError("--subject-neutral requires --production")
     if a.production:
         data["production_policy"] = "preview-review-v3"
+    if getattr(a,"subject_neutral",False):
+        data["scene_contract"] = "subject-neutral-v1"
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 
@@ -294,13 +298,14 @@ def main(argv):
     ap.add_argument("--output", action="append", default=[]); ap.add_argument("--input", action="append", default=[])
     ap.add_argument("--reject", action="store_true")
     ap.add_argument("--production", action="store_true", help="init a production with mandatory preview review")
+    ap.add_argument("--subject-neutral", action="store_true", help="candidate measured beat and cast policy")
     a = ap.parse_args(argv)
     if a.command == "init":
         if not a.root:
             raise LedgerError("--root is required")
         return dict(created=cmd_init(a))
-    if a.production:
-        raise LedgerError("--production is only valid with init")
+    if a.production or a.subject_neutral:
+        raise LedgerError("production flags are only valid with init")
     if not a.args:
         raise LedgerError("project folder required")
     root = Path(a.args[0]).resolve()

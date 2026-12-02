@@ -123,8 +123,9 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     catch{fail('invalid review JSON: '+p);}
   };
   const {doc:r,path:reviewPath}=await json(reviewFile);
+  const candidate=JSON.parse(await readFile(resolve(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e})).scene_contract==='subject-neutral-v1';
   if(!r||r.schema!=='video-creator.preview-review'||r.version!==1||r.status!=='passed'||
-    r.method!=='continuous-playback'||!note(r.reviewer)||!note(r.summary)||
+    !(r.method==='continuous-playback'||candidate&&r.method==='storyboard-frames')||!note(r.reviewer)||!note(r.summary)||
     !Array.isArray(r.placeholders)||r.placeholders.length||
     !['reviewed','unreviewed'].includes(r.audioReview))fail('review must declare passed whole-sequence playback, reviewer, summary, audio status and no placeholders');
   if(!expected.preflight?.binding||!sha(expected.preflight.binding))fail('final render requires passed matching preflight');
@@ -149,6 +150,15 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     fail('preview media evidence is incomplete or not bound to reviewed video');
   const v=await file(r.video.path);
   if(v.size!==p.media.bytes||await hashFile(v.path)!==r.video.sha256)fail('reviewed preview video hash or size mismatch');
+  if(candidate){
+    if(!sha(r.storyboard?.sha256))fail('current decoded storyboard required');
+    const {doc:board,path:boardPath}=await json(r.storyboard.path);
+    if(await hashFile(boardPath)!==r.storyboard.sha256||board.schema!=='video-creator.preview-storyboard'||board.videoSha256!==r.video.sha256||board.evidenceSha256!==r.evidence.sha256||!Array.isArray(board.pages)||!board.pages.length)fail('stale storyboard');
+    const windows=speechReviewWindows(expected.phrases,expected.duration),actual=board.pages.flatMap(p=>p.rows??[]);
+    if(actual.length!==windows.length||board.windows!==windows.length||actual.some((x,i)=>!Number.isFinite(x.start)||!Number.isFinite(x.end)||Math.abs(x.start-windows[i].start)>1e-7||Math.abs(x.end-windows[i].end)>1e-7||x.text!==windows[i].text||x.phrase!==windows[i].phrase||!Array.isArray(x.samples)||x.samples.length!==3))fail('storyboard windows mismatch');
+    for(const page of board.pages){if(!/^sheet-\d{3}\.png$/.test(page.file)||!sha(page.sha256))fail('invalid page pin');const img=await file(resolve(boardPath,'..',page.file));if(await hashFile(img.path)!==page.sha256)fail('storyboard page changed');}
+    if(!Array.isArray(r.storyboard.verdicts)||r.storyboard.verdicts.length!==actual.length||r.storyboard.verdicts.some((v,i)=>v.window!==i+1||v.verdict!=='pass'))fail('unresolved storyboard defect or incomplete inspection');
+  }
   const policy=await productionPolicy(project);
   let motionReview=null;
   if(['preview-review-v2','preview-review-v3'].includes(policy)||r.motionAudit!==undefined){

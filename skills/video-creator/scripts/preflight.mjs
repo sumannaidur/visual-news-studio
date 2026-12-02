@@ -15,6 +15,7 @@ import { captionsFor, configuration, presentationFor, loadBackend, parseArgs, pr
 import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mjs';
 import { runActionChecks } from './lib/action-checks.mjs';
 import {loadNarrationData} from './lib/narration-data.mjs';
+import {productionInputs,requireBeatExecution} from './lib/production-contract.mjs';
 
 export const INCOMPLETE = 6;
 // Checks every backend is asked about. A backend that does not perform one gets it reported as unsupported, never passed.
@@ -37,7 +38,8 @@ export async function preflight(argv) {
   const captions = await captionsFor({args, backend, timeline});
   const presentation = await presentationFor({args, backend});
   const narration=await loadNarrationData({args,timeline});
-  const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration});
+  const production=await productionInputs({args,timeline,plan,backend});
+  const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
   const declared = backend.preflight?.checks ?? [];
   const checks = {}, defects = [], open = new Map(), exempt = {transition: 0, decorativeOffStage: 0};
   const mark = (name, status, extra = {}) => { checks[name] = {status, ...extra}; };
@@ -45,7 +47,8 @@ export async function preflight(argv) {
   const session = await backend.open({chrome: args.chrome, width: args.width, height: args.height, locale: args.locale, font: args.font});
   let installed, actionGeometry, browser = session.version, frames = 0, transitionFrames = 0, cameraRange = [Infinity, -Infinity];
   try {
-    installed = await session.install({timeline,narrationData:narration.data, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
+    installed = await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
+    requireBeatExecution(production,installed);
     if (plan) checkCueUse(plan, installed.planCuesUsed);
     const fps = args.fps, total = Math.ceil(installed.duration * fps);
     if (args['action-checks']) {
