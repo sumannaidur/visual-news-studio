@@ -19,6 +19,14 @@ Open with the verified surprising event, question or evidence in the first few s
 
 Before locking speech, compare achievable treatments for the actual content (physical demonstration, visual investigation, quantitative comparison, illustrative reconstruction, typography, etc.). Choose by audience understanding, visual truth, selected backend capability and budget. An abstract or data story can be compelling without a room or people. For each essential beat map what the viewer will witness, not merely the label that will appear: initial evidence or condition, meaningful change/relation, observable result, and essential uncertainty. Use fewer claims if that gives the central explanation room; do not merely compress a list of statistics. Align the ending with the hook and the verified status. Apply [content-to-scene execution](creative-direction.md#content-to-scene-execution).
 
+## Write the visual explanation and narration together
+
+Begin with the question the viewer needs answered and the causal or logical sequence they must understand. Outline that sequence in pictures before polishing the words. Ask what new information the viewer can infer from each visual passage; then write the speech that directs attention, connects steps and supplies detail that cannot reasonably be shown. Do not write a finished voice-over and subsequently search for matching nouns to illustrate.
+
+For each essential meaning unit, use the existing story-role map to identify the visible setup, event or relationship, intermediate development where relevant, result and connection to the next idea. Consider a continuous demonstration, a before/after comparison, an internal view, an evidence excerpt, a map or a diagram according to the subject. Show causal mechanisms and outcomes, not merely named objects. A pause can let the audience read a meaningful result; a still can explain a static relationship. No need for a new illustration, shot or motion for every word.
+
+Read the script once as narration and once as a sequence of images with sound/captions mentally removed. The main question, progression and answer should remain intelligible visually to the extent the topic permits; use accurate labels and narration for necessary details, values and uncertainty. If a significant spoken idea has no feasible visual counterpart, revise the treatment or rewrite redundant wording without sacrificing required facts. Do not solve the gap by using a caption as the entire visual explanation. Confirm the complete sequence again using actual measured speech after synthesis.
+
 ## Story-role map (write before the creative plan)
 
 For each segment, record:
@@ -45,7 +53,7 @@ Check the script against these questions before synthesis:
 
 - Is every claim in the ledger?
 - Does the first spoken line create immediate interest and does the hook get answered without overstating certainty?
-- Does each essential beat have a visible result or relationship that can actually be implemented, and does dialogue add value?
+- Does every essential spoken idea have a feasible visual explanation throughout its measured window, with a coherent causal or logical progression and an earned answer? Does dialogue add value?
 - Would a native speaker say it this way?
 - Are any terms ambiguous to the ear?
 - Does it fit the length target?

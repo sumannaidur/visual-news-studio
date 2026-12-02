@@ -4,6 +4,8 @@
 
 Adds seated transitions with planted-foot IK; shared authored articulated performance plates in the SVG shot core; projected, lit authored surfaces and shadow rendering; bounded camera-follow keys; material-mapped Foley for all current action verbs and scene-event-based spatial Foley and explicit ambience beds. Adds selective procedural sound asset generation and native Paper/Tech demonstrations. No new production models, artwork, dependencies or cleanup. These are scoped authoring/rendering capabilities, not general character generation, physical simulation or artistic acceptance.
 
+The rc.12 agent guidance now prioritizes continuous visual storytelling and complete narration-to-visual explanation across every production. Script and scene design are developed together; existing reviews require inspection of the actual causal sequence, readable framing, speech correspondence and payoff, followed by source repair when needed. No new subject generators, runtime code, schema or automated gate is added by this instruction update; artistic effectiveness still needs a real video test.
+
 ## 3.0.0-rc.11-dev — continuous supported relocation (unreleased)
 
 Add executable pickup, lift, walking, placement and release using one persistent prop and the same gait endpoint poses. Keep both grip targets and planted feet through phase joins, enforce authored support-plane clearance, and emit grasp, step and set-down events. Include an actual native rendering demonstration. This is a bounded projected waist-level action, not general physical simulation or artistic qualification.
