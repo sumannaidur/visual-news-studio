@@ -52,3 +52,22 @@ const set=visualCraft.projectedSet({projection,faces:[{id:'floor',color:'#a0a0a0
 assert.ok(set.svg.includes('#505050'));assert.ok(set.svg.includes('opacity="0.2"'));
 const camera=visualCraft.followCamera({start:0,end:2,focus:t=>[300+200*t,300],width:900,height:600,zoom:1.3});
 assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
+
+
+ // Regression: real projected output clips shadows against both windings of a finite receiver.
+ for(const reverse of [false,true]){
+  const face=[[0,0],[10,0],[10,10],[0,10]];
+  if(reverse)face.reverse();
+  const boundedProjection={orderFaces:()=>({faces:[{id:'floor',points:face,shade:1}],ambiguous:[]}),shadow:p=>p,project:p=>({x:p[0],y:p[1]})};
+  const options={projection:boundedProjection,faces:[{id:'floor',color:'#a0a0a0',points:[[0,0,0],[10,0,0],[10,10,0],[0,10,0]]}]};
+  const partial=visualCraft.projectedSet({...options,shadows:[{receiver:'floor',points:[[-5,2,0],[5,2,0],[5,8,0],[-5,8,0]],opacity:.3}]});
+  const match=partial.svg.match(/<polygon points="([^"]+)" fill="#111111"/);
+  assert.ok(match,'partially visible shadow should remain');
+  const xy=match[1].split(' ').map(p=>p.split(',').map(Number));
+  assert.equal(xy.length,4);
+  assert.ok(xy.every(([x,y])=>x>=0&&x<=5&&y>=2&&y<=8));
+  for(const points of [[[12,2,0],[14,2,0],[14,8,0],[12,8,0]],[[-1,2,0],[0,2,0],[0,8,0],[-1,8,0]]]){
+   const outside=visualCraft.projectedSet({...options,shadows:[{receiver:'floor',points}]});
+   assert.ok(!outside.svg.includes('fill="#111111"'),'off-receiver shadow must not appear');
+  }
+ }

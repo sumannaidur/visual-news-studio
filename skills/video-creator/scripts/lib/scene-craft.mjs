@@ -168,13 +168,40 @@ export function createSceneCraft(){
   const result=projection.orderFaces(rows);
   const n=x=>Number(x.toFixed(3)),points=ps=>ps.map(p=>p.map(n).join(',')).join(' ');
   const shade=(color,s)=>'#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*clamp(s,0,1)).toString(16).padStart(2,'0')).join('');
+  // A finite receiving surface cannot cast a shadow into empty space.
+  function clipToReceiver(subject,face){
+  const area=ps=>ps.reduce((s,p,i)=>{const q=ps[(i+1)%ps.length];return s+p[0]*q[1]-q[0]*p[1]},0);
+  const winding=Math.sign(area(face));
+  if(!winding)return [];
+  let poly=subject;
+  for(let i=0;i<face.length&&poly.length;i++){
+   const a=face[i],b=face[(i+1)%face.length];
+   const side=p=>winding*((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]));
+   const next=[];
+   for(let j=0;j<poly.length;j++){
+    const p=poly[j],q=poly[(j+1)%poly.length],dp=side(p),dq=side(q);
+    if(dp>=0)next.push(p);
+    if((dp>=0)!==(dq>=0)){
+     const t=dp/(dp-dq);
+     next.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]);
+    }
+   }
+   poly=next;
+  }
+  return poly.length>=3&&Math.abs(area(poly))>1e-8?poly:[];
+ }
+  const visibleFaces=new Map(result.faces.map(f=>[f.id,f]));
   const shadowMap=new Map();
   for(const s of list(shadows,64,'set shadows')){
    if(!ids.has(s.receiver)||!Array.isArray(s.points)||s.points.length<3||s.points.length>64||!bounded(s.opacity??.2,0,.8))fail('invalid set shadow');
    const projected=s.points.map(p=>projection.shadow(p,s.plane)).map(p=>p&&projection.project(p));
    if(projected.some(p=>!p))continue;
+   const receiver=visibleFaces.get(s.receiver);
+   if(!receiver)continue;
+   const clipped=clipToReceiver(projected.map(p=>[p.x,p.y]),receiver.points);
+   if(!clipped.length)continue;
    const arr=shadowMap.get(s.receiver)??[];
-   arr.push('<polygon points="'+points(projected.map(p=>[p.x,p.y]))+'" fill="#111111" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
+   arr.push('<polygon points="'+points(clipped)+'" fill="#111111" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
   }
   const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+shade(ids.get(x.id).color,x.shade)+'"/>'+ (shadowMap.get(x.id)??[]).join('')).join('');
   return {svg,faces:result.faces,ambiguous:result.ambiguous};
