@@ -77,63 +77,88 @@ def generate(video, evidence, out):
         row["distinctFrames"] = len(set(indices))
     # An output directory is created exclusively, so no existing evidence is overwritten.
     out.mkdir(parents=True, exist_ok=False)
-    ids = sorted({s["frame"] for row in rows for s in row["samples"]})
-    width = height = 320
-    size = width * height * 3
-    # The filter script avoids platform command-line length limits.
-    filterfile = out / "select.filter"
-    def select_expression(items):
-        if len(items) == 1:
-            return "eq(n\\,%d)" % items[0]
-        mid = len(items)//2
-        return "(" + select_expression(items[:mid]) + "+" + select_expression(items[mid:]) + ")"
-    selector = select_expression(ids)
-    filterfile.write_text("select="+selector+",scale=320:320:force_original_aspect_ratio=decrease,pad=320:320:(ow-iw)/2:(oh-ih)/2:color=black,format=rgb24", encoding="ascii")
-    command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", str(video), "-an",
-               "-filter_threads", "1", "-filter_script:v", str(filterfile), "-vsync", "0",
-               "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo", "pipe:1"]
-    pages = []
-    with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
-        try:
-            last_id, last_frame, cursor = -1, None, 0
-            for offset in range(0, len(rows), 3):
-                page = rows[offset:offset+3]
-                # Requests are monotonic. Retain only the most recent decoded frame.
-                tiles = []
-                for row in page:
-                    for sample in row["samples"]:
-                        target = sample["frame"]
-                        if target != last_id:
-                            if cursor >= len(ids) or ids[cursor] != target:
-                                raise RuntimeError("storyboard frame order mismatch")
-                            last_frame = proc.stdout.read(size)
-                            if len(last_frame) != size:
-                                raise RuntimeError("incomplete decoded storyboard frame")
-                            last_id = target
-                            cursor += 1
-                        tiles.append(last_frame)
-                stride = width*3
-                raw = b"".join(b"".join(tiles[3*r+c][y*stride:(y+1)*stride]
-                                      for c in range(3))
-                               for r in range(len(page)) for y in range(height))
-                name = "sheet-%03d.png" % (len(pages)+1)
-                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo",
-                    "-pixel_format", "rgb24", "-video_size", "%dx%d" % (width*3,height*len(page)),
-                    "-i", "pipe:0", "-frames:v", "1", "-threads", "1", str(out/name)],
-                    input=raw, check=True, timeout=60)
-                pages.append(dict(file=name, sha256=digest(out/name), rows=page))
-            if cursor != len(ids) or proc.stdout.read(1) or proc.wait(timeout=60):
-                raise RuntimeError("unexpected decoder output")
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-    filterfile.unlink()
+    def capture_rows(rows, prefix):
+        if not rows:
+            return []
+        ids = sorted({s["frame"] for row in rows for s in row["samples"]})
+        width = height = 320
+        size = width * height * 3
+        # The filter script avoids platform command-line length limits.
+        filterfile = out / "select.filter"
+        def select_expression(items):
+            if len(items) == 1:
+                return "eq(n\\,%d)" % items[0]
+            mid = len(items)//2
+            return "(" + select_expression(items[:mid]) + "+" + select_expression(items[mid:]) + ")"
+        selector = select_expression(ids)
+        filterfile.write_text("select="+selector+",scale=320:320:force_original_aspect_ratio=decrease,pad=320:320:(ow-iw)/2:(oh-ih)/2:color=black,format=rgb24", encoding="ascii")
+        # FFmpeg 9 removed the legacy filter_script and vsync options. Modern generic
+        # option-file syntax also keeps the long select expression off the command line.
+        import re
+        version = subprocess.check_output(["ffmpeg", "-version"], text=True, encoding="utf-8", errors="replace", timeout=60).splitlines()[0]
+        major = re.search(r"ffmpeg version (?:n)?(\d+)", version)
+        help_text = subprocess.run(["ffmpeg", "-hide_banner", "-h", "full"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=60).stdout
+        modern = bool(major and int(major.group(1)) >= 6) or "-filter_script" not in help_text
+        filter_args = ["-/filter:v", str(filterfile)] if modern else ["-filter_script:v", str(filterfile)]
+        sync_args = ["-fps_mode", "passthrough"] if "-fps_mode" in help_text else ["-vsync", "0"]
+        command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", str(video), "-an",
+                   "-filter_threads", "1", *filter_args, *sync_args,
+                   "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo", "pipe:1"]
+        pages = []
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
+            try:
+                last_id, last_frame, cursor = -1, None, 0
+                for offset in range(0, len(rows), 3):
+                    page = rows[offset:offset+3]
+                    # Requests are monotonic. Retain only the most recent decoded frame.
+                    tiles = []
+                    for row in page:
+                        for sample in row["samples"]:
+                            target = sample["frame"]
+                            if target != last_id:
+                                if cursor >= len(ids) or ids[cursor] != target:
+                                    raise RuntimeError("storyboard frame order mismatch")
+                                last_frame = proc.stdout.read(size)
+                                if len(last_frame) != size:
+                                    raise RuntimeError("incomplete decoded storyboard frame")
+                                last_id = target
+                                cursor += 1
+                            tiles.append(last_frame)
+                    stride = width*3
+                    raw = b"".join(b"".join(tiles[3*r+c][y*stride:(y+1)*stride]
+                                          for c in range(3))
+                                   for r in range(len(page)) for y in range(height))
+                    name = prefix + "-%03d.png" % (len(pages)+1)
+                    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo",
+                        "-pixel_format", "rgb24", "-video_size", "%dx%d" % (width*3,height*len(page)),
+                        "-i", "pipe:0", "-frames:v", "1", "-threads", "1", str(out/name)],
+                        input=raw, check=True, timeout=60)
+                    pages.append(dict(file=name, sha256=digest(out/name), rows=page))
+                if cursor != len(ids) or proc.stdout.read(1) or proc.wait(timeout=60):
+                    raise RuntimeError("unexpected decoder output")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        filterfile.unlink()
+        return pages
+    pages = capture_rows(rows, "sheet")
+    action_rows = []
+    for beat in ev.get("actionBeats", []):
+        a, b = beat["start"], beat["end"]
+        if not isinstance(beat.get("id"), str) or not 0 <= a < b <= duration + 1e-6 or len(action_rows) >= 512:
+            raise ValueError("invalid action beat for storyboard")
+        # Three exact encoded frames inside the measured beat, independent of phrase windows.
+        indices = [max(0, min(count-1, math.floor((a+(b-a)*u)*fps))) for u in (.05,.5,.95)]
+        if len(set(indices)) != 3:
+            raise ValueError("action beat too short to review at encoded frame rate: " + beat["id"])
+        action_rows.append(dict(beat=beat["id"],start=a,end=b,samples=[dict(frame=i,frameSeconds=i/fps) for i in indices]))
+    action_pages = capture_rows(action_rows, "action")
     if digest(video) != video_hash or digest(evidence) != evidence_hash:
         raise RuntimeError("input changed during storyboard capture")
     report = dict(schema="video-creator.preview-storyboard", version=1, status="captured-not-reviewed",
                   videoSha256=video_hash, evidenceSha256=evidence_hash, fps=fps, frames=count,
-                  windows=len(rows), pages=pages, limitations="Frames are sampled, not playback; baked-in captions remain. Short windows may share frames.")
+                  windows=len(rows), pages=pages, actionPages=action_pages, limitations="Frames are sampled, not playback; baked-in captions remain. Short windows may share frames.")
     parts = ['<!doctype html><meta charset="utf-8"><title>Preview storyboard</title>',
              '<style>body{font:16px system-ui;margin:24px;max-width:1000px}img{max-width:100%;height:auto}li{margin:.8em 0}section{margin-bottom:32px}</style>',
              '<h1>Preview storyboard — captured, not reviewed</h1><p>Each row: early, middle, late. Times are encoded frame times; short windows can share a frame.</p>']
@@ -143,6 +168,11 @@ def generate(video, evidence, out):
             label = "Pause" if row["phrase"] is None else "Phrase %d" % row["phrase"]
             times = ", ".join("%.3fs" % s["frameSeconds"] for s in row["samples"])
             parts.append("<li>"+label+" ("+times+"): "+html.escape(row["text"])+"</li>")
+        parts.append("</ol></section>")
+    for page in action_pages:
+        parts.append('<section><h2>Measured action states</h2><img src="'+page["file"]+'" alt="Before, during, after"><ol>')
+        for row in page["rows"]:
+            parts.append("<li>"+html.escape(row["beat"])+": "+", ".join("%.3fs" % s["frameSeconds"] for s in row["samples"])+"</li>")
         parts.append("</ol></section>")
     (out/"index.html").write_text("\n".join(parts), encoding="utf-8")
     (out/"storyboard.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")

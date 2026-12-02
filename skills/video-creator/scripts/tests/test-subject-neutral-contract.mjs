@@ -53,3 +53,15 @@ bindSceneContext(rc,clock,{production:{beats:reachBeats}},{});
 assert.throws(()=>rc.beats.compile({cast:{person:{kind:'person'}},params:{touch:{}}}),/actor outside cast/);
 assert.deepEqual(rc.beatCoverage().rows,[]);
 console.log('Transactional coverage, exact schedule matching and reach admission regressions passed');
+
+import {verifyVisualIntent} from '../lib/beat-contract.mjs';
+import {verifyActionReview} from '../lib/preview-review.mjs';
+const planned=[{...shots[0],visual_intent:{mode:'action',subject:'Named moving subject',reason:'Explain physical change',before:'Object initially rests',change:'Object moves across surface',after:'Object reaches new location'}}];
+const intended={...resolved,rows:resolved.rows.map(x=>x.kind==='hold'?{...x,hold:{...x.hold,reason:'Read the resulting position'}}:x)};
+assert.equal(verifyVisualIntent(intended,planned),true);
+assert.throws(()=>verifyVisualIntent({...intended,rows:[{...intended.rows[1],start:0}]},planned),/all holds/);
+assert.throws(()=>verifyVisualIntent(intended,planned,{shots:[{shot:'one',checks:[{id:'motion',frames:[30,45]}]}]},30),/fit a measured action beat/);
+const board={pages:[{rows:[{samples:[{frame:1},{frame:15},{frame:29}]}]}]};
+const samples=[{frame:1,phase:'before',observation:'Object at initial location'},{frame:15,phase:'during',observation:'Object crossing the surface'},{frame:29,phase:'after',observation:'Object at final location'}];
+assert.equal(verifyActionReview([{beat:'b1',status:'passed',samples}],intended,board,30).actions,1);
+assert.throws(()=>verifyActionReview([{beat:'b1',status:'passed',samples:samples.map(x=>({...x,observation:'Repeated generic observation'}))}],intended,board,30),/distinct observed/);

@@ -107,7 +107,7 @@ class QueueTests(unittest.TestCase):
         pj=root/"project.json"
         pj.write_text(json.dumps(ledger),encoding="utf-8")
         self.cmd("link",id=id,project=root)
-        with self.assertRaises(ValueError): self.cmd("created",id=id)
+        with self.assertRaises(ValueError): self.cmd("created",id=id,publication_manifest=None)
         for s in ledger["stages"].values():s["state"]="completed"
         video=root/"video.mp4";video.write_bytes(b"fixture pin only, not media")
         qa=root/"qa.json";qa.write_text(json.dumps(dict(schema="video-creator.qa-report",passed=True,project="fixture",deliverables=dict(video="video.mp4"))),encoding="utf-8")
@@ -116,9 +116,9 @@ class QueueTests(unittest.TestCase):
         ledger["stages"]["review-delivery"]["outputs"]=[dict(path="qa.json",sha256=d.digest(qa))]
         pj.write_text(json.dumps(ledger),encoding="utf-8")
         video.write_bytes(b"changed")
-        with self.assertRaises(ValueError): self.cmd("created",id=id)
+        with self.assertRaises(ValueError): self.cmd("created",id=id,publication_manifest=None)
         video.write_bytes(b"fixture pin only, not media")
-        r=self.cmd("created",id=id)
+        r=self.cmd("created",id=id,publication_manifest=None)
         self.assertEqual(r["status"],"created")
         self.assertEqual(r["proof"]["origin"],"canonical-qa-pinned")
 

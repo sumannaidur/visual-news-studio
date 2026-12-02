@@ -4,7 +4,7 @@ import {resolve,relative,isAbsolute,sep,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {assembleSources} from './assemble-sources.mjs';
-import {resolveBeats} from './beat-contract.mjs';
+import {resolveBeats,verifyVisualIntent} from './beat-contract.mjs';
 import {verifyClaims} from './claim-contract.mjs';
 const pkg=fileURLToPath(new URL('../..',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex'),inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
@@ -29,6 +29,8 @@ export async function productionInputs({args,timeline,plan,backend}){
  }
  const json=async(p,expected)=>JSON.parse((await pin(p,expected)).bytes);
  const spec=await json('plan/beats.json'),beats=resolveBeats(spec,timeline,plan.shots);
+ const geometry=args['action-checks']?JSON.parse(await readFile(args['action-checks'],'utf8')):null;
+ verifyVisualIntent(beats,plan.shots,geometry,Number(args.fps??manifest.config?.effective?.fps??30));
  const ledger=await json('research/claims.json'),snapshots=new Map();
  for(const c of ledger.claims??[])for(const s of c.sources??[]){
   const key=s.snapshot?.path;if(!key?.startsWith('research/snapshots/'))fail('snapshot path');

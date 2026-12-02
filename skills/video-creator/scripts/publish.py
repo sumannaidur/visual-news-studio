@@ -194,6 +194,14 @@ def build(root, profile, metadata, qa, out):
     m_path = local(root, metadata)
     m = validate_metadata(document(m_path), p, urls, media["duration"])
     metadata_sha, profile_sha = digest(m_path), digest(profile)
+    # Validate subtitle pins before expensive encoding or creating any output.
+    subtitles = []
+    for i, name in enumerate(report["deliverables"].get("subtitles", [])):
+        path = local(root, name)
+        if path.suffix.lower() in (".srt", ".vtt"):
+            if pins.get(name) != digest(path):
+                raise ValueError("subtitle missing current output pin; complete canonical QA with the current captions")
+            subtitles.append((path, f"subtitles-{i+1}{path.suffix.lower()}"))
     dest = local(root, out)
     if dest.exists():
         raise ValueError("fresh publication directory required")
@@ -218,12 +226,10 @@ def build(root, profile, metadata, qa, out):
     for platform, row in m["platforms"].items():
         content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"]]
         (dest / (platform + ".txt")).write_text("\n".join(content) + "\n", encoding="utf-8")
-    for i, name in enumerate(report["deliverables"].get("subtitles", [])):
-        path = local(root, name)
-        if path.suffix.lower() in (".srt", ".vtt"):
-            if pins.get(name) != digest(path):
-                raise ValueError("subtitle missing current output pin")
-            shutil.copyfile(path, dest / f"subtitles-{i+1}{path.suffix.lower()}")
+    for path, name in subtitles:
+        shutil.copyfile(path, dest / name)
+        if digest(dest / name) != digest(path):
+            raise ValueError("subtitle changed during copy")
     (dest / "review-before-upload.md").write_text("# Publication review — pending human approval\n\n"
         "- [ ] Watch actual branded video with sound; check hook, progression, payoff and pronunciation.\n"
         "- [ ] Inspect watermark, caption and cover placement at phone size and in each platform's upload preview.\n"

@@ -51,7 +51,7 @@ The list is grouped into next, active, blocked, created, published, stale and ac
     python scripts/discovery.py block TOPIC_ID "actual unresolved blocker"
     python scripts/discovery.py refresh TOPIC_ID UPDATED-CANDIDATE.json
     python scripts/discovery.py retry TOPIC_ID
-    python scripts/discovery.py created TOPIC_ID
+    python scripts/discovery.py created TOPIC_ID --publication-manifest publication/first/manifest.json
 
 Link requires a real project ledger and matching pinned topic. Created requires all seven stages complete, passing canonical QA and current output hashes. A blocked or partial render is not a completed video. Retry linked work rather than discard it. The generated publication package remains separately reviewed; human approval is not granted by the queue. For an explicit topic, write an identity JSON with concept_key, question and optional aliases. Run check before initializing; if no duplicate, track the actual project after initialization. It uses the same created gate without inventing discovery evidence. If check finds an already queued candidate, reserve that candidate only if it is the selected next topic, or ask the owner about the existing record; do not duplicate it. Never claim an incomplete test was created.
 
@@ -65,3 +65,5 @@ Link requires a real project ledger and matching pinned topic. Created requires 
 History JSON contains concept_key, question, optional aliases. Import only genuinely completed owner-confirmed prior work; this is recorded as owner-declared, not canonical QA verified. Published records require an actual post URL and explicit owner report; the helper does not verify it online or upload anything. Record each platform separately. Do not invent existing channel history or classify a video as posted based on a local file. If channel inventory is unavailable, state that historical deduplication is incomplete. Keep the queue and historical records; never erase prior topics during an update. An event log retains changes and decisions.
 
 After the actual render, follow [audience and publishing](audience-publishing.md) for the branded derivative and platform-specific metadata. Report the selected topic, evidence gap, intended audience, actual project status and next queued topics. Do not promise background activity; invoke discovery again when requested.
+
+With enabled branding, record created only after the complete publication manifest and its files verify; unbranded projects need no manifest. Discovery scores are hypotheses: reserve 5/5 for unusually strong documented evidence. Do not relabel press releases about their own institution's study or unverified aggregations as independent corroboration just to satisfy admission.

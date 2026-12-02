@@ -310,6 +310,13 @@ def load_inputs(project, plan_rel):
     validate_timeline(timeline, project)
     styles = [k for k in json.loads((SCRIPTS / "styles" / "registry.json").read_text(encoding="utf-8")) if not k.startswith("_")]
     validate_style_review(plan, styles, required=pj.get("style_review_policy") == "audience-v1")
+    if pj.get("scene_contract") == "subject-neutral-v1":
+        for shot in plan.get("shots", []):
+            v = shot.get("visual_intent") or {}
+            mode = v.get("mode")
+            fields = ["subject", "reason"] + (["before", "change", "after"] if mode == "action" else ["hold_reason"])
+            if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
+                raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
     resolved = validate_plan(plan, timeline, styles)
     resolved["resolution"]["timeline_sha256"] = tl_out["sha256"]
     resolved["resolution"]["timeline"] = tl_out["path"]

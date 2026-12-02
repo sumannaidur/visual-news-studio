@@ -373,6 +373,9 @@ def main(argv):
         *[f"- [ ] **{i}**: {q}" for i, q in CHECKLIST]]) + "\n", encoding="utf-8")
     if a.complete:
         files = [out / "qa-report.json", out / "delivery-report.md", out / "human-review-checklist.md"]
+        # Captions were validated above against narration and their file hashes.
+        if technical and cap_doc is not None:
+            files += [project / a.captions, *(project / path for path in deliverables["subtitles"])]
         if stages.get("review-delivery", {}).get("state") != "running":
             run([sys.executable, "-I", SCRIPTS / "project.py", "start", project, "review-delivery"])
         if technical:

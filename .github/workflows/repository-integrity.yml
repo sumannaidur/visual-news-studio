@@ -34,6 +34,7 @@ jobs:
           node tests/test-spatial-projection.mjs
           python -I tests/test_production_vocal_activity.py
           python -I tests/test_revision.py
+          python -I tests/test_storyboard.py
           python -I tests/test_publication.py
           python -I tests/test_discovery.py
       - name: Validate installer syntax

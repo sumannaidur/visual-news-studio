@@ -292,8 +292,9 @@ export async function render(argv) {
       }
       Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
       requireBeatExecution(production,evidence);
+      if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));
       if (plan) { checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source; }
-      if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile});
+      if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile,production});
       if (session.describe) evidence.presentation = {...(evidence.presentation ?? {}), ...await session.describe()};
       // Pre-render validation: nothing is captured until the installed topic passes. Scenes mount per shot, so the DOM is
       // inspected once inside each shot (a finding is reported once, with the shots it occurs in).

@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.7-dev — action and delivery integrity (unreleased)
+
+Require visual intent, measured action coverage for native geometry, decoded action review, editorial opening/payoff review and distinct hold observations. Update storyboard FFmpeg option handling, pin current subtitles during QA, precheck publication subtitle inputs and require finished branded manifest before recording created. These are targeted fixes from the sticky-note audit; compelling animation and factual entailment still require actual inspection.
+
 ## 3.0.0-rc.6-dev — persistent editorial queue (unreleased)
 
 Host-led evidence-backed discovery for evergreen and timely angles, multilingual identity and approximate duplicate checks, audience and platform positioning, SQLite queue with atomic reservation and QA-pinned completion, owner-reported publication history. Search remains a host capability; no autonomous network crawler, scheduler, upload or measured retention claim.

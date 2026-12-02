@@ -29,11 +29,14 @@ with tempfile.TemporaryDirectory() as directory:
     # More than 150 selected frames: regress the long-expression parser failure.
     phrases = [dict(start=i/5, end=(i+1)/5, text='ಪರೀಕ್ಷೆ <&>') for i in range(60)]
     ev = dict(duration=12, frames=360, settings=dict(fps=30), phrases=phrases,
-              failures=[], media=dict(sha256=m.digest(video)))
+              failures=[], actionBeats=[dict(id='fixture-action',start=.5,end=1.5)], media=dict(sha256=m.digest(video)))
     evidence.write_text(json.dumps(ev), encoding='utf-8')
     report = m.generate(video, evidence, out)
     assert report['status'] == 'captured-not-reviewed'
     assert report['windows'] == 60 and len(report['pages']) == 20
+    assert len(report['actionPages']) == 1
+    assert report['actionPages'][0]['rows'][0]['beat'] == 'fixture-action'
+    assert m.digest(out/report['actionPages'][0]['file']) == report['actionPages'][0]['sha256']
     assert len({s['frame'] for p in report['pages'] for r in p['rows'] for s in r['samples']}) > 150
     assert all(m.digest(out/p['file']) == p['sha256'] for p in report['pages'])
     assert 'ಪರೀಕ್ಷೆ &lt;&amp;&gt;' in (out/'index.html').read_text(encoding='utf-8')

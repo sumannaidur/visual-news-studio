@@ -90,3 +90,5 @@ Before reporting completion, compare the final file and resolved preferences wit
 ## Channel publication derivative
 
 Follow [audience and publishing](audience-publishing.md) after canonical QA. The branded MP4 is a derivative with independent media/hash checks, not the video stream previously approved by canonical QA. Inspect watermark and caption placement in actual output, listen to playback, and retain the canonical MP4. No auto-upload or guarantee of views.
+
+Canonical QA completion pins the current verified captions and subtitle files among review-delivery outputs. Publication checks subtitle pins before encoding; do not bypass missing pins. Repair an earlier incomplete publication through the documented ledger flow, then export to a fresh directory. Never overwrite a partial export. Mark discovery created only after the enabled channel's completed publication manifest verifies.

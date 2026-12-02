@@ -31,3 +31,31 @@ export function resolveBeats(spec,timeline,shots){
  if(cursor!==count)fail('beats do not cover narration');
  return {cast,rows,rate,count};
 }
+
+/** Check declared semantic coverage; not an aesthetic or factual classifier. */
+export function verifyVisualIntent(beats,shots,geometry=null,fps=30){
+ const fail=m=>{throw Error('visual intent: '+m)};
+ const note=x=>typeof x==='string'&&x.trim().length>=12&&x.length<=2000;
+ for(const s of shots){
+  const v=s.visual_intent,rows=beats.rows.filter(b=>b.shot===s.id);
+  if(!v||!['action','comparison','evidence','continuity'].includes(v.mode)||!note(v.subject)||!note(v.reason))fail('shot '+s.id+' requires concrete visual_intent');
+  if(v.mode==='action'){
+   if(!['before','change','after'].every(k=>note(v[k]))||new Set([v.before,v.change,v.after].map(x=>x.trim())).size!==3)fail('action shot needs distinct before/change/after: '+s.id);
+   if(!rows.some(b=>b.kind==='action'))fail('action shot '+s.id+' cannot be all holds');
+  }else if(!note(v.hold_reason))fail('static shot requires specific hold reason');
+  if(rows.some(b=>b.kind==='hold'&&!note(b.hold?.reason)))fail('each hold needs an interval-specific reason');
+ }
+ if(geometry){
+  if(!Number.isFinite(fps)||fps<=0||!Array.isArray(geometry.shots))fail('invalid native geometry clock');
+  for(const s of geometry.shots){
+   const shot=shots.find(x=>x.id===s.shot);
+   if(!shot)fail('geometry shot missing');
+   for(const c of s.checks??[]){
+    if(shot.visual_intent.mode!=='action')fail('native action check '+c.id+' cannot be declared static');
+    if(!Array.isArray(c.frames)||c.frames.length<2||c.frames.some(x=>!Number.isSafeInteger(x)))fail('action check needs measured frames');
+    if(!beats.rows.some(b=>b.shot===s.shot&&b.kind==='action'&&b.start<=c.frames[0]/fps+1e-7&&b.end>=c.frames.at(-1)/fps-1e-7))fail('native action check '+c.id+' must fit a measured action beat');
+   }
+  }
+ }
+ return true;
+}

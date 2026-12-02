@@ -57,7 +57,18 @@ class PackageTests(unittest.TestCase):
             (root/"project.json").write_text(json.dumps({"id":"test","stages":stages}),encoding="utf-8")
             m = {"schema":"video-creator.publication-copy","version":1,"locale":"en-IN","platforms":{"youtube":{"title":"Synthetic test","copy":"Test only","pinned_comment":"What did you see?","hashtags":["#Test"],"keywords":["test"]}},"sources":[],"disclosures":"Synthetic fixture","cover":{"time_seconds":.3,"headline":"Test","reason":"Actual fixture frame"}}
             (root/"copy.json").write_text(json.dumps(m),encoding="utf-8")
+            subtitle=root/"captions.srt";subtitle.write_text("1\n00:00:00,000 --> 00:00:00,900\nFixture\n",encoding="utf-8")
+            q=json.loads(qa.read_text());q["deliverables"]["subtitles"]=["captions.srt"];qa.write_text(json.dumps(q),encoding="utf-8")
+            stages["review-delivery"]["outputs"]=[{"path":"qa.json","sha256":digest(qa)}]
+            stages["review-delivery"]["validation"]["evidence_sha256"]=digest(qa)
+            (root/"project.json").write_text(json.dumps({"id":"test","stages":stages}),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"subtitle missing"):
+                build(root,profile,"copy.json","qa.json","publication/missing")
+            self.assertFalse((root/"publication/missing").exists())
+            stages["review-delivery"]["outputs"].append({"path":"captions.srt","sha256":digest(subtitle)})
+            (root/"project.json").write_text(json.dumps({"id":"test","stages":stages}),encoding="utf-8")
             result=build(root,profile,"copy.json","qa.json","publication/test")
+            self.assertEqual((root/"publication/test/subtitles-1.srt").read_bytes(),subtitle.read_bytes())
             self.assertEqual(result["derivative_checks"],"passed")
             self.assertEqual(digest(source),source_sha)
             self.assertNotEqual(digest(root/"publication/test/video-branded.mp4"),source_sha)

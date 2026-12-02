@@ -418,6 +418,22 @@ def command(db,a):
     elif op=="created":
         if r["status"]!="in-production": fail("topic must be in production")
         p=proof_for(r)
+        from publish import profile_path, read_profile
+        profile=profile_path()
+        if profile.exists() and read_profile(profile)["enabled"]:
+            if not a.publication_manifest: fail("enabled channel requires a completed publication manifest before created status")
+            root=Path(r["project"]).resolve()
+            manifest_path=inside(root,a.publication_manifest)
+            manifest=doc(manifest_path)
+            if (not manifest_path.is_relative_to(root/"publication") or manifest.get("schema")!="video-creator.publication-package" or manifest.get("project")!=p["project_id"] or manifest.get("canonical_sha256")!=p["sha256"] or manifest.get("canonical_qa_sha256")!=p["qa_sha256"] or manifest.get("derivative_checks")!="passed"):
+                fail("current verified publication manifest required")
+            rows=manifest.get("files",[])
+            names={x["file"] for x in rows}
+            if len(names)!=len(rows) or not {"video-branded.mp4","metadata.json","cover-frame.png","review-before-upload.md","profile.json"}<=names: fail("publication package incomplete")
+            for x in rows:
+                path=inside(manifest_path.parent,x["file"])
+                if digest(path)!=x["sha256"] or path.stat().st_size!=x["bytes"]: fail("publication artifact changed")
+            p.update(publication_manifest=a.publication_manifest,publication_manifest_sha256=digest(manifest_path))
         db.execute("UPDATE topics SET proof=? WHERE id=?",(json.dumps(p),r["id"]))
         set_status(db,r,"created")
     elif op=="published":
@@ -447,6 +463,7 @@ def main():
         if op=="refresh":c.add_argument("file",type=Path)
         if op=="link":c.add_argument("project",type=Path)
         if op=="block":c.add_argument("reason")
+        if op=="created":c.add_argument("--publication-manifest")
         if op=="published":
             c.add_argument("platform",choices=sorted(PLATFORMS));c.add_argument("url");c.add_argument("--confirm-owner-report",action="store_true")
     a=p.parse_args()
