@@ -33,6 +33,37 @@ export function groupAt(groups,t){
   let i=groups.findLastIndex(g=>g.start<=t);
   return Math.max(0,i);
 }
+// Merge contact evidence on the same absolute sample clock as the existing Foley mixer.
+// Do not renumber, offset, silently truncate or invent contact positions across style cuts.
+export function mergeSceneSoundEvents(results,groups,audio){
+  const rate=audio?.sample_rate,count=audio?.sample_count;
+  if(!Number.isSafeInteger(rate)||rate<=0||!Number.isSafeInteger(count)||count<=0||results.length!==groups.length)fail('invalid hybrid sound clock');
+  const rows=[],ids=new Set();
+  for(const [i,result] of results.entries()){
+    const events=result.sceneSoundEvents??[],g=groups[i];
+    if(!Array.isArray(events)||!Number.isFinite(g.start)||!Number.isFinite(g.end)||g.end<=g.start)fail('invalid native contact evidence');
+    const start=Math.round(g.start*rate),end=Math.round(g.end*rate);
+    for(const e of events){
+      if(!e||typeof e.id!=='string'||!e.id.trim()||ids.has(e.id))fail('duplicate or invalid hybrid contact id');
+      if(!Number.isSafeInteger(e.sample)||e.sample<0||e.sample>=count||e.sample<start||e.sample>end)fail('contact outside native group or narration clock: '+e.id);
+      if(typeof e.action!=='string'||!e.action.trim()||typeof e.material!=='string'||!e.material.trim())fail('invalid hybrid contact material: '+e.id);
+      if(e.position!==undefined&&(!Array.isArray(e.position)||e.position.length!==2||!e.position.every(Number.isFinite)))fail('invalid hybrid contact position: '+e.id);
+      ids.add(e.id);
+      rows.push({...e,...(e.position?{position:e.position.slice()}: {})});
+      if(rows.length>64)fail('combined Foley exceeds existing 64-event mixer limit');
+    }
+  }
+  return rows.sort((a,b)=>a.sample-b.sample||a.id.localeCompare(b.id));
+}
+
+// A native group may be reinstalled when the viewer seeks backwards. Its
+// generated state and sound evidence must not drift from the initial install.
+export function verifyReinstall(previous,current){
+  for(const key of ['shots','beatCoverage','sceneSoundEvents','constructionActions']){
+    if(JSON.stringify(previous[key]??null)!==JSON.stringify(current[key]??null))fail('native reinstall changed '+key);
+  }
+}
+
 const native=async id=>(await import(pathToFileURL(join(here,'..',id,'backend.mjs')).href)).backend;
 export const backend={
   name:'adaptive-hybrid',sources:[fileURLToPath(import.meta.url)],
@@ -96,7 +127,7 @@ export async function prepareHybrid(args){
         if(!i&&out.presentation.hook?.until>g.end)fail('opening hook crosses style boundary');
         if(JSON.stringify(out.shots.map(s=>[s.id,s.start,s.end]))!==JSON.stringify(g.planShots.map(s=>[s.id,s.start.seconds,s.end.seconds])))fail('native group timing differs from plan');
         checkCueUse(plan,out.planCuesUsed);
-        if(results[i]&&JSON.stringify(out.shots)!==JSON.stringify(results[i].shots))fail('native reinstall timing changed');
+        if(results[i])verifyReinstall(results[i],out);
         const nextDescription=!i?await session.describe():null;
         results[i]=out;
         if(!i)description=nextDescription;
@@ -137,13 +168,14 @@ export async function prepareHybrid(args){
           }
           keys.sort((a,b)=>a[1]-b[1]);if(new Set(keys.map(k=>k[0])).size!==keys.length)fail('duplicate hybrid keyframe name');
           const first=results[0],last=groups.at(-1);
+          const soundEvents=mergeSceneSoundEvents(results,groups,a.timeline.audio);
           await activate(0);
           ready=true;
           return {duration:a.plan.duration,shots:results.flatMap((r,i)=>r.shots.map(s=>({...s,style:groups[i].style}))),captions:first.captions,phrases:first.phrases,cues:allCues,
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
             sceneRuntime:{groups:results.map(r=>r.sceneRuntime??null)},
             ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
-            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:results.flatMap(r=>r.sceneSoundEvents??[]),presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
+            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:soundEvents,presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
           }catch(error){if(closed)throw error;return abort(error);}
         },
         describe:async()=>{requireReady();return description;},

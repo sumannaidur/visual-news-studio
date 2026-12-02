@@ -51,6 +51,7 @@ jobs:
           node tests/test-native-host.mjs
           node tests/test-chrome-startup.mjs
           node tests/test-directional-deformation-browser.mjs
+          node tests/test-adaptive-hybrid.mjs
           node tests/test-adaptive-hybrid-browser.mjs
           python -I tests/test_production_vocal_activity.py
           python -I tests/test_revision.py
