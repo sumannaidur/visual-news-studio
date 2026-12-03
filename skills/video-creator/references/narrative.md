@@ -21,6 +21,8 @@ Before locking speech, compare achievable treatments for the actual content (phy
 
 ## Write the visual explanation and narration together
 
+Read the saved completed claim ledger and source notes before drafting. Map each essential factual spoken or visual proposition to its supporting claim IDs. Preserve their conditions and uncertainty; do not use an unverified visual note as evidence or add incidental figures, mechanisms or consequences from memory. If a new fact is essential, return to the existing research workflow for verification rather than silently expanding a verified claim. Use fewer facts when that makes the explanation clearer.
+
 Begin with the question the viewer needs answered and the causal or logical sequence they must understand. Outline that sequence in pictures before polishing the words. Ask what new information the viewer can infer from each visual passage; then write the speech that directs attention, connects steps and supplies detail that cannot reasonably be shown. Do not write a finished voice-over and subsequently search for matching nouns to illustrate.
 
 For each essential meaning unit, use the existing story-role map to identify the visible setup, event or relationship, intermediate development where relevant, result and connection to the next idea. Consider a continuous demonstration, a before/after comparison, an internal view, an evidence excerpt, a map or a diagram according to the subject. Show causal mechanisms and outcomes, not merely named objects. A pause can let the audience read a meaningful result; a still can explain a static relationship. No need for a new illustration, shot or motion for every word.
