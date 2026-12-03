@@ -93,3 +93,25 @@ with tempfile.TemporaryDirectory() as directory:
     (p/"step.wav").write_bytes(b"tampered")
     reject("mismatched licensed")
 print("Action Foley: actual synthetic media, exact sample conversion, explicit omissions and six rejection cases passed")
+
+# Real FFmpeg impulse regression: the old-binary fallback must preserve both
+# onset and last sample, rather than simply removing latency compensation.
+import array
+import sys
+mix_source = source.with_name("mix_audio.py")
+mix_loader = importlib.util.spec_from_file_location("mix_audio", mix_source)
+mix_module = importlib.util.module_from_spec(mix_loader)
+mix_loader.loader.exec_module(mix_module)
+impulse = r"aevalsrc=if(eq(n\,1000)\,0.5\,if(eq(n\,4799)\,0.4\,0)):s=48000:d=0.1"
+for mode in [False, None] + ([True] if mix_module.native_limiter_latency() else []):
+    graph = mix_module.limiter_filter(-1.5, native_latency=mode)
+    raw = subprocess.check_output(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",impulse,
+                                   "-af",graph,"-f","f32le","-"], timeout=15)
+    samples = array.array("f")
+    samples.frombytes(raw)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    assert len(samples) == 4800
+    assert [i for i,v in enumerate(samples) if abs(v) > .01] == [1000,4799]
+    assert abs(samples[1000]-.5)<.001 and abs(samples[4799]-.4)<.001
+print("FFmpeg limiter compensation preserves exact impulse timing and tail samples.")

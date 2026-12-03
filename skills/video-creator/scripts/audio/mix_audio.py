@@ -21,6 +21,7 @@ Spec (paths relative to the spec file):
 Writes <output> (48 kHz stereo PCM16), <output>.evidence.json and, if requested, the muxed MP4.
 """
 import array
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -257,13 +258,53 @@ def build_graph(spec, base, total, narration_gain=1.0):
     return inputs, graph
 
 
+@lru_cache(maxsize=1)
+def native_limiter_latency():
+    return bool(re.search(r"(?m)^\s+latency\s+<boolean>", run(["ffmpeg", "-hide_banner", "-h", "filter=alimiter"])))
+
+
+@lru_cache(maxsize=1)
+def limiter_delay_samples():
+    """Measure the installed FFmpeg's fixed lookahead, without shifting narration."""
+    probe = subprocess.check_output(
+        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+         r"aevalsrc=if(eq(n\,1000)\,0.5\,0):s=48000:d=0.1",
+         "-af", "alimiter=limit=0.8:level=disabled:attack=5",
+         "-f", "f32le", "-"], timeout=15)
+    samples = array.array("f")
+    samples.frombytes(probe)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if len(samples) != 4800:
+        raise RuntimeError("unexpected FFmpeg limiter probe length")
+    peak = max(range(len(samples)), key=lambda i: abs(samples[i]))
+    delay = peak - 1000
+    if not 1 <= delay <= 480 or abs(samples[peak] - .5) > .001:
+        raise RuntimeError("cannot establish safe FFmpeg limiter delay")
+    return delay
+
+
+def limiter_filter(tp, native_latency=None):
+    """Input must already be 48 kHz. Preserve length, alignment and final samples."""
+    limit = 10 ** (tp / 20)
+    base = f"alimiter=limit={limit:.4f}:level=disabled"
+    if native_latency is None:
+        native_latency = native_limiter_latency()
+    if native_latency:
+        return base + ":latency=1"
+    # Older FFmpeg lacks latency=1. Flush the measured lookahead with zero
+    # padding, remove exactly its leading delayed samples and reset timestamps.
+    delay = limiter_delay_samples()
+    return f"apad=pad_len={delay},{base}:attack=5,atrim=start_sample={delay},asetpts=PTS-STARTPTS"
+
+
 def render(spec, base, total, out, narration_gain, loud=None):
     inputs, graph = build_graph(spec, base, total, narration_gain)
     tail = "[mix]"
     if loud:
         graph += (f";[mix]loudnorm=I={loud['target']}:TP={loud['tp']}:LRA=11:measured_I={loud['m']['input_i']}:measured_TP={loud['m']['input_tp']}:"
                   f"measured_LRA={loud['m']['input_lra']}:measured_thresh={loud['m']['input_thresh']}:offset={loud['m']['target_offset']}:linear=true,"
-                  f"aresample=48000,alimiter=limit={10 ** (loud['tp'] / 20):.4f}:level=disabled:latency=1[out]")
+                  f"aresample=48000,{limiter_filter(loud['tp'])}[out]")
         tail = "[out]"
     args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     for path in inputs:
