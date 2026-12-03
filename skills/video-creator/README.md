@@ -4,6 +4,8 @@
 
 ## Start
 
+The normal editorial direction is cinematic, evidence-grounded reality-based storytelling, not classroom-style lessons. Discover an interesting real situation, investigate its cause and consequences, and develop a connected visual narrative before writing narration. Explicit topics and educational requests remain supported; no fixed style or plot is imposed. See [discovery](references/discovery.md) and [narrative](references/narrative.md).
+
 By default a video request runs autonomously from topic to final deliverable. Internal checkpoints are agent-owned review and recovery steps; no routine approval or repeated prompt is required. Use guided or checkpoint mode only when the owner explicitly wants intermediate decisions. See [execution control](SKILL.md#execution-control--one-invocation-to-delivery). The host must support the required tools and sufficient execution time; a material unrecoverable blocker is reported honestly, and publication remains a separate human decision.
 
 - Run `python scripts/doctor.py` and `python scripts/preferences.py resolve --check` with the actual configured runtimes.

@@ -56,6 +56,44 @@ class QueueTests(unittest.TestCase):
         self.cmd("retry",id=r["id"])
         self.assertEqual(self.cmd("next")["topic"]["id"],r["id"])
 
+    def test_reality_story_priority_and_policy_refresh(self):
+        # The numerical ranking is editorial preference, not a quality predictor.
+        strong=candidate()
+        strong["assessment"]["coverage_gap"]["value"]=1
+        strong["assessment"]["curiosity"]["value"]=5
+        strong["assessment"]["evidence"]["value"]=5
+        strong["assessment"]["audience_fit"]["value"]=5
+        obscure=candidate()
+        obscure.update(concept_key="unrelated-fixture",question="Where did a synthetic archive go?",aliases=[])
+        obscure["assessment"]["coverage_gap"]["value"]=5
+        obscure["assessment"]["curiosity"]["value"]=2
+        obscure["assessment"]["evidence"]["value"]=3
+        obscure["assessment"]["audience_fit"]["value"]=2
+        a=self.add(strong)
+        b=self.add(obscure)
+        self.assertTrue(a["accepted"] and b["accepted"])
+        self.assertGreater(a["priority"],b["priority"])
+        self.assertEqual(self.cmd("next")["topic"]["id"],a["id"])
+        old=json.loads(d.row(self.db,a["id"])["candidate"])
+        old.pop("editorial_policy")
+        self.db.execute("UPDATE topics SET candidate=? WHERE id=?",(json.dumps(old),a["id"]))
+        listing=self.cmd("list")
+        self.assertEqual([x["id"] for x in listing["stale"]],[a["id"]])
+        self.assertEqual(self.cmd("next")["topic"]["id"],b["id"])
+        path=self.root/"refresh.json"
+        path.write_text(json.dumps(strong),encoding="utf-8")
+        refreshed=self.cmd("refresh",id=a["id"],file=path)
+        self.assertEqual(refreshed["candidate"]["editorial_policy"],d.EDITORIAL_POLICY)
+        self.assertEqual(self.cmd("reserve")["topic"]["id"],a["id"])
+        # Active work must remain resumable even if the policy has changed.
+        old=json.loads(d.row(self.db,a["id"])["candidate"])
+        old.pop("editorial_policy")
+        self.db.execute("UPDATE topics SET candidate=? WHERE id=?",(json.dumps(old),a["id"]))
+        self.assertEqual(self.cmd("next")["action"],"resume-existing")
+        self.cmd("block",id=a["id"],reason="fixture only")
+        with self.assertRaises(ValueError):
+            self.cmd("retry",id=a["id"])
+
     def test_reject_unverified_search_and_stale(self):
         c=candidate()
         c["coverage_checks"][3]["status"]="unavailable"

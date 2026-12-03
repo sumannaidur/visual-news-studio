@@ -20,7 +20,8 @@ LOCALES = {"en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN"}
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 SEARCH_PLATFORMS = {"web", "youtube", "instagram"}
 STAGES = {"research","script","narration","creative-plan","visual-production","sound","review-delivery"}
-WEIGHTS = {"curiosity": 25, "coverage_gap": 25, "evidence": 20, "audience_fit": 15, "visual_feasibility": 15}
+WEIGHTS = {"curiosity": 30, "coverage_gap": 10, "evidence": 25, "audience_fit": 20, "visual_feasibility": 15}
+EDITORIAL_POLICY = "reality-story-v1"
 ACTIVE = ("reserved", "in-production")
 
 
@@ -185,6 +186,7 @@ def validate_candidate(c):
             fail("score must be an integer 0-5")
         note(row.get("reason"),key+" assessment")
     c["priority"]=round(sum(score[k]["value"]*w/5 for k,w in WEIGHTS.items()),1)
+    c["editorial_policy"]=EDITORIAL_POLICY
     c["expires_at"]=expiry.isoformat(timespec="seconds")
     c["novelty_scope"]="Undercovered-angle hypothesis from recorded searches only; not global uniqueness."
     return c
@@ -271,10 +273,15 @@ def add(db,c,history=False):
     return {"accepted":True,"id":id,"status":status,"priority":c["priority"]}
 
 
+def current_candidate(c):
+    # Older editorial assessments must be refreshed, not silently reweighted.
+    return c.get("editorial_policy")==EDITORIAL_POLICY and timestamp_future(c["expires_at"])>now()
+
+
 def ranked(db):
     rows=[]
     for r in db.execute("SELECT * FROM topics WHERE status='queued' ORDER BY priority DESC, added, id"):
-        if timestamp_future(json.loads(r["candidate"])["expires_at"])>now():
+        if current_candidate(json.loads(r["candidate"])):
             rows.append(r)
     return rows
 
@@ -377,12 +384,12 @@ def command(db,a):
         return {"accepted":True,"id":id,"status":"in-production"}
     if op=="list":
         rows=[full(db,r) for r in db.execute("SELECT * FROM topics ORDER BY priority DESC,added,id")]
-        return {"accounts":dict(db.execute("SELECT key,value FROM settings")),"next":[full(db,r) for r in ranked(db)],"active":[r for r in rows if r["status"] in ACTIVE],"blocked":[r for r in rows if r["status"]=="blocked"],"created":[r for r in rows if r["status"]=="created"],"published":[r for r in rows if r["status"]=="published"],"stale":[r for r in rows if r["status"]=="queued" and timestamp_future(r["candidate"]["expires_at"])<=now()]}
+        return {"accounts":dict(db.execute("SELECT key,value FROM settings")),"next":[full(db,r) for r in ranked(db)],"active":[r for r in rows if r["status"] in ACTIVE],"blocked":[r for r in rows if r["status"]=="blocked"],"created":[r for r in rows if r["status"]=="created"],"published":[r for r in rows if r["status"]=="published"],"stale":[r for r in rows if r["status"]=="queued" and not current_candidate(r["candidate"])]}
     if op in ("next","reserve"):
         active=db.execute("SELECT * FROM topics WHERE status IN ('reserved','in-production')").fetchone()
         if active: return {"action":"resume-existing","topic":full(db,active)}
         items=ranked(db)
-        if not items: return {"action":"discover","reason":"no fresh queued candidate"}
+        if not items: return {"action":"discover","reason":"no fresh queued candidate under current editorial policy; refresh older candidates or discover new stories"}
         r=items[0]
         if op=="reserve": set_status(db,r,"reserved")
         return {"action":"produce" if op=="reserve" else "preview-next","topic":full(db,row(db,r["id"]))}
@@ -413,7 +420,7 @@ def command(db,a):
             load_project(r["project"])
             set_status(db,r,"in-production")
         else:
-            if timestamp_future(json.loads(r["candidate"])["expires_at"])<=now(): fail("refresh stale candidate first")
+            if not current_candidate(json.loads(r["candidate"])): fail("refresh stale or older-policy candidate first")
             set_status(db,r,"queued")
     elif op=="created":
         if r["status"]!="in-production": fail("topic must be in production")

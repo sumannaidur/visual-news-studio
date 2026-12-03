@@ -1,6 +1,6 @@
 # Visual News Studio — Video Creator
 
-A local-first Agent Skill that creates original, sourced, narrated animated explainers from a topic. Main is the only development branch.
+A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is reality-based storytelling: interesting real situations, hidden systems, decisions and consequences rather than classroom lessons. Explicit educational requests remain supported. Main is the only development branch.
 
 **Development version:** 3.0.0-rc.13-dev. The latest published prerelease remains [v3.0.0-rc.3](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.3). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
