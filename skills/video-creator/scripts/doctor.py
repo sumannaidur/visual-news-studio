@@ -61,6 +61,20 @@ def tool(name, args, parse):
     return dict(status="available" if code == 0 else "incompatible", path=path, version=version)
 
 
+def voice_options(entry, locale, present):
+    """Registry candidates annotated with actual local bundle membership.
+    Membership and technical exercise are not listening-quality approval.
+    Unknown membership remains unknown, not a selectable installed voice.
+    """
+    route = entry["locales"][locale]
+    metadata = entry.get("voice_metadata", {})
+    validated = route.get("validated_voices", route["voices"] if not route.get("candidate_voices") else [])
+    return [dict(id=v, gender=metadata.get(v, {}).get("gender", "unknown"),
+                 in_bundle=(v in present) if isinstance(present, (list, tuple, set)) else None,
+                 technical_status="previously-exercised" if v in validated else "candidate",
+                 listening_status="not-qualified-by-probe") for v in route["voices"]]
+
+
 def detect(a):
     gib = lambda n: round(n / 2 ** 30, 1) if n else None
     total, avail = memory()
@@ -158,12 +172,11 @@ def detect(a):
         routes = []
         for pid, p in providers.items():
             if loc in p["locales"]:
-                voices = p["locales"][loc]["voices"]
                 probe = p.get("probe") or {}
                 present = probe.get("voices_in_bundle", probe.get("voices"))
                 routes.append(dict(provider=pid, status=p["status"], timing=p["timing_method"], word_timing=p["word_timing"], timing_review=p["timing_review"],
                                    synthesis=p["status"] == "available", validation=p["locales"][loc].get("status"),
-                                   voices=[dict(id=v, in_bundle=(v in present) if present is not None else None) for v in voices]))
+                                   voices=voice_options(reg[pid], loc, present)))
         best = "available" if any(r["status"] == "available" for r in routes) else "installed" if routes else "planned"
         locales[loc] = dict(status=best, target=loc in targets, routes=routes,
                             candidates=[k for k, p in providers.items() if not p["packaged"]] if not routes else [])
@@ -194,8 +207,8 @@ def compatibility(a, report):
         elif not any(r["status"] == "available" and r["word_timing"] for r in routes):
             problems.append(dict(code="word-timing-unavailable", detail=f"{a.locale} synthesis is available, but no validated word-timing route exists; "
                                  "cues and captions cannot be resolved, so complete video production is not ready"))
-        elif a.voice and not any(v["id"] == a.voice and v["in_bundle"] is not False for r in routes for v in r["voices"]):
-            problems.append(dict(code="unsupported-voice", detail=f"{a.voice} is not a supported voice for {a.locale}"))
+        elif a.voice and not any(r["status"] == "available" and r["word_timing"] and v["id"] == a.voice and v["in_bundle"] is True for r in routes for v in r["voices"]):
+            problems.append(dict(code="unsupported-voice", detail=f"{a.voice} is not a verified installed timing-capable voice for {a.locale} on the requested route"))
         else:
             notes.append(f"{a.locale} word timing is technically available ({routes[0]['timing']}) but {routes[0]['timing_review']}: "
                          "acoustic accuracy needs human review")

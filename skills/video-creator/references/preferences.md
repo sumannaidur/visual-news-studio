@@ -55,4 +55,4 @@ The two checks are separate:
 
 An unavailable locale, style, provider or voice fails with its doctor code (`unsupported-locale`, `unsupported-style`, `unsupported-provider`, `unsupported-voice`, `narration-unavailable`), as does an unset language (`locale-unset`). Nothing is substituted.
 
-`auto` values are **creative decisions left to the agent**, not capabilities. `resolve --check` lists the styles and narration routes actually available, so the agent can choose among them and record why.
+`auto` values request a selection rather than a capability. In guided setup, follow [voice selection and auditions](narration.md#voice-selection-and-auditions) for an unspecified narrator; preserve an explicit or saved compatible choice unless asked to change it. In autonomous mode or explicit delegation, the agent selects and records its reasoning. `resolve --check` lists available style and timing-capable narration routes; `voice_options` annotates verified bundle members with published voice category and technical status. Candidate availability is not listening qualification. Choosing a voice for one project does not change saved preferences.

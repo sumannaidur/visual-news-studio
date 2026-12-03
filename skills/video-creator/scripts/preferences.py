@@ -235,9 +235,16 @@ def check_capabilities(effective, runtimes):
             raise PrefError(f"capability check failed to run: {done.stderr.strip()[-300:]}")
         report = json.loads(report_file.read_text(encoding="utf-8"))
     problems += report["compatibility"]["problems"]
-    choices = dict(styles=[k for k, v in report["styles"].items() if v["status"] == "available"],
-                   routes=[dict(provider=r["provider"], voices=[v["id"] for v in r["voices"]])
-                           for r in report["locales"].get(effective["locale"] or "", {}).get("routes", []) if r["status"] == "available"])
+    choices = dict(styles=[k for k, v in report["styles"].items() if v["status"] == "available"], routes=[])
+    for route in report["locales"].get(effective["locale"] or "", {}).get("routes", []):
+        if route["status"] != "available" or not route["word_timing"]:
+            continue
+        if effective["narration.provider"] != "auto" and route["provider"] != effective["narration.provider"]:
+            continue
+        installed = [v for v in route["voices"] if v["in_bundle"] is True]
+        if installed:
+            choices["routes"].append(dict(provider=route["provider"], voices=[v["id"] for v in installed],
+                                         voice_options=installed))
     styles_reg = json.loads((HERE / "styles" / "registry.json").read_text(encoding="utf-8"))
     mode = effective.get("presentation", "auto")
     if mode != "auto" and effective["style"] != "auto" and mode not in styles_reg.get(effective["style"], {}).get("presentations", ["framed"]):
@@ -245,7 +252,7 @@ def check_capabilities(effective, runtimes):
     choices["styles"] = [s for s in choices["styles"] if mode == "auto" or mode in styles_reg.get(s, {}).get("presentations", ["framed"])]
     if effective["style"] == "auto" and not choices["styles"]:
         problems.append(dict(code="no-style-available", detail="style is auto but no style backend is available on this host"))
-    if effective["locale"] and effective["narration.provider"] == "auto" and not choices["routes"]:
+    if effective["locale"] and not choices["routes"]:
         problems.append(dict(code="narration-unavailable", detail=f"no available narration route for {effective['locale']}"))
     candidate_choices = dict(choices, styles=[s for s in choices["styles"] if s not in report["compatibility"].get("subject_neutral_excluded_styles", ["3d-explainer"])])
     return dict(ready=not problems, problems=problems, available_for_auto=choices, subject_neutral_auto_choices=candidate_choices, scope="runtime probe only", host_invocation=report["host_invocation"])

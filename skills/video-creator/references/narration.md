@@ -2,6 +2,24 @@
 
 The front end, `scripts/narration/narrate.py`, is provider-independent and runs on system Python. Each **provider** synthesizes one segment and returns its own timing. Providers are listed in `scripts/narration/providers/registry.json` with their locales, voices, timing method and status.
 
+## Voice selection and auditions
+
+Once the locale is chosen, inspect doctor.py JSON or preferences.py resolve --check for the actual available, timing-capable routes and their installed voice options. Mithi has ten published candidates (five male, five female) in the five packaged locales; the pinned bundle and probe determine which can actually be offered. The registry records the publisher's voice-category metadata, not a promise of accent, personality, emotion or performance. Do not infer gender from names or invent availability/quality. Keep previously exercised and candidate routes distinct. See the [publisher model card](https://huggingface.co/Oomni/mithi-v2-flash#voices).
+
+For a new guided production, ask the owner to choose before script length is locked and before full narration. If an exact compatible voice was already requested or saved, use it; offer change if the owner asks. Show every verified installed choice grouped by male, female or unknown category, using display name, exact provider/voice ID and technical status. Offer Auto (agent recommendation), and optionally ask which group or shortlist to audition. The owner can choose a named voice immediately, or ask for samples. If no member of a requested group is installed, say so and offer actual alternatives. Do not silently substitute. Do not reopen an already approved narrator on resume unless asked. In autonomous mode or explicit delegation, choose from the installed timing-capable routes and explain why; do not block for routine decisions. For checkpoint mode offer selection at the existing setup checkpoint when the owner has not specified a route.
+
+Generate comparable short real WAV auditions in the requested locale on request (or offer a small balanced shortlist by default for guided setup). Use one identical, naturally spoken, locale-appropriate sample sentence for each candidate, containing useful narration rhythm and a complete ending. Run sequentially, preferably at most two voices per category initially; provide further samples on request. Use the existing provider interface and discovered runtime file, not a new TTS engine or a full project narration run:
+
+```
+python scripts/narration/narrate.py synth --project <audition-workspace> --provider <provider> --locale <locale> --voice <voice> --runtime <runtime.json> --text-file <utf8-sample.txt> --id <unique-id> --out-dir auditions
+```
+
+Use a separate writable audition workspace outside the installed skill and outside active production artifacts, retain the WAV, matching timeline and sidecars, and validate with narrate.py validate. Do not mark project stages complete or change project preferences during an audition. Only expose actual playable WAV paths/links supported by the host; if playback is unavailable, provide the local file paths and explicitly say so. Present the measured sample duration and status, report failed candidates honestly, and allow the owner to listen before selecting. A probe or successful audition is not general voice qualification.
+
+After explicit selection (or delegation), resolve the exact provider/voice with preferences.py resolve --check and retain the full effective configuration in the existing project ledger. For dialogue, choose stable distinct voices per genuine speaking role and offer auditions if requested. Do not silently save the choice for future projects; use preferences.py set only on explicit request. When changing a voice in a resumed project, preserve the old audio/evidence, recheck script duration and reconfigure through the existing workflow; regenerate only affected stages. Do not invalidate approved narration solely because the menu changed.
+
+For a selected route without a measured rate for the requested locale, use the actual audition's letters/marks count divided by its measured duration as a rough local estimate, with the planned segment joins added; record the sample text, rate, duration and uncertainty in the existing story-role map. If no audition exists, run a short separate trial before finalizing the script. Do not use another language's measured voice rate, claim a benchmark from one sentence, alter the packaged rate table, or synthesize the full narration before script approval. Actual full narration duration always decides.
+
 ## Narration stage (script → narration, recorded in the project ledger)
 
 ```
@@ -10,7 +28,7 @@ python scripts/narration/stage.py run <project> --runtime <provider>=<runtime.js
        [--tolerance 0.10] [--max-attempts 3] [--gap-ms 200] [--accept-deviation "<reason>"]
 ```
 
-Before estimating or validating the script, resolve an explicit compatible provider and voice from the verified locale/runtime choices and apply the effective configuration to the project; retain explicit user preferences. `auto` is appropriate during discovery but not at `stage.py validate`. See [duration control](narrative.md#duration-control). No synthesis is necessary for this selection.
+Before estimating or validating the script, resolve an explicit compatible provider and voice from the verified locale/runtime choices and apply the effective configuration to the project; retain explicit user preferences. `auto` is appropriate during discovery but not at `stage.py validate`. See [duration control](narrative.md#duration-control). Full narration synthesis is not necessary for selection; optional short auditions are described above.
 
 **Script artifact** (`video-creator.script` v1, the output of the ledger's `script` stage):
 
@@ -24,7 +42,7 @@ Before estimating or validating the script, resolve an explicit compatible provi
 
 **What `run` does:**
 
-1. **Checks before synthesis.** It requires the script to be a verified output of the completed script stage. Locale, provider, voice and target duration come from the project configuration; `auto` provider or voice fails with `decision-required`, so the agent chooses one and reconfigures. The script is validated.
+1. **Checks before synthesis.** It requires the script to be a verified output of the completed script stage. Locale, provider, voice and target duration come from the project configuration; `auto` provider or voice fails with `decision-required`, so the owner selects one in guided setup or the agent chooses one when delegated, then reconfigures. The script is validated.
 2. **Builds the narration.** Each segment is synthesized through the provider interface. Segments are named `<id>-<content hash>`, so unchanged, still-valid segments are reused. A corrupted segment is moved aside as `*.corrupt-<time>` (never deleted) and synthesized again. The segments are then combined.
 3. **Measures and records.** It measures the duration against `duration_seconds`, writes `narration/narration-evidence.json` and `duration-history.json`, and updates the ledger: `complete` when in tolerance with every word mapped, otherwise `fail` with a reason.
 4. **Off target.** The stage fails with `revision_hints` naming the segments to shorten or expand. The agent revises the script and re-completes the script stage. Voice speed is never changed. After `--max-attempts` the reason becomes `unresolved-duration-deviation`; only an explicit `--accept-deviation "<reason>"` completes the stage anyway, and that is recorded.

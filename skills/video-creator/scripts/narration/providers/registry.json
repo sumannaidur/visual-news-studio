@@ -32,7 +32,13 @@
         ],
         "status": "experimentally validated; native listening and human timing review pending"
       }
-    }
+    },
+    "voice_metadata": {
+      "hf_alpha": {
+        "gender": "female"
+      }
+    },
+    "voice_metadata_source": "Kokoro voice ID convention (hf_alpha: Hindi female)"
   },
   "mithi": {
     "status": "experimentally-validated",
@@ -53,7 +59,14 @@
         "voices": [
           "ahana",
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "vaidehi",
+          "malini",
+          "jahnavi"
         ],
         "lang": "te",
         "script_ranges": [
@@ -68,14 +81,28 @@
         ],
         "candidate_voices": [
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "vaidehi",
+          "malini",
+          "jahnavi"
         ]
       },
       "kn-IN": {
         "voices": [
           "vaidehi",
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "ahana",
+          "malini",
+          "jahnavi"
         ],
         "lang": "kn",
         "script_ranges": [
@@ -90,14 +117,28 @@
         ],
         "candidate_voices": [
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "ahana",
+          "malini",
+          "jahnavi"
         ]
       },
       "ta-IN": {
         "voices": [
           "malini",
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "ahana",
+          "vaidehi",
+          "jahnavi"
         ],
         "lang": "ta",
         "script_ranges": [
@@ -112,14 +153,28 @@
         ],
         "candidate_voices": [
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "ahana",
+          "vaidehi",
+          "jahnavi"
         ]
       },
       "en-IN": {
         "voices": [
           "anirban",
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "ahana",
           "vaidehi",
-          "satvik"
+          "malini",
+          "jahnavi"
         ],
         "lang": "en",
         "script_ranges": [
@@ -137,15 +192,29 @@
           "anirban"
         ],
         "candidate_voices": [
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "charvi",
+          "ahana",
           "vaidehi",
-          "satvik"
+          "malini",
+          "jahnavi"
         ]
       },
       "hi-IN": {
         "voices": [
           "charvi",
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "ahana",
+          "vaidehi",
+          "malini",
+          "jahnavi"
         ],
         "lang": "hi",
         "script_ranges": [
@@ -160,10 +229,50 @@
         ],
         "candidate_voices": [
           "anirban",
-          "satvik"
+          "satvik",
+          "nakul",
+          "vasant",
+          "siddhant",
+          "ahana",
+          "vaidehi",
+          "malini",
+          "jahnavi"
         ]
       }
     },
-    "note": "Mithi v2 Flash (pinned revision) on CPU inside WSL2. Words and phrases are timed from the model's own token durations and token-to-word ownership (mithi_mapping.py); inconsistent mappings are rejected, never estimated. Locales te-IN, kn-IN, ta-IN, en-IN and hi-IN are each validated through this provider on their own samples; further Mithi languages need their own entry and validation. Additional candidate routes are based on published Mithi voice names; doctor checks pinned bundle metadata, provider checks actual engine voices, and each synthesis validates timing. Only validated_voices are previously technically exercised; candidate routes are not certified."
+    "note": "Mithi v2 Flash (pinned revision) on CPU inside WSL2. Words and phrases are timed from the model's own token durations and token-to-word ownership (mithi_mapping.py); inconsistent mappings are rejected, never estimated. Locales te-IN, kn-IN, ta-IN, en-IN and hi-IN are each validated through this provider on their own samples; further Mithi languages need their own entry and validation. All ten published voice IDs are candidates in the five packaged locales (the pinned bundle may expose a subset); doctor checks pinned bundle metadata, provider checks actual engine voices, and each synthesis validates timing. Only validated_voices are previously technically exercised; candidate routes are not certified.",
+    "voice_metadata": {
+      "anirban": {
+        "gender": "male"
+      },
+      "satvik": {
+        "gender": "male"
+      },
+      "nakul": {
+        "gender": "male"
+      },
+      "vasant": {
+        "gender": "male"
+      },
+      "siddhant": {
+        "gender": "male"
+      },
+      "charvi": {
+        "gender": "female"
+      },
+      "ahana": {
+        "gender": "female"
+      },
+      "vaidehi": {
+        "gender": "female"
+      },
+      "malini": {
+        "gender": "female"
+      },
+      "jahnavi": {
+        "gender": "female"
+      }
+    },
+    "voice_metadata_source": "https://huggingface.co/Oomni/mithi-v2-flash#voices (publisher model card; actual pinned bundle membership checked locally)"
   }
 }

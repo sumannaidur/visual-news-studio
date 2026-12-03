@@ -22,11 +22,13 @@ def speech_chars(text):
     return sum(1 for ch in text if unicodedata.category(ch)[0] in "LM")
 
 
-def estimate(segments, voice, gap_ms=200, rates=None):
+def estimate(segments, voice, gap_ms=200, rates=None, locale=None):
     rates = rates or json.loads(RATES.read_text(encoding="utf-8"))
     v = rates["voices"].get(voice)
     if not v:
         raise LookupError(f"[insufficient-data] no measured rate for {voice}; measured voices: {', '.join(sorted(rates['voices']))}")
+    if locale and v.get("locale") != locale:
+        raise LookupError(f"[insufficient-data] {voice} rate is measured for {v.get('locale')}, not {locale}; use a local audition measurement")
     per = [{"id": s["id"], "chars": speech_chars(s["text"]), "seconds": round(speech_chars(s["text"]) / v["chars_per_second"], 2)} for s in segments]
     total = sum(p["seconds"] for p in per) + gap_ms / 1000 * max(0, len(per) - 1)
     return {"voice": voice, "rate": v, "segments": per, "estimated_seconds": round(total, 2)}
@@ -41,7 +43,7 @@ def main():
     a = ap.parse_args()
     script = json.loads(Path(a.script).read_text(encoding="utf-8"))
     try:
-        r = estimate(script["segments"], a.voice, a.gap_ms)
+        r = estimate(script["segments"], a.voice, a.gap_ms, locale=script.get("locale"))
     except LookupError as e:
         print(e, file=sys.stderr)
         return 2
