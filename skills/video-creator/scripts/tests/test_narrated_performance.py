@@ -82,11 +82,17 @@ def main():
         save(spec, dict(narration=narration.name, manifest="assets/assets-manifest.json", output=f"{style}-mix.wav",
                         loudness={"integrated_lufs":-16,"true_peak_db":-1.5}, intelligibility_min_lu=12,
                         video={"input":preview.name,"output":final.name}))
-        save(policy, dict(version=1,scene_events=True,listener={"position":[450,400],"pan_width":450,"reference_distance":300},
-                          gain_db=-30,ambience=[{"shot":"seat","asset":"room-tone","gain_db":-36}]))
+        # Explicit synthetic fixture selection, not a claim of natural recorded sound.
+        fixture_assets = {("seat-contact", "wood"): "wood-impact", ("seat-release", "cloth"): "cloth-rustle"}
+        event_assets = [dict(id=e["id"], action=e["action"], material=e["material"],
+                             asset=fixture_assets[(e["action"], e["material"])]) for e in native["sceneSoundEvents"]]
+        save(policy, dict(version=1,scene_events=True,use_legacy_defaults=False,event_assets=event_assets,
+                          listener={"position":[450,400],"pan_width":450,"reference_distance":300},
+                          gain_db=-30,ambience=[{"shot":"seat","asset":"room-tone","why":"synthetic test ambience","gain_db":-36}]))
         run(sys.executable, "-I", S / "audio/action_foley.py", "--video", preview, "--evidence", evidence, "--timeline", timeline,
             "--mix-spec", spec, "--policy", policy, "--out", compiled)
         report = read(compiled.with_suffix(".action-foley.json"))
+        assert report["use_legacy_defaults"] is False
         assert len(report["events"]) == 2 and not report["omitted"]
         assert [e["sample"] for e in report["events"]] == sorted(e["sample"] for e in native["sceneSoundEvents"])
         run(sys.executable, "-I", S / "audio/mix_audio.py", compiled)
