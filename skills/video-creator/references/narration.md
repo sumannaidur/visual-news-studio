@@ -10,6 +10,8 @@ python scripts/narration/stage.py run <project> --runtime <provider>=<runtime.js
        [--tolerance 0.10] [--max-attempts 3] [--gap-ms 200] [--accept-deviation "<reason>"]
 ```
 
+Before estimating or validating the script, resolve an explicit compatible provider and voice from the verified locale/runtime choices and apply the effective configuration to the project; retain explicit user preferences. `auto` is appropriate during discovery but not at `stage.py validate`. See [duration control](narrative.md#duration-control). No synthesis is necessary for this selection.
+
 **Script artifact** (`video-creator.script` v1, the output of the ledger's `script` stage):
 
 ```json
