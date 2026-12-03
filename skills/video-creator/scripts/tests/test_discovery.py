@@ -12,7 +12,7 @@ import discovery as d
 
 def candidate():
     ts=d.stamp()
-    return dict(schema="video-creator.discovery-candidate",version=1,concept_key="fixture-mechanism",question="Why does this synthetic fixture move?",aliases=["Synthetic fixture motion explained"],angle="Fixture",category="testing",hook="Fixture",payoff="Fixture",visual_plan="Fixture",limitations="Synthetic only",kind="evergreen",checked_at=ts,
+    return dict(schema="video-creator.discovery-candidate",version=1,concept_key="fixture-mechanism",question="Why does this synthetic fixture move?",aliases=["Synthetic fixture motion explained"],angle="Fixture",category="testing",hook="Fixture",payoff="Fixture",visual_plan="Fixture",limitations="Synthetic only",kind="evergreen",fallback_reason="Explicit synthetic fixture",checked_at=ts,
         sources=[dict(url="https://example.org/report",title="Primary fixture",finding="Test",publisher="A",role="primary",accessed_at=ts),dict(url="https://example.com/report",title="Independent fixture",finding="Test",publisher="B",role="independent",accessed_at=ts)],
         coverage_checks=[dict(platform=p,query=f"fixture {n}",language="en",status="checked",checked_at=ts,observation="Synthetic test only",results=[]) for p in ("web","youtube") for n in (1,2)],
         audience=dict(segment="Test viewers",geography="Test",locale="en-IN",need="Test",rationale="Test",distribution_strategy="Test",signals=[dict(url="https://example.org/question",observation="Synthetic only",accessed_at=ts)],platforms={p:dict(format="vertical",positioning="Test",discovery_terms="Test") for p in ("youtube","instagram")}),
@@ -62,13 +62,13 @@ class QueueTests(unittest.TestCase):
         strong["assessment"]["coverage_gap"]["value"]=1
         strong["assessment"]["curiosity"]["value"]=5
         strong["assessment"]["evidence"]["value"]=5
-        strong["assessment"]["audience_fit"]["value"]=5
+        strong["assessment"]["timeliness"]["value"]=5
         obscure=candidate()
         obscure.update(concept_key="unrelated-fixture",question="Where did a synthetic archive go?",aliases=[])
         obscure["assessment"]["coverage_gap"]["value"]=5
         obscure["assessment"]["curiosity"]["value"]=2
         obscure["assessment"]["evidence"]["value"]=3
-        obscure["assessment"]["audience_fit"]["value"]=2
+        obscure["assessment"]["timeliness"]["value"]=2
         a=self.add(strong)
         b=self.add(obscure)
         self.assertTrue(a["accepted"] and b["accepted"])
@@ -93,6 +93,22 @@ class QueueTests(unittest.TestCase):
         self.cmd("block",id=a["id"],reason="fixture only")
         with self.assertRaises(ValueError):
             self.cmd("retry",id=a["id"])
+
+    def test_timely_priority_and_export(self):
+        evergreen=candidate()
+        evergreen["assessment"]={k:dict(value=5,reason="Fixture") for k in d.WEIGHTS}
+        self.add(evergreen)
+        upcoming=candidate()
+        upcoming.update(concept_key="upcoming-fixture",question="What will the synthetic event reveal?",aliases=[],kind="current",event_at=(d.now()+timedelta(hours=6)).isoformat(),event_status="scheduled",event_date_basis="Synthetic exact time",fresh_development="Synthetic new event")
+        r=self.add(upcoming)
+        self.assertEqual(self.cmd("next")["topic"]["id"],r["id"])
+        bad=dict(upcoming,concept_key="past-fixture",question="Past fixture event",event_at=(d.now()-timedelta(days=8)).isoformat(),event_status="occurred")
+        with self.assertRaises(ValueError): self.add(bad)
+        bad=dict(upcoming,event_status="occurred")
+        with self.assertRaises(ValueError): self.add(bad)
+        result=self.cmd("export",output=self.root/"topics.csv")
+        self.assertEqual(result["rows"],2)
+        self.assertIn(upcoming["question"],(self.root/"topics.csv").read_text(encoding="utf-8-sig"))
 
     def test_reject_unverified_search_and_stale(self):
         c=candidate()

@@ -3,6 +3,8 @@
 No network requests, paid APIs, automatic uploads, or claimed audience measurements.
 """
 import argparse
+import csv
+import tempfile
 from datetime import datetime, timezone, timedelta
 import json
 import hashlib
@@ -20,8 +22,9 @@ LOCALES = {"en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN"}
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 SEARCH_PLATFORMS = {"web", "youtube", "instagram"}
 STAGES = {"research","script","narration","creative-plan","visual-production","sound","review-delivery"}
-WEIGHTS = {"curiosity": 30, "coverage_gap": 10, "evidence": 25, "audience_fit": 20, "visual_feasibility": 15}
-EDITORIAL_POLICY = "reality-story-v1"
+WEIGHTS = {"curiosity": 30, "timeliness": 25, "evidence": 20, "coverage_gap": 15, "visual_feasibility": 10}
+EDITORIAL_POLICY = "timely-reality-v2"
+EDITORIAL_TZ = timezone(timedelta(hours=5, minutes=30))
 ACTIVE = ("reserved", "in-production")
 
 
@@ -99,6 +102,21 @@ def similar(a,b):
     return None
 
 
+def event_time(v):
+    t=datetime.fromisoformat(note(v,"event_at",80).replace("Z","+00:00"))
+    if t.tzinfo is None: fail("event_at requires timezone")
+    return t
+
+def timely_tier(c, clock=None):
+    clock=clock or now()
+    if c.get("kind")!="current": return 2
+    t=event_time(c["event_at"])
+    local=clock.astimezone(EDITORIAL_TZ)
+    day=t.astimezone(EDITORIAL_TZ).date()
+    if t < clock-timedelta(days=7) or t > clock+timedelta(days=7): return 3
+    if t>=clock-timedelta(hours=24) and day<=local.date()+timedelta(days=1): return 0
+    return 1
+
 def validate_candidate(c):
     if not isinstance(c,dict) or c.get("schema")!="video-creator.discovery-candidate" or c.get("version")!=1:
         fail("invalid candidate schema")
@@ -115,7 +133,18 @@ def validate_candidate(c):
     c["aliases"]=aliases
     if c.get("kind") not in ("evergreen","current","seasonal"):
         fail("kind must be evergreen, current or seasonal")
-    expiry=timestamp(c["checked_at"])+timedelta(days=2 if c["kind"]=="current" else 14)
+    expiry=timestamp(c["checked_at"])+timedelta(days=1 if c["kind"]=="current" else 14)
+    if c["kind"]=="current":
+        t=event_time(c.get("event_at"))
+        if c.get("event_status") not in ("occurred","ongoing","scheduled"): fail("current event status required")
+        if c["event_status"]!="scheduled" and t>now(): fail("future event cannot be reported as occurred or ongoing")
+        if c["event_status"]=="scheduled" and t<=now(): fail("scheduled event time passed; verify outcome and refresh")
+        if timely_tier(c)==3: fail("current event outside seven-day discovery window")
+        note(c.get("event_date_basis"),"event date/time precision and source")
+        note(c.get("fresh_development"),"actual fresh development")
+        if c["event_status"]=="scheduled": expiry=min(expiry,t)
+    else:
+        note(c.get("fallback_reason"),"evergreen/seasonal fallback or explicit editorial request")
     if expiry<=now():
         fail("coverage research is stale; refresh before queueing")
     evidence=c.get("sources")
@@ -145,7 +174,7 @@ def validate_candidate(c):
         note(row.get("query"),"query",500); note(row.get("language"),"search language",50)
         note(row.get("observation"),"coverage observation")
         checked=timestamp(row["checked_at"])
-        if checked<now()-timedelta(days=2 if c["kind"]=="current" else 14):
+        if checked<now()-timedelta(days=1 if c["kind"]=="current" else 14):
             fail("stale individual coverage search")
         results=row.get("results")
         if not isinstance(results,list) or len(results)>12:
@@ -275,7 +304,7 @@ def add(db,c,history=False):
 
 def current_candidate(c):
     # Older editorial assessments must be refreshed, not silently reweighted.
-    return c.get("editorial_policy")==EDITORIAL_POLICY and timestamp_future(c["expires_at"])>now()
+    return (c.get("editorial_policy")==EDITORIAL_POLICY and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
 
 
 def ranked(db):
@@ -283,7 +312,7 @@ def ranked(db):
     for r in db.execute("SELECT * FROM topics WHERE status='queued' ORDER BY priority DESC, added, id"):
         if current_candidate(json.loads(r["candidate"])):
             rows.append(r)
-    return rows
+    return sorted(rows,key=lambda r: timely_tier(json.loads(r['candidate'])))
 
 
 def timestamp_future(v):
@@ -354,6 +383,36 @@ def channel_url(platform,v,post=False):
     return v
 
 
+def export_queue(db,path):
+    path=Path(path).resolve()
+    if path.is_relative_to(PACKAGE) or path.suffix.lower()!=".csv":
+        fail("export requires an external CSV path")
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fields=["id","question","category","kind","event_at","event_status","fresh_development","angle","hook","payoff","priority","status","expires_at","checked_at","locale","source_urls","project","published_urls","reason"]
+    def safe(v):
+        s=str(v if v is not None else "")
+        return "'"+s if s.lstrip().startswith(("=","+","-","@")) else s
+    count=0
+    pending=None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8-sig",newline="",dir=path.parent,delete=False) as out:
+            pending=Path(out.name)
+            writer=csv.DictWriter(out,fieldnames=fields)
+            writer.writeheader()
+            ordered=ranked(db)
+            ids={r["id"] for r in ordered}
+            ordered += [r for r in db.execute("SELECT * FROM topics ORDER BY updated DESC,id") if r["id"] not in ids]
+            for r in ordered:
+                v=full(db,r);c=v["candidate"]
+                data={k:c.get(k,"") for k in fields}
+                data.update(id=v["id"],priority=v["priority"],status="stale" if v["status"]=="queued" and not current_candidate(c) else v["status"],locale=c.get("audience",{}).get("locale",""),source_urls=" | ".join(x["url"] for x in c.get("sources",[])),project=v["project"],published_urls=" | ".join(x["url"] for x in v["publications"]),reason=v["reason"])
+                writer.writerow({k:safe(data[k]) for k in fields})
+                count+=1
+        pending.replace(path)
+    finally:
+        if pending is not None and pending.exists(): pending.unlink()
+    return {"path":str(path),"rows":count,"format":"Excel-readable UTF-8 CSV","source":"SQLite editorial queue"}
+
 def command(db,a):
     op=a.command
     if op=="configure":
@@ -362,6 +421,7 @@ def command(db,a):
             if v:
                 db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(k,channel_url(k,v)))
         return dict(db.execute("SELECT key,value FROM settings"))
+    if op=="export": return export_queue(db,a.output or default_db().with_name("topics.csv"))
     if op=="add": return add(db,doc(a.file))
     if op=="import-history":
         if not a.confirm_owner_report: fail("explicit owner confirmation required for historical import")
@@ -476,6 +536,7 @@ def main():
         if op=="track":c.add_argument("project",type=Path)
         if op=="import-history":c.add_argument("--confirm-owner-report",action="store_true")
     for op in ("list","next","reserve"):sub.add_parser(op)
+    c=sub.add_parser("export");c.add_argument("--output",type=Path)
     for op in ("refresh","link","block","retry","created","published"):
         c=sub.add_parser(op);c.add_argument("id")
         if op=="refresh":c.add_argument("file",type=Path)
