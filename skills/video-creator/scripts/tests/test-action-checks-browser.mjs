@@ -14,5 +14,11 @@ try {
     const result=await runActionChecks(spec,plan,30,{measureAction:(t,ids)=>measure(t,ids,mode)});
     assert.equal(result.status,['move','camera'].includes(mode)?'passed':'failed',mode+': '+JSON.stringify(result));
   }
-  console.log('Six action geometry browser fixture cases passed.');
+  const contact={schema:'video-creator.action-checks',version:1,shots:[{shot:'s',reviewOnly:[],checks:[{id:'support',kind:'contact',cue:'c',subject:'body',reference:'ground',meaning:'Opposing projected art surfaces',frames:[30,60],subjectEdge:'bottom',tolerance:.01,minOverlap:.8}]}]};
+  for(const mode of ['contact','gap','penetration','disjoint','zoom','rotate']){
+    const measureContact=(t,ids)=>page.evaluate('(()=>{const b=document.getElementById("body"),cam=document.getElementById("camera");b.className="piece";b.style.opacity="1";b.style.clipPath="none";b.style.left='+JSON.stringify(mode==='disjoint'?'160px':'95px')+';b.style.top='+JSON.stringify(mode==='gap'?'38px':mode==='penetration'?'42px':'40px')+';b.style.transform='+JSON.stringify(mode==='rotate'?'rotate(10deg)':'none')+';cam.style.transform='+JSON.stringify(mode==='zoom'?'translate(5px,10px) scale('+(1+t*.2)+')':'none')+';return {shot:"s",transition:null,objects:('+measureActionDOM+')('+JSON.stringify(ids)+')};})()');
+    const result=await runActionChecks(contact,plan,30,{measureAction:measureContact});
+    assert.equal(result.status,['contact','zoom'].includes(mode)?'passed':'failed',mode+': '+JSON.stringify(result));
+  }
+  console.log('Twelve action geometry browser fixture cases passed.');
 } finally {await page.close();}

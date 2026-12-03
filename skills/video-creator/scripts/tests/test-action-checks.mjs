@@ -28,6 +28,25 @@ async function selfTest(validateActionSpec,runActionChecks) {
   for(const mutate of [c=>c.fractions=[1,1,.5],c=>c.fractions=[1,.6,.8],c=>c.fractions=[1,.9,.85],c=>c.transverseTolerance=.2,c=>c.frames=[0,60],c=>c.tolerance=.2]){
     const d=clone(crush);mutate(d.shots[0].checks[0]);let failed=false;try{validateActionSpec(d,plan,30)}catch{failed=true}assert(failed,"invalid compression accepted");
   }
-  return 30;
+  const contact=clone(spec);
+  contact.shots[0].checks=[{id:"support",kind:"contact",cue:"c",subject:"body",reference:"ground",meaning:"Retained opposing support faces",frames:[30,60],subjectEdge:"bottom",tolerance:.01,minOverlap:.8}];
+  const contactSession=mode=>({measureAction:async(t)=>{
+    const z=mode==="camera"?1+t:1, shift=mode==="camera"?20*t:0;
+    const box=(x,y,w,h,aligned=true)=>({x:shift+z*x,y:shift+z*y,w:z*w,h:z*h,aligned});
+    const y=mode==="gap"?88:mode==="penetration"?92:90;
+    return {shot:"s",transition:null,objects:{body:box(mode==="disjoint"?120:40,y,10,10,mode!=="rotate"),ground:box(0,100,100,10)}};
+  }});
+  for(const mode of ["contact","camera"])assert((await runActionChecks(contact,plan,30,contactSession(mode))).status==="passed","contact expected pass "+mode);
+  for(const mode of ["gap","penetration","disjoint","rotate"])assert((await runActionChecks(contact,plan,30,contactSession(mode))).status==="failed","contact expected fail "+mode);
+  for(const mutate of [c=>c.subjectEdge="center",c=>c.tolerance=.1,c=>c.minOverlap=0,c=>c.minOverlap=1.1]){
+    const d=clone(contact);mutate(d.shots[0].checks[0]);let failed=false;try{validateActionSpec(d,plan,30)}catch{failed=true}assert(failed,"invalid contact accepted");
+  }
+  for(const edge of ["top","left","right"]){
+    const d=clone(contact);d.shots[0].checks[0].subjectEdge=edge;
+    const pos={top:[40,110],left:[100,100],right:[-10,100]}[edge];
+    const m={measureAction:async()=>({shot:"s",transition:null,objects:{body:{x:pos[0],y:pos[1],w:10,h:10,aligned:true},ground:{x:0,y:100,w:100,h:10,aligned:true}}})};
+    assert((await runActionChecks(d,plan,30,m)).status==="passed","opposing edge "+edge);
+  }
+  return 43;
 }
 console.log('action-check cases passed:',await selfTest(validateActionSpec,runActionChecks));

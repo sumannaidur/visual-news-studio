@@ -51,8 +51,9 @@ export function verifyVisualIntent(beats,shots,geometry=null,fps=30){
    const shot=shots.find(x=>x.id===s.shot);
    if(!shot)fail('geometry shot missing');
    for(const c of s.checks??[]){
-    // A ratio check may measure a static, meaningful comparison. Travel and compression must be actions.
-    if(c.kind==='ratio')continue;
+    // A ratio or retained contact may be meaningful in a static/hold beat.
+    // Travel and compression must be actions.
+    if(c.kind==='ratio'||c.kind==='contact')continue;
     if(shot.visual_intent.mode!=='action')fail('native action check '+c.id+' cannot be declared static');
     if(!Array.isArray(c.frames)||c.frames.length<2||c.frames.some(x=>!Number.isSafeInteger(x)))fail('action check needs measured frames');
     if(!beats.rows.some(b=>b.shot===s.shot&&b.kind==='action'&&b.start<=c.frames[0]/fps+1e-7&&b.end>=c.frames.at(-1)/fps-1e-7))fail('native action check '+c.id+' must fit a measured action beat');

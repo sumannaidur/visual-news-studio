@@ -14,19 +14,24 @@ export function validateActionSpec(doc, plan, fps) {
     if (!row || row.shot !== shot.id || !Array.isArray(row.checks) || !Array.isArray(row.reviewOnly)) fail("bad shot coverage: " + shot.id);
     const covered = new Set();
     for (const c of row.checks) {
-      if (!c || !id(c.id) || ids.has(c.id) || !["travel","ratio","compression"].includes(c.kind) || !id(c.subject) || !id(c.reference) || c.subject === c.reference || !note(c.meaning)) fail("invalid check in " + shot.id);
+      if (!c || !id(c.id) || ids.has(c.id) || !["travel","ratio","compression","contact"].includes(c.kind) || !id(c.subject) || !id(c.reference) || c.subject === c.reference || !note(c.meaning)) fail("invalid check in " + shot.id);
       ids.add(c.id);
       if (c.cue !== undefined) {
         if (!shot.cues.includes(c.cue) || !plan.cues[c.cue]) fail("unknown or wrong-shot cue: " + c.cue);
         covered.add(c.cue);
       }
-      if (!Array.isArray(c.frames) || c.frames.length < (c.kind === "ratio" ? 1 : 3) || c.frames.length > 12 ||
+      if (!Array.isArray(c.frames) || c.frames.length < (["ratio","contact"].includes(c.kind) ? 1 : 3) || c.frames.length > 12 ||
           c.frames.some((f,j) => !Number.isSafeInteger(f) || f < 0 || (j > 0 && f <= c.frames[j-1]) ||
           f/fps < shot.start.seconds || f/fps >= shot.end.seconds || (c.cue !== undefined && f/fps < plan.cues[c.cue].seconds))) fail("invalid actual frame indices: " + c.id);
       if (c.kind === "travel") {
         if (!Array.isArray(c.points) || c.points.length !== c.frames.length || !c.points.every(pair) || !finite(c.tolerance) || c.tolerance <= 0 || c.tolerance > .03) fail("travel requires expected relative points and tolerance in (0,.03]: " + c.id);
         const span = Math.max(...c.points.map(p => Math.hypot(p[0]-c.points[0][0],p[1]-c.points[0][1])));
         if (span < .12) fail("travel target span must be at least .12 reference widths: " + c.id);
+      } else if (c.kind === "contact") {
+        if (!["top","bottom","left","right"].includes(c.subjectEdge) ||
+            !finite(c.tolerance) || c.tolerance <= 0 || c.tolerance > .02 ||
+            !finite(c.minOverlap) || c.minOverlap < .1 || c.minOverlap > 1)
+          fail("contact requires subjectEdge, tolerance in (0,.02] and minOverlap in [.1,1]: " + c.id);
       } else if (c.kind === "compression") {
         if (!["width","height"].includes(c.axis) || !Array.isArray(c.fractions) || c.fractions.length !== c.frames.length ||
             c.fractions.some((v,j)=>!finite(v) || v < .05 || v > 1 || (j && v > c.fractions[j-1])) ||
@@ -78,6 +83,22 @@ export async function runActionChecks(doc, plan, fps, session) {
       if (c.kind === "ratio") {
         const v = c.axis === "width" ? widthRatio : heightRatio;
         if (Math.abs(v/c.expected-1) > c.tolerance) failures.push({frame:f,reason:"proportion outside tolerance",expected:c.expected,actual:v});
+      } else if (c.kind === "contact") {
+        // Opposing straight projected faces, not arbitrary contour collision.
+        // Normalize by smaller tangential extent; cancel common camera zoom.
+        const vertical = c.subjectEdge === "top" || c.subjectEdge === "bottom";
+        const span = vertical ? Math.min(a.w,b.w) : Math.min(a.h,b.h);
+        const overlap = vertical ? Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)
+                                 : Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+        const gap = ({bottom:b.y-(a.y+a.h),top:a.y-(b.y+b.h),
+                      right:b.x-(a.x+a.w),left:a.x-(b.x+b.w)})[c.subjectEdge];
+        o.contactGap=gap/span; o.contactOverlap=overlap/span;
+        if (a.aligned!==true || b.aligned!==true)
+          failures.push({frame:f,reason:"contact requires positive axis-aligned actual art"});
+        if (Math.abs(o.contactGap)>c.tolerance)
+          failures.push({frame:f,reason:"projected contact gap or penetration outside tolerance",actual:o.contactGap,tolerance:c.tolerance});
+        if (o.contactOverlap+1e-9<c.minOverlap)
+          failures.push({frame:f,reason:"insufficient projected tangential overlap",actual:o.contactOverlap,expected:c.minOverlap});
       } else if (c.kind === "travel") {
         const p = c.points[c.frames.indexOf(f)];
         if (Math.hypot(x-p[0],y-p[1]) > c.tolerance) failures.push({frame:f,reason:"relative point outside tolerance",expected:p,actual:o.point});
