@@ -43,7 +43,7 @@ SUITES = [
     ("test_recovery_inspect.py", "core", [], None),
     ("test_resource_budget.py", "core", [], None),
     ("test_resource_probe.py", "core", [], None),
-    ("test_revision.py", "core", [], None),
+    ("test_revision.py", "core", ["node"], None),
     ("test_revision_compare.py", "core", [], None),
     ("test_revision_seed.py", "core", [], None),
     ("test_shot_isolation.py", "core", [], None),

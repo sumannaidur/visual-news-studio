@@ -51,15 +51,46 @@ class RevisionTests(unittest.TestCase):
         self.assertFalse((child/"final.mp4").exists())
         self.assertFalse((child/"render").exists())
         self.assertEqual(m.inv.inventory(self.parent),before)
+    def subject_neutral(self, valid=True):
+        f=self.f.f
+        d=f.ledger
+        d["production_policy"]="preview-review-v3"
+        d["scene_contract"]="subject-neutral-v1"
+        if valid:
+            snapshot="research/snapshots/source.txt"
+            f.write(snapshot,b"Water pressure increases with depth.")
+            f.doc("research/claims.json",dict(schema="video-creator.claims",version=1,
+                claims=[dict(id="pressure",text="Water pressure increases with depth.",status="verified",
+                    sources=[dict(url="https://example.org/report/one",title="Synthetic fixture",accessed="2026-01-01",
+                        excerpt="Water pressure increases with depth.",snapshot=dict(kind="text",path=snapshot,sha256=f.sha(snapshot)))])]))
+            f.write("research/sources.md",b"Synthetic fixture: source context reviewed for test only.")
+            d["stages"]["research"]["outputs"]=[f.filepin(x) for x in ("research/claims.json","research/sources.md",snapshot)]
+            for stage in m.REUSABLE:
+                s=d["stages"][stage]
+                s["inputs_fingerprint"]=m.ledger.expected_fingerprint(d,stage,s["declared_inputs"])
+        f.save()
+
     def test_subject_neutral_revision_retains_contract(self):
-        self.f.f.ledger["production_policy"]="preview-review-v3"
-        self.f.f.ledger["scene_contract"]="subject-neutral-v1"
-        self.f.f.save()
+        self.subject_neutral()
+        before=m.inv.inventory(self.parent)
         r,p,h=self.prepare(["artwork"])
         result=m.create_revision(self.parent,r,p,h,self.dest)
-        d=m.ledger.load(Path(result["project"])/"project.json")
+        child=Path(result["project"])
+        d=m.ledger.load(child/"project.json")
         self.assertEqual(d["production_policy"],"preview-review-v3")
         self.assertEqual(d["scene_contract"],"subject-neutral-v1")
+        self.assertEqual(result["reused_stages"],list(m.REUSABLE))
+        self.assertEqual(m.ledger.verify_research_outputs(child,d["stages"]["research"]["outputs"])["passed"],True)
+        self.assertEqual(m.inv.inventory(self.parent),before)
+
+    def test_subject_neutral_incomplete_research_refused_before_child_creation(self):
+        self.subject_neutral(valid=False)
+        before=m.inv.inventory(self.parent)
+        r,p,h=self.prepare(["artwork"])
+        with self.assertRaisesRegex(ValueError,"parent research cannot be reused"):
+            m.create_revision(self.parent,r,p,h,self.dest)
+        self.assertEqual(list(self.dest.iterdir()),[])
+        self.assertEqual(m.inv.inventory(self.parent),before)
 
     def test_facts_reuses_no_stages(self):
         r,p,h=self.prepare(["facts"])

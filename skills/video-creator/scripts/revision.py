@@ -37,6 +37,13 @@ def create_revision(parent,request,proposal,authorization,destination):
         raise ValueError("parent ledger changed")
     files={f["path"]:f for f in snap["files"]}
     reuse=[s for s in REUSABLE if s in proposal["upstream_reuse_candidates"]]
+    # Recheck reusable research before creating any child, not after copying
+    # an obsolete or incomplete evidence set. Never bypass completion checks.
+    if "research" in reuse and data.get("scene_contract")=="subject-neutral-v1":
+        try:
+            ledger.verify_research_outputs(parent,data["stages"]["research"]["outputs"])
+        except ledger.LedgerError as exc:
+            raise ValueError("parent research cannot be reused; revalidate research first: "+str(exc)) from exc
     copies={}
     def select(rel,expected):
         rel=inv.portable(rel)
