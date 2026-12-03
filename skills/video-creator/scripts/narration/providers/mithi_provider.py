@@ -38,7 +38,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
-from timeline import pcm, validate  # noqa: E402
+from timeline import MITHI_EDGE_REVISION, edge_ramp_gains, pcm, validate  # noqa: E402
 from mithi_mapping import MappingError, map_timeline, unmapped  # noqa: E402
 
 MANIFEST = json.loads((HERE / "mithi-v2-flash.manifest.json").read_text(encoding="utf-8"))
@@ -151,6 +151,16 @@ def synthesize(req, wav, out, stem):
         raise ValueError(f"{len(audio)} samples is not a whole multiple of {units} duration units")
     per_unit = len(audio) // units
     run = uuid.uuid4().hex
+    # De-click the abrupt transition from/to digital silence without moving
+    # timing boundaries, trimming speech, changing speed or modifying the
+    # interior waveform. This is not a cure for synthesis/prosody defects.
+    gains = edge_ramp_gains(len(audio), runtime.SR)
+    edge_before = [float(audio[0]), float(audio[-1])]
+    if gains:
+        audio = np.array(audio, copy=True)
+        n = len(gains)
+        audio[:n] *= gains
+        audio[-n:] *= gains[::-1]
     engine.save(audio, str(wav))
     rate, frames = pcm(wav)
     if rate != runtime.SR or len(frames) != 2 * len(audio):
@@ -175,7 +185,9 @@ def synthesize(req, wav, out, stem):
                load_seconds=load_seconds, synthesis_seconds=synthesis_seconds, real_time_factor=synthesis_seconds / (len(audio) / rate),
                peak_rss_bytes=peak_rss, available_before_bytes=before, available_after_bytes=available(),
                peak_abs_sample=int(np.abs(pcm16.astype(np.int32)).max()), full_scale_samples=int(np.count_nonzero((pcm16 >= 32767) | (pcm16 <= -32768))),
-               pcm_conversion="SoundFile PCM_16 after the model's clip to [-1, 1]")
+               edge_conditioning=dict(revision=MITHI_EDGE_REVISION, samples_per_edge=len(gains),
+                                      before_float=edge_before, after_pcm=[int(pcm16[0]), int(pcm16[-1])]),
+               pcm_conversion="SoundFile PCM_16 after a sample-preserving edge ramp and the model's clip to [-1, 1]")
     write_json(out / f"{stem}.raw-duration.json", raw)
     try:
         records, evidence = map_timeline(text, raw)

@@ -29,6 +29,8 @@ S = pkg / "scripts"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(S / "narration" / "providers"))
 from mithi_mapping import MappingError, map_timeline  # noqa: E402
+sys.path.insert(0, str(S / "narration"))
+from timeline import edge_ramp_gains, MITHI_EDGE_REVISION  # noqa: E402
 
 digest = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 snapshot = lambda: {p.relative_to(pkg).as_posix(): digest(p) for p in sorted(pkg.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
@@ -51,6 +53,23 @@ def write(project, rel, obj):
     path.write_text(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
+
+# Boundary conditioning is independent of the model and sample timestamps.
+gains = edge_ramp_gains(24000, 24000)
+signal = [0.1] * 24000
+conditioned = signal.copy()
+n = len(gains)
+for i, gain in enumerate(gains):
+    conditioned[i] *= gain
+    conditioned[-1-i] *= gain
+check("Mithi edge ramp reaches zero at both boundaries with unchanged interior and sample count",
+      n == 120 and gains[0] == 0 and gains[-1] == 1 and all(x <= y for x, y in zip(gains, gains[1:]))
+      and conditioned[0] == conditioned[-1] == 0
+      and conditioned[n:-n] == signal[n:-n] and len(conditioned) == len(signal))
+check("edge ramp is bounded by rate and length and has explicit cache revision",
+      len(edge_ramp_gains(48000, 48000)) == 240 and len(edge_ramp_gains(7, 24000)) == 3
+      and not edge_ramp_gains(3, 24000) and not edge_ramp_gains(100, 0)
+      and MITHI_EDGE_REVISION == "mithi-edge-ramp-v1")
 
 raw = json.loads((SOURCE / "scripts/tests/fixtures/mithi-te-phrases.raw-duration.json").read_text(encoding="utf-8"))
 text = raw["speech_text"]

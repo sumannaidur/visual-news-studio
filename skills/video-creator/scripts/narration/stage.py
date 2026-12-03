@@ -26,7 +26,7 @@ PACKAGE = SCRIPTS.parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(SCRIPTS))
 import runtimes as launchers  # noqa: E402  (runtime-file discovery, P026.3)
 from narrate import NarrationError, registry, route  # noqa: E402
-from timeline import validate as validate_timeline  # noqa: E402
+from timeline import MITHI_EDGE_REVISION, validate as validate_timeline  # noqa: E402
 from project import pid_alive  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.script", 1
@@ -240,7 +240,10 @@ def run(a):
         for seg in script["segments"]:
             selected = speakers[seg["speaker"]] if speakers else r
             text = " ".join(seg["text"].split())
-            key = hashlib.sha256(json.dumps([text, selected["locale"], selected["provider"], selected["voice"]], ensure_ascii=False).encode()).hexdigest()[:10]
+            cache_inputs = [text, selected["locale"], selected["provider"], selected["voice"]]
+            if selected["provider"] == "mithi":
+                cache_inputs.append(MITHI_EDGE_REVISION)
+            key = hashlib.sha256(json.dumps(cache_inputs, ensure_ascii=False).encode()).hexdigest()[:10]
             name = f"{seg['id']}-{key}"
             item = segment_ok(project, name)
             reused = item is not None

@@ -32,6 +32,12 @@ Before estimating or validating the script, resolve an explicit compatible provi
 
 Changing `duration_seconds` invalidates the script stage as well as narration, because scripts are written to a duration. Re-confirm the script, then run again.
 
+## Listening rejection and correction
+
+A technical pass is not a listening pass. Review the current combined narration and the suspect source segments, with particular attention to sentence onsets, endings, joins, pronunciation and the final payoff. If playback is unavailable, report it; never infer audibility from PCM levels or say listening occurred just because analysis ran. If the listener rejects a passage, identify it from the feedback and inspect the relevant artifacts; distinguish a segment boundary discontinuity, a defect within speech, and an editorial or prosodic problem. Preserve the rejected candidate and its evidence. Do not continue to creative planning on a known material listening defect in guided mode.
+
+For an unnatural or incomplete ending or awkward phrasing, make a targeted revision of the spoken text using the existing script workflow, with short complete natural sentences and a clear final answer. Preserve verified meaning, conditions and visual continuity. Re-estimate and revalidate the revised script and rerun narration; unchanged valid segments are reused within the same output revision. A deterministic rerun of identical text and route is not a different candidate. If text revision does not resolve the actual problem, evaluate another installed compatible voice when appropriate with explicit configuration and actual listening; preserve a consistent narrator rather than switching voice for one sentence. Do not hide a defect with music, delete samples, fabricate word timings, stretch speech, or overwrite a pinned WAV. A very short edge ramp can remove a discontinuity at digital silence but cannot restore a clipped word or fix internal vocoder artifacts. Report what was actually changed and what is still uncertain. Keep attempts bounded and request renewed listening approval for the corrected combined audio.
+
 ## Commands
 
 ```
@@ -91,7 +97,8 @@ Mithi runs on CPU inside WSL2 because Windows Application Control blocks a nativ
 - Synthesis is refused below 1 GiB of available memory.
 - Text must fit in one model piece (at most 400 phonemes); longer text is rejected rather than split.
 - The provider writes `<id>.raw-duration.json` with the model revision and file hashes, voice, seed, runtime versions, phonemes, token IDs, durations, the model's own word split, load and synthesis seconds, peak RSS, peak sample and full-scale sample count.
-- With the pinned seed, synthesis is deterministic: a repeated run gave identical audio and durations.
+- With the pinned seed, synthesis is deterministic: a repeated run gave identical audio and durations. Re-running identical text is not an independent attempt to improve prosody.
+- Newly synthesized Mithi segments receive a raised-cosine ramp of at most 5 ms at each edge before PCM conversion; sample count, interior waveform and native timing stay unchanged. Raw-duration evidence records the conditioning revision and edge values. The Mithi cache key includes the revision, so earlier unconditioned segments are preserved but not reused by a new narration run. The combined WAV remains byte-exact to the resulting segment WAVs. This addresses abrupt silence boundaries only, not interior glitches, missing speech or natural delivery.
 - **Word timing policy:**
   - A word spans its first to last phoneme token.
   - Space, punctuation, breath and BOS/EOS tokens are never word time; they become `pause` records.

@@ -6,11 +6,30 @@ Validate files:  python timeline.py --project <dir> <timeline.json> [...]
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import wave
 
 SOURCES = {"native_model", "forced_alignment", "audio_boundary", "manual", "estimated"}
 KINDS = {"sentence", "phrase", "word", "phoneme", "pause"}
+
+
+# Output revision is part of the Mithi segment cache key. A conditioning
+# change must not silently reuse unconditioned audio from an older skill.
+MITHI_EDGE_REVISION = "mithi-edge-ramp-v1"
+
+
+def edge_ramp_gains(sample_count, sample_rate):
+    """At most 5 ms per edge, raised cosine from zero to unity.
+
+    Never change sample count or overlap the two edges. For a very short
+    waveform leave it unchanged rather than attenuating its entire interior.
+    Returned gains apply to the first samples and in reverse to the last.
+    """
+    if sample_count < 4 or sample_rate <= 0:
+        return []
+    count = min(max(2, round(sample_rate * 0.005)), sample_count // 2)
+    return [0.5 - 0.5 * math.cos(math.pi * i / (count - 1)) for i in range(count)]
 
 
 def pcm(path):
