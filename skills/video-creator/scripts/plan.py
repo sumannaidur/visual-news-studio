@@ -383,7 +383,7 @@ def reviewed_subject_neutral(project, a, pj):
         return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
                     camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
                     **hashes, phrase_review_index=draft_review_inputs(resolved, timeline),
-                    next_action="Critically review the actual saved plan and resolved event/phrase windows; correct, resolve again, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
+                    next_action="Critically review the actual saved plan and resolved event/phrase windows; repair and resolve again, independently challenge the final draft, record Final challenge: ready | <resolved_plan_sha256> in the existing review note only if ready, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
     supplied = (project / a.review_note).resolve()
     if supplied != note or not note.is_file() or note.stat().st_size > 1024 * 1024:
         raise PlanError("review-note-required", "use the existing plan/creative-decisions.md review note (at most 1 MiB)")
@@ -395,10 +395,15 @@ def reviewed_subject_neutral(project, a, pj):
         raise PlanError("review-note-required", f"cannot read review note: {error}") from None
     if not all(value in review for value in hashes.values()):
         raise PlanError("stale-review-note", "creative-decisions.md must cite the exact current creative-plan, resolved-plan and narration timeline hashes printed by draft resolution")
+    verdicts = [line.strip() for line in review.splitlines() if line.strip().startswith("Final challenge:")]
+    expected_verdict = "Final challenge: ready | " + hashes["resolved_plan_sha256"]
+    if verdicts != [expected_verdict]:
+        raise PlanError("final-challenge-required", "review the final repaired draft independently; the existing review note needs exactly one ready final challenge verdict for the current resolved plan hash. Revise/unreviewed or stale verdicts cannot complete.")
     if pj["stages"]["creative-plan"]["state"] != "running":
         ledger(project, "start", "creative-plan")
     evidence.update(review_note=dict(path=note.relative_to(project).as_posix(), sha256=sha(note)),
-                    review_scope="review note provenance only; semantic/editorial readiness is the agent's judgment, human approval is separate",
+                    review_scope="review note provenance and declared final challenge verdict only; semantic/editorial readiness is the agent's judgment, human approval is separate",
+                    final_challenge=dict(status="ready", resolved_plan_sha256=hashes["resolved_plan_sha256"]),
                     creative_plan_sha256=hashes["creative_plan_sha256"], resolved_plan_sha256=hashes["resolved_plan_sha256"])
     evidence_path = project / "plan/plan-evidence.json"
     evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

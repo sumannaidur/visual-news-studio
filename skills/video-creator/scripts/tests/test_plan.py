@@ -271,7 +271,17 @@ check("changed plan must be resolved and reviewed again", done.returncode == 1 a
 code, draft2, err = run_plan(R, changed, "resolve")
 done = finish()
 check("old review cannot approve newly resolved draft", code == 0 and done.returncode == 1 and "stale-review-note" in done.stderr)
-note.write_text("\n".join(draft2[k] for k in ("creative_plan_sha256", "resolved_plan_sha256", "timeline_sha256")), encoding="utf-8")
+review_text2 = "\n".join(draft2[k] for k in ("creative_plan_sha256", "resolved_plan_sha256", "timeline_sha256"))
+for label, line in [
+    ("missing verdict", ""),
+    ("revise verdict", "Final challenge: revise | " + draft2["resolved_plan_sha256"]),
+    ("stale verdict", "Final challenge: ready | " + draft["resolved_plan_sha256"]),
+    ("conflicting verdicts", "Final challenge: ready | " + draft2["resolved_plan_sha256"] + "\nFinal challenge: revise | " + draft2["resolved_plan_sha256"]),
+]:
+    note.write_text(review_text2 + "\n" + line, encoding="utf-8")
+    done = finish()
+    check("rejects " + label + " even with current review hashes", done.returncode == 1 and "final-challenge-required" in done.stderr and state()["state"] == "pending")
+note.write_text(review_text2 + "\nFinal challenge: ready | " + draft2["resolved_plan_sha256"], encoding="utf-8")
 done = finish()
 st = state()
 check("explicit reviewed completion pins the existing note", done.returncode == 0 and st["state"] == "completed"
