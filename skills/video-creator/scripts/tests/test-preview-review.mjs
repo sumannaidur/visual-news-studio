@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview} from '../lib/preview-review.mjs';
+import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview,verifySceneObservations,verifyStoryboardClock} from '../lib/preview-review.mjs';
 import {hashFile,preflightBinding,parseArgs} from '../render.mjs';
 const editorialShots=[{id:'one',start:0,end:2},{id:'two',start:2,end:4}];
 const editorial={version:1,status:'passed',opening:{status:'passed',samples:[{seconds:0,observation:'Synthetic observation of opening subject'},{seconds:1.8,observation:'Synthetic observation of opening change'}],audienceQuestion:'Synthetic audience question',stakes:'Synthetic opening stakes',visualRead:'Synthetic focal subject hierarchy',spokenHook:'Synthetic narration timing description'},shots:editorialShots.map(s=>({id:s.id,status:'passed',subject:'Synthetic principal subject',composition:'Synthetic readable composition',progression:'Synthetic change and comparison',accuracy:'Synthetic claim and caveat comparison'})),payoff:{status:'passed',seconds:3.5,observation:'Synthetic answer to opening question'}};
@@ -38,8 +38,28 @@ assert.equal(verifyMotionReview({...motionAudit,reviewIntervals:[]},[],'a'.repea
 const phrases=[{start:.2,end:1.2,text:'First phrase'},{start:1.5,end:3.8,text:'Second phrase'}];
 const windows=speechReviewWindows(phrases,4);
 assert.equal(windows.length,5);
-const speech={version:1,status:'passed',windows:windows.map(w=>({...w,status:'passed',mode:w.phrase?'action':'continuity',subject:'Synthetic identifiable subject',source:'Synthetic native source track',alignment:'Synthetic timestamped alignment',holdReason:'Synthetic relevant pause continuity',samples:[{seconds:w.start+(w.end-w.start)*.1,observation:'Synthetic initial visible state'},{seconds:w.start+(w.end-w.start)*.9,observation:'Synthetic resulting visible state'}]}))};
+const speech={version:1,status:'passed',windows:windows.map(w=>({...w,status:'passed',mode:w.phrase?'action':'continuity',subject:'Synthetic identifiable subject',source:'Synthetic native source track',alignment:'Synthetic timestamped alignment for '+(w.text||'pause'),holdReason:'Synthetic relevant pause continuity',samples:[{seconds:w.start+(w.end-w.start)*.1,observation:'Synthetic initial visible state'},{seconds:w.start+(w.end-w.start)*.9,observation:'Synthetic resulting visible state'}]}))};
 assert.equal(verifySpeechReview(speech,phrases,4).windows,5);
+assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map(w=>w.phrase?{...w,alignment:'Same declared alignment for every phrase'}:w)},phrases,4),/different spoken proposition/);
+assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map((w,i)=>i===1?{...w,samples:w.samples.map((s,j)=>({...s,observation:j?' SAME visible state here ':'same  visible state here'}))}:w)},phrases,4),/distinct observed states/);
+const sceneNotes={summary:'Synthetic film with two distinct observed passages',shots:editorialShots.map((s,i)=>({visibleAction:'Synthetic action at shot '+i,meaning:'Synthetic meaning at shot '+i,observation:'Synthetic observation of shot '+i})),joins:[{observation:'Synthetic cut from first state to second'}],editorial:{...editorial,shots:editorial.shots.map((s,i)=>({...s,progression:'Synthetic progression at shot '+i}))}};
+assert.equal(verifySceneObservations(sceneNotes,editorialShots).status,'declared-specific');
+assert.throws(()=>verifySceneObservations({...sceneNotes,summary:'All shots look good'},editorialShots),/specific observed/);
+assert.throws(()=>verifySceneObservations({...sceneNotes,shots:sceneNotes.shots.map(s=>({...s,observation:'The scene is correct'}))},editorialShots),/specific observed/);
+assert.throws(()=>verifySceneObservations({...sceneNotes,shots:sceneNotes.shots.map(s=>({...s,observation:'Same generic detailed observation'}))},editorialShots),/repeated shot/);
+assert.throws(()=>verifySceneObservations({...sceneNotes,editorial},editorialShots),/repeated editorial progression/);
+// Short windows may legitimately refer to the same encoded frame.
+const clockWindows=[{start:.001,end:.02},{start:.02,end:1}];
+const boardRows=clockWindows.map(w=>{const samples=[.05,.5,.95].map(u=>{const t=w.start+(w.end-w.start)*u,frame=Math.floor(t*30);return {requestedSeconds:t,frame,frameSeconds:frame/30}});return {...w,samples,distinctFrames:new Set(samples.map(s=>s.frame)).size}});
+const board={version:1,status:'captured-not-reviewed',fps:30,frames:30,pages:[{rows:boardRows}]};
+assert.equal(verifyStoryboardClock(board,clockWindows,30,30).windows,2);
+assert.equal(boardRows[0].distinctFrames,1);
+assert.throws(()=>verifyStoryboardClock({...board,frames:29},clockWindows,30,30),/frame clock/);
+for(const mutation of [b=>b.pages[0].rows[1].samples[1].frame++,b=>b.pages[0].rows[1].samples[1].requestedSeconds+=.1,b=>b.pages[0].rows[1].samples[1].frameSeconds+=.1,b=>b.pages[0].rows[0].distinctFrames=3]){
+ const b=structuredClone(board);mutation(b);
+ assert.throws(()=>verifyStoryboardClock(b,clockWindows,30,30),/storyboard (sample clock|distinct frame count)/);
+}
+console.log('P6 declared review specificity and storyboard clock regression checks passed.');
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map(w=>w.phrase?{...w,alignment:'Caption and visual state in open align with measured narration window.'}:w)},phrases,4),/generic alignment boilerplate/);
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.slice(1)},phrases,4),/every current narration/);
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map((w,i)=>i===1?{...w,text:'Different speech'}:w)},phrases,4),/mismatched/);

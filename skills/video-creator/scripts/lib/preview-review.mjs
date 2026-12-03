@@ -7,6 +7,47 @@ const note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=4000;
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // Visual News review is an evidence-completeness contract, not an aesthetic classifier.
 const specific=v=>note(v)&&v.trim().length>=12&&!/^(?:pass(?:ed)?|good|ok(?:ay)?|great|done|verified|n\/?a|none|looks good|looks great|all good|no issues|placeholder|todo)[.!\s]*$/i.test(v.trim());
+const normalized=v=>String(v).trim().toLowerCase().replace(/\s+/g,' ');
+const boilerplate=v=>/^(?:all (?:shots|scenes|transitions|checks) (?:look good|are correct|passed)|(?:the )?(?:shot|scene|transition|animation|visuals?) (?:is|are) (?:good|correct|fine|clear|appropriate|well done)|no (?:visual |material )?(?:defects|problems|issues)(?: found| observed)?)[.!\s]*$/i.test(String(v).trim());
+const concrete=v=>specific(v)&&!boilerplate(v);
+const uniqueNotes=rows=>new Set(rows.map(normalized)).size===rows.length;
+
+// Check declared observations, not their actual truth or visual quality.
+export function verifySceneObservations(review,shots){
+ const rows=review.shots,joins=review.joins;
+ if(!concrete(review.summary)||!rows.every(s=>['visibleAction','meaning','observation'].every(k=>concrete(s[k])))||
+    !joins.every(j=>concrete(j.observation)))fail('subject-neutral review needs specific observed shot, join and summary notes');
+ if(!uniqueNotes(rows.map(s=>s.observation))||!uniqueNotes(joins.map(j=>j.observation)))
+    fail('repeated shot or join observations; inspect each actual passage or cut');
+ if(!uniqueNotes(review.editorial.shots.map(s=>s.progression)))fail('repeated editorial progression observations; inspect each actual shot');
+ return {status:'declared-specific',shots:shots.length,joins:joins.length};
+}
+
+// Bind the declared samples to the actual capture clock. This does not
+// verify PNG pixels or whether a reviewer looked at them.
+export function verifyStoryboardClock(board,windows,fps,count){
+ if(board?.version!==1||board.status!=='captured-not-reviewed'||board.fps!==fps||board.frames!==count||
+    !Number.isSafeInteger(count)||count<=0||!Number.isFinite(fps)||fps<=0)fail('storyboard frame clock mismatch');
+ const rows=board.pages.flatMap(p=>p.rows??[]);
+ if(rows.length!==windows.length)fail('storyboard frame clock mismatch');
+ for(let i=0;i<windows.length;i++){
+  const w=windows[i],row=rows[i],samples=row.samples;
+  if(!Array.isArray(samples)||samples.length!==3)fail('storyboard sample clock mismatch');
+  for(let j=0;j<3;j++){
+   const s=samples[j],t=w.start+(w.end-w.start)*[.05,.5,.95][j],x=t*fps;
+   // Allow tiny floating-point differences at an exact integer boundary
+   // between the Python capture and JS verifier, not arbitrary frame drift.
+   const lo=Math.max(0,Math.min(count-1,Math.floor(x-1e-8))),hi=Math.max(0,Math.min(count-1,Math.floor(x+1e-8)));
+   if(!Number.isFinite(s?.requestedSeconds)||Math.abs(s.requestedSeconds-t)>1e-7||
+      !Number.isSafeInteger(s.frame)||s.frame<lo||s.frame>hi||
+      !Number.isFinite(s.frameSeconds)||Math.abs(s.frameSeconds-s.frame/fps)>1e-7)
+    fail('storyboard sample clock mismatch at window '+(i+1));
+  }
+  if(row.distinctFrames!==new Set(samples.map(s=>s.frame)).size)fail('storyboard distinct frame count mismatch');
+ }
+ return {status:'declared-clock-matched',windows:rows.length};
+}
+
 export function verifyEditorialReview(editorial,shots){
   const e=editorial, opening=e?.opening,payoff=e?.payoff;
   if(e?.version!==1||e.status!=='passed'||opening?.status!=='passed'||payoff?.status!=='passed'||!Array.isArray(shots)||!shots.length)
@@ -68,6 +109,7 @@ export function verifySpeechReview(review,phrases,duration){
   const windows=speechReviewWindows(phrases,duration);
   if(review?.version!==1||review.status!=='passed'||!Array.isArray(review.windows)||review.windows.length!==windows.length)
     fail('speech review requires every current narration and pause window');
+  const alignmentText=new Map();
   for(let i=0;i<windows.length;i++){
     const w=windows[i],r=review.windows[i];
     if(!r||r.phrase!==w.phrase||r.text!==w.text||!Number.isFinite(r.start)||!Number.isFinite(r.end)||
@@ -78,13 +120,18 @@ export function verifySpeechReview(review,phrases,duration){
     // Reject the observed templated self-review, not a semantic evaluator.
     if(w.phrase!==null&&/caption\s+and\s+visual\s+state\s+in\s+.+?\s+aligns?\s+with\s+(?:the\s+)?measured\s+narration\s+window/i.test(r.alignment))
       fail('speech review window '+(i+1)+' has generic alignment boilerplate; inspect the spoken proposition and actual frames');
+    if(w.phrase!==null){
+      const k=normalized(r.alignment),text=normalized(w.text);
+      if(alignmentText.has(k)&&alignmentText.get(k)!==text)fail('speech review window '+(i+1)+' repeats alignment for a different spoken proposition');
+      alignmentText.set(k,text);
+    }
     const samples=r.samples,span=w.end-w.start;
     if(!Array.isArray(samples)||samples.length<2||samples.length>8||
        samples.some((s,j)=>!Number.isFinite(s?.seconds)||s.seconds<w.start-1e-8||s.seconds>=w.end||
          (j&&s.seconds<=samples[j-1].seconds)||!specific(s.observation))||
        samples[0].seconds>w.start+span/3||samples.at(-1).seconds<w.start+2*span/3)
       fail('speech review window '+(i+1)+' needs observed early and late states');
-    if(r.mode==='action'&&new Set(samples.map(s=>s.observation.trim())).size<2)
+    if(r.mode==='action'&&new Set(samples.map(s=>normalized(s.observation))).size<2)
       fail('speech action window '+(i+1)+' needs distinct observed states');
     if(r.mode!=='action'&&!specific(r.holdReason))fail('speech review window '+(i+1)+' needs a justified comparison, evidence or continuity hold');
   }
@@ -177,6 +224,7 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     if(await hashFile(boardPath)!==r.storyboard.sha256||board.schema!=='video-creator.preview-storyboard'||board.videoSha256!==r.video.sha256||board.evidenceSha256!==r.evidence.sha256||!Array.isArray(board.pages)||!board.pages.length)fail('stale storyboard');
     const windows=speechReviewWindows(expected.phrases,expected.duration),actual=board.pages.flatMap(p=>p.rows??[]);
     if(actual.length!==windows.length||board.windows!==windows.length||actual.some((x,i)=>!Number.isFinite(x.start)||!Number.isFinite(x.end)||Math.abs(x.start-windows[i].start)>1e-7||Math.abs(x.end-windows[i].end)>1e-7||x.text!==windows[i].text||x.phrase!==windows[i].phrase||!Array.isArray(x.samples)||x.samples.length!==3))fail('storyboard windows mismatch');
+    verifyStoryboardClock(board,windows,expected.settings.fps,total);
     for(const page of board.pages){if(!/^sheet-\d{3}\.png$/.test(page.file)||!sha(page.sha256))fail('invalid page pin');const img=await file(resolve(boardPath,'..',page.file));if(await hashFile(img.path)!==page.sha256)fail('storyboard page changed');}
     if(!Array.isArray(r.storyboard.verdicts)||r.storyboard.verdicts.length!==actual.length||r.storyboard.verdicts.some((v,i)=>v.window!==i+1||v.verdict!=='pass'))fail('unresolved storyboard defect or incomplete inspection');
     if(production?.beats){
@@ -214,6 +262,7 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
   const theme=expected.presentation?.theme;
   if(theme==='visual-news'&&p.presentation?.theme!==theme)fail('Visual News preview theme evidence mismatch');
   const editorial=theme==='visual-news'||candidate?verifyEditorialReview(r.editorial,shots):null;
+  if(candidate)verifySceneObservations(r,shots);
   return {schema:r.schema,version:r.version,status:'declared-passed',...(actionReview?{actionReview}:{}),...(editorial?{editorial}:{}),...(motionReview?{motionReview}:{}),...(speechReview?{speechReview}:{}),method:r.method,reviewer:r.reviewer,
     audioReview:r.audioReview,reviewPath:relative(root,reviewPath).split(sep).join('/'),
     evidencePath:relative(root,evPath).split(sep).join('/'),videoPath:relative(root,v.path).split(sep).join('/'),
