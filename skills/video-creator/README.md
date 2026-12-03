@@ -1,4 +1,4 @@
-# Video Creator 3.0.0-rc.18-dev
+# Video Creator 3.0.0-rc.19-dev
 
 **Status: development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 

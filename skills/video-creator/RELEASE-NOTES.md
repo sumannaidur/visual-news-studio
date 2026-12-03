@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.19-dev — prototype-first craft and review integrity (unreleased)
+
+Reject the observed RC.18 metadata-only speech, action, motion and hold templates in the shared review validator, and extend concrete-note checking to editorial fields. Add regression fixtures. Strengthen existing prototype-first execution, native API diagnostics, reference-backed identity, contour containment, causal demonstration and final-frame review instructions without new stages or dependencies. Isolate discovery tests from real owner branding and exercise the enabled-branding refusal. These are text checks and agent-executed craft procedures, not automated pixel perception or proof of artistic quality. No discovery, rendering backend, narration, watermark or publishing behavior changes. CI and fresh real production remain pending.
+
 ## 3.0.0-rc.18-dev — opt-in YouTube publisher (unreleased)
 
 Add a separate local OAuth and resumable YouTube publisher with exact-package approval, explicit audience and synthetic-media flags, private/public/unlisted or native scheduled upload, persistent per-channel/project duplicate protection, conservative ambiguous-outcome handling, remote status verification and verified-public topic-history synchronization. Optional separately authorized timed-caption upload uses the same account. No automatic publish, Instagram API or local background scheduler. Mock regressions only; real account authorization, upload and scheduling must be tested separately.

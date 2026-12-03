@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview,verifySceneObservations,verifyStoryboardClock} from '../lib/preview-review.mjs';
+import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview,verifySceneObservations,verifyStoryboardClock,isConcreteObservation} from '../lib/preview-review.mjs';
 import {hashFile,preflightBinding,parseArgs} from '../render.mjs';
 const editorialShots=[{id:'one',start:0,end:2},{id:'two',start:2,end:4}];
 const editorial={version:1,status:'passed',opening:{status:'passed',samples:[{seconds:0,observation:'Synthetic observation of opening subject'},{seconds:1.8,observation:'Synthetic observation of opening change'}],audienceQuestion:'Synthetic audience question',stakes:'Synthetic opening stakes',visualRead:'Synthetic focal subject hierarchy',spokenHook:'Synthetic narration timing description'},shots:editorialShots.map(s=>({id:s.id,status:'passed',subject:'Synthetic principal subject',composition:'Synthetic readable composition',progression:'Synthetic change and comparison',accuracy:'Synthetic claim and caveat comparison'})),payoff:{status:'passed',seconds:3.5,observation:'Synthetic answer to opening question'}};
@@ -62,6 +62,24 @@ for(const mutation of [b=>b.pages[0].rows[1].samples[1].frame++,b=>b.pages[0].ro
  const b=structuredClone(board);mutation(b);
  assert.throws(()=>verifyStoryboardClock(b,clockWindows,30,30),/storyboard (sample clock|distinct frame count)/);
 }
+// Exact families from the RC.18 failed production review, with anonymized subject names.
+for(const value of [
+ 'Early state of the probe in opening at 1.234s',
+ 'Progressed state of the probe in opening at 3.456s',
+ 'Stable framing of the comparison at 2.1s',
+ 'Retained legibility of the comparison at 3.2s',
+ 'Observed opening initial state at frame 23 in action-001.png',
+ 'Observed opening active progression at frame 50 in action-001.png',
+ 'Observed opening completed state at frame 75 in action-001.png',
+ 'In opening (0.2s-2.0s), the probe remains legible and purposeful on screen while narration advances.',
+ 'Phrase 2 (1.00s-2.00s) pairs spoken context "example" with the probe; audio listening unreviewed.',
+ 'Phrase pause (1.00s-2.00s) holds the diagram clearly above lower Kannada captions; audio listening unreviewed.',
+ 'Intentional hold on the probe so viewer can read the comparison/schematic during phrase 2.'
+]) assert.equal(isConcreteObservation(value),false,value);
+assert.equal(isConcreteObservation('At frame 23 the left solar panel crosses the blue limb; its right edge remains inside the circular outline.'),true);
+assert.throws(()=>verifyMotionReview(motionAudit,[{...motionRows[0],observation:'In opening (0.2s-2.0s), the probe remains legible and purposeful on screen while narration advances.'}],'a'.repeat(64),4),/every motion interval/);
+assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map((w,i)=>i===1?{...w,alignment:'Phrase 2 (1.00s-2.00s) pairs spoken context "example" with the probe; audio listening unreviewed.'}:w)},phrases,4),/missing, unresolved or mismatched/);
+assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map((w,i)=>i===1?{...w,samples:w.samples.map((s,j)=>({...s,observation:j?'Progressed state of the probe in opening at 1.0s':'Early state of the probe in opening at 0.3s'}))}:w)},phrases,4),/observed early and late/);
 console.log('P6 declared review specificity and storyboard clock regression checks passed.');
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.map(w=>w.phrase?{...w,alignment:'Caption and visual state in open align with measured narration window.'}:w)},phrases,4),/generic alignment boilerplate/);
 assert.throws(()=>verifySpeechReview({...speech,windows:speech.windows.slice(1)},phrases,4),/every current narration/);

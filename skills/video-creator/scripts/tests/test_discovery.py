@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import discovery as d
@@ -24,6 +25,10 @@ class QueueTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name).resolve()
+        # Never read the real owner's branding or publish state in a synthetic fixture.
+        profile=patch('publish.profile_path',return_value=self.root/'fixture-profile.json')
+        profile.start()
+        self.addCleanup(profile.stop)
         self.db=d.connect(self.root/"queue.sqlite3")
         self.addCleanup(self.db.close)
 
@@ -172,6 +177,13 @@ class QueueTests(unittest.TestCase):
         video.write_bytes(b"changed")
         with self.assertRaises(ValueError): self.cmd("created",id=id,publication_manifest=None)
         video.write_bytes(b"fixture pin only, not media")
+        # Exercise the real enabled-branding gate without touching owner configuration.
+        profile=self.root/'fixture-profile.json'
+        profile.write_text('{}',encoding='utf-8')
+        with patch('publish.read_profile',return_value={'enabled':True}):
+            with self.assertRaisesRegex(ValueError,'enabled channel requires'):
+                self.cmd('created',id=id,publication_manifest=None)
+        profile.unlink()
         r=self.cmd("created",id=id,publication_manifest=None)
         self.assertEqual(r["status"],"created")
         self.assertEqual(r["proof"]["origin"],"canonical-qa-pinned")

@@ -13,8 +13,19 @@ const boilerplate=v=>/^(?:all (?:shots|scenes|transitions|checks) (?:look good|a
 const metadataTemplate=v=>/^(?:early|mid(?:dle)?|late)\s+phrase\b.*\b(?:geometry and caption|updated state and label)\b/i.test(String(v).trim())||
  /^(?:early|mid(?:dle)?|late)\s+phrase\s+\S+\s+in\s+.+?:\s*subject geometry and caption\b/i.test(String(v).trim())||
  /^(?:before|during|after)\s+\S+\s*\(frame\s+\d+\):\s*(?:active transition and callout visible at mid-beat|initial state|final state)/i.test(String(v).trim());
-const concrete=v=>specific(v)&&!boilerplate(v)&&!metadataTemplate(v);
+
+// The following are observed RC.18 producer templates, not pixel observations.
+// Specific nouns and timestamps do not turn a state label into evidence.
+const rc18Template=v=>/^(?:early state of|progressed state of|stable framing of|retained legibility of)\s+.+\s+at\s+\d+(?:\.\d+)?s[.!\s]*$/i.test(String(v).trim())||
+ /^observed\s+.+\s+(?:initial state|active progression|completed state)\s+at frame\s+\d+\s+in\s+[^\s]+\.png[.!\s]*$/i.test(String(v).trim())||
+ /^in\s+.+\(\s*\d+(?:\.\d+)?s\s*[-–]\s*\d+(?:\.\d+)?s\s*\),.+remains legible and purposeful on screen while narration advances[.!\s]*$/i.test(String(v).trim())||
+ /^phrase\s+(?:\d+|pause)\s*\([^)]*\)\s*(?:pairs spoken context|holds .+ clearly above lower .+ captions).*audio listening unreviewed[.!\s]*$/i.test(String(v).trim())||
+ /^intentional hold on .+ so viewer can read the comparison\/schematic during phrase (?:\d+|pause)[.!\s]*$/i.test(String(v).trim());
+
+const concrete=v=>specific(v)&&!boilerplate(v)&&!metadataTemplate(v)&&!rc18Template(v);
 const uniqueNotes=rows=>new Set(rows.map(normalized)).size===rows.length;
+// Public helper for focused regression tests. A passing result is only a text check.
+export function isConcreteObservation(value){return concrete(value);}
 
 // Check declared observations, not their actual truth or visual quality.
 export function verifySceneObservations(review,shots){
@@ -59,13 +70,13 @@ export function verifyEditorialReview(editorial,shots){
   const first=shots[0],last=shots.at(-1),span=Math.min(3,first.end-first.start);
   if(!Number.isFinite(span)||span<=0||!Number.isFinite(first.start)||!Number.isFinite(last.start)||!Number.isFinite(last.end))fail('invalid editorial shot timing');
   const samples=opening.samples;
-  if(!Array.isArray(samples)||samples.length<2||samples.length>8||samples.some((s,i)=>!Number.isFinite(s?.seconds)||s.seconds<first.start||s.seconds>=first.start+span||(i>0&&s.seconds<=samples[i-1].seconds)||!specific(s.observation))||samples[0].seconds>first.start+span/3||samples.at(-1).seconds<first.start+2*span/3)
+  if(!Array.isArray(samples)||samples.length<2||samples.length>8||samples.some((s,i)=>!Number.isFinite(s?.seconds)||s.seconds<first.start||s.seconds>=first.start+span||(i>0&&s.seconds<=samples[i-1].seconds)||!concrete(s.observation))||samples[0].seconds>first.start+span/3||samples.at(-1).seconds<first.start+2*span/3)
     fail('Visual News opening requires ordered observed samples spanning the first three seconds or shorter first shot');
-  if(!['audienceQuestion','stakes','visualRead','spokenHook'].every(k=>specific(opening[k])))
+  if(!['audienceQuestion','stakes','visualRead','spokenHook'].every(k=>concrete(opening[k])))
     fail('Visual News opening needs specific audience, stakes, composition and narration observations');
-  if(!Array.isArray(e.shots)||e.shots.length!==shots.length||e.shots.some((s,i)=>s?.id!==shots[i].id||s.status!=='passed'||!['subject','composition','progression','accuracy'].every(k=>specific(s[k]))))
+  if(!Array.isArray(e.shots)||e.shots.length!==shots.length||e.shots.some((s,i)=>s?.id!==shots[i].id||s.status!=='passed'||!['subject','composition','progression','accuracy'].every(k=>concrete(s[k]))))
     fail('Visual News editorial review requires ordered passed subject, composition, progression and accuracy observations for every shot');
-  if(!Number.isFinite(payoff.seconds)||payoff.seconds<last.start||payoff.seconds>=last.end||!specific(payoff.observation))
+  if(!Number.isFinite(payoff.seconds)||payoff.seconds<last.start||payoff.seconds>=last.end||!concrete(payoff.observation))
     fail('Visual News payoff requires an observed timestamp in the last shot');
   return {version:1,status:'declared-passed',openingSamples:samples.length,shots:e.shots.length};
 }
@@ -85,7 +96,7 @@ export function verifyMotionReview(audit,reviews,videoSha,duration){
     fail('motion audit intervals are invalid');
   if(!Array.isArray(reviews)||reviews.length!==intervals.length||
      reviews.some((v,i)=>v?.start!==intervals[i].start||v.end!==intervals[i].end||
-        !['meaningful-action','justified-hold'].includes(v.disposition)||!specific(v.observation)))
+        !['meaningful-action','justified-hold'].includes(v.disposition)||!concrete(v.observation)))
     fail('every motion interval needs an ordered resolved observation or justified hold');
   return {status:'declared-reviewed',intervals:intervals.length};
 }
@@ -119,7 +130,7 @@ export function verifySpeechReview(review,phrases,duration){
     if(!r||r.phrase!==w.phrase||r.text!==w.text||!Number.isFinite(r.start)||!Number.isFinite(r.end)||
        Math.abs(r.start-w.start)>1e-7||Math.abs(r.end-w.end)>1e-7||r.status!=='passed'||
        !['action','comparison','evidence','continuity'].includes(r.mode)||
-       !['subject','source','alignment'].every(k=>specific(r[k])))
+       !['subject','source','alignment'].every(k=>concrete(r[k])))
       fail('speech review window '+(i+1)+' is missing, unresolved or mismatched');
     // Reject the observed templated self-review, not a semantic evaluator.
     if(w.phrase!==null&&/caption\s+and\s+visual\s+state\s+in\s+.+?\s+aligns?\s+with\s+(?:the\s+)?measured\s+narration\s+window/i.test(r.alignment))
@@ -138,7 +149,7 @@ export function verifySpeechReview(review,phrases,duration){
       fail('speech review window '+(i+1)+' needs observed early and late states');
     if(r.mode==='action'&&new Set(samples.map(s=>normalized(s.observation))).size<2)
       fail('speech action window '+(i+1)+' needs distinct observed states');
-    if(r.mode!=='action'&&!specific(r.holdReason))fail('speech review window '+(i+1)+' needs a justified comparison, evidence or continuity hold');
+    if(r.mode!=='action'&&!concrete(r.holdReason))fail('speech review window '+(i+1)+' needs a justified comparison, evidence or continuity hold');
   }
   return {version:1,status:'declared-reviewed',windows:windows.length,phrases:phrases.length};
 }
