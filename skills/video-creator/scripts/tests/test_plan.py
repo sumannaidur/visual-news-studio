@@ -249,6 +249,24 @@ intent = dict(mode="comparison", subject="Two intentionally simplified visual re
               reason="Compare the two reference states at the spoken words",
               hold_reason="Static comparison is the actual explanatory relationship")
 doc = plan(tlr, [dict(id="a", purpose="whole idea", objects=obj, visual_intent=intent)])
+# Refuse native-incompatible IDs in planning, rather than forcing a reviewed
+# plan to be reopened during measured beat or renderer construction.
+for label, shot in [
+    ("underscore shot", dict(id="shot_a", objects=obj)),
+    ("underscore object", dict(id="shot-a", objects=[obj[0] | {"id": "o_a"}])),
+    ("underscore cue", dict(id="shot-a", objects=obj, cues=[dict(id="cue_a", object=obj[0]["id"], action="reveal", at={"segment": "s1"})])),
+    ("leading digit", dict(id="1-shot", objects=obj)),
+    ("overlong shot", dict(id="a" * 65, objects=obj)),
+]:
+    bad = plan(tlr, [dict(purpose="whole idea", visual_intent=intent, **shot)])
+    code, _, err = run_plan(R, bad, "resolve")
+    check("planning rejects native-incompatible " + label, code == 1 and "native-id" in err
+          and json.loads((R / "project.json").read_text(encoding="utf-8"))["stages"]["creative-plan"]["state"] == "pending"
+          and not (R / "plan/resolved-plan.json").exists(), err=err[-150:])
+valid_native = plan(tlr, [dict(id="shot-a", purpose="whole idea", objects=[obj[0] | {"id": "o-a"}], visual_intent=intent,
+                                 cues=[dict(id="cue-a", object="o-a", action="reveal", at={"segment": "s1"})])])
+code, _, err = run_plan(R, valid_native)
+check("planning accepts native-compatible hyphenated shot object and cue ids", code == 0, err=err[-150:])
 code, draft, err = run_plan(R, doc, "resolve")
 state = lambda: json.loads((R / "project.json").read_text(encoding="utf-8"))["stages"]["creative-plan"]
 check("subject-neutral resolution produces draft and phrase index without completing the stage",

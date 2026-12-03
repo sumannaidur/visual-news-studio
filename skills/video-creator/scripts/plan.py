@@ -27,7 +27,8 @@ SCHEMA, VERSION = "video-creator.creative-plan", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
 ASSET_KINDS = {"original", "procedural", "licensed", "public-domain", "user-supplied"}
 MIN_SHOT_SECONDS = 0.3
-CUE_ID = re.compile(r"^[a-z0-9][a-z0-9._-]*$")  # an id makes a cue addressable by topic modules
+CUE_ID = re.compile(r"^[a-z0-9][a-z0-9._-]*$")  # legacy addressable cue ids
+NATIVE_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")  # shared shot and measured beat contracts
 
 
 class PlanError(Exception):
@@ -311,7 +312,17 @@ def load_inputs(project, plan_rel):
     styles = [k for k in json.loads((SCRIPTS / "styles" / "registry.json").read_text(encoding="utf-8")) if not k.startswith("_")]
     validate_style_review(plan, styles, required=pj.get("style_review_policy") == "audience-v1")
     if pj.get("scene_contract") == "subject-neutral-v1":
+        def native_id(value, where):
+            if not isinstance(value, str) or not NATIVE_ID.fullmatch(value):
+                raise PlanError("native-id", f"{where}: use 1-64 lowercase ASCII letters, digits or hyphens, starting with a letter; got {value!r}")
         for shot in plan.get("shots", []):
+            sid = shot.get("id")
+            native_id(sid, "shot id")
+            for obj in shot.get("objects", []):
+                native_id(obj.get("id"), f"shot {sid} object id")
+            for cue in shot.get("cues", []):
+                if "id" in cue:
+                    native_id(cue["id"], f"shot {sid} cue id")
             v = shot.get("visual_intent") or {}
             mode = v.get("mode")
             fields = ["subject", "reason"] + (["before", "change", "after"] if mode == "action" else ["hold_reason"])
