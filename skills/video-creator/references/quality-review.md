@@ -45,7 +45,7 @@ Each check is `passed`, `failed`, `missing`, `stale` or `unsupported`. Anything 
 - **Human review:** pending until a person records `project.py approve human-review`.
 - **Publication:** ready only with a technical pass, an approved human review and an explicit `approve publication`. Any later invalidation revokes both approvals.
 
-The tools never approve artistic quality, native-language quality, acoustic timing accuracy or licensing.
+The tools never approve artistic quality, native-language quality, acoustic timing accuracy or licensing. In autonomous mode the agent performs the applicable editorial review and available inspection, corrects and rerenders when necessary, and delivers the completed file and package when production checks pass. Pending final human review or publication permission is not a reason to interrupt production. Report any unperformed native listening/playback truthfully, using the supported sampled-frame method where applicable; an unresolved material defect or missing essential evidence still prevents declaring production complete.
 
 ## Agent content and editorial acceptance (all styles)
 
@@ -89,7 +89,7 @@ Report:
 - Measured versus target duration.
 - How to resume from the retained artifacts.
 
-Keep all intermediates. Do not publish or upload.
+Keep all intermediates. In autonomous mode return the final deliverables in the same task; no intermediate review request is required. Distinguish a completed file awaiting final human review from a blocked or incomplete review candidate. Do not publish or upload.
 
 For adaptive-hybrid delivery, retain the pinned manifest, every topic module, any verified evidence manifest and its local image files, native style assignments and narration speaker-turn evidence as project outputs. Review actual cross-style joins, consistent caption identity, environment/subject coherence, evidence source/rights and readable credits, safe reconstruction boundaries, and distinct voices when used. Full production remains subject to all preflight and Visual News editorial checks. A correctly routed cut or passed source hash is not proof of event truth or legal rights.
 

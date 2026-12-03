@@ -4,6 +4,8 @@
 
 ## Start
 
+By default a video request runs autonomously from topic to final deliverable. Internal checkpoints are agent-owned review and recovery steps; no routine approval or repeated prompt is required. Use guided or checkpoint mode only when the owner explicitly wants intermediate decisions. See [execution control](SKILL.md#execution-control--one-invocation-to-delivery). The host must support the required tools and sufficient execution time; a material unrecoverable blocker is reported honestly, and publication remains a separate human decision.
+
 - Run `python scripts/doctor.py` and `python scripts/preferences.py resolve --check` with the actual configured runtimes.
 - Use the [subject-neutral production contract](references/subject-neutral-production.md) for new projects; initialize with both `--production --subject-neutral`. Projects and downloaded evidence must stay outside the installed package.
 - Read the [reference index](references/reference-index.md) for the current stage and chosen native style(s). Use the current project to author recognizable people, places, props and actions. Do not copy examples or generic stock characters.

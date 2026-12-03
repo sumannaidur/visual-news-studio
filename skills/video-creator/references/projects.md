@@ -77,6 +77,12 @@ The artifacts themselves are never deleted. `next` resumes at the earliest unfin
 - Paths must stay inside the project, and projects must stay outside the package.
 - An unsupported or corrupt manifest is refused and left untouched.
 
+## Resume with autonomous execution
+
+For an explicit switch from guided/checkpoint to autonomous on an existing project, use project.py show to obtain the pinned config.effective and config.source. If review_mode differs, write a new project-local config JSON containing copies of those two objects, changing only effective.review_mode to autonomous and source.review_mode to request. Use project.py reconfigure --config with that file; retain the existing capability report unless a fresh probe is needed. Do not mutate the old config file or reset the project to current global defaults. Run project.py verify and next. Only review-delivery depends on review_mode in the stage fingerprint; all otherwise unchanged verified upstream artifacts remain eligible for reuse. If final QA had already completed, rerun applicable delivery QA after reconciliation; never fabricate human approval. Do not reopen creative-plan solely to change how the agent proceeds. Actual source defects still require repairing and invalidating the affected stages normally.
+
+The agent continues through the existing stages without routine owner approval when autonomous, including full-resolution visual production, sound and review-delivery. Ledger completion is a technical state; autonomous delivery does not grant human-review or publication approval. Do not invoke project.py approve on the owner's behalf.
+
 ## Contextual learning evidence (P036.4)
 
 Use [contextual learning](learning.md) for project-local application reports and pinned snapshots. Declare them among the applicable stage outputs to retain their hashes. Late feedback belongs in separate records; do not mutate completed stage outputs or reopen a stage merely to record a lesson. This convention does not change the ledger schema or enforce semantic learning quality.

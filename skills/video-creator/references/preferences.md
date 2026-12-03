@@ -41,6 +41,10 @@ python scripts/preferences.py resolve [key=value ...] [--check] [--runtime provi
 
 A style must list the chosen `presentation` in `scripts/styles/registry.json` (`presentations`). `resolve --check` reports `presentation-unsupported` otherwise, and the renderer refuses the same combination. All nine styles support both modes since P018.6.
 
+### Review mode and delegation
+
+Autonomous is the normal production mode: the agent owns creative choices, intermediate reviews, corrections, retries and stage progression through final delivery. Guided/checkpoint modes are optional user-selected stopping arrangements, not mandatory parts of the production contract. An explicit request to finish without interruptions takes precedence over an older saved or pinned guided mode for that task; use the project resume procedure rather than resetting unrelated preferences. A request to make this the normal preference authorizes setting only review_mode=autonomous in the existing preference store (initialize only if absent). Do not erase any other saved values. Explicit user-selected future guided stops still take precedence. Missing locale may be selected from the request language and compatible installed routes when delegated; if a required locale is explicit but unavailable, report the blocker rather than substitute silently.
+
 There is deliberately no default language, provider, voice or style. Hindi, Kokoro and Paper Explainer are only the first implementations.
 
 - **Unsupported versions:** a store with another schema or version, or invalid JSON, is refused and left untouched.
