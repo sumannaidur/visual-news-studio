@@ -1,12 +1,12 @@
 """Creative-plan contract, validator and speech cue resolver (standard library only).
 
   python scripts/plan.py validate <project> [--plan plan/creative-plan.json]          check and resolve without touching the ledger
-  python scripts/plan.py resolve  <project> [--plan plan/creative-plan.json] [--out plan/resolved-plan.json]
+  python scripts/plan.py resolve  <project> [--plan plan/creative-plan.json] [--out plan/resolved-plan.json] [--review-note plan/creative-decisions.md]
 
 The plan records the agent's creative decisions (story roles, concepts, motifs, shots, assets, camera, transitions,
 speech-anchored cues, guardrails). This tool never makes creative choices: it validates references and turns speech
 anchors into sample-exact times from the verified narration timeline, whatever provider produced it. `resolve` runs the
-ledger's creative-plan stage (start -> complete with evidence, or fail with the reason). Exit codes: 0 ok, 1 invalid, 2 usage.
+ledger's creative-plan stage for legacy projects. Subject-neutral projects first resolve a draft, without completing the ledger;\nfinal resolution requires the existing review note bound to the exact saved plan, resolved plan and narration.\nThis verifies review provenance, not semantic or artistic judgment. Exit codes: 0 ok, 1 invalid, 2 usage.
 """
 import argparse
 import hashlib
@@ -331,12 +331,88 @@ def ledger(project, *args):
     return json.loads(done.stdout)
 
 
+def review_paths(project, plan_rel, out_rel, timeline_rel):
+    """Keep draft writes and review inputs inside their intended workspace."""
+    paths = [(project / rel).resolve() for rel in (plan_rel, out_rel, timeline_rel)]
+    if any(not path.is_relative_to(project) for path in paths):
+        raise PlanError("invalid-plan-path", "plan, resolved plan and timeline must stay inside the project")
+    plan_path, out_path, timeline_path = paths
+    note_path = (project / "plan/creative-decisions.md").resolve()
+    if not note_path.is_relative_to(project) or len(set([*paths, note_path, project / "project.json"])) != 5:
+        raise PlanError("invalid-plan-path", "plan, resolved plan, timeline, ledger and review note must be distinct project paths")
+    if not out_path.is_relative_to((project / "plan").resolve()):
+        raise PlanError("invalid-plan-path", "subject-neutral resolved plan must stay in plan/")
+    if out_path == (project / "plan/plan-evidence.json").resolve():
+        raise PlanError("invalid-plan-path", "resolved plan must not overwrite stage evidence")
+    return plan_path, out_path, timeline_path, note_path
+
+
+def draft_review_inputs(resolved, timeline):
+    """Expose actual phrase intervals and overlapping shots for the agent's review.
+    This is an index, not an assertion that a phrase is visually explained.
+    """
+    return [
+        dict(segment=r.get("segment"), phrase=r["label"], start_sample=r["start"], end_sample=r["end"],
+             shots=[s["id"] for s in resolved["shots"] if r["start"] < s["end"]["sample"] and r["end"] > s["start"]["sample"]]
+             if r["start"] is not None and r["end"] is not None else [])
+        for r in timeline["records"] if r["kind"] == "phrase"
+    ]
+
+
+def reviewed_subject_neutral(project, a, pj):
+    """Resolve first, then pin the existing reviewed note on explicit completion.
+    No new creative schema, scores or automatic semantic approval.
+    """
+    _, resolved = load_inputs(project, a.plan)
+    timeline_rel = resolved["resolution"]["timeline"]
+    plan_path, out, timeline_path, note = review_paths(project, a.plan, a.out, timeline_rel)
+    encoded = (json.dumps(resolved, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    # Hash bytes exactly as written, independent of host newline conventions.
+    hashes = dict(creative_plan_sha256=sha(plan_path), resolved_plan_sha256=hashlib.sha256(encoded).hexdigest(),
+                  timeline_sha256=sha(timeline_path))
+    evidence = dict(passed=True, shots=len(resolved["shots"]), cues=sum(len(s.get("cues", [])) for s in resolved["shots"]),
+                    camera_keys=sum(len(s.get("camera", [])) for s in resolved["shots"]), **resolved["resolution"])
+    if not a.review_note:
+        if pj["stages"]["creative-plan"]["state"] == "completed":
+            # An approved or legacy completed plan is not silently reopened.
+            # Explicit correction must first reopen the rejected plan in the ledger.
+            raise PlanError("review-reopen-required", "creative-plan is already completed; preserve its artifacts and explicitly reopen an unapproved/rejected plan before drafting")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(encoded)
+        timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
+        return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
+                    camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
+                    **hashes, phrase_review_index=draft_review_inputs(resolved, timeline),
+                    next_action="Critically review the actual saved plan and resolved event/phrase windows; correct, resolve again, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
+    supplied = (project / a.review_note).resolve()
+    if supplied != note or not note.is_file() or note.stat().st_size > 1024 * 1024:
+        raise PlanError("review-note-required", "use the existing plan/creative-decisions.md review note (at most 1 MiB)")
+    if not out.is_file() or out.read_bytes() != encoded:
+        raise PlanError("stale-review-draft", "resolve the current draft again before reviewing; saved resolved-plan bytes do not match")
+    try:
+        review = note.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as error:
+        raise PlanError("review-note-required", f"cannot read review note: {error}") from None
+    if not all(value in review for value in hashes.values()):
+        raise PlanError("stale-review-note", "creative-decisions.md must cite the exact current creative-plan, resolved-plan and narration timeline hashes printed by draft resolution")
+    if pj["stages"]["creative-plan"]["state"] != "running":
+        ledger(project, "start", "creative-plan")
+    evidence.update(review_note=dict(path=note.relative_to(project).as_posix(), sha256=sha(note)),
+                    review_scope="review note provenance only; semantic/editorial readiness is the agent's judgment, human approval is separate",
+                    creative_plan_sha256=hashes["creative_plan_sha256"], resolved_plan_sha256=hashes["resolved_plan_sha256"])
+    evidence_path = project / "plan/plan-evidence.json"
+    evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    ledger(project, "complete", "creative-plan", "--output", plan_path, "--output", out, "--output", note, "--evidence", evidence_path)
+    return evidence | {"completed": True}, 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["validate", "resolve"])
     ap.add_argument("project")
     ap.add_argument("--plan", default="plan/creative-plan.json")
     ap.add_argument("--out", default="plan/resolved-plan.json")
+    ap.add_argument("--review-note", help="finalize a subject-neutral draft using its reviewed creative-decisions.md")
     a = ap.parse_args(argv)
     project = Path(a.project).resolve()
     if project.is_relative_to(PACKAGE):
@@ -345,6 +421,10 @@ def main(argv):
         _, resolved = load_inputs(project, a.plan)
         return dict(valid=True, shots=len(resolved["shots"]), cues=sum(len(s.get("cues", [])) for s in resolved["shots"])), 0
     pj = json.loads((project / "project.json").read_text(encoding="utf-8"))
+    if pj.get("scene_contract") == "subject-neutral-v1":
+        return reviewed_subject_neutral(project, a, pj)
+    if a.review_note:
+        raise PlanError("invalid-review-mode", "--review-note is for subject-neutral production")
     if pj["stages"]["creative-plan"]["state"] != "running":
         ledger(project, "start", "creative-plan")
     evidence_path = project / "plan" / "plan-evidence.json"

@@ -239,6 +239,49 @@ r = json.loads((E / "plan/resolved-plan.json").read_text(encoding="utf-8")) if c
 check("English timeline resolves with the same contract (punctuation-insensitive word match)", code == 0
       and r["shots"][0]["cues"][0]["at"]["sample"] == 14400 and r["shots"][1]["cues"][0]["at"]["sample"] == 32400, err=err[-120:])
 
+# Subject-neutral production separates draft resolution from reviewed completion.
+# The fixture uses the existing contract flag after upstream synthetic setup.
+R, tlr = new_project("en-IN", EN)
+manifest = json.loads((R / "project.json").read_text(encoding="utf-8"))
+manifest["scene_contract"] = "subject-neutral-v1"
+write(R, "project.json", manifest)
+intent = dict(mode="comparison", subject="Two intentionally simplified visual references",
+              reason="Compare the two reference states at the spoken words",
+              hold_reason="Static comparison is the actual explanatory relationship")
+doc = plan(tlr, [dict(id="a", purpose="whole idea", objects=obj, visual_intent=intent)])
+code, draft, err = run_plan(R, doc, "resolve")
+state = lambda: json.loads((R / "project.json").read_text(encoding="utf-8"))["stages"]["creative-plan"]
+check("subject-neutral resolution produces draft and phrase index without completing the stage",
+      code == 0 and draft.get("draft") is True and draft.get("completed") is False
+      and len(draft.get("phrase_review_index", [])) == 2 and state()["state"] == "pending"
+      and not (R / "plan/plan-evidence.json").exists(), err=err[-150:])
+note = R / "plan/creative-decisions.md"
+finish = lambda: py(S / "plan.py", "resolve", R, "--review-note", "plan/creative-decisions.md")
+done = finish()
+check("missing review note cannot complete", done.returncode == 1 and "review-note-required" in done.stderr and state()["state"] == "pending")
+note.write_text("Reviewed old draft: " + "0" * 64, encoding="utf-8")
+done = finish()
+check("stale note cannot complete", done.returncode == 1 and "stale-review-note" in done.stderr and state()["state"] == "pending")
+review_text = "\n".join(draft[k] for k in ("creative_plan_sha256", "resolved_plan_sha256", "timeline_sha256"))
+note.write_text(review_text, encoding="utf-8")
+changed = doc | {"style_reason": "A revised comparison treatment"}
+write(R, "plan/creative-plan.json", changed)
+done = finish()
+check("changed plan must be resolved and reviewed again", done.returncode == 1 and "stale-review-draft" in done.stderr and state()["state"] == "pending")
+code, draft2, err = run_plan(R, changed, "resolve")
+done = finish()
+check("old review cannot approve newly resolved draft", code == 0 and done.returncode == 1 and "stale-review-note" in done.stderr)
+note.write_text("\n".join(draft2[k] for k in ("creative_plan_sha256", "resolved_plan_sha256", "timeline_sha256")), encoding="utf-8")
+done = finish()
+st = state()
+check("explicit reviewed completion pins the existing note", done.returncode == 0 and st["state"] == "completed"
+      and len(st["outputs"]) == 3 and any(o["path"] == "plan/creative-decisions.md" and o["sha256"] == digest(note) for o in st["outputs"]), err=done.stderr[-150:])
+done = py(S / "plan.py", "resolve", R)
+check("completed plan not silently reopened", done.returncode == 1 and "review-reopen-required" in done.stderr)
+note.write_text("changed review", encoding="utf-8")
+effective = json.loads(py(S / "project.py", "show", R).stdout)
+check("changing pinned review note invalidates completed plan", effective["stages"]["creative-plan"]["state"] == "invalidated")
+
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "plan-test-results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
