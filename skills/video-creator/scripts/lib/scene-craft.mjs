@@ -249,8 +249,13 @@ export function createSceneCraft(){
  }
  // Generate actual eased camera keys from the authored moving focus point.
  // Coordinates are stage-normalized, matching both native shot engines.
- function followCamera({start,end,focus,width,height,zoom=1.1,samples=8,limit=.2,bounds=null,margin=.04,curve='smooth'}={}){
+ function followCamera({start,end,focus,width,height,zoom=1.1,samples=8,limit=.2,bounds=null,margin=.04,curve='smooth',frame=null,aim=null}={}){
   if(!finite(start)||!finite(end)||end<=start||typeof focus!=='function'||!bounded(width,1,16384)||!bounded(height,1,16384)||!bounded(zoom,1,4)||!Number.isInteger(samples)||samples<2||samples>64||!bounded(limit,0,.5)||(bounds!==null&&typeof bounds!=='function')||!bounded(margin,0,.45)||!['smooth','linear'].includes(curve))fail('invalid camera follow');
+  const composed=frame!==null||aim!==null;
+  const region=frame??[margin,margin,1-margin,1-margin];
+  if(composed&&(!bounds||!Array.isArray(region)||region.length!==4||!region.every(v=>bounded(v,0,1))||region[0]>=region[2]||region[1]>=region[3]))fail('invalid camera framing region');
+  const target=aim??[(region[0]+region[2])/2,(region[1]+region[3])/2];
+  if(composed&&(!point(target)||target[0]<region[0]||target[0]>region[2]||target[1]<region[1]||target[1]>region[3]))fail('invalid camera aim');
   return Array.from({length:samples},(_,i)=>{
    const t=mix(start,end,i/(samples-1)),p=focus(t);
    if(!point(p))fail('invalid camera focus');
@@ -262,6 +267,29 @@ export function createSceneCraft(){
    const b=bounds(t);
    if(!Array.isArray(b)||b.length!==4||!b.every(finite)||b[0]>=b[2]||b[1]>=b[3])fail('invalid camera subject bounds');
    const lo=[b[0]/width-.5,b[1]/height-.5],hi=[b[2]/width-.5,b[3]/height-.5];
+   if(composed){
+    // Solve all affine pan constraints in inverse zoom k = 1/z.
+    // The feasible interval need not include k=1 for an asymmetric frame.
+    let kLo=1/zoom,kHi=1;
+    const axes=[0,1].map(j=>({
+     lower:[[-limit,0],[-.5,.5],[hi[j],.5-region[j+2]]],
+     upper:[[limit,0],[.5,-.5],[lo[j],.5-region[j]]]
+    }));
+    for(const {lower,upper} of axes)for(const [a,b] of lower)for(const [c,d] of upper){
+     const slope=b-d,rhs=c-a;
+     if(Math.abs(slope)<1e-12){if(rhs< -1e-12)fail('camera subject bounds cannot fit requested framing')}
+     else if(slope>0)kHi=Math.min(kHi,rhs/slope);
+     else kLo=Math.max(kLo,rhs/slope);
+    }
+    if(kLo>kHi+1e-10)fail('camera subject bounds cannot fit requested framing');
+    const k=clamp(kLo,1/zoom,1),z=1/k;
+    const pan=axes.map(({lower,upper},j)=>{
+     const a=Math.max(...lower.map(([v,m])=>v+m*k)),b=Math.min(...upper.map(([v,m])=>v+m*k));
+     if(a>b+1e-9)fail('camera subject bounds cannot fit requested framing');
+     return a>b?(a+b)/2:clamp(desired[j]-(target[j]-.5)*k,a,b);
+    });
+    return [t,[...pan,z],curve];
+   }
    function window(z){
     const e=edge(z),half=(.5-margin)/z;
     return lo.map((v,j)=>[Math.max(-e,hi[j]-half),Math.min(e,v+half)]);

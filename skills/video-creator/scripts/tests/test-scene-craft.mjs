@@ -144,3 +144,28 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>visualCraft.followCamera({...frameOptions,bounds:()=>[500,0,100,100]}),/invalid camera subject bounds/);
  assert.throws(()=>visualCraft.followCamera({...frameOptions,curve:'overshoot'}),/invalid camera follow/);
  console.log('Camera subject bounds, zoom adaptation, stage coverage and deterministic keyframes passed.');
+
+ // Compose the important moving action in a declared caption-safe rectangle.
+ const composedOpts={start:0,end:1,width:1000,height:1000,focus:t=>[600+t*30,500],bounds:t=>[520+t*30,420,680+t*30,580],zoom:2.5,limit:.4,samples:5,frame:[.08,.08,.92,.7],aim:[.65,.35],curve:'linear'};
+ const composed=visualCraft.followCamera(composedOpts);
+ for(const [t,[cx,cy,z]] of composed){
+   const [l,top,r,b]=composedOpts.bounds(t);
+   const sx=x=>.5+(x/1000-.5-cx)*z,sy=y=>.5+(y/1000-.5-cy)*z;
+   assert.ok(sx(l)>=.08-1e-8&&sx(r)<=.92+1e-8&&sy(top)>=.08-1e-8&&sy(b)<=.7+1e-8);
+   near(sx(composedOpts.focus(t)[0]),.65);
+   near(sy(500),.35);
+   assert.ok(Math.abs(cx)<=Math.min(.4,(1-1/z)/2)+1e-9&&Math.abs(cy)<=Math.min(.4,(1-1/z)/2)+1e-9);
+ }
+ assert.deepEqual(composed,visualCraft.followCamera(composedOpts));
+ // At zoom 1 this subject is outside the requested frame; a feasible zoomed
+ // view exists. Do not reject solely because the unzoomed image cannot fit.
+ const offside={...composedOpts,focus:()=>[750,500],bounds:()=>[700,450,800,550],frame:[.15,.15,.7,.85],aim:[.55,.5],zoom:3};
+ assert.ok(visualCraft.followCamera(offside).every(([,pose])=>pose[2]>1));
+ // Large subject forces zoom reduction to respect the asymmetric caption band.
+ const wide={...composedOpts,bounds:()=>[300,250,700,650],focus:()=>[500,450],aim:[.5,.4]};
+ assert.ok(visualCraft.followCamera(wide).every(([,pose])=>pose[2]<2.5));
+ for(const extra of [{frame:[.9,.1,.2,.8]},{aim:[.5,.95]},{bounds:null}]){
+  assert.throws(()=>visualCraft.followCamera({...composedOpts,...extra}),/invalid camera/);
+ }
+ assert.throws(()=>visualCraft.followCamera({...composedOpts,bounds:()=>[0,0,100,100]}),/cannot fit/);
+ console.log('Asymmetric camera framing, composition aim, feasible zoom interval, impossible bounds and deterministic keys passed.');

@@ -26,6 +26,8 @@ The viewer is here to discover something worth knowing about the real world, not
 
 ## Creative direction — show the complete story
 
+The reality-story production target is authored 2D cinematography: believable physical settings, subjects, people and interactions with perspective, layered depth, selective material detail and purposeful changes of view. No 3D production backend or external 3D software is needed or authorized by this direction; generic spatial projection into SVG is a drawing technique, not a 3D-rendered film. Preserve explicit user requests and the current subject-neutral 3D exclusion; legacy diagnostics remain separate. Follow [direct a connected 2D world](references/creative-direction.md#direct-a-connected-2d-world) for actual subject identity, state, action, scale changes and camera framing across shots.
+
 Act as a filmmaker, not an animated-slide designer. Develop spoken and visual explanations together.
 
 - For every meaningful proposition, show the condition, cause, action or relationship, intermediate change, result and relevant qualification. Cover the measured narration and its pauses. A continuous scene may cover several phrases; do not create a shot or object for every word.
