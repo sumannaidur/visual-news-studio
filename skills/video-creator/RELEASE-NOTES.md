@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.16-dev — shared-camera spatial construction (unreleased)
+
+Extend the existing spatial projection helper with a generic projectAssembly API for independent local landmarks, shared world placement and camera projection, reference-defined dimension ratios and contact tolerances. Add regressions for near/far size, miniature body, floating contact, yaw and invalid landmarks. Require world-first perspective construction and actual assembled frame inspection in all relevant physical shots, including the closing payoff, not only the prototype. Reject additional observed metadata-review templates. No subject-specific artwork, new renderer, dependency or automatic artistic certification. Runtime authoring checks do not enforce arbitrary renderer consumption or prove pixel-level geometry. Full CI and new production acceptance remain pending.
+
 ## 3.0.0-rc.15-dev — targeted production integrity refinement (unreleased)
 
 Respond to the rc.14 railway audit with explicit reference-backed relative scale and assembled contact review, whole-story native treatment comparison, preservation of source qualifications, compiled-world consumption in Paper drawers, and documented real-world sound acquisition/fallback. Reject known metadata-derived preview observation templates with targeted regression coverage. These are scoped instructions and a review-validator hardening, not automatic proof of inspection, automatic proportion checking, a new Paper runtime binding gate, or 3D qualification. Existing project artifacts are unchanged. Full runtime tests and a fresh visual/audio review remain required.

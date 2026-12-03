@@ -10,7 +10,8 @@ const specific=v=>note(v)&&v.trim().length>=12&&!/^(?:pass(?:ed)?|good|ok(?:ay)?
 const normalized=v=>String(v).trim().toLowerCase().replace(/\s+/g,' ');
 const boilerplate=v=>/^(?:all (?:shots|scenes|transitions|checks) (?:look good|are correct|passed)|(?:the )?(?:shot|scene|transition|animation|visuals?) (?:is|are) (?:good|correct|fine|clear|appropriate|well done)|no (?:visual |material )?(?:defects|problems|issues)(?: found| observed)?)[.!\s]*$/i.test(String(v).trim());
 // Reject observed metadata-derived review templates; this is not a perception detector.
-const metadataTemplate=v=>/^(?:early|mid(?:dle)?|late)\s+phrase\s+\S+\s+in\s+.+?:\s*subject geometry and caption\b/i.test(String(v).trim())||
+const metadataTemplate=v=>/^(?:early|mid(?:dle)?|late)\s+phrase\b.*\b(?:geometry and caption|updated state and label)\b/i.test(String(v).trim())||
+ /^(?:early|mid(?:dle)?|late)\s+phrase\s+\S+\s+in\s+.+?:\s*subject geometry and caption\b/i.test(String(v).trim())||
  /^(?:before|during|after)\s+\S+\s*\(frame\s+\d+\):\s*(?:active transition and callout visible at mid-beat|initial state|final state)/i.test(String(v).trim());
 const concrete=v=>specific(v)&&!boilerplate(v)&&!metadataTemplate(v);
 const uniqueNotes=rows=>new Set(rows.map(normalized)).size===rows.length;
@@ -125,6 +126,7 @@ export function verifySpeechReview(review,phrases,duration){
       fail('speech review window '+(i+1)+' has generic alignment boilerplate; inspect the spoken proposition and actual frames');
     if(w.phrase!==null){
       const k=normalized(r.alignment),text=normalized(w.text);
+      if(/^phrase\s+\d+\b.*\baligns? with\b.*\bstate\b/i.test(r.alignment.trim()))fail('speech review window '+(i+1)+' has metadata-derived alignment template');
       if(alignmentText.has(k)&&alignmentText.get(k)!==text)fail('speech review window '+(i+1)+' repeats alignment for a different spoken proposition');
       alignmentText.set(k,text);
     }

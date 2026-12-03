@@ -87,5 +87,52 @@ export function createSpatialProjection(config){
   if(!result.every(finite))fail('nonfinite shadow intersection');
   return result;
  }
- return {project,polygon,orderFaces,shadow};
+ // Project independent local landmarks in one world and camera. The returned
+ // points are the same geometry the caller should use to draw the actual scene.
+ // Contacts and dimension ratios are caller-authored, not inferred from pixels.
+ function projectAssembly({parts,contacts=[],ratios=[]}={}){
+  if(!Array.isArray(parts)||!parts.length||parts.length>64||!Array.isArray(contacts)||contacts.length>256||!Array.isArray(ratios)||ratios.length>128)fail('invalid assembly');
+  const validId=x=>typeof x==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(x);
+  const world=Object.create(null),screenPoints=Object.create(null);
+  for(const part of parts){
+   if(!validId(part?.id)||Object.hasOwn(world,part.id)||!part.points||typeof part.points!=='object'||Array.isArray(part.points))fail('invalid assembly part');
+   const origin=requireVec(part.origin??[0,0,0],'part origin'),yaw=part.yaw??0;
+   if(!finite(yaw)||Math.abs(yaw)>360000)fail('invalid part yaw');
+   const entries=Object.entries(part.points);
+   if(!entries.length||entries.length>256)fail('invalid landmark count');
+   const c=Math.cos(yaw*Math.PI/180),s=Math.sin(yaw*Math.PI/180);
+   const wp=Object.create(null),sp=Object.create(null);
+   for(const [id,value] of entries){
+    if(!validId(id))fail('invalid landmark id');
+    const [x,y,z]=requireVec(value,'local landmark');
+    const point=add(origin,[c*x+s*z,y,-s*x+c*z]);
+    wp[id]=point;sp[id]=project(point);
+   }
+   world[part.id]=wp;screenPoints[part.id]=sp;
+  }
+  const get=ref=>{
+   if(!Array.isArray(ref)||ref.length!==2||!validId(ref[0])||!validId(ref[1])||!Object.hasOwn(world,ref[0])||!Object.hasOwn(world[ref[0]],ref[1]))fail('unknown assembly landmark');
+   return world[ref[0]][ref[1]];
+  };
+  const span=pair=>{
+   if(!Array.isArray(pair)||pair.length!==2)fail('invalid dimension span');
+   return length(sub(get(pair[0]),get(pair[1])));
+  };
+  const checks=[];
+  for(const check of contacts){
+   if(!validId(check?.id)||!finite(check.tolerance)||check.tolerance<0||!Array.isArray(check.a)||!Array.isArray(check.b)||check.a[0]===check.b[0])fail('invalid independent contact check');
+   const distance=length(sub(get(check.a),get(check.b)));
+   checks.push({id:check.id,kind:'contact',distance,tolerance:check.tolerance,passed:distance<=check.tolerance+1e-9});
+  }
+  for(const check of ratios){
+   if(!validId(check?.id)||!finite(check.min)||!finite(check.max)||check.min<=0||check.max<check.min)fail('invalid ratio check');
+   const a=span(check.a),b=span(check.b);
+   if(a<=1e-9||b<=1e-9)fail('degenerate dimension span');
+   const ratio=a/b;
+   checks.push({id:check.id,kind:'ratio',ratio,min:check.min,max:check.max,passed:ratio>=check.min-1e-9&&ratio<=check.max+1e-9});
+  }
+  if(new Set(checks.map(x=>x.id)).size!==checks.length)fail('duplicate assembly check');
+  return {world,screen:screenPoints,checks,passed:checks.every(x=>x.passed)};
+ }
+ return {project,polygon,orderFaces,shadow,projectAssembly};
 }

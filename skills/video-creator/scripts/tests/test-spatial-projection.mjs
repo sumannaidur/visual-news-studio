@@ -38,3 +38,25 @@ assert.throws(()=>p.polygon([[0,0,2],[2,0,2],[1,.5,2],[2,2,2],[0,2,2]]),/nonconv
 assert.throws(()=>p.orderFaces([{id:'a',points:face(2)},{id:'a',points:face(3)}]),/duplicate/);
 assert.throws(()=>p.project([Infinity,0,2]),/invalid/);
 console.log('Spatial projection, clipping, light, shadows and conservative depth ordering passed.');
+
+ // Generic supported body moving in depth: no production artwork or topic-specific generator.
+ const assembly=z=>({parts:[
+  {id:'base',origin:[0,0,z],points:{left:[-1,0,0],right:[1,0,0]}},
+  {id:'body',origin:[0,0,z],points:{leftFoot:[-1,0,0],rightFoot:[1,0,0],leftEdge:[-1.5,1,0],rightEdge:[1.5,1,0]}}
+ ],contacts:[{id:'left-contact',a:['base','left'],b:['body','leftFoot'],tolerance:.01},{id:'right-contact',a:['base','right'],b:['body','rightFoot'],tolerance:.01}],
+ ratios:[{id:'body-width',a:[['body','leftEdge'],['body','rightEdge']],b:[['base','left'],['base','right']],min:1.4,max:1.6}]});
+ const nearBody=p.projectAssembly(assembly(4)),farBody=p.projectAssembly(assembly(8));
+ assert.equal(nearBody.passed,true);assert.equal(farBody.passed,true);
+ approx(nearBody.screen.base.left.x,nearBody.screen.body.leftFoot.x);
+ approx(farBody.screen.base.right.x,farBody.screen.body.rightFoot.x);
+ const width=a=>a.screen.body.rightEdge.x-a.screen.body.leftEdge.x;
+ approx(width(nearBody),2*width(farBody));
+ const floating=assembly(4);floating.parts[1].origin[1]=.2;
+ assert.equal(p.projectAssembly(floating).passed,false);
+ const miniature=assembly(4);miniature.parts[1].points.leftEdge[0]=-.4;miniature.parts[1].points.rightEdge[0]=.4;
+ assert.equal(p.projectAssembly(miniature).checks.find(x=>x.id==='body-width').passed,false);
+ const rotated=assembly(4);rotated.parts.forEach(x=>x.yaw=90);
+ assert.equal(p.projectAssembly(rotated).passed,true);
+ const invalid=assembly(4);invalid.contacts[0].a=['base','missing'];
+ assert.throws(()=>p.projectAssembly(invalid),/unknown assembly landmark/);
+ console.log('Shared-camera assembly scale, depth, support and malformed geometry checks passed.');

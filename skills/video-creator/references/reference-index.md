@@ -18,6 +18,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Sound | [sound-design](sound-design.md) |
 | Audience retention and publishing | [audience-publishing](audience-publishing.md) |
 | Delivery | [quality-review](quality-review.md) |
+| Physical perspective / depth-changing views (required when applicable) | [Spatial projection and assembled-world checks](spatial-projection.md#assembled-world-checks) |
 | Optional, only when needed | [executable-scene](executable-scene.md) (geometry only), [spatial projection](spatial-projection.md) (authored camera, planes, light and depth), [integrated scene craft](scene-craft.md) (bounded character, atmosphere, interaction and audio), [learning](learning.md) (general evidence-backed techniques), [editing](editing.md) (revision), [retention](retention.md) (explicitly authorized cleanup), [tested-configurations](tested-configurations.md) (historical technical evidence) |
 
 [Original artwork overview](original-svg-craftsmanship.md) and [scene-first](scene-first.md) are concise pointers, not additional mandatory manuals.

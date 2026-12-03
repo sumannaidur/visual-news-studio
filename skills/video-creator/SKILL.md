@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.15-dev
+  version: 3.0.0-rc.16-dev
   status: V3 subject-neutral development candidate; nine native backends plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -71,6 +71,14 @@ For Paper state actions use the actual compiled world in ctx.sceneBuild(world, c
 Use host tools to seek necessary rights-cleared real-world sound; record actual acquisition attempts and specific infeasibility in the existing sound plan when procedural fallback is necessary. Map sounds to visible events and sustained settings; no arbitrary generic sound quota. For command errors, inspect the installed command --help or actual API definition before retrying; reuse successful artifacts.
 
 Review helpers may populate IDs, frame times and hashes only. Do not generate prose from captions, beat IDs, timestamps, plan intent, or templates, or assign passing statuses programmatically. Direct inspection must support each observation; if unavailable mark unreviewed and retain a review candidate. Known templated phrases are rejected by the preview verifier; no text heuristic can establish perception or artistic quality. Do not alter or evade the verifier to deliver faster.
+
+## Spatial construction is mandatory for physical-world views
+
+Build the world first, then draw the camera view. For any important physical scene involving depth, supports, containment, attachments or moving subjects, establish the reference-backed dimensions, one unit system, ground/support planes, object-local geometry, world placement and a shared camera before styling. Construct foreground, midground and background together. For perspective or depth-changing shots use the existing [spatial projection](references/spatial-projection.md#assembled-world-checks) helper to project the actual relevant geometry (including independently authored support/contact landmarks) in one camera; use its assembly checks for the consequential contacts and relative dimensions. A fixed orthographic or explicitly schematic shot may instead use a single shared 2D scale and equivalent independent contact/dimension checks. Never resize or position a sticker independently to fit a perspective background. Never use synthetic geometry unrelated to what is drawn to satisfy checks. The numerical check is an authoring tool, not a replacement for pixel inspection.
+
+Derive actual visible contours, placement, scale, depth ordering and shadows from that common geometry at the current absolute narration time. Include recognizable functional parts and plausible body volume from the selected viewpoint; project the same object at near and far positions rather than inventing its apparent size. At a cut retain world identity/scale/state; a magnified schematic must be an explicit separate view. No requirement to make native 3D or every diagram photorealistic.
+
+Inspect **every** physical-world shot, including establishing shots, action endpoints, transitions and final payoff, at delivery aspect and phone size. Check assembled proportions at the same depth, support/contact (including hidden contacts by source geometry), perspective convergence, occlusion, cast identity, surrounding scale and subject silhouette. Test moving objects at start, middle and end and at any contact/attachment change. Compare with actual visual references. A miniature subject on oversized infrastructure, unsupported object, impossible depth or independently scaled vehicle is a material defect even in a stylized film; correct source and rerender before final delivery. Keep observations in existing review fields, not another report. Do not fabricate inspection. If the view cannot be produced faithfully, use a truthful alternative or report a review candidate.
 
 ## Seven stages
 

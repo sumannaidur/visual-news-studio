@@ -1,5 +1,9 @@
 # Visual production
 
+## Assembled spatial review in every physical shot
+
+Use the actual subject/support geometry with [assembled-world checks](spatial-projection.md#assembled-world-checks) for perspective or depth-changing scenes. Render from the returned projected vertices/landmarks, or use a correctly derived native contour; no independently scaled screen stickers. Inspect all physical shots including final payoff, not just the hardest prototype or cast sheet. At start/mid/end and contact changes compare actual frames with the shared geometry, actual visual references, local relative scale, functional contacts, depth/occlusion and recognizable subject volume. Repair mismatches in source. Static schematic views may use an explicitly shared orthographic scale; do not misrepresent scale. Record genuine observed details in existing composition and action review fields.
+
 Author each topic as a **topic module**: original inline SVG artwork plus motion data, evaluated by the shot engine. The style file supplies the visual grammar; the topic module supplies every topic-specific shape, scene and cue.
 
 Before authoring detailed artwork in a new V3 production, check the [creative-plan review gate](creative-direction.md#creative-plan-review-gate-v3-development-before-detailed-artwork). The creative-decisions note must contain a ready review of the current plan, resolved narration and delivery configuration. A technical ledger completion alone does not satisfy this agent-executed prerequisite. If evidence is stale, missing or unresolved, return to planning and preserve the checkpoint.

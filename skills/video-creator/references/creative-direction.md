@@ -1,5 +1,9 @@
 # Autonomous creative direction
 
+## World-first spatial direction
+
+For physical perspective scenes apply the mandatory [assembled-world checks](spatial-projection.md#assembled-world-checks) before artwork. Specify real or defensible relative dimensions, shared units, camera, support plane, local landmarks and the world path of moving subjects in existing shot direction. Evaluate the whole visible assembly, including depth-dependent size and contact, at opening/action/closing states. The support and supported object must not be separate unrelated screen drawings. A deliberately schematic specialist insert is a separate visual treatment. Do not mistake a camera zoom of a flat drawing for the subject moving in depth.
+
 For every new subject-neutral project compare per-shot native treatments using the [audience and publishing guide](audience-publishing.md). A single data-heavy topic does not mean every shot is a chart. Keep auto selection open until the scene roles and visual options have been evaluated. Record the required style_review and shot style_options in the plan; a single style remains valid when it wins for the actual story.
 
 You decide the shot count, metaphors, artwork, composition, camera, cues and transitions for each topic. There is **no fixed storyboard, scene count or template**. The structures below make your reasoning reviewable; they don't dictate content.

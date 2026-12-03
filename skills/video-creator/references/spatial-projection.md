@@ -16,3 +16,26 @@ Use projected coordinates as inputs to original topic-specific SVG contours or s
 ## Review
 
 Inspect the actual authored silhouette, support placement, contact, apparent scale, lighting direction, overlaps, caption safety and coherent camera changes at delivery aspect. No numeric check certifies attractive artwork, real-world dimensions or convincing physics. Numeric regression: `node scripts/tests/test-spatial-projection.mjs`. No new dependencies, assets, network requests or video files.
+
+## Assembled world checks
+
+Use `projectAssembly({parts,contacts,ratios})` on the existing projection object for important perspective/depth-changing physical scenes. Each part is `{id,origin:[x,y,z],yaw:degrees,points:{landmark:[x,y,z]}}`; origin and local points use the same reference-backed world units; yaw rotates around world up. No per-part screen scale is allowed by this API. Points must be the actual authored geometry/landmarks, not fabricated proxies. Define contacts as `{id,a:[part,point],b:[part,point],tolerance}` (distinct parts, world units), and ratios as `{id,a:[[part,point],[part,point]],b:[[part,point],[part,point]],min,max}` (independently justified dimension interval). Use distinct independently derived support and subject anchors. The result contains `world`, `screen` (projected point or null behind near plane), `checks` and `passed`. Reject failed required checks and correct geometry. A scene with no applicable contact or ratio must not invent one; explain the actual scope in existing notes.
+
+Example of a generic supported body (illustrative units only, not a reusable finished asset):
+
+```js
+const camera = createSpatialProjection({width:720,height:1280,eye:[0,2,-5],target:[0,1,4]});
+const a = camera.projectAssembly({
+ parts:[
+  {id:'support',origin:[0,0,4],points:{left:[-1,0,0],right:[1,0,0]}},
+  {id:'subject',origin:[0,0,4],points:{footL:[-1,0,0],footR:[1,0,0],edgeL:[-1.5,1,0],edgeR:[1.5,1,0]}}
+ ],
+ contacts:[{id:'left',a:['support','left'],b:['subject','footL'],tolerance:0.01},
+           {id:'right',a:['support','right'],b:['subject','footR'],tolerance:0.01}],
+ ratios:[{id:'width',a:[['subject','edgeL'],['subject','edgeR']],b:[['support','left'],['support','right']],min:1.4,max:1.6}]
+});
+if(!a.passed) throw Error('assembled geometry mismatch');
+// Use a.screen and a.world for actual SVG contours, surfaces and placement.
+```
+
+For a moving subject, derive origin/yaw and relevant local contours at the current absolute scene time, then project the complete assembly with the same camera. Support landmarks may be computed from the actual support geometry at that position. Use the existing polygon/orderFaces APIs with returned world vertices for visible faces. Inspect the entire rendered shot, start/mid/end and contact changes, including the closing scene. This is a bounded authoring and numeric diagnostic tool: it does not automatically analyze pixels, infer correct dimensions, solve collisions, certify contact during unsampled time, or force arbitrary custom native code to consume its outputs. No new renderer or dependency.
