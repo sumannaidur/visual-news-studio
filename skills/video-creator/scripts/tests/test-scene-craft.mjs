@@ -91,6 +91,42 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>visualCraft.projectedSet({...fogOptions,air:{color:'#e0e0e0',density:-1}}),/projected atmosphere/);
  console.log('Atmospheric perspective uses actual projected depth and consistent receiver/shadow attenuation.');
 
+ // Real camera projection of authored planar surface details. These are
+ // abstract rectangles, not subject artwork or a visual-quality benchmark.
+ const detailFace={id:'surface',color:'#202020',points:[[-2,-2,6],[-2,2,6],[2,2,6],[2,-2,6]]};
+ const detail={receiver:'surface',color:'#a0a0a0',points:[[-3,-1,6],[-3,1,6],[0,1,6],[0,-1,6]]};
+ const nearFace={id:'near-surface',color:'#303030',points:[[-1,-1,3],[-1,1,3],[1,1,3],[1,-1,3]]};
+ const detailOpts={projection:fogProjection,faces:[detailFace,nearFace],details:[detail]};
+ const detailed=visualCraft.projectedSet(detailOpts);
+ assert.deepEqual(detailed,visualCraft.projectedSet(detailOpts));
+ const polygons=[...detailed.svg.matchAll(/<polygon points="([^"]+)" fill="(#[0-9a-f]{6})"[^>]*\/>/g)];
+ assert.deepEqual(polygons.map(m=>m[2]),['#202020','#a0a0a0','#303030']);
+ const receiverBounds=detailed.faces.find(f=>f.id==='surface').bounds;
+ const detailPoints=polygons[1][1].split(' ').map(p=>p.split(',').map(Number));
+ assert.ok(detailPoints.length>=3);
+ assert.ok(detailPoints.every(([x,y])=>x>=receiverBounds[0]-1e-3&&x<=receiverBounds[2]+1e-3&&y>=receiverBounds[1]-1e-3&&y<=receiverBounds[3]+1e-3));
+ assert.ok(detailPoints.some(([x])=>Math.abs(x-receiverBounds[0])<1e-3));
+ const otherCamera=createSpatialProjection({width:800,height:600,eye:[2,1,0],target:[0,0,6],mode:'perspective',ambient:1,light:[0,0,-1]});
+ const changed=visualCraft.projectedSet({...detailOpts,projection:otherCamera});
+ assert.notEqual(changed.svg,detailed.svg);
+ const shadedProjection=createSpatialProjection({width:800,height:600,eye:[0,0,0],target:[0,0,1],mode:'orthographic',orthoHeight:8,ambient:.5,light:[0,0,1]});
+ assert.ok(visualCraft.projectedSet({...detailOpts,projection:shadedProjection}).svg.includes('fill="#505050"'));
+ const fogDetail=visualCraft.projectedSet({...detailOpts,air:{color:'#e0e0e0',density:.25,start:2}});
+ assert.ok(!fogDetail.svg.includes('fill="#a0a0a0"'));
+ const shadowed=visualCraft.projectedSet({...detailOpts,shadows:[{receiver:'surface',points:[[-1,-1,5],[-1,1,5],[1,1,5],[1,-1,5]],plane:{point:[0,0,6],normal:[0,0,1]}}]});
+ assert.ok(shadowed.svg.indexOf('fill="#111111"')>shadowed.svg.indexOf('fill="#a0a0a0"'));
+ assert.ok(shadowed.svg.indexOf('fill="#111111"')<shadowed.svg.indexOf('fill="#303030"'));
+ const empty=visualCraft.projectedSet({...detailOpts,details:[]}).svg;
+ assert.equal(visualCraft.projectedSet({...detailOpts,details:[{...detail,points:detail.points.map(([x,y,z])=>[x-20,y,z])}]}).svg,empty);
+ assert.equal(visualCraft.projectedSet({...detailOpts,details:[{...detail,opacity:0}]}).svg,empty);
+ const back={...detailFace,points:detailFace.points.slice().reverse(),cull:true};
+ assert.equal(visualCraft.projectedSet({...detailOpts,faces:[back,nearFace]}).svg,visualCraft.projectedSet({...detailOpts,faces:[nearFace],details:[]}).svg);
+ for(const invalid of [{...detail,receiver:'missing'},{...detail,color:'url(#bad)'},{...detail,opacity:1.1},{...detail,points:detail.points.map(([x,y,z])=>[x,y,z+.1])}]){
+  assert.throws(()=>visualCraft.projectedSet({...detailOpts,details:[invalid]}),/set detail/);
+ }
+ assert.throws(()=>visualCraft.projectedSet({...detailOpts,details:Array.from({length:129},()=>detail)}),/set details/);
+ console.log('Projected surface details: receiver clipping, view change, light, atmosphere, shadow order, hidden face and malformed input checks passed.');
+
  // Native camera transform: scale(z) translate(-cx*W,-cy*H), around stage centre.
  const frameOptions={start:0,end:2,width:900,height:600,focus:t=>[350+t*100,300],bounds:t=>[250-t*50,150,450+t*100,450],zoom:3,margin:.05,samples:5,curve:'linear'};
  const framed=visualCraft.followCamera(frameOptions);

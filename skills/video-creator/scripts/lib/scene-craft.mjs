@@ -160,7 +160,7 @@ export function createSceneCraft(){
  }
  // Render authored convex surfaces with a single actual projection and light.
  // All geometry is supplied by the project; no built-in room or scenery.
- function projectedSet({projection,faces,shadows=[],air=null}={}){
+ function projectedSet({projection,faces,shadows=[],air=null,details=[]}={}){
   if(typeof projection?.orderFaces!=='function'||typeof projection?.shadow!=='function')fail('projected set needs projection');
   const validColor=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
   const rows=list(faces,256,'set faces'),ids=new Map();
@@ -201,6 +201,37 @@ export function createSceneCraft(){
   return poly.length>=3&&Math.abs(area(poly))>1e-8?poly:[];
  }
   const visibleFaces=new Map(result.faces.map(f=>[f.id,f]));
+  // Surface artwork is authored in world coordinates, not screen-space stickers.
+  // Keep it within its receiver and in the receiver's painter-order group.
+  const detailMap=new Map();
+  for(const d of list(details,128,'set details')){
+   const face=ids.get(d?.receiver);
+   if(!face||!validColor(d.color)||!bounded(d.opacity??1,0,1)||
+      !Array.isArray(d.points)||d.points.length<3||d.points.length>64||
+      !d.points.every(p=>Array.isArray(p)&&p.length===3&&p.every(v=>bounded(v,-1e9,1e9)))||
+      typeof projection.polygon!=='function')fail('invalid set detail');
+   // Receiver geometry has already been validated by orderFaces. Compute its
+   // plane even when culled, so invalid off-plane art cannot hide out of view.
+   const origin=face.points[0],sub=(a,b)=>a.map((v,i)=>v-b[i]);
+   let normal=[0,0,0];
+   for(let i=1;i<face.points.length-1;i++){
+    const a=sub(face.points[i],origin),b=sub(face.points[i+1],origin);
+    normal[0]+=a[1]*b[2]-a[2]*b[1];
+    normal[1]+=a[2]*b[0]-a[0]*b[2];
+    normal[2]+=a[0]*b[1]-a[1]*b[0];
+   }
+   const length=Math.hypot(...normal),extent=Math.max(...face.points.map(p=>Math.hypot(...sub(p,origin))));
+   if(!finite(length)||length<1e-9)fail('invalid detail receiver plane');
+   const unit=normal.map(x=>x/length),tol=Math.max(1e-8,extent*1e-7);
+   if(d.points.some(p=>Math.abs(sub(p,origin).reduce((v,x,i)=>v+x*unit[i],0))>tol))fail('set detail must lie in receiver plane');
+   const mark=projection.polygon(d.points,{cull:false}),receiver=visibleFaces.get(d.receiver);
+   if(!mark||!receiver||d.opacity===0)continue;
+   const clipped=clipToReceiver(mark.points,receiver.points);
+   if(!clipped.length)continue;
+   const arr=detailMap.get(d.receiver)??[];
+   arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir(shade(d.color,receiver.shade),receiver.depth)+'" opacity="'+n(d.opacity??1)+'"/>');
+   detailMap.set(d.receiver,arr);
+  }
   const shadowMap=new Map();
   for(const s of list(shadows,64,'set shadows')){
    if(!ids.has(s.receiver)||!Array.isArray(s.points)||s.points.length<3||s.points.length>64||!bounded(s.opacity??.2,0,.8))fail('invalid set shadow');
@@ -213,7 +244,7 @@ export function createSceneCraft(){
    const arr=shadowMap.get(s.receiver)??[];
    arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir('#111111',receiver.depth)+'" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
   }
-  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+inAir(shade(ids.get(x.id).color,x.shade),x.depth)+'"/>'+ (shadowMap.get(x.id)??[]).join('')).join('');
+  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+inAir(shade(ids.get(x.id).color,x.shade),x.depth)+'"/>'+ (detailMap.get(x.id)??[]).join('')+(shadowMap.get(x.id)??[]).join('')).join('');
   return {svg,faces:result.faces,ambiguous:result.ambiguous};
  }
  // Generate actual eased camera keys from the authored moving focus point.
