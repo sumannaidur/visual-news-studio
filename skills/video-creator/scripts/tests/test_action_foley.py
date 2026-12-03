@@ -83,8 +83,17 @@ with tempfile.TemporaryDirectory() as directory:
     manifest=m.read(p/"manifest.json")
     manifest["assets"]["room-tone"]={"file":"room.wav","kind":"ambience","seconds":3.1,"license":"original synthetic test","sha256":m.sha(p/"room.wav")}
     save(p/"manifest.json",manifest)
-    save(policy,{"version":1,"scene_events":True,"listener":{"position":[0,0],"pan_width":100,"reference_distance":25},"ambience":[{"shot":"w","asset":"room-tone"}]})
+    scene_policy={"version":1,"scene_events":True,"listener":{"position":[0,0],"pan_width":100,"reference_distance":25},"ambience":[{"shot":"w","asset":"room-tone"}]}
+    save(policy,scene_policy)
     result,report=m.compile_mix(video,evidence,timeline,spec,policy)
+    assert report["use_legacy_defaults"] is False
+    assert result["foley"]["events"]==[]
+    assert [x["id"] for x in report["omitted"]]==["one","silent"]
+    assert result["ambience"][0]["start"]==0 and result["ambience"][0]["end"]==3
+    # Historical procedural mappings remain available only with an explicit opt-in.
+    save(policy,scene_policy|{"use_legacy_defaults":True})
+    result,report=m.compile_mix(video,evidence,timeline,spec,policy)
+    assert report["use_legacy_defaults"] is True
     assert result["foley"]["events"][0]["pan"]==.5 and result["foley"]["events"][0]["distance"]==2
     assert report["omitted"][0]["id"]=="silent"
     assert result["ambience"][0]["start"]==0 and result["ambience"][0]["end"]==3

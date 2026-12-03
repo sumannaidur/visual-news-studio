@@ -47,7 +47,8 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
     total = count / rate
     if "ambience" in spec and rules.get("ambience"):
         raise ValueError("refuse to replace existing authored ambience")
-    legacy = rules.get("use_legacy_defaults", True)
+    # Scene-event policies must opt in to the historical generic procedural map.
+    legacy = rules.get("use_legacy_defaults", False)
     if type(legacy) is not bool:
         raise ValueError("invalid legacy sound default policy")
     selections = rules.get("event_assets", [])

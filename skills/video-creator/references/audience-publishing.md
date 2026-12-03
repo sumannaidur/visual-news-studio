@@ -10,7 +10,21 @@ Use pace changes when the explanation calls for them: a meaningful reveal, new e
 
 ## Select treatments per scene, not per topic
 
-If the effective style is auto, keep it open through research and script. List the visual job of each shot and compare at least two actual subject-neutral-compatible native styles per shot. A human experience may benefit from Paper, a mechanism from Tech or X-Ray, a process from Flat Science, a quantitative comparison from Data Storytelling, a verified still from Documentary, and a genuine textual argument from Whiteboard or Kinetic Typography. These are examples, not templates. Select the best supported treatment; if different native styles win, group adjacent shots with the same backend and choose Adaptive Hybrid (full-bleed). Keep the same visual identity, color logic, caption typography, world relationships, narrator clock and sound across groups; clean cuts across native backends. 3D remains excluded. No forced multi-style quota or unsupported action: a single backend is valid when it best serves each scene. Explicit user/saved style constraints take precedence; explain limitations.
+If style is auto, first decide what the viewer follows from hook to payoff. For physical-world stories consider Paper first as a narrative carrier: complete authored scenes, people when their actions matter, recognizable surroundings, purposeful camera views and believable material/depth. A different carrier can win for an evidence-led, quantitative or other genuinely different story. Compare a credible connected-world treatment with a credible specialist-insert treatment; never compare an intentionally weak alternative merely to justify the easiest backend.
+
+| Visual job | Native treatment to consider |
+| --- | --- |
+| Real situation, human experience, unfolding action, return to context | Paper Explainer |
+| Mechanical, technical, electrical or system operation | Tech Explainer, grounded in the actual subject or a motivated detail view |
+| Quantities, comparisons, trends and measured relationships | Data Storytelling, with sourced values, units and scale |
+| Hidden components, sections and internal interactions | X-Ray Explainer |
+| Scientific or material transformation | Flat Science |
+| Relevant rights-cleared authentic evidence or original illustrative reconstruction | Documentary |
+| A genuinely useful written or drawn argument | Whiteboard |
+| Essential wording, quotation or textual emphasis | Kinetic Typography |
+| Genuine spatial rotation/depth needing 3D | Native 3D is diagnostic-only under the present subject-neutral contract; use an honest supported projected 2D/cutaway route or report an explicit unsupported 3D requirement |
+
+Assign each scene its visual job before selecting its renderer. Compare at least two supported native alternatives per auto shot using the actual scene and what each reveals. Keep one coherent narrative, not a collection of unrelated style demonstrations. When different native treatments win, choose Adaptive Hybrid, group adjacent same-style shots, and use clean motivated cuts at measured caption boundaries. Share current-project subject geometry/design landmarks, state, consistent color semantics, camera-side relationships, captions and continuous sound where appropriate. A specialist insert should answer a question raised by the narrative and reconnect to its consequence; a matching palette alone is not continuity. No compulsory style count, unnecessary data charts, irrelevant human characters or unsupported 3D. A single backend is valid when it genuinely serves the whole story. Explicit supported user/saved constraints win; explain limitations.
 
 New project plans need `style_review: {"mode":"auto","reason":"why the chosen route serves the whole story"}` (or mode explicit with `constraint` recording actual owner preference). Every shot needs `style_options: [{"style":"paper-explainer","reason":"specific suitability or limitation"},{"style":"data-storytelling","reason":"specific suitability or limitation"}]` and `style_reason` explaining the actual selection. Hybrid shots also set `style` to the selected native backend. For explicit single-style constraints one option is allowed; never falsely label an agent choice as an owner constraint. The validator checks declared coverage, not creative merit. Existing projects can use these fields voluntarily. Do not reinitialize an existing project to bypass the measured beat gate.
 

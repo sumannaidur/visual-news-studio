@@ -1,5 +1,7 @@
 # Style: Whiteboard
 
+**Narrative role:** use the board for a genuinely useful drawn or written argument. A board is an intentional representation, not the default location for a physical-world story.
+
 A hand-drawn explanation on a real whiteboard. The viewer watches ideas being drawn, written, connected, rubbed out and redrawn as the narrator speaks. It is a drawing that thinks, not clip art on a white slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to whiteboards.
 
 

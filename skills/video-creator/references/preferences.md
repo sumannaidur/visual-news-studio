@@ -41,6 +41,8 @@ python scripts/preferences.py resolve [key=value ...] [--check] [--runtime provi
 
 A style must list the chosen `presentation` in `scripts/styles/registry.json` (`presentations`). `resolve --check` reports `presentation-unsupported` otherwise, and the renderer refuses the same combination. All nine styles support both modes since P018.6.
 
+SFX density is guidance for optional editorial accents, not a reason to omit necessary scene ambience, sustained movement or meaningful physical contact sounds when sound is enabled. The `music` preference permits a score; it does not require a generic pad. Respect explicit owner audio constraints and direct the actual soundscape.
+
 ### Review mode and delegation
 
 Autonomous is the normal production mode: the agent owns creative choices, intermediate reviews, corrections, retries and stage progression through final delivery. Guided/checkpoint modes are optional user-selected stopping arrangements, not mandatory parts of the production contract. An explicit request to finish without interruptions takes precedence over an older saved or pinned guided mode for that task; use the project resume procedure rather than resetting unrelated preferences. A request to make this the normal preference authorizes setting only review_mode=autonomous in the existing preference store (initialize only if absent). Do not erase any other saved values. Explicit user-selected future guided stops still take precedence. Missing locale may be selected from the request language and compatible installed routes when delegated; if a required locale is explicit but unavailable, report the blocker rather than substitute silently.

@@ -1,5 +1,7 @@
 # Style: X-Ray Explainer
 
+**Narrative role:** enter a hidden relationship from the identifiable intact subject and preserve its geometry and state on returning to context. Use a cutaway only when it reveals something the carrier cannot; do not invent internal details.
+
 See inside things. Opaque shells give way to an X-ray window or turn to glass, cut faces show their section, and the parts inside are lit one at a time while they work. It is the language of a precise technical cutaway, not a medical scan, a sci-fi HUD or a slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to cutaways.
 
 

@@ -1,6 +1,6 @@
 # Projects and the stage ledger
 
-`scripts/project.py` creates video projects **outside** the Skill package and tracks the production stages from `SKILL.md`. The ledger records facts: fingerprints, artifacts, hashes, evidence, states and approvals. It never records or makes creative decisions, and it doesn't depend on language, provider, style or backend.
+`scripts/project.py` creates video projects **outside** the Skill package and tracks the production stages from `SKILL.md`. The ledger records facts: fingerprints, artifacts, hashes, evidence, states and approvals. A technically completed ledger and a checked local publication package do not imply creative acceptance. In the existing delivery note distinguish technical completion, actual agent editorial verdict (ready/revise/blocked), unperformed playback/listening checks and pending human/publication approval; return an explicitly labeled review candidate if an essential creative defect remains. It never records or makes creative decisions, and it doesn't depend on language, provider, style or backend.
 
 ## Commands
 

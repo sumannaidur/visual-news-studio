@@ -1,5 +1,7 @@
 # Style: Documentary
 
+**Narrative role:** use directly relevant authenticated, rights-cleared evidence or explicitly labeled original illustrative reconstruction when it advances the story. External photos are not required for original reconstruction. Connect the evidence to the narrative question rather than inserting stock filler.
+
 Real-world imagery, told with restraint. Photographs and footage are framed with purpose, moved slowly, graded and sometimes aged. Original maps place the story. Quiet serif lower thirds name people and places, and edits breathe through black. It is the grammar of a factual film, not a slideshow. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to documentary.
 
 

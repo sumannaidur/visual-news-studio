@@ -1,6 +1,6 @@
 # Style: Tech Explainer
 
-A calm, studio-lit technology lab. Clean isometric objects stand on a seamless sweep under one soft overhead light. Signals travel as precise lines and capsules, and every surface is matte and believable. It is the visual language of a premium product explainer: no sci-fi dashboards, no neon, no glowing hexagons. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to this style.
+A precise visual language for technical systems, mechanisms and relationships, within the real subject's setting or a motivated close-up/cutaway. Coherent projection, functional components and legible state changes matter more than a prescribed backdrop. A calm studio sweep is optional for an explicitly useful isolated demonstration, never the default location of a real-world story. It is the visual language of a premium product explainer: no sci-fi dashboards, no neon, no glowing hexagons. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to this style.
 
 
 **Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
@@ -9,11 +9,13 @@ A calm, studio-lit technology lab. Clean isometric objects stand on a seamless s
 
 Read the [practical SVG construction method](../svg-construction-method.md). Determine whether the scene explains a tangible product, a signal route, a user workflow or an abstract system. For physical devices, identify housing dimensions, visible face planes, ports, control surfaces, connections and moving components. Author the actual housing and parts from local coordinates and a single coherent projection; generic iso/isoBox/isoCylinder/poly mathematics can build the surfaces, but do not use the kit's fixed device artwork as the product. For an unfamiliar subject draw its distinctive silhouette and functional structure rather than placing a standard box with its name.
 
-Give objects actual footprints and contact shadows on a shared studio plane. Place connectors at independently authored ports, route signals through the correct endpoints, and distinguish visual state from real physical movement. Use consistent edge thickness, matte body planes, selectively reflective glass, and sparse meaningful indicators; no arbitrary glow. For a human user, draw an original pose and hand/device contact at the intended view, with consistent proportions and unobstructed interaction. Use front views for genuine UI readability, and native isometric views for coherent spatial relationships, not a mixture of incompatible projections.
+Give objects actual footprints and contact shadows on the authored support surface in their real setting or justified isolated demonstration. Place connectors at independently authored ports, route signals through the correct endpoints, and distinguish visual state from real physical movement. Use consistent edge thickness, matte body planes, selectively reflective glass, and sparse meaningful indicators; no arbitrary glow. For a human user, draw an original pose and hand/device contact at the intended view, with consistent proportions and unobstructed interaction. Use front views for genuine UI readability, and native isometric views for coherent spatial relationships, not a mixture of incompatible projections.
 
 Build the action timeline from resolved cues and physical/semantic state. Trace a signal because the connection carries it; animate parts around real axes and joints. Review the actual frame for recognizable device identity, depth, supported placement, port alignment, route continuity, state changes and captions. Correct source geometry and logic first. No Blender, stock product layers, external artwork imports or ready-made devices are permitted on this branch.
 
 ## Visual identity
+
+The following palette and studio helpers are optional examples. Derive colors, terrain, surfaces, lighting and atmosphere from the actual story and match its narrative carrier. Do not replace the authored setting with `art.studio()` merely because Tech was selected. Keep the same subject landmarks and physical state on entering and leaving the technical insert.
 
 | Token | Value | Use |
 |---|---|---|
