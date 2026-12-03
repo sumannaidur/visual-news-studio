@@ -17,6 +17,7 @@ Only read the references necessary for the current task/stage. The controlling p
 | Visual production | [visual-production](visual-production.md), [rendering](rendering.md), [experimental Flat Science action verification](action-verification.md) for this branch, selected style API, [character-performance-review](character-performance-review.md) where applicable |
 | Sound | [sound-design](sound-design.md) |
 | Audience retention and publishing | [audience-publishing](audience-publishing.md) |
+| Explicit YouTube upload/schedule | [YouTube publishing](youtube-publishing.md) |
 | Delivery | [quality-review](quality-review.md) |
 | Physical perspective / depth-changing views (required when applicable) | [Spatial projection and assembled-world checks](spatial-projection.md#assembled-world-checks) |
 | Optional, only when needed | [executable-scene](executable-scene.md) (geometry only), [spatial projection](spatial-projection.md) (authored camera, planes, light and depth), [integrated scene craft](scene-craft.md) (bounded character, atmosphere, interaction and audio), [learning](learning.md) (general evidence-backed techniques), [editing](editing.md) (revision), [retention](retention.md) (explicitly authorized cleanup), [tested-configurations](tested-configurations.md) (historical technical evidence) |

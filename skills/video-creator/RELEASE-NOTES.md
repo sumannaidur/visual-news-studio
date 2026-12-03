@@ -1,5 +1,9 @@
 # Release notes
 
+## 3.0.0-rc.18-dev — opt-in YouTube publisher (unreleased)
+
+Add a separate local OAuth and resumable YouTube publisher with exact-package approval, explicit audience and synthetic-media flags, private/public/unlisted or native scheduled upload, persistent per-channel/project duplicate protection, conservative ambiguous-outcome handling, remote status verification and verified-public topic-history synchronization. Optional separately authorized timed-caption upload uses the same account. No automatic publish, Instagram API or local background scheduler. Mock regressions only; real account authorization, upload and scheduling must be tested separately.
+
 ## 3.0.0-rc.17-dev — timely curiosity discovery and persistent topic tracker (unreleased)
 
 Default autonomous discovery prioritizes verified recent and upcoming events with overlooked explanatory angles. Add event timing/status admission, 24-hour freshness and scheduled-event expiry, date tiers before revised weighted ranking, and explicit evergreen fallback reasons. Retain existing SQLite history and mark older queued policy records stale for reassessment. Add Excel-readable UTF-8 CSV export and targeted regression coverage. No automatic internet search outside the host, scheduled monitoring, uploads or guaranteed audience reach. CI and actual discovery remain pending.

@@ -68,6 +68,7 @@ SUITES = [
     ("test_production_vocal_activity.py", "core", [], None),
     ("test_publication.py", "ffmpeg", ["ffmpeg"], None),
     ("test_discovery.py", "core", [], None),
+    ("test_youtube_publisher.py", "core", [], None),
     ("test-pose-sheet-contract.mjs", "node", ["node"], None),
     ("test-parametric-construction.mjs", "node", ["node"], None),
     ("test_storyboard.py", "ffmpeg", ["ffmpeg"], None),

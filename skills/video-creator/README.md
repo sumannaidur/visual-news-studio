@@ -1,4 +1,4 @@
-# Video Creator 3.0.0-rc.17-dev
+# Video Creator 3.0.0-rc.18-dev
 
 **Status: development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 
@@ -35,3 +35,7 @@ Per-shot style comparison for auto plans, truthful curiosity and payoff, optiona
 ## Topic discovery
 
 Use [discovery and editorial queue](references/discovery.md) for host-led public research, evidence-based audience hypotheses, persistent ranked upcoming topics, duplicate checks and completed/published history. No internet-wide uniqueness or audience reach guarantee.
+
+## Optional YouTube publishing
+
+After reviewing a finished publication package, use the separate [YouTube publisher](references/youtube-publishing.md) for owner-approved private uploads, public uploads or native scheduling. Local OAuth, exact package/channel approval, durable duplicate protection and remote verification are required. Instagram stays manual. No change to the seven production stages.
