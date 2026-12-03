@@ -1,5 +1,9 @@
 # Audience-first storytelling and publication
 
+## Compare complete treatments
+
+In the existing story-role map compare a viable single-carrier story and a viable mixed native story across the same major passages, with each alternative covering the actual opening, mechanism/evidence and payoff. Explain which specific visible relation or evidence a specialist scene improves, and how its cut preserves the world state. Reject a specialist only for a concrete editorial or verified feasibility reason, not merely because one renderer is convenient. If a single style really serves the whole story, keep it. No style quota or forced hybrid.
+
 The goal is a viewer who wants to know what happens next and receives the promised explanation. Retention is an editorial objective, not a guaranteed metric. Never invent engagement statistics, use deceptive hooks, imply evidence that does not exist, or make false promises. Respect the selected locale, format and factual uncertainty.
 
 ## Design the experience before synthesizing speech

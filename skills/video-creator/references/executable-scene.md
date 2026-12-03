@@ -1,5 +1,9 @@
 # Executable scene construction — Phase 1
 
+## Production state consumption in Paper
+
+For measured state actions, use the compiled world returned by ctx.beats.compile as the actual drawing input, preferably via ctx.sceneBuild(world, config). In a custom dynamic drawer, evaluate world.at(t) and consume its properties(entityId), pose(entityId), or entities() to construct the visible geometry. Do not create a parallel interpolation of those same properties from cue timestamps. Check actual before/contact/change/result frames and their corresponding world snapshots. A compiled schedule, unused state object or matching endpoint alone is not proof of rendered execution. Existing Paper adapters remain available; this requirement is agent-reviewed, not a new automated binding gate.
+
 This is the new bridge between planning and style rendering. It addresses disconnected object placement, changing identities, independently timed sounds and impossible handovers. It is not an art generator or a general physics engine. It uses existing renderer, assembly and ledger; no additional dependencies or owner test stages.
 
 ## Author the actual world before drawing

@@ -1,5 +1,9 @@
 # Sound design and mixing
 
+## Real-world sound before procedural fallback
+
+For each important audible physical event or sustained setting, identify the actual source, material, motion and listener viewpoint. Attempt authorized free acquisition of fitting reusable recordings when feasible; note concrete search/source and rights or availability results in the existing sound plan. Use procedural substitutes only where suitable or when a recorded source cannot be acquired, with the reason stated. Reconcile planned ambience and sound events against the actual mix specification; retain source rights and hashes for recordings. No new report or required sound count.
+
 **Narration comes first.** Music and effects support comprehension and never compete with speech.
 
 ## Decisions (yours)

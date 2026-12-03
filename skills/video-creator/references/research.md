@@ -1,5 +1,9 @@
 # Research and factual verification
 
+## Carry qualifications into speech
+
+Before synthesis, reopen the saved script and compare each consequential proposition with the full retained source context. Preserve the relevant conditions, limits, uncertainties and exceptions in the spoken or clearly visible explanation; do not convert conditional engineering claims into guarantees or erase counterexamples for a punchy ending. If visual detail carries a qualification, verify the actual rendered reading interval in the existing editorial review. Source traceability is not factual entailment.
+
 **Goal:** every externally checkable statement in the narration or on screen traces to a source, or is explicitly marked uncertain.
 
 ## Inputs and trust

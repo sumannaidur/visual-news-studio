@@ -9,7 +9,10 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const specific=v=>note(v)&&v.trim().length>=12&&!/^(?:pass(?:ed)?|good|ok(?:ay)?|great|done|verified|n\/?a|none|looks good|looks great|all good|no issues|placeholder|todo)[.!\s]*$/i.test(v.trim());
 const normalized=v=>String(v).trim().toLowerCase().replace(/\s+/g,' ');
 const boilerplate=v=>/^(?:all (?:shots|scenes|transitions|checks) (?:look good|are correct|passed)|(?:the )?(?:shot|scene|transition|animation|visuals?) (?:is|are) (?:good|correct|fine|clear|appropriate|well done)|no (?:visual |material )?(?:defects|problems|issues)(?: found| observed)?)[.!\s]*$/i.test(String(v).trim());
-const concrete=v=>specific(v)&&!boilerplate(v);
+// Reject observed metadata-derived review templates; this is not a perception detector.
+const metadataTemplate=v=>/^(?:early|mid(?:dle)?|late)\s+phrase\s+\S+\s+in\s+.+?:\s*subject geometry and caption\b/i.test(String(v).trim())||
+ /^(?:before|during|after)\s+\S+\s*\(frame\s+\d+\):\s*(?:active transition and callout visible at mid-beat|initial state|final state)/i.test(String(v).trim());
+const concrete=v=>specific(v)&&!boilerplate(v)&&!metadataTemplate(v);
 const uniqueNotes=rows=>new Set(rows.map(normalized)).size===rows.length;
 
 // Check declared observations, not their actual truth or visual quality.
@@ -128,7 +131,7 @@ export function verifySpeechReview(review,phrases,duration){
     const samples=r.samples,span=w.end-w.start;
     if(!Array.isArray(samples)||samples.length<2||samples.length>8||
        samples.some((s,j)=>!Number.isFinite(s?.seconds)||s.seconds<w.start-1e-8||s.seconds>=w.end||
-         (j&&s.seconds<=samples[j-1].seconds)||!specific(s.observation))||
+         (j&&s.seconds<=samples[j-1].seconds)||!concrete(s.observation))||
        samples[0].seconds>w.start+span/3||samples.at(-1).seconds<w.start+2*span/3)
       fail('speech review window '+(i+1)+' needs observed early and late states');
     if(r.mode==='action'&&new Set(samples.map(s=>normalized(s.observation))).size<2)
@@ -147,7 +150,7 @@ export function verifyActionReview(review,beats,board,fps){
   if(actionRows&&(row?.beat!==a.id||row.start!==a.start||row.end!==a.end||!Array.isArray(row.samples)||row.samples.length!==3))fail('action storyboard timing mismatch');
   const frames=row?new Set(row.samples.map(x=>x.frame)):fallback;
   if(r?.beat!==a.id||r.status!=='passed'||!Array.isArray(s)||s.length!==3||
-   s.some((x,j)=>x.phase!==['before','during','after'][j]||!Number.isSafeInteger(x.frame)||!frames.has(x.frame)||!specific(x.observation)||x.frame/fps<a.start-1/fps-1e-7||x.frame/fps>a.end+1e-7||(j&&x.frame<=s[j-1].frame))||
+   s.some((x,j)=>x.phase!==['before','during','after'][j]||!Number.isSafeInteger(x.frame)||!frames.has(x.frame)||!concrete(x.observation)||x.frame/fps<a.start-1/fps-1e-7||x.frame/fps>a.end+1e-7||(j&&x.frame<=s[j-1].frame))||
    new Set(s.map(x=>x.observation.trim().toLowerCase())).size!==3)
    fail('action beat '+a.id+' needs three distinct observed decoded frames (before/during/after)');
   if(s[0].frame/fps>a.start+(a.end-a.start)/3||s[2].frame/fps<a.start+2*(a.end-a.start)/3)fail('action samples must span beat '+a.id);

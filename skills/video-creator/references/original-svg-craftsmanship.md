@@ -1,5 +1,9 @@
 # Original artwork policy and craftsmanship
 
+## Relative scale and contact before polish
+
+For every hero composition involving multiple physical objects, use a shared projected coordinate system and reference-backed relative dimensions. Check the assembled view at delivery aspect and at reading size: principal body against supporting structure, functional subassemblies against their parent, visible contact anchors against support surfaces, and consistent perspective across depth. Compare directly with a real reference rather than only inspecting isolated pose sheets. If dimensions are unknown use a defensible approximate ratio and label any intentional schematic exaggeration; a detail magnification is a separate view, not an oversized component beneath an otherwise full-scale object. Repair actual source geometry before duplicating scenes. This is general art direction, not a new subject generator or automatic scale certification.
+
 The agent is the illustrator. All topic-specific artwork is authored independently for the current project; generic drawing and geometry tools are techniques, not finished subjects. Read [practical SVG construction](svg-construction-method.md) for the authoritative drawing operations, and the selected native style reference for its visual grammar. The seven-stage workflow and production constraints are in [SKILL.md](../SKILL.md).
 
 For ordinary production, understand the visible world and its action before script lock, construct from first principles in the actual scene, inspect the rendered image and essential motion, and correct the construction before multiplying the defect across shots. Preserve current-project identities and objects across views. Do not import prebuilt artwork or run historical experiments. This reference replaces older duplicate overview guidance; it does not replace technical contracts or human review.
