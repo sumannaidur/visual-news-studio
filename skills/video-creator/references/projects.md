@@ -54,7 +54,7 @@ The review-delivery stage is completed (or failed) by `qa.py report --complete`;
 
 **Completion:** a stage is `completed` only when all of these hold:
 - At least one output artifact exists inside the project.
-- An evidence JSON records a pass (`passed: true`, `failures: []` or `ready: true`).
+- An evidence JSON records a pass (`passed: true`, `failures: []` or `ready: true`). For subject-neutral research, omit `--evidence` to generate the canonical research traceability evidence automatically; the shared source verifier runs even when explicit evidence is supplied. Pin claims.json, sources.md and every referenced snapshot as outputs. This verifies source traceability, not factual entailment. Use absolute artifact paths or run from the project directory.
 - The stage's inputs haven't changed since it started.
 
 **Inputs fingerprint:** the hash of the topic, the stage's own configuration keys, and the verified outputs of the stages it depends on. Changing a voice therefore invalidates narration onward, but not research or script.

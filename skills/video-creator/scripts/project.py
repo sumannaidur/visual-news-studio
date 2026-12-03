@@ -21,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import subprocess
 import sys
 import tempfile
 
@@ -248,6 +249,28 @@ def evidence_passed(path):
         (isinstance(ev.get("compatibility"), dict) and ev["compatibility"].get("ready") is True)
 
 
+def verify_research_outputs(root, outputs):
+    """Reuse the renderer's existing source validator before accepting research."""
+    try:
+        result = subprocess.run(
+            ["node", str(PACKAGE / "scripts/lib/claim-contract.mjs"), str(root)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if result.returncode:
+            raise LedgerError("research source verification failed: " + result.stderr.strip()[-2000:])
+        report = json.loads(result.stdout)
+        if report.get("passed") is not True:
+            raise LedgerError("research source verification did not pass")
+        pinned = {o["path"]: o["sha256"] for o in outputs}
+        for row in report["pins"]:
+            if pinned.get(row["path"]) != row["sha256"]:
+                raise LedgerError("research output must pin current file: " + row["path"])
+        if not pinned.get("research/sources.md") or not (root / "research/sources.md").read_text(encoding="utf-8").strip():
+            raise LedgerError("research output must include the source review note research/sources.md")
+        return report
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError) as e:
+        raise LedgerError("cannot verify research sources: " + str(e)) from e
+
+
 def verify_production_outputs(root, outputs, render_path=None, require_motion=False, require_speech=False):
     """Require a renderer-declared full-scale gated delivery and all three retained preview pins.
     This checks ledger ownership and integrity, not actual human viewing or artistic truth."""
@@ -336,8 +359,10 @@ def main(argv):
                 raise LedgerError(f"{name} is {s['state']}; start it before completing")
             if not a.output:
                 raise LedgerError("completion needs at least one --output artifact")
-            if not a.evidence or not evidence_passed(a.evidence):
-                raise LedgerError("completion needs --evidence JSON that records a pass (passed: true, failures: [], or ready: true)")
+            canonical_research = name == "research" and d.get("scene_contract") == "subject-neutral-v1"
+            if not canonical_research or a.evidence:
+                if not a.evidence or not evidence_passed(a.evidence):
+                    raise LedgerError("completion needs --evidence JSON that records a pass (passed: true, failures: [], or ready: true)")
             outputs = []
             for f in a.output:
                 rel = inside(f, root)
@@ -348,8 +373,18 @@ def main(argv):
                 verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3")
             if s["inputs_fingerprint"] != expected_fingerprint(d, name, s["declared_inputs"]):
                 raise LedgerError(f"{name}'s inputs changed while it was running; start it again")
+            evidence = a.evidence
+            if canonical_research:
+                report = verify_research_outputs(root, outputs)
+                if not evidence:
+                    evidence = root / "research/research-evidence.json"
+                    if inside(evidence, root) != "research/research-evidence.json":
+                        raise LedgerError("research evidence path must stay in research")
+                    if any(o["path"] == "research/research-evidence.json" for o in outputs):
+                        raise LedgerError("generated research evidence is not a research --output artifact")
+                    atomic_write(evidence, report)
             s.update(state="completed", outputs=outputs, finished=now(), invalidated=None,
-                     validation=dict(passed=True, evidence=inside(a.evidence, root), evidence_sha256=sha(a.evidence)))
+                     validation=dict(passed=True, evidence=inside(evidence, root), evidence_sha256=sha(evidence)))
             p.save(dict(event="complete", stage=name, outputs=[o["path"] for o in outputs]))
         elif a.command in ("fail", "block"):
             if not a.reason:

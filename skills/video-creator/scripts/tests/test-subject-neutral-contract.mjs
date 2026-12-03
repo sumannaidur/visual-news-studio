@@ -18,6 +18,12 @@ assert.equal(verifyClaims(doc,()=> 'A stored exact passage. More.')[0].matchingS
 assert.throws(()=>verifyClaims(doc,()=> 'different'),/excerpt absent/);
 assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,url:'https://example.org/'}]}]},()=>source.excerpt),/generic or invalid/);
 assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[]}]},()=>''),/no source/);
+// The exact fragment shape that escaped earlier research verification.
+const fragment={...source,excerpt:'The object’s weight is'};
+assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[fragment]}]},()=>fragment.excerpt),/short contextless excerpt/);
+for(const excerpt of ['A short complete fact.','Density: 1000 kg/m³','ಒತ್ತಡ ಹೆಚ್ಚಾಗುತ್ತದೆ.']){
+ assert.equal(verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,excerpt}]}]},()=>excerpt).length,1);
+}
 const result=assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'globalThis.test=vcSceneAssets.unit()');
 assert.ok(result.output.includes('function unit()'));assert.equal(result.pins.length,2);
 console.log('Subject-neutral contracts passed');

@@ -1,0 +1,57 @@
+"""Canonical research completion uses the existing shared source verifier (Node 22+)."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+SCRIPT=Path(__file__).resolve().parents[1]/"project.py"
+def run(*args):
+    return subprocess.run([sys.executable,"-I",str(SCRIPT),*map(str,args)],capture_output=True,text=True,encoding="utf-8",timeout=90)
+def sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    result=run("init","--root",root,"--topic","Generic test","--production","--subject-neutral")
+    assert result.returncode==0,result.stderr
+    p=Path(json.loads(result.stdout)["created"]["project"])
+    assert run("start",p,"research").returncode==0
+    ledger=p/"research/claims.json"
+    notes=p/"research/sources.md"
+    snap=p/"research/snapshots/source.txt"
+    snap.parent.mkdir(parents=True,exist_ok=True)
+    snap.write_text("The object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
+    notes.write_text("Actual context and limitations reviewed.",encoding="utf-8")
+    source=dict(url="https://example.org/report/one",title="Test",accessed="2026-01-01",excerpt="The object’s weight is",snapshot=dict(kind="text",path="research/snapshots/source.txt",sha256=sha(snap)))
+    doc=dict(schema="video-creator.claims",version=1,claims=[dict(id="c1",text="Weight is measured in newtons.",status="verified",sources=[source])])
+    def save():
+        ledger.write_text(json.dumps(doc,ensure_ascii=False),encoding="utf-8")
+    def complete(*artifacts,extra=()):
+        return run("complete",p,"research",*sum((["--output",str(f)] for f in artifacts),[]),*extra)
+    save()
+    fake=p/"research/fake.json"
+    fake.write_text('{"passed":true}',encoding="utf-8")
+    reject=complete(ledger,notes,snap,extra=("--evidence",fake))
+    assert reject.returncode==1 and "short contextless excerpt" in reject.stderr,reject.stderr
+    assert json.loads((p/"project.json").read_text())["stages"]["research"]["state"]=="running"
+    source["excerpt"]="The object’s weight is measured in newtons."
+    save()
+    reject=complete(ledger,notes)
+    assert reject.returncode==1 and "must pin current file" in reject.stderr,reject.stderr
+    original=source["snapshot"]["sha256"]
+    source["snapshot"]["sha256"]="0"*64
+    save()
+    reject=complete(ledger,notes,snap)
+    assert reject.returncode==1 and "stale hash" in reject.stderr,reject.stderr
+    source["snapshot"]["sha256"]=original
+    save()
+    result=complete(ledger,notes,snap)
+    assert result.returncode==0,result.stderr
+    report=json.loads((p/"research/research-evidence.json").read_text())
+    assert report["passed"] and len(report["claims"])==1 and len(report["pins"])==2
+    assert "traceability only" in report["scope"]
+    state=json.loads((p/"project.json").read_text())["stages"]["research"]
+    assert state["state"]=="completed" and state["validation"]["evidence_sha256"]==sha(p/"research/research-evidence.json")
+    assert run("next",p).returncode==0
+print("Research completion rejects contextless excerpts, unpinned sources and stale snapshots; canonical evidence recorded.")

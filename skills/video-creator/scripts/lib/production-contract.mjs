@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {assembleSources} from './assemble-sources.mjs';
 import {resolveBeats,verifyVisualIntent} from './beat-contract.mjs';
-import {verifyClaims} from './claim-contract.mjs';
+import {loadResearchClaims} from './claim-contract.mjs';
 const pkg=fileURLToPath(new URL('../..',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex'),inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
 const fail=m=>{throw Error('subject-neutral production: '+m)};
@@ -31,14 +31,7 @@ export async function productionInputs({args,timeline,plan,backend}){
  const spec=await json('plan/beats.json'),beats=resolveBeats(spec,timeline,plan.shots);
  const geometry=args['action-checks']?JSON.parse(await readFile(args['action-checks'],'utf8')):null;
  verifyVisualIntent(beats,plan.shots,geometry,Number(args.fps??manifest.config?.effective?.fps??30));
- const ledger=await json('research/claims.json'),snapshots=new Map();
- for(const c of ledger.claims??[])for(const s of c.sources??[]){
-  const key=s.snapshot?.path;if(!key?.startsWith('research/snapshots/'))fail('snapshot path');
-  const v=await pin(key,s.snapshot.sha256);
-  if(!inside(resolve(root,'research/snapshots'),v.path))fail('snapshot path escape');
-  snapshots.set(key,v.bytes.toString('utf8'));
- }
- const claims=verifyClaims(ledger,s=>snapshots.get(s.path)),statuses=new Map(claims.map(c=>[c.id,c.status]));
+ const {claims}=await loadResearchClaims(root,pin),statuses=new Map(claims.map(c=>[c.id,c.status]));
  for(const row of beats.rows)for(const id of row.claims)if(!['verified','uncertain','owner-supplied'].includes(statuses.get(id)))fail('unknown or contradicted beat claim '+id);
  const groups=backend.name==='adaptive-hybrid'?(await json(relative(root,await realpath(args.topic)))).groups.map(g=>({topic:g.topic,shots:g.shots,assets:g.assets})): [{topic:relative(root,await realpath(args.topic)).split(sep).join('/'),shots:plan.shots.map(s=>s.id),assets:args.options?.assets}];
  if(!Array.isArray(spec.assemblies)||spec.assemblies.length!==groups.length)fail('one assembly per native group required');

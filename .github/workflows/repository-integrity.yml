@@ -43,6 +43,7 @@ jobs:
           node tests/test-preview-review.mjs
           node tests/test_source_snapshot.mjs
           node tests/test-subject-neutral-contract.mjs
+          python -I tests/test_research_completion.py
           node tests/test-parametric-construction.mjs
           node tests/test-scene-world.mjs
           node tests/test-scene-actions.mjs

@@ -59,6 +59,7 @@ SUITES = [
     ("test-preview-review.mjs", "node", ["node"], None),
     ("test-speech-choreography.mjs", "node", ["node"], None),
     ("test-subject-neutral-contract.mjs", "node", ["node"], None),
+    ("test_research_completion.py", "node", ["node"], None),
     ("test-scene-actions.mjs", "node", ["node"], None),
     ("test-scene-craft.mjs", "node", ["node"], None),
     ("test-scene-world.mjs", "node", ["node"], None),
