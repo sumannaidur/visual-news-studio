@@ -168,6 +168,25 @@ def render_brand(source, watermark, dest, options, original):
     return new
 
 
+def recorded_audio_credits(report):
+    """Use declared provenance already carried by the pinned canonical QA."""
+    assets=report.get("provenance",{}).get("audio_assets",{})
+    if not isinstance(assets,dict):
+        return []
+    credits=[]
+    for _,entry in sorted(assets.items()):
+        if not isinstance(entry,dict) or "recording" not in entry:
+            continue
+        row=entry["recording"]
+        keys=("title","creator","source_url","license_url","edits")
+        if not isinstance(row,dict) or not all(text(row.get(k),2000) and not any(c in row[k] for c in "\r\n") for k in keys) or not text(entry.get("license"),2000):
+            raise ValueError("incomplete recorded-audio credit in QA provenance")
+        line=f'{row["title"]} — {row["creator"]}; {entry["license"]} ({row["license_url"]}); source: {row["source_url"]}; edits: {row["edits"]}.'
+        if line not in credits:
+            credits.append(line)
+    return credits
+
+
 def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     root = root.resolve()
     if root.is_relative_to(PACKAGE):
@@ -209,6 +228,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     selected = select_platforms(media, p if p and p["enabled"] else None, platforms)
     m = validate_metadata(document(m_path), {"platforms": selected}, urls, media["duration"])
     metadata_sha, profile_sha = digest(m_path), digest(profile) if branding else None
+    audio_credits=recorded_audio_credits(report)
     # Validate subtitle pins before expensive encoding or creating any output.
     subtitles = []
     for i, name in enumerate(report["deliverables"].get("subtitles", [])):
@@ -248,6 +268,8 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if not (dest / "cover-frame.png").is_file():
         raise ValueError("cover frame not extracted")
     (dest / "metadata.json").write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if audio_credits:
+        (dest / "audio-credits.txt").write_text("\n".join(audio_credits)+"\n",encoding="utf-8")
     platform_deliverables = {}
     master_sha = digest(master)
     for platform, row in m["platforms"].items():
@@ -262,6 +284,8 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         if digest(video) != master_sha:
             raise ValueError("platform video differs from checked master: " + platform)
         content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"], "", "Video file: " + video_name, "Cover: cover-frame.png"]
+        if audio_credits:
+            content += ["", "Audio credits (verify applicable license obligations before uploading):", *audio_credits]
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
         platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", "subtitles": [name for _, name in subtitles]}
     for path, name in subtitles:

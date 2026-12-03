@@ -45,8 +45,22 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
     Materials and ambience come from the scene author; never invent an environment."""
     rate, count = clock["audio"]["sample_rate"], clock["audio"]["sample_count"]
     total = count / rate
-    if "ambience" in spec:
+    if "ambience" in spec and rules.get("ambience"):
         raise ValueError("refuse to replace existing authored ambience")
+    legacy = rules.get("use_legacy_defaults", True)
+    if type(legacy) is not bool:
+        raise ValueError("invalid legacy sound default policy")
+    selections = rules.get("event_assets", [])
+    if not isinstance(selections,list) or len(selections)>64:
+        raise ValueError("invalid explicit event assets")
+    selected = {}
+    for item in selections:
+        if not isinstance(item,dict) or not all(isinstance(item.get(k),str) and item[k].strip() for k in ("id","action","material","asset")) or item["id"] in selected:
+            raise ValueError("invalid or duplicate explicit event asset")
+        if "gain_db" in item and not number(item["gain_db"],-80,-20):
+            raise ValueError("invalid explicit event gain")
+        selected[item["id"]]=item
+    used_selections=set()
     def asset(name, kind):
         row = manifest.get(name, {})
         path = (manifest_path.parent / row.get("file", "")).resolve()
@@ -73,16 +87,25 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
         action, material, pos = e.get("action"), e.get("material"), e.get("position")
         if not isinstance(action,str) or not isinstance(material,str):
             raise ValueError("invalid scene event material")
-        name = ASSETS.get((action,material))
+        choice=selected.get(ident)
+        if choice is not None:
+            if choice["action"]!=action or choice["material"]!=material:
+                raise ValueError("explicit event asset does not match action/material: "+ident)
+            name=choice["asset"]
+            used_selections.add(ident)
+        else:
+            name=ASSETS.get((action,material)) if legacy else None
         if not name:
-            omitted.append(dict(id=ident,reason="no supported procedural material",action=action,material=material))
+            omitted.append(dict(id=ident,reason="no authored matching sound asset" if not legacy else "no supported procedural material",action=action,material=material))
             continue
         if not isinstance(pos,list) or len(pos)!=2 or not all(number(x,-1e8,1e8) for x in pos):
             raise ValueError("mapped contact needs generated position")
         dx,dy = pos[0]-origin[0],pos[1]-origin[1]
         file,_ = asset(name,"foley")
-        events.append(dict(id=ident,sample=sample,file=file,action=action,material=material,gain_db=gain,
+        events.append(dict(id=ident,sample=sample,file=file,action=action,material=material,gain_db=choice.get("gain_db",gain) if choice else gain,
                            pan=max(-1,min(1,dx/width)),distance=max(1,min(100,math.hypot(dx,dy)/ref))))
+    if used_selections!=set(selected):
+        raise ValueError("explicit event asset matches no generated contact event")
     shots = {s["id"]:s for s in ev["shots"]}
     beds = rules.get("ambience", [])
     if not isinstance(beds,list) or len(beds)>16:
@@ -91,8 +114,10 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
     for bed in beds:
         shot=shots.get(bed.get("shot"))
         name=bed.get("asset")
-        if not shot or name not in ("room-tone","wind","rain","machine-hum"):
+        if not shot or not isinstance(name,str) or not name:
             raise ValueError("unknown setting bed or shot")
+        if name not in ("room-tone","wind","rain","machine-hum") and (not isinstance(bed.get("why"),str) or not bed["why"].strip()):
+            raise ValueError("selected setting recording needs an authored reason")
         start,end=shot["start"],shot["end"]
         if not number(start,0,total) or not number(end,start,total) or end<=start:
             raise ValueError("invalid setting bed clock")
@@ -104,14 +129,26 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
         if not number(row.get("seconds"),end-start,600):
             raise ValueError("setting bed shorter than shot")
         fade=min(.25,(end-start)/2)
-        ambience.append(dict(file=file,start=start,end=end,gain_db=gain,fade_in=fade,fade_out=fade,positions=[[0,pan,distance]]))
+        positions=bed.get("positions",[[0,pan,distance]])
+        if not isinstance(positions,list) or not 1<=len(positions)<=32:
+            raise ValueError("invalid setting bed position keys")
+        previous=-1
+        for key in positions:
+            if not isinstance(key,list) or len(key)!=3 or not number(key[0],0,end-start) or key[0]<=previous or not number(key[1],-1,1) or not number(key[2],1,100):
+                raise ValueError("invalid setting bed position keys")
+            previous=key[0]
+        if positions[0][0]!=0:
+            raise ValueError("setting bed positions must start at zero")
+        ambience.append(dict(file=file,start=start,end=end,gain_db=gain,fade_in=fade,fade_out=fade,positions=positions))
     events.sort(key=lambda e:(e["sample"],e["id"]))
     source=sha(evidence)
     spec["foley"]=dict(schema="video-creator.foley",version=1,sample_rate=rate,source_sha256=source,events=events)
-    spec["ambience"]=ambience
+    if "ambience" not in spec:
+        spec["ambience"]=ambience
     return spec,dict(schema="video-creator.action-foley",version=1,status="compiled-not-listened",source_sha256=source,
                      video_sha256=ev["media"]["sha256"],policy_sha256=sha(policy),events=events,omitted=omitted,
-                     ambience=ambience,limitations="Authored materials and settings, generated contact positions, synthetic sound; listening required.")
+                     ambience=spec["ambience"],use_legacy_defaults=legacy,explicit_assets=selections,
+                     limitations="Authored asset selection and materials, generated contact positions; recording identity, rights and listening require review.")
 
 
 def compile_mix(video, evidence, timeline, mix_spec, policy):

@@ -46,6 +46,20 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def asset_provenance(entry):
+    """Retain declared recording provenance, not a license or listening attestation."""
+    result = dict(sha256=entry["sha256"], license=entry["license"], kind=entry["kind"])
+    if "recording" in entry:
+        row=entry["recording"]
+        fields=("title","creator","source_url","license_url","rights_basis","original_sha256","edits")
+        if not isinstance(row,dict) or any(not isinstance(row.get(k),str) or not row[k].strip() or len(row[k])>2000 or any(c in row[k] for c in "\r\n") for k in fields):
+            raise ValueError("recording needs complete source, creator, rights and edit provenance")
+        if not all(re.fullmatch(r"https?://[^\s]+",row[k]) for k in ("source_url","license_url")) or not re.fullmatch(r"[a-f0-9]{64}",row["original_sha256"]):
+            raise ValueError("recording needs source/license URLs and original SHA-256")
+        result["recording"]={k:row[k] for k in fields}
+    return result
+
+
 def r128(path):
     text = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"])
     summary = text[text.rfind("Summary:"):]
@@ -344,7 +358,7 @@ def main():
         entry = known.get(sha256(base / rel))
         if not entry or not entry.get("license"):
             raise ValueError(f"Asset without verified provenance/license: {rel}")
-        provenance[rel] = dict(sha256=entry["sha256"], license=entry["license"], kind=entry["kind"])
+        provenance[rel] = asset_provenance(entry)
     for event in foley:
         if provenance[event["file"]]["kind"] != "foley":
             raise ValueError("foley event requires a manifest asset of kind foley")

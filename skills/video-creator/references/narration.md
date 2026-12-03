@@ -2,6 +2,12 @@
 
 The front end, `scripts/narration/narrate.py`, is provider-independent and runs on system Python. Each **provider** synthesizes one segment and returns its own timing. Providers are listed in `scripts/narration/providers/registry.json` with their locales, voices, timing method and status.
 
+## Storytelling performance
+
+For reality stories, direct a natural narrator who sounds like a person revealing a meaningful situation, not reciting a textbook or announcing every label. Before synthesis use the story-role map to choose speech intent for each passage (curiosity, factual discovery, consequence, resolution or actual dialogue), with natural short clauses, intelligible names/units, idiomatic phrasing and meaningful punctuation/pauses. Do not write unsupported emotion tags or assume a provider can execute acting controls it does not expose. Select a compatible available local voice; when choices matter and listening is supported, audition comparable real story lines, not just a generic isolated sentence. Keep role identities consistent; add speakers only when authentic attribution or explicitly illustrative dialogue serves the story. Never fabricate a real person's voice or words.
+
+Review actual speech at sentence starts, meaningful emphasis, pauses, joins, pronunciation, pace and ending. Correct awkward text/segmentation or select another compatible installed voice when appropriate, using the existing measured duration and listening workflow. Do not speed-shift, fake timing, claim expressive control or use background music to hide unnatural speech. In autonomous mode make these decisions without requesting routine approval. Actual TTS quality and listening remain bounded by the local provider and host; report unperformed listening and unresolved defects honestly.
+
 ## Voice selection and auditions
 
 Once the locale is chosen, inspect doctor.py JSON or preferences.py resolve --check for the actual available, timing-capable routes and their installed voice options. Mithi has ten published candidates (five male, five female) in the five packaged locales; the pinned bundle and probe determine which can actually be offered. The registry records the publisher's voice-category metadata, not a promise of accent, personality, emotion or performance. Do not infer gender from names or invent availability/quality. Keep previously exercised and candidate routes distinct. See the [publisher model card](https://huggingface.co/Oomni/mithi-v2-flash#voices).

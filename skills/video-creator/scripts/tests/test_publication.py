@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms
+from publish import build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits
 
 
 class StyleTests(unittest.TestCase):
@@ -30,6 +30,16 @@ class StyleTests(unittest.TestCase):
 
 
 class PlatformTests(unittest.TestCase):
+    def test_recording_credits(self):
+        row={"title":"Synthetic recording metadata fixture","creator":"Fixture creator","source_url":"https://example.org/sound","license_url":"https://example.org/license","edits":"trimmed"}
+        entry={"license":"fixture license","recording":row}
+        report={"provenance":{"audio_assets":{"one.wav":entry,"two.wav":entry}}}
+        self.assertEqual(len(recorded_audio_credits(report)),1)
+        self.assertIn(row["source_url"],recorded_audio_credits(report)[0])
+        self.assertEqual(recorded_audio_credits({}),[])
+        with self.assertRaises(ValueError):
+            recorded_audio_credits({"provenance":{"audio_assets":{"one.wav":{"recording":{}}}}})
+
     def test_defaults_and_format_policy(self):
         portrait = {"width": 1080, "height": 1920}
         landscape = {"width": 1920, "height": 1080}
@@ -72,7 +82,9 @@ class PackageTests(unittest.TestCase):
             m = {"schema":"video-creator.publication-copy","version":1,"locale":"en-IN","platforms":{"youtube":{"title":"Synthetic test","copy":"Test only","pinned_comment":"What did you see?","hashtags":["#Test"],"keywords":["test"]}},"sources":[],"disclosures":"Synthetic fixture","cover":{"time_seconds":.3,"headline":"Test","reason":"Actual fixture frame"}}
             (root/"copy.json").write_text(json.dumps(m),encoding="utf-8")
             subtitle=root/"captions.srt";subtitle.write_text("1\n00:00:00,000 --> 00:00:00,900\nFixture\n",encoding="utf-8")
-            q=json.loads(qa.read_text());q["deliverables"]["subtitles"]=["captions.srt"];qa.write_text(json.dumps(q),encoding="utf-8")
+            q=json.loads(qa.read_text());q["deliverables"]["subtitles"]=["captions.srt"]
+            q["provenance"]={"audio_assets":{"fixture.wav":{"license":"fixture license","recording":{"title":"Synthetic recording metadata fixture","creator":"Fixture creator","source_url":"https://example.org/sound","license_url":"https://example.org/license","edits":"trimmed"}}}}
+            qa.write_text(json.dumps(q),encoding="utf-8")
             stages["review-delivery"]["outputs"]=[{"path":"qa.json","sha256":digest(qa)}]
             stages["review-delivery"]["validation"]["evidence_sha256"]=digest(qa)
             (root/"project.json").write_text(json.dumps({"id":"test","stages":stages}),encoding="utf-8")
@@ -89,6 +101,9 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(probe(source),probe(root/"publication/test/video-branded.mp4"))
             self.assertTrue((root/"publication/test/cover-frame.png").is_file())
             self.assertTrue((root/"publication/test/youtube.txt").is_file())
+            self.assertIn("https://example.org/sound",(root/"publication/test/youtube.txt").read_text(encoding="utf-8"))
+            self.assertIn("Fixture creator",(root/"publication/test/audio-credits.txt").read_text(encoding="utf-8"))
+            self.assertIn("audio-credits.txt",{x["file"] for x in result["files"]})
             self.assertEqual(result["platforms"]["youtube"]["video"], "youtube.mp4")
             self.assertEqual(digest(root/"publication/test/youtube.mp4"),digest(root/"publication/test/video-branded.mp4"))
             self.assertTrue(result["branding_enabled"])

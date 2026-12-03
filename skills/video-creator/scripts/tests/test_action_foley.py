@@ -88,6 +88,37 @@ with tempfile.TemporaryDirectory() as directory:
     assert result["foley"]["events"][0]["pan"]==.5 and result["foley"]["events"][0]["distance"]==2
     assert report["omitted"][0]["id"]=="silent"
     assert result["ambience"][0]["start"]==0 and result["ambience"][0]["end"]==3
+    # Synthetic assets exercise arbitrary explicitly chosen names and exact event
+    # matching; these fixtures are NOT actual natural-sound recordings.
+    manifest["assets"]["selected-impact"]={**manifest["assets"]["wood-impact"]}
+    manifest["assets"]["selected-moving-source"]={**manifest["assets"]["room-tone"]}
+    save(p/"manifest.json",manifest)
+    explicit={"version":1,"scene_events":True,"use_legacy_defaults":False,
+        "event_assets":[{"id":"silent","action":"touch","material":"glass","asset":"selected-impact","gain_db":-24}],
+        "ambience":[{"shot":"w","asset":"selected-moving-source","why":"synthetic moving-source fixture","positions":[[0,-.5,2],[2.9,.5,1]]}]}
+    save(policy,explicit)
+    result,report=m.compile_mix(video,evidence,timeline,spec,policy)
+    assert [(x["id"],x["sample"],x["file"],x["gain_db"]) for x in result["foley"]["events"]]==[("silent",30000,"impact.wav",-24)]
+    assert [x["id"] for x in report["omitted"]]==["one"]
+    assert result["ambience"][0]["positions"]==explicit["ambience"][0]["positions"]
+    assert report["use_legacy_defaults"] is False
+    for override,message in [({"material":"wood"},"does not match action/material"),({"id":"unknown"},"matches no generated"),({"asset":"missing"},"mismatched licensed"),({"asset":"room-tone"},"mismatched licensed")]:
+        save(policy,explicit|{"event_assets":[explicit["event_assets"][0]|override]})
+        reject(message)
+    save(policy,explicit|{"event_assets":explicit["event_assets"]*2})
+    reject("duplicate explicit")
+    save(policy,explicit|{"ambience":[explicit["ambience"][0]|{"why":""}]})
+    reject("authored reason")
+    save(policy,explicit|{"ambience":[explicit["ambience"][0]|{"positions":[[1,0,1]]}]})
+    reject("start at zero")
+    authored=[{"file":"room.wav","start":0,"end":3,"gain_db":-30}]
+    save(spec,base|{"ambience":authored})
+    save(policy,explicit)
+    reject("replace existing authored ambience")
+    save(policy,explicit|{"ambience":[]})
+    result,report=m.compile_mix(video,evidence,timeline,spec,policy)
+    assert result["ambience"]==authored
+    save(spec,base)
     save(evidence,ev)
     save(policy,rules)
     (p/"step.wav").write_bytes(b"tampered")
@@ -102,6 +133,15 @@ mix_source = source.with_name("mix_audio.py")
 mix_loader = importlib.util.spec_from_file_location("mix_audio", mix_source)
 mix_module = importlib.util.module_from_spec(mix_loader)
 mix_loader.loader.exec_module(mix_module)
+# Recording provenance metadata is retained, with malformed declarations refused.
+fixture_recording={"title":"synthetic metadata fixture","creator":"test","source_url":"https://example.org/fixture","license_url":"https://example.org/license","rights_basis":"synthetic test only","original_sha256":"a"*64,"edits":"none"}
+fixture_entry={"sha256":"b"*64,"license":"synthetic test","kind":"foley","recording":fixture_recording}
+assert mix_module.asset_provenance(fixture_entry)["recording"]==fixture_recording
+for bad in [{"creator":""},{"source_url":"not-a-url"},{"original_sha256":"bad"},{"edits":"one\ntwo"}]:
+    try:mix_module.asset_provenance(fixture_entry|{"recording":fixture_recording|bad})
+    except ValueError:pass
+    else:raise AssertionError("bad recording provenance accepted")
+print("Explicit matching asset selection, sustained-source positions, preserved ambience and recording provenance passed.")
 impulse = r"aevalsrc=if(eq(n\,1000)\,0.5\,if(eq(n\,4799)\,0.4\,0)):s=48000:d=0.1"
 for mode in [False, None] + ([True] if mix_module.native_limiter_latency() else []):
     graph = mix_module.limiter_filter(-1.5, native_latency=mode)
