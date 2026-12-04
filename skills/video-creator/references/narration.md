@@ -122,12 +122,12 @@ Mithi runs on CPU inside WSL2 because Windows Application Control blocks a nativ
 - Text must fit in one model piece (at most 400 phonemes); longer text is rejected rather than split.
 - The provider writes `<id>.raw-duration.json` with the model revision and file hashes, voice, seed, runtime versions, phonemes, token IDs, durations, the model's own word split, load and synthesis seconds, peak RSS, peak sample and full-scale sample count.
 - With the pinned seed, synthesis is deterministic: a repeated run gave identical audio and durations. Re-running identical text is not an independent attempt to improve prosody.
-- RC.21: Mithi word mapping compares words case-insensitively (Unicode NFC, `casefold`), so an all-caps acronym in the script ("NASA") maps to the model's lowercased token while the caption keeps the script spelling and measured sample offsets are unchanged. A genuinely different word is still rejected. Kokoro maps by phoneme prefixes and was not affected.
+- Current Mithi word mapping compares words case-insensitively (Unicode NFC, `casefold`), so an all-caps acronym in the script ("NASA") maps to the model's lowercased token while the caption keeps the script spelling and measured sample offsets are unchanged. A genuinely different word is still rejected. Kokoro maps by phoneme prefixes and was not affected.
 - Newly synthesized Mithi segments receive a raised-cosine ramp of at most 5 ms at each edge before PCM conversion; sample count, interior waveform and native timing stay unchanged. Raw-duration evidence records the conditioning revision and edge values. The Mithi cache key includes the revision, so earlier unconditioned segments are preserved but not reused by a new narration run. The combined WAV remains byte-exact to the resulting segment WAVs. This addresses abrupt silence boundaries only, not interior glitches, missing speech or natural delivery.
 - **Word timing policy:**
   - A word spans its first to last phoneme token.
   - Space, punctuation, breath and BOS/EOS tokens are never word time; they become `pause` records.
-  - A text word must equal one or more consecutive model words, compared on letters, marks and digits only. A hyphenated word may span several model words.
+  - A text word must equal one or more consecutive model words, compared on Unicode NFC case-folded letters, marks and digits only; supported apostrophe reconciliation preserves the original text. A hyphenated word may span several model words.
   - Any mismatch is rejected (codes such as `word-mismatch`, `non-contiguous-word`, `orphan-phoneme`, `duration-sample-mismatch`), and the reason goes to `<id>.mapping.json`. The words then stay `null`, so the narration stage refuses the segment. Nothing is estimated.
 
 ## Adding a locale or provider

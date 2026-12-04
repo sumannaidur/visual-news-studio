@@ -49,3 +49,24 @@ console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styl
  assert.throws(()=>sandbox.vcTexture.within('ok','<g><circle r="1"/></g>',''),/one circle/);
  console.log('shared contour containment helper: clipped markup and input validation checked');
 }
+
+ // P04: exercise real chart helpers without a browser.
+ {
+   const g = {techShotArt:{f:n=>n.toFixed(1)}}; g.globalThis=g;
+   const vm = await import('node:vm');
+   vm.runInNewContext(await readFile(join(here,'../styles/data-storytelling/kit.js'),'utf8'),g,{timeout:2000});
+   const A=g.dataKit.art, box={x:0,y:0,w:100,h:100};
+   const zero=[{label:'zero',value:0}];
+   assert.doesNotMatch(A.barChart({...box,data:zero}),/NaN|Infinity|undefined/);
+   assert.doesNotMatch(A.circles({x:0,y:100,rMax:30,data:zero}),/NaN|Infinity/);
+   assert.doesNotMatch(A.lineChart({...box,points:[[0,0],[1,0]]}),/NaN|Infinity/);
+   for(const opts of [{points:[[1,2],[1,3]]},{points:[[0,1],[1,2]],xDomain:[1,0]},{points:[[0,1],[1,2]],xDomain:[0,.5]},{points:[[0,1],[1,2]],yDomain:[2,2]}])
+     assert.throws(()=>A.lineChart({...box,...opts}),/domain/);
+   const bars=A.hbars({x:0,y:0,w:100,rowH:20,data:zero});
+   for(const step of [0,-1,NaN,Infinity,.001]) assert.throws(()=>bars.axis(100,step),/step|axis/);
+   assert.doesNotMatch(bars.axis(100,25),/NaN|Infinity/);
+   let keys;
+   g.dataKit.motion({motion:{key:(t,v,e)=>[t,v,e],stroke:(id,k)=>{keys=k;}}}).change('bar',2,1,.3,1);
+   assert.equal(JSON.stringify(keys),JSON.stringify([[2,[1],null],[3,[.3],'out']]));
+   console.log('P04 chart domain, bounded axis and descending motion checks passed');
+ }

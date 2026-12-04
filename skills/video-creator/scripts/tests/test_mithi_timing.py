@@ -154,6 +154,25 @@ except MappingError as error:
     got = error.code
 check("a different word is still rejected after case-folding", got == "word-mismatch", got=got)
 
+# P04: an untimed phrase is valid candidate evidence; combining must not invent timestamps or crash.
+P0 = work / "untimed-combine"
+P0.mkdir()
+fixture = SOURCE / "scripts/tests/fixtures/narration"
+shutil.copy(fixture / "synthetic-hi.wav", P0 / "a.wav")
+candidate = json.loads((fixture / "synthetic-hi.timeline.json").read_text(encoding="utf-8"))
+candidate["audio"]["path"] = "a.wav"
+candidate["validation"] = "unreviewed"
+phrase = next(r for r in candidate["records"] if r["kind"] == "phrase")
+phrase.update(start=None, end=None, source=None)
+phrase.pop("confidence", None)
+write(P0, "a.json", candidate)
+done = py(S / "narration/combine_segments.py", "--project", P0, "--id", "untimed",
+          "--out-wav", "combined.wav", "--out-timeline", "combined.json", "a=a.json", "b=a.json")
+summary = json.loads(done.stdout) if done.returncode == 0 else {}
+check("combiner preserves untimed phrase endpoints and completes CLI summary",
+      done.returncode == 0 and sum(row[1:] == [None, None] for row in summary.get("phrases", [])) == 2
+      and summary.get("validation") == "unreviewed", err=done.stderr[-300:])
+
 # 4. Integration with the real Mithi audio: combiner, ledger, repeated-word cue resolution, Telugu captions.
 if a.sample:
     sample = Path(a.sample)

@@ -154,10 +154,12 @@ def verify(timeline, segments):
         silent &= not any(frames[lo + len(s["frames"]):gap_end])
         mine = [r for r in timeline["records"] if r["segment"] == m["id"]]
         source = s["item"]["records"]
-        mapped &= len(mine) == len(source) and sorted(
+        def timing_key(row):
+            return (row[0], row[1], -1 if row[2] is None else row[2], -1 if row[3] is None else row[3])
+        mapped &= len(mine) == len(source) and sorted((
             (r["kind"], r["label"], None if r["start"] is None else r["start"] - m["offset_samples"],
-             None if r["end"] is None else r["end"] - m["offset_samples"]) for r in mine) == sorted(
-            (r["kind"], r["label"], r["start"], r["end"]) for r in source)
+             None if r["end"] is None else r["end"] - m["offset_samples"]) for r in mine), key=timing_key) == sorted((
+            (r["kind"], r["label"], r["start"], r["end"]) for r in source), key=timing_key)
         timed = [r for r in mine if r["start"] is not None]
         ordered &= all(m["offset_samples"] <= r["start"] < r["end"] <= m["offset_samples"] + m["sample_count"] for r in timed)
     checks.update(segment_audio_byte_exact=exact, gaps_silent=silent, records_offset_exactly=mapped,
@@ -185,10 +187,12 @@ def main():
     segments = [load_segment(spec) for spec in args.segments]
     gaps = gaps_for(args, len(segments), segments[0]["rate"])
     t = combine(segments, gaps, args.out_wav, args.out_timeline, args.id)
+    def seconds(sample):
+        return None if sample is None else round(sample / t["audio"]["sample_rate"], 3)
     print(json.dumps(dict(audio=t["audio"], run_id=t["run_id"], validation=t["validation"], checks=t["checks"],
                           segments=[{k: m[k] for k in ("id", "run_id", "offset_samples", "sample_count", "gap_after_samples")}
                                     for m in t["segments"]],
-                          phrases=[[r["segment"], round(r["start"] / t["audio"]["sample_rate"], 3), round(r["end"] / t["audio"]["sample_rate"], 3)]
+                          phrases=[[r["segment"], seconds(r["start"]), seconds(r["end"])]
                                    for r in t["records"] if r["kind"] == "phrase"]), indent=1))
 
 

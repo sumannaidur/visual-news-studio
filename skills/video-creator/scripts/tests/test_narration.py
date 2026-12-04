@@ -104,11 +104,10 @@ missing = audio_missing(segments) if outputs.is_dir() else [str(outputs)]
 if missing:
     skip("combine regression: identical WAV, run id and records", "fixtures unavailable: " + ", ".join(missing[:3]) + (f" (+{len(missing) - 3})" if len(missing) > 3 else ""))
 else:
-    tmp = repo / ".vc-test-tmp"
-    shutil.rmtree(tmp, ignore_errors=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".vc-test-", dir=repo))
     try:
         segs = [f"{s}=experiments/E04/native-timing/outputs/sample-{s}-candidate.timeline.json" for s in "DEFGHIJK"]
-        r = run("combine", "--project", str(repo), "--id", "flights-DK", "--gap-ms", "200", "--out-wav", ".vc-test-tmp/n.wav", "--out-timeline", ".vc-test-tmp/n.timeline.json", *segs)
+        r = run("combine", "--project", str(repo), "--id", "flights-DK", "--gap-ms", "200", "--out-wav", (tmp / "n.wav").relative_to(repo).as_posix(), "--out-timeline", (tmp / "n.timeline.json").relative_to(repo).as_posix(), *segs)
         old = json.loads((repo / "experiments/E10/p013-flights/narration-DK.timeline.json").read_text(encoding="utf-8"))
         new = json.loads((tmp / "n.timeline.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
         same_wav = r.returncode == 0 and hashlib.sha256((tmp / "n.wav").read_bytes()).hexdigest() == old["audio"]["sha256"]

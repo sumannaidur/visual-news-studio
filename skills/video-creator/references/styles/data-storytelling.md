@@ -53,6 +53,7 @@ For transitions preserve each mark's identity, numerical meaning and baseline. U
   - Bars can stack into a total column by rescaling their `--draw` channel and translating them.
   - Data marks use `inOut` or `outQuart`, **never `overshoot` or `settle`**, which would show false values. Labels and notes may use them. Flag data objects with `dataMark: true`, and preflight's `data-marks` check then refuses those curves.
 - **Emphasis:** dim what the narration is not about rather than enlarging what it is about, and put the note next to the mark.
+- For actual increases or decreases use full-domain `art.hbars` rows with `motion.change(id, at, fromFraction, toFraction, duration)`; establish the initial fraction and keep the row visible before the event. Fractions are value / shared domain max. `motion.build` reveals from zero and must not substitute for a change from an existing value. Chart artwork helpers return SVG strings; `hbars` returns row descriptors and axis function. Match labels to the actual state.
 - **Editorial ranked rows (P023.4):** `art.hbars({x, y, w, rowH, data})` returns one symbol per row, so rows can be transformed with identity kept, plus `axis(max, step, {unit})`.
   - Label directly at the bar end (label style `direct`), never with a legend.
   - Headline plus `deck` subtitle; notes as `callout` cards placed where they cover no data.

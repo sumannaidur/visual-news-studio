@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P04 repairs null-timing combination summaries, bounds data-chart domains and axis generation, adds a measured fractional change helper for ranked bars, clarifies native return types and Mithi mapping, and isolates the historical narration test scratch directory. These are technical corrections, not artistic qualification.
+
 P03 requires existing shot directions for newly initialized subject-neutral projects and carries them through render evidence and independent review packets. Prototype inspection compares actual composed scene and decisive states against those directions. This is a structural handoff, not automated artistic acceptance. Existing project pins remain compatible.
 
 P02 consolidates master creative policy and repeated version-specific instructions into stage-owned reading routes; clarifies Cinematic World versus legacy 3D Explainer, autonomous research recovery, and pinned independent versus legacy review. Documentation only; executable contracts and existing projects remain unchanged.

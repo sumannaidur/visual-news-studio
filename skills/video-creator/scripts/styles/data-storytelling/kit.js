@@ -14,7 +14,9 @@
   const grow = ([a, b]) => `clamp(0, calc((var(--draw, 1) - ${a.toFixed(4)}) / ${(b - a).toFixed(4)}), 1)`;
   // Round tick step (1, 2, 2.5, 5 × 10^n) for a domain [0, max].
   const niceStep = (max, target = 4) => {
+    if (num(max, 'max') <= 0 || num(target, 'target') <= 0) fail('tick max and target must be positive');
     const raw = max / target, p = 10 ** Math.floor(Math.log10(raw));
+    if (!Number.isFinite(raw) || !Number.isFinite(p) || p <= 0) fail('tick range is not representable');
     return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
   };
   // Vertical bar chart in a w×h box at (x, y). data: [{label, value, highlight?}], domain [0, max] (max defaults to a nice
@@ -23,12 +25,13 @@
     if (!Array.isArray(data) || !data.length) fail('barChart needs data');
     data.forEach((d, i) => { if (num(d.value, `value ${i}`) < 0) fail('barChart values must be ≥ 0 (bars start at a zero baseline)'); });
     const top = Math.max(...data.map(d => d.value));
-    const step = niceStep(max ?? top);
-    const dmax = max ?? Math.ceil(top / step) * step;
+    const step = niceStep(max ?? (top || 1));
+    const dmax = max ?? (top === 0 ? 1 : Math.ceil(top / step) * step);
     if (num(dmax, 'max') < top) fail(`barChart domain max ${dmax} is below the largest value ${top}`);
     const sy = v => y + h - v / dmax * h, bw = w / data.length * (1 - gap);
     let s = '';
-    for (let v = 0; v <= dmax + 1e-9; v += step) {
+    for (let i = 0; i <= Math.floor(dmax / step + 1e-9); i++) {
+      const v = i * step;
       s += `<path d="M${f(x)} ${f(sy(v))}H${f(x + w)}" stroke="${v === 0 ? INK : GRID}" stroke-width="${v === 0 ? 3 : 2}"/>` +
         `<text x="${f(x - 14)}" y="${f(sy(v) + font * .34)}" text-anchor="end" font-size="${font * .8}" fill="#6b7078">${+v.toFixed(6)}</text>`;
     }
@@ -43,10 +46,14 @@
   };
   // Line chart: points [[xValue, yValue], ...] scaled into the box; the line draws on with --draw (pathLength = 1).
   const lineChart = ({x, y, w, h, points, xDomain, yDomain = [0, null], color = BLUE, width = 8}) => {
+    if (!Array.isArray(points) || points.length < 2 || points.some(p => !Array.isArray(p) || p.length !== 2)) fail('lineChart needs at least two [x,y] points');
     points.forEach(([a, b], i) => { num(a, `x ${i}`); num(b, `y ${i}`); });
     const [x0, x1] = xDomain ?? [Math.min(...points.map(p => p[0])), Math.max(...points.map(p => p[0]))];
-    const y0 = yDomain[0], y1 = yDomain[1] ?? Math.max(...points.map(p => p[1]));
-    if (points.some(([, b]) => b < y0 || b > y1)) fail('lineChart y domain must contain every value');
+    const y0 = yDomain[0], autoY = Math.max(...points.map(p => p[1]));
+    const y1 = yDomain[1] ?? (autoY === y0 ? y0 + 1 : autoY);
+    if (!(num(x1, 'x max') > num(x0, 'x min')) || !(num(y1, 'y max') > num(y0, 'y min'))) fail('lineChart domains must have positive span');
+    if (!Number.isFinite(x1-x0) || !Number.isFinite(y1-y0)) fail('lineChart domain span must be finite');
+    if (points.some(([a,b]) => a < x0 || a > x1 || b < y0 || b > y1)) fail('lineChart domains must contain every value');
     const P = ([a, b]) => [x + (a - x0) / (x1 - x0) * w, y + h - (b - y0) / (y1 - y0) * h];
     return `<path d="M${points.map(p => P(p).map(f).join(' ')).join('L')}" pathLength="1" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--draw, 1))"/>`;
   };
@@ -56,7 +63,7 @@
     const vmax = Math.max(...data.map(d => d.value));
     let cx = x, s = '';
     data.forEach((d, i) => {
-      const r = rMax * Math.sqrt(d.value / vmax);
+      const r = vmax === 0 ? 0 : rMax * Math.sqrt(d.value / vmax);
       s += `<circle cx="${f(cx + r)}" cy="${f(y - r)}" r="${f(r)}" fill="${d.color ?? MUTED}" style="transform-box:fill-box;transform-origin:50% 100%;transform:scale(${grow(win(i, data.length, .6))})"/>` +
         `<text x="${f(cx + r)}" y="${f(y + font * 1.3)}" text-anchor="middle" font-size="${font}" font-weight="600" fill="${INK}">${esc(d.label)}</text>`;
       cx += 2 * r + gap;
@@ -148,6 +155,11 @@
       when,
       // Animate a chart (bars, line, circles, units, timeline) or a counter from 0 to its true values over `dur`.
       build: (id, at, dur = 1) => { const t = when(at, id); show(id, t, [0, 0, 0, 1, 0], .15); stroke(id, [key(t, [0]), key(t + dur, [1], 'out')]); return t; },
+      // Change a full-domain hbars row between measured fractions, retaining its initial value.
+      change: (id, at, from, to, dur = 1) => {
+        if ([from,to].some(v => num(v, 'fraction') < 0 || v > 1) || num(dur, 'duration') <= 0) fail('change needs fractions in [0,1] and positive duration');
+        const t = when(at, id); stroke(id, [key(t, [from]), key(t + dur, [to], 'out')]); return t;
+      },
       count: (id, at, dur = 1.2) => { const t = when(at, id); show(id, t, [0, .01, 0, 1, 0], .2); stroke(id, [key(t, [0]), key(t + dur, [1], 'out')]); return t; },
       label: (id, at, off) => { const t = when(at, id); off === undefined ? show(id, t, [0, .01, 0, 1, 0], .3) : showHide(id, t, [0, .01, 0, 1, 0], when(off), .25); return t; },
       planCamera: (shotId, views) => {
@@ -169,8 +181,10 @@
     data.forEach((d, i) => { if (num(d.value, `value ${i}`) < 0) fail('hbars values must be ≥ 0'); });
     const rows = data.map((d, i) => { const cy = y + (i + .5) * rowH, h = rowH * thick;
       return {id: `${prefix}${i}`, y: cy, markup: `<rect x="${f(x)}" y="${f(cy - h / 2)}" width="${f(w)}" height="${f(h)}" rx="${f(h * .12)}" fill="${d.highlight ? colors.highlight : colors.base}" style="transform-box:fill-box;transform-origin:0% 50%;transform:scaleX(var(--draw, 1))"/>`}; });
-    const axis = (max, step, {font = 22, unit = ''} = {}) => { if (num(max, 'max') <= 0) fail('axis max must be > 0'); let s = '';
-      for (let v = 0; v <= max + 1e-9; v += step) { const X = x + v / max * w; s += `<path d="M${f(X)} ${f(y - 10)}V${f(y + rowH * data.length)}" stroke="${v === 0 ? INK : GRID}" stroke-width="${v === 0 ? 3 : 2}"/>` +
+    const axis = (max, step, {font = 22, unit = ''} = {}) => {
+      if (num(max, 'max') <= 0 || num(step, 'step') <= 0 || max / step > 200) fail('axis needs positive max and step, at most 200 intervals');
+      let s = '';
+      for (let i = 0; i <= Math.floor(max / step + 1e-9); i++) { const v = i * step; const X = x + v / max * w; s += `<path d="M${f(X)} ${f(y - 10)}V${f(y + rowH * data.length)}" stroke="${v === 0 ? INK : GRID}" stroke-width="${v === 0 ? 3 : 2}"/>` +
         `<text x="${f(X)}" y="${f(y - 22)}" text-anchor="middle" font-size="${font}" fill="#6b7078" style="letter-spacing:.06em">${esc(String(+v.toFixed(6)))}</text>`; }
       return s + (unit ? `<text x="${f(x + w)}" y="${f(y - 22 - font * 1.4)}" text-anchor="end" font-size="${font}" fill="#6b7078" style="letter-spacing:.08em;text-transform:uppercase">${esc(unit)}</text>` : ''); };
     return {rows, axis, x0: x, w, end: (i, v, max) => x + v / max * w};
