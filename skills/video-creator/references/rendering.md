@@ -129,7 +129,7 @@ presentation: {
   - Through the project preference `presentation=full-bleed` ([preferences](preferences.md)). `render.mjs` and `preflight.mjs` read the project's resolved configuration and bind the mode into the checkpoint and preflight configuration. A topic without its own spec then gets full-bleed with default captions and no hook.
   - Or by the topic's own `presentation`. A topic spec that names a different mode from the preference fails with `presentation-mismatch`.
   - A style that does not list the mode in `registry.json` fails with `presentation-unsupported`.
-- **Status:** all nine styles have their own full-bleed typography and caption treatment.
+- **Status:** all ten styles have their own full-bleed typography and caption treatment.
   - Paper Explainer and Tech Explainer: P018.2.
   - The other seven: P018.6, validated on their existing fixtures. Each style reference lists its composition rules.
 

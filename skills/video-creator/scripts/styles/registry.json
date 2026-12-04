@@ -1,5 +1,5 @@
 {
-  "_note": "Nine native backends plus Adaptive Hybrid dispatch. Availability is a runtime probe, not production qualification. The subject-neutral contract excludes 3D; use the pinned legacy route only for reconstruction or explicit diagnostics.",
+  "_note": "Ten native backends (Cinematic World added in RC.21) plus Adaptive Hybrid dispatch. Availability is a runtime probe, not production qualification. The subject-neutral contract excludes 3D; use the pinned legacy route only for reconstruction or explicit diagnostics.",
   "paper-explainer": {
     "name": "Paper Explainer",
     "presentations": [
@@ -52,6 +52,13 @@
     "validation": "Historical diagnostic fixture evidence (P017.8); subject-neutral beat admission unsupported. No production qualification.",
     "presentations": [
       "framed",
+      "full-bleed"
+    ]
+  },
+  "cinematic-world": {
+    "name": "Cinematic World",
+    "validation": "RC.21 development: kit, camera, mechanism and review-packet regression tests plus world-proof acceptance frames; no full narrated production or human review yet. CPU rendering (SwiftShader), no GPU or Blender.",
+    "presentations": [
       "full-bleed"
     ]
   },

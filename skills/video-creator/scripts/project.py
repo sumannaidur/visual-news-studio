@@ -217,12 +217,18 @@ def cmd_init(a):
     if getattr(a,"subject_neutral",False):
         data["scene_contract"] = "subject-neutral-v1"
         data["style_review_policy"] = "audience-v1"
-        # RC.20: new subject-neutral productions bind review notes to measured preview pixels.
-        # Revisions of older projects pass --review-grounding none to keep their pinned policy.
-        if getattr(a, "review_grounding", "frame-audit-v1") != "none":
+        # RC.21: new subject-neutral productions use the independent review policy (no producer-authored verdicts; a
+        # verified review packet gates the full-scale candidate render). Revisions keep their parent's pinned policy:
+        # --review-policy frame-audit-v1 (RC.20) or --review-grounding none (RC.19).
+        policy = getattr(a, "review_policy", None) or ("frame-audit-v1" if getattr(a, "review_grounding", None) == "frame-audit-v1" else None)
+        if getattr(a, "review_grounding", None) == "none" and policy is None:
+            pass
+        elif (policy or "independent-v1") == "independent-v1":
+            data["review_policy"] = "independent-v1"
+        else:
             data["review_grounding"] = "frame-audit-v1"
-    elif getattr(a, "review_grounding", None) not in (None, "none"):
-        raise LedgerError("--review-grounding frame-audit-v1 requires --subject-neutral (it reads the decoded storyboard)")
+    elif getattr(a, "review_grounding", None) not in (None, "none") or getattr(a, "review_policy", None):
+        raise LedgerError("--review-grounding/--review-policy require --subject-neutral (they read the decoded preview)")
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 
@@ -275,6 +281,32 @@ def verify_research_outputs(root, outputs):
         return report
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError) as e:
         raise LedgerError("cannot verify research sources: " + str(e)) from e
+
+
+def verify_packet_outputs(root, outputs, render_path=None):
+    """independent-v1: a full-scale render gated by a verified review packet, with the packet, preview evidence, preview
+    video and final video pinned. The result is a review CANDIDATE; artistic acceptance is recorded separately."""
+    pins = {o["path"]: o["sha256"] for o in outputs}
+    for path in ([render_path] if render_path else [p for p in pins if p.endswith("-evidence.json")]):
+        if path not in pins:
+            continue
+        try:
+            ev = json.loads((root / path).read_text(encoding="utf-8"))
+            rp = ev.get("reviewPacket") or {}
+            if (ev.get("settings", {}).get("scale") != 1 or "window" in ev or "batch" in ev or ev.get("failures") != []
+                    or rp.get("status") != "candidate-packet" or rp.get("artisticReview") != "candidate" or not rp.get("binding")
+                    or rp.get("binding") != ev.get("preflight", {}).get("binding")):
+                continue
+            name = ev["name"]
+            if Path(name).name != name or not name.endswith(".mp4"):
+                continue
+            required = [(rp["packetPath"], rp["packetSha256"]), (rp["evidencePath"], rp["evidenceSha256"]), (rp["videoPath"], rp["videoSha256"]),
+                        ((Path(path).parent / name).as_posix(), ev["media"]["sha256"])]
+            if all(isinstance(h, str) and len(h) == 64 and pins.get(p) == h for p, h in required):
+                return
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+    raise LedgerError("independent-v1 visual completion requires a full-scale render gated by a verified review packet, with the packet, preview evidence, preview video and final video pinned")
 
 
 def verify_production_outputs(root, outputs, render_path=None, require_motion=False, require_speech=False, require_frame_audit=False):
@@ -334,6 +366,8 @@ def main(argv):
     ap.add_argument("--reject", action="store_true")
     ap.add_argument("--production", action="store_true", help="init a production with mandatory preview review")
     ap.add_argument("--subject-neutral", action="store_true", help="candidate measured beat and cast policy")
+    ap.add_argument("--review-policy", choices=("independent-v1", "frame-audit-v1"), default=None,
+                    help="review policy for subject-neutral productions (default independent-v1: review packet + outside reviewer; frame-audit-v1 keeps RC.20)")
     ap.add_argument("--review-grounding", choices=("frame-audit-v1", "none"), default=None,
                     help="preview review grounding for subject-neutral productions (default frame-audit-v1; none keeps the RC.19 policy for revisions of older projects)")
     a = ap.parse_args(argv)
@@ -341,7 +375,7 @@ def main(argv):
         if not a.root:
             raise LedgerError("--root is required")
         return dict(created=cmd_init(a))
-    if a.production or a.subject_neutral or a.review_grounding:
+    if a.production or a.subject_neutral or a.review_grounding or a.review_policy:
         raise LedgerError("production flags are only valid with init")
     if not a.args:
         raise LedgerError("project folder required")
@@ -383,7 +417,10 @@ def main(argv):
                     raise LedgerError(f"output artifact missing: {rel}")
                 outputs.append(dict(path=rel, sha256=sha(root / rel), bytes=(root / rel).stat().st_size))
             if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
-                verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3", require_frame_audit=d.get("review_grounding") == "frame-audit-v1")
+                if d.get("review_policy") == "independent-v1":
+                    verify_packet_outputs(root, outputs)
+                else:
+                    verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3", require_frame_audit=d.get("review_grounding") == "frame-audit-v1")
             if s["inputs_fingerprint"] != expected_fingerprint(d, name, s["declared_inputs"]):
                 raise LedgerError(f"{name}'s inputs changed while it was running; start it again")
             evidence = a.evidence

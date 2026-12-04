@@ -1,0 +1,36 @@
+// RC.21 independent review records: the producing session cannot approve its own film, an accept must be consistent
+// with the ratings and defects, comprehension is graded against the packet's answer key, and status follows the packet.
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA} from '../lib/review-packet.mjs';
+
+const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
+let passed = 0; const ok = async (name, fn) => { await fn(); passed++; console.log('PASS ' + name); };
+try {
+  await mkdir(join(root, 'visual/review-packet'), {recursive: true});
+  await writeFile(join(root, 'visual/review-packet/answer-key.json'), JSON.stringify({key: ['b', 'a']}));
+  const packet = JSON.stringify({schema: PACKET_SCHEMA, version: 1, policy: INDEPENDENT, producerVerdict: null, status: 'awaiting-independent-review',
+    preview: {videoSha256: 'v'.repeat(64)}, files: [{path: 'answer-key.json', role: 'answer-key', sha256: 'x'}]});
+  await writeFile(join(root, 'visual/review-packet/packet.json'), packet);
+  const base = (over = {}) => ({schema: REVIEW_SCHEMA, version: 1, packet: {sha256: sha(packet)}, reviewer: {kind: 'independent-session', name: 'fresh session', context: 'watched the packet clips and frames without the production chat'},
+    criteria: Object.fromEntries(CRITERIA.map(c => [c, {rating: 4, notes: 'seen in clips'}])), defects: [], verdict: 'accept', comprehension: {answers: ['b', 'c']}, ...over});
+  const record = async r => { await writeFile(join(root, 'review.json'), JSON.stringify(r)); return recordReview({project: root, packetFile: 'visual/review-packet/packet.json', reviewFile: 'review.json'}); };
+  await ok('no review yet means candidate, not accepted', async () => assert.equal((await artisticStatus(root)).status, 'candidate'));
+  await ok('the producing session cannot review its own film', async () => assert.rejects(record(base({reviewer: {kind: 'producer', name: 'me', context: 'I made this film myself'}})), /cannot review its own film/));
+  await ok('a review for another packet is refused', async () => assert.rejects(record(base({packet: {sha256: '0'.repeat(64)}})), /not for this packet/));
+  await ok('accept with a blocker defect is refused', async () => assert.rejects(record(base({defects: [{severity: 'blocker', where: 'shot pass 30 s', description: 'frame is black'}]})), /inconsistent/));
+  await ok('accept with a criterion below 3 is refused', async () => { const r = base(); r.criteria.lighting.rating = 2; await assert.rejects(record(r), /inconsistent/); });
+  await ok('every criterion needs a rating and notes', async () => { const r = base(); delete r.criteria.animation; await assert.rejects(record(r), /animation/); });
+  await ok('revise is recorded with defects and graded comprehension', async () => {
+    const rec = await record(base({verdict: 'revise', defects: [{severity: 'major', where: 'pass', description: 'dark'}]}));
+    assert.equal(rec.status, 'revise'); assert.deepEqual(rec.comprehension, {correct: 1, total: 2}); assert.match(rec.limitations, /cannot verify/);
+  });
+  await ok('a consistent accept becomes accepted for this packet only', async () => {
+    await record(base()); assert.equal((await artisticStatus(root, sha(packet))).status, 'accepted');
+    assert.equal((await artisticStatus(root, 'f'.repeat(64))).status, 'candidate');
+  });
+} finally { await rm(root, {recursive: true, force: true}); }
+console.log(`${passed} passed, 0 failed, 0 skipped`);

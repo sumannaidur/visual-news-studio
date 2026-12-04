@@ -26,7 +26,8 @@ export const STYLES={
  'whiteboard':{files:[...SHOT_CORE,'whiteboard/kit.js'],topic:'whiteboardTopic',engine:'tech-explainer/engine.js'},
  'kinetic-typography':{files:[...SHOT_CORE,'kinetic-typography/kit.js'],topic:'kineticTopic',engine:'tech-explainer/engine.js'},
  'x-ray-explainer':{files:[...SHOT_CORE,'x-ray-explainer/kit.js'],topic:'xrayTopic',engine:'tech-explainer/engine.js'},
- '3d-explainer':{files:[...SHOT_CORE,'3d-explainer/kit.js'],topic:'threeDTopic',engine:'tech-explainer/engine.js'}
+ '3d-explainer':{files:[...SHOT_CORE,'3d-explainer/kit.js'],topic:'threeDTopic',engine:'tech-explainer/engine.js'},
+ 'cinematic-world':{files:[...SHOT_CORE,'cinematic-world/kit.js'],topic:'worldTopic',engine:'tech-explainer/engine.js'}
 };
 
 // A permissive DOM stub: kits only define functions at load time; anything they

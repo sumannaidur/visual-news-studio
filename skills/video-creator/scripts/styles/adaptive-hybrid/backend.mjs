@@ -8,7 +8,7 @@ import {findChrome} from '../../lib/chrome.mjs';
 import {checkCueUse} from '../../lib/resolved-plan.mjs';
 import {verifyAssets} from '../documentary/backend.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
-export const NATIVE=['paper-explainer','whiteboard','flat-science','tech-explainer','data-storytelling','kinetic-typography','x-ray-explainer','documentary','3d-explainer'];
+export const NATIVE=['paper-explainer','whiteboard','flat-science','tech-explainer','data-storytelling','kinetic-typography','x-ray-explainer','documentary','3d-explainer','cinematic-world'];
 const fail=m=>{throw Object.assign(new Error('Adaptive Hybrid: '+m),{code:'hybrid-invalid'});};
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const pin=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);

@@ -25,8 +25,28 @@ export function verifyClaims(doc,load){
    const text=load(s.snapshot);if(typeof text!=='string'||!norm(text).includes(norm(s.excerpt)))fail('excerpt absent from snapshot');
   }
   if(c.status==='verified'&&!c.sources.length)fail('verified claim has no source');
-  return {id:c.id,status:c.status,matchingSources:c.sources.length};
+  const event=verifyEvent(c,fail);
+  return {id:c.id,status:c.status,matchingSources:c.sources.length,...(event?{event}:{})};
  });
+}
+
+// RC.21 event status. A claim about a dated event carries event:{status, date}. Scheduled, planned and predicted are
+// statements about intent; confirmed-completed needs a cited source published on or after the event date that the
+// researcher marks confirms_outcome (a source dated after the event is not itself proof that it happened).
+export const EVENT_STATUSES=['scheduled','planned','predicted','confirmed-completed','unconfirmed','cancelled','postponed'];
+function verifyEvent(c,fail){
+ if(c.event===undefined)return null;
+ const e=c.event,day=/^\d{4}-\d{2}-\d{2}$/;
+ if(!e||typeof e!=='object'||!EVENT_STATUSES.includes(e.status)||typeof e.date!=='string'||!day.test(e.date))fail('event for '+c.id+' needs status ('+EVENT_STATUSES.join(', ')+') and date YYYY-MM-DD');
+ for(const s of c.sources)if(s.published!==undefined&&(typeof s.published!=='string'||!day.test(s.published)))fail('source published date must be YYYY-MM-DD for '+c.id);
+ if(e.status==='confirmed-completed'){
+  const confirming=c.sources.filter(s=>s.confirms_outcome===true&&typeof s.published==='string'&&s.published>=e.date);
+  if(!confirming.length)fail('event '+c.id+' is marked confirmed-completed without a source published on or after '+e.date+' that confirms the outcome (confirms_outcome:true); keep it scheduled or unconfirmed');
+  return {status:e.status,date:e.date,confirmedBy:confirming.length};
+ }
+ if(c.sources.some(s=>s.confirms_outcome===true))fail('event '+c.id+': a source confirms the outcome but the event is '+e.status+'; update the status');
+ const latest=c.sources.map(s=>s.accessed).filter(Boolean).sort().at(-1);
+ return {status:e.status,date:e.date,...(latest&&latest>e.date&&['scheduled','planned','predicted'].includes(e.status)?{outcomePending:true}:{})};
 }
 
 /** Reuse the same file admission at research completion and rendering. */

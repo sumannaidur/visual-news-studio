@@ -48,6 +48,20 @@ class QAError(Exception):
     pass
 
 
+
+def artistic_review(project, render_evidence):
+    """RC.21: artistic status from a recorded outside review bound to the exact packet that gated the render."""
+    try:
+        ev = json.loads((Path(project) / render_evidence).read_text(encoding="utf-8"))
+        packet = (ev.get("reviewPacket") or {}).get("packetSha256")
+        rec = json.loads((Path(project) / "visual/independent-review.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"status": "candidate", "detail": "review candidate: no independent review recorded (owner or separate session); artistic quality is unverified"}
+    if rec.get("packet", {}).get("sha256") != packet:
+        return {"status": "candidate", "detail": "recorded review is for a different packet; the current film is an unreviewed candidate"}
+    who = (rec.get("reviewer") or {}).get("kind", "?")
+    return {"status": rec.get("status"), "detail": f"{rec.get('status')} by declared {who} reviewer (identity declared, not verified); verdict {rec.get('verdict')}"}
+
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -211,10 +225,17 @@ def main(argv):
     if data and data.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
         # Replay the same retained-output contract for the exact chosen final evidence.
         sys.path.insert(0, str(SCRIPTS))
-        from project import verify_production_outputs, LedgerError
+        from project import verify_production_outputs, verify_packet_outputs, LedgerError
         try:
-            verify_production_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"], require_motion=data["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=data["production_policy"] == "preview-review-v3", require_frame_audit=data.get("review_grounding") == "frame-audit-v1")
-            r.add("production-preview-review", "passed", "declared review and preview artifacts retained" + ("; pixel frame audit re-derived and resolved" if data.get("review_grounding") == "frame-audit-v1" else "") + "; artistic approval remains separate")
+            if data.get("review_policy") == "independent-v1":
+                verify_packet_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"])
+                art = artistic_review(project, paths["render-evidence"])
+                r.add("production-preview-review", "passed", "review packet verified and retained; technical gate only")
+                # Artistic acceptance is reported, never inferred: a candidate is not a failure, and not an approval.
+                r.add("artistic-review", "passed" if art["status"] == "accepted" else "unsupported", art["detail"])
+            else:
+                verify_production_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"], require_motion=data["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=data["production_policy"] == "preview-review-v3", require_frame_audit=data.get("review_grounding") == "frame-audit-v1")
+                r.add("production-preview-review", "passed", "declared review and preview artifacts retained" + ("; pixel frame audit re-derived and resolved" if data.get("review_grounding") == "frame-audit-v1" else "") + "; artistic approval remains separate")
         except LedgerError as exc:
             r.add("production-preview-review", "failed", str(exc))
 

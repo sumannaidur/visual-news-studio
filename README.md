@@ -33,7 +33,7 @@ Uninstall moves the named skill to a recoverable backup; it never deletes projec
 
 ## Scope and constraints
 
-- Nine native visual backends and a mixed-style dispatcher; backend availability does not establish production readiness. 3D is excluded by the current subject-neutral production contract.
+- Ten native visual backends (Cinematic World, CPU-rendered 3D, added in RC.21) and a mixed-style dispatcher; backend availability does not establish production readiness. The legacy 3D Explainer stays excluded from the subject-neutral contract.
 - Original project-local drawings and traceable rights-cleared authentic evidence; no bundled production art, Blender, paid APIs or new models.
 - Measured narration, project-owned cast, authored state/action changes, source pins, complete preview and storyboard inspection before full delivery. Paper and the shared SVG shot core expose bounded articulated motion; Paper and Tech have shared-performance browser demonstrations, not generalized character-animation qualification.
 - Five locale routes through configured local narration runtimes. Technical QA, sampled visual review, continuous listening and human publication approval are distinct.

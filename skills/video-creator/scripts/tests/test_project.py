@@ -189,9 +189,15 @@ code2, out2, err2 = run("init", "--root", projects, "--topic", "Pinned", "--conf
 legacy = state(out2["created"]["project"]) if code2 == 0 else {}
 code3, out3, err3 = run("init", "--root", projects, "--topic", "Bad", "--config", cfg, "--production", "--review-grounding", "frame-audit-v1")
 code4, out4, err4 = run("verify", g and out["created"]["project"] or P, "--review-grounding", "none")
-check("subject-neutral init pins frame-audit grounding; revisions may keep the older policy; flag is init-only",
-      g.get("review_grounding") == "frame-audit-v1" and "review_grounding" not in legacy and code3 == 1 and "requires --subject-neutral" in err3
-      and code4 == 1 and "only valid with init" in err4, err=err3[-120:])
+check("subject-neutral init pins a grounded review policy; revisions may keep the older policy; flag is init-only",
+      g.get("review_policy") == "independent-v1" and "review_grounding" not in legacy and "review_policy" not in legacy
+      and code3 == 1 and "require --subject-neutral" in err3 and code4 == 1 and "only valid with init" in err4, err=err3[-120:] + err4[-120:])
+# RC.21: independent artistic review is the default; the RC.20 frame-audit policy can still be pinned explicitly.
+code5, out5, err5 = run("init", "--root", projects, "--topic", "Older policy", "--config", cfg, "--production", "--subject-neutral", "--review-policy", "frame-audit-v1")
+older = state(out5["created"]["project"]) if code5 == 0 else {}
+check("independent-v1 is the default; --review-policy frame-audit-v1 keeps RC.20 grounding",
+      g.get("review_policy") == "independent-v1" and older.get("review_grounding") == "frame-audit-v1" and older.get("review_policy") != "independent-v1",
+      default=g.get("review_policy"), older=[older.get("review_policy"), older.get("review_grounding")], err=err5[-160:])
 
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])

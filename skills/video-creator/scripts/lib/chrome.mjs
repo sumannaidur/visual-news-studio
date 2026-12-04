@@ -115,9 +115,11 @@ export async function launch({chrome, width, height, browserArgs = []}) {
       throw startupError(error.message);
     }
     let id = 0;
-    const call = (method, params = {}) => new Promise((resolve, reject) => {
+    // Each DevTools call is bounded (12 s by default). A caller may pass a longer explicit bound for one-time work such as
+    // building a Cinematic World (procedural planet textures, three.js setup); per-frame calls keep the default.
+    const call = (method, params = {}, timeoutMs = 12000) => new Promise((resolve, reject) => {
       const request = ++id;
-      const timer = setTimeout(() => { ws.removeEventListener('message', receive); reject(new Error(method + ' timed out')); }, 12000);
+      const timer = setTimeout(() => { ws.removeEventListener('message', receive); reject(new Error(method + ' timed out')); }, timeoutMs);
       function receive(event) {
         const message = JSON.parse(event.data);
         if (message.id !== request) return;
@@ -141,8 +143,8 @@ export async function launch({chrome, width, height, browserArgs = []}) {
     await call('Fetch.enable', {patterns: [{urlPattern: '*'}]});
     await call('DOM.enable'); await call('CSS.enable'); await call('Page.enable');
     await call('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
-    const evaluate = async expression => {
-      const reply = await call('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true});
+    const evaluate = async (expression, timeoutMs = 12000) => {
+      const reply = await call('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true}, timeoutMs);
       if (blocked.length) throw Object.assign(new Error(`[network-blocked] the rendered page requested non-local resources, which are not allowed: ${[...new Set(blocked)].slice(0, 5).join(', ')}`), {code: 'network-blocked'});
       if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || 'Browser evaluation failed');
       return reply.result.value;

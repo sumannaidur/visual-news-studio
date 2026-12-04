@@ -18,8 +18,10 @@ Token policy (explicit, language-independent):
   breath token         an inserted breath; never part of a word
   BOS/EOS edge tokens  leading and trailing silence; never part of a word
 Text words are whitespace-separated runs of the original text, kept with their Unicode offsets. Each text word must
-equal one or more consecutive model words after removing punctuation, symbols and separators from both (the model
-splits hyphenated words; a hyphenated text word then spans its parts). Anything else is rejected, never estimated.
+equal one or more consecutive model words after removing punctuation, symbols and separators from both and Unicode
+case-folding both (RC.21: a provider that returns "Nasa" for the script's "NASA" no longer forces an editorial change;
+labels, captions and offsets keep the original text). The model splits hyphenated words; a hyphenated text word then
+spans its parts. Anything else is rejected, never estimated.
 """
 import re
 import unicodedata
@@ -34,8 +36,15 @@ class MappingError(ValueError):
 
 
 def core(text):
-    """Letters, marks and digits only (Unicode categories L*, M*, N*), Case-folded and NFC-normalised."""
-    return "".join(c for c in unicodedata.normalize("NFC", text.casefold()) if unicodedata.category(c)[0] in "LMN")
+    """Letters, marks and digits only (Unicode categories L*, M*, N*), NFC-normalised."""
+    return "".join(c for c in unicodedata.normalize("NFC", text) if unicodedata.category(c)[0] in "LMN")
+
+
+def match_key(text):
+    """Comparison form for text words against model words: letters, marks and digits, NFC, Unicode case-folded.
+    Used only to decide that a text word and model words are the same word (NASA vs the model's Nasa); records keep
+    the original editorial text and offsets, and a different word is still rejected."""
+    return unicodedata.normalize("NFC", core(text).casefold())
 
 
 def edges_of(raw):
@@ -82,11 +91,11 @@ def assign(text, model_words):
     words = [(m.group(), m.start(), m.end()) for m in re.finditer(r"\S+", text)]
     plan, j = [], 0
     for label, lo, hi in words:
-        target, got, parts = core(label), "", []
+        target, got, parts = match_key(label), "", []
         if not target:
             raise MappingError("untimed-word", f"text word {label!r} has no letters or digits to time")
         while j < len(model_words) and len(got) < len(target):
-            got += core(model_words[j]); parts.append(j); j += 1
+            got += match_key(model_words[j]); parts.append(j); j += 1
             if not target.startswith(got):
                 raise MappingError("word-mismatch", f"text word {label!r} does not match the model words {[model_words[p] for p in parts]}")
         if got != target:

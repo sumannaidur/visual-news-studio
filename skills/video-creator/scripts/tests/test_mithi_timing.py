@@ -28,7 +28,7 @@ shutil.copytree(SOURCE, pkg, ignore=shutil.ignore_patterns("test-*results.json",
 S = pkg / "scripts"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(S / "narration" / "providers"))
-from mithi_mapping import MappingError, map_timeline, assign  # noqa: E402
+from mithi_mapping import MappingError, map_timeline  # noqa: E402
 sys.path.insert(0, str(S / "narration"))
 from timeline import edge_ramp_gains, MITHI_EDGE_REVISION  # noqa: E402
 
@@ -36,15 +36,6 @@ digest = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 snapshot = lambda: {p.relative_to(pkg).as_posix(): digest(p) for p in sorted(pkg.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
 before = snapshot()
 results = []
-assert assign("NASA", ["Nasa"]) == [("NASA", 0, 4, [0])]
-assert assign("NASA ಕನ್ನಡ", ["nasa", "ಕನ್ನಡ"])[1][:3] == ("ಕನ್ನಡ", 5, 11)
-try:
-    assign("NASA", ["NATO"])
-except MappingError as exc:
-    assert exc.code == "word-mismatch"
-else:
-    raise AssertionError("genuine mismatch must be rejected")
-
 
 
 def check(name, ok, **detail):
@@ -144,6 +135,24 @@ try:
 except MappingError as error:
     got = error.code
 check("a model/group split mismatch without an apostrophe is still rejected", got == "word-group-mismatch", got=got)
+
+# 3c. RC.21: capitalisation differences between the script and the model's word split are matched case-insensitively;
+# labels and offsets keep the editorial text, and a genuinely different word is still rejected.
+caps = en["speech_text"].replace("Look,", "LOOK,", 1).replace("Let's", "LET'S", 1)
+cr, _ = map_timeline(caps, en)
+cw = [r for r in cr if r["kind"] == "word"]
+check("editorial capitals map to the model's word split without changing the text (NASA vs Nasa case)",
+      [w["label"] for w in cw][:1] == ["LOOK,"] and "LET'S" in [w["label"] for w in cw]
+      and all(caps[w["text_ref"]["start"]:w["text_ref"]["end"]] == w["label"] for w in cw)
+      and [w["start"] for w in cw] == [w["start"] for w in ew])
+lower = copy.deepcopy(en); lower["model_words"] = [w.lower() for w in en["model_words"]]
+lr, _ = map_timeline(en["speech_text"], lower)
+check("a lower-cased model word list maps the same samples", [r["start"] for r in lr if r["kind"] == "word"] == [w["start"] for w in ew])
+try:
+    map_timeline(en["speech_text"].replace("Look,", "Lock,", 1), en); got = None
+except MappingError as error:
+    got = error.code
+check("a different word is still rejected after case-folding", got == "word-mismatch", got=got)
 
 # 4. Integration with the real Mithi audio: combiner, ledger, repeated-word cue resolution, Telugu captions.
 if a.sample:

@@ -1,0 +1,177 @@
+// RC.21 independent review architecture (projects with review_policy "independent-v1").
+//
+// Separates four things that earlier releases mixed together:
+//   1. production (the agent builds and renders);
+//   2. automated technical verification (preflight, frame audit diagnostics, packet integrity) — code, no opinions;
+//   3. independent artistic evaluation — a reviewer who did NOT produce the film looks at a compact packet;
+//   4. owner publication approval (unchanged: publish/upload still need the owner's explicit approval).
+//
+// The producer never writes an artistic verdict. A full-scale render proceeds with a verified packet and is a REVIEW
+// CANDIDATE; it becomes "accepted" only when an owner or independent-session review is recorded against that exact
+// packet. Reviewer identity and independence are declared, not verifiable by code; the record says so.
+import {createHash, randomBytes} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
+import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
+import {auditPreviewFrames} from './frame-audit.mjs';
+
+export const INDEPENDENT = 'independent-v1';
+export const PACKET_SCHEMA = 'video-creator.review-packet', REVIEW_SCHEMA = 'video-creator.independent-review';
+export const CRITERIA = ['recognizability', 'environment', 'physical-correctness', 'scientific-correctness', 'cinematography', 'composition',
+  'lighting', 'materials', 'animation', 'storytelling', 'continuity', 'sound-and-narration'];
+export const REVIEWER_KINDS = ['owner', 'independent-session', 'external'];
+const fail = m => { throw Object.assign(new Error('review packet: ' + m), {code: 'review-packet'}); };
+const sha = b => createHash('sha256').update(b).digest('hex');
+const isSha = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+const inside = (root, p) => { const r = relative(root, p); return r !== '' && !isAbsolute(r) && r !== '..' && !r.startsWith('..' + sep); };
+const rel = (root, p) => relative(root, p).split(sep).join('/');
+const ff = args => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', ...args], {encoding: 'utf8'}); if (r.status) fail('ffmpeg: ' + r.stderr.slice(-300)); };
+async function hashFile(p) { return sha(await readFile(p)); }
+async function projectFile(root, p) {
+  if (typeof p !== 'string' || !p) fail('path required');
+  const f = await realpath(resolve(root, p)).catch(() => fail('missing ' + p));
+  if (!inside(root, f) || !(await stat(f)).isFile()) fail('must be a project file: ' + p);
+  return f;
+}
+
+// Moments a reviewer must see: opening, every shot (middle), every cut (just after), action beats (before/during/after),
+// ending. Times come from the preview evidence (actual rendered shots and beats), not from the plan's intentions.
+export function packetMoments(ev) {
+  const d = ev.duration, shots = ev.shots ?? [], out = [], add = (t, kind, label) => { t = Math.min(Math.max(0, t), d - .05); out.push({t: +t.toFixed(3), kind, label}); };
+  add(.4, 'opening', 'first second'); add(Math.min(2.5, d / 4), 'opening', 'hook');
+  for (const s of shots) add((s.start + s.end) / 2, 'shot', s.id);
+  for (const s of shots.slice(1)) add(s.start + .35, 'transition', 'into ' + s.id);
+  for (const b of ev.actionBeats ?? []) for (const [f, ph] of [[.08, 'before'], [.5, 'during'], [.92, 'after']]) add(b.start + (b.end - b.start) * f, 'mechanism', `${b.id} ${ph}`);
+  add(d - .6, 'ending', 'last frame');
+  return out.sort((a, b) => a.t - b.t);
+}
+export function shotLines(ev) {
+  const ph = ev.phrases ?? [];
+  return (ev.shots ?? []).map(s => ({shot: s.id, start: s.start, end: s.end, narration: ph.filter(p => p.end > s.start && p.start < s.end).map(p => p.text).join(' ')}));
+}
+
+// ---------------------------------------------------------------------------------------------- build
+export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null}) {
+  const root = await realpath(project), evFile = await projectFile(root, evidence), vidFile = await projectFile(root, video);
+  const ev = JSON.parse(await readFile(evFile, 'utf8')), evSha = await hashFile(evFile), vSha = await hashFile(vidFile);
+  if (ev.media?.sha256 !== vSha) fail('preview video does not match its evidence');
+  if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
+  const dir = resolve(root, out); if (!inside(root, dir)) fail('packet folder must be inside the project');
+  await mkdir(join(dir, 'frames'), {recursive: true}); await mkdir(join(dir, 'clips'), {recursive: true});
+  const files = [], pin = async (p, role) => files.push({path: rel(dir, p), role, sha256: await hashFile(p)});
+  const moments = packetMoments(ev);
+  for (const [i, m] of moments.entries()) { const f = join(dir, 'frames', `${String(i + 1).padStart(2, '0')}-${m.kind}.png`); ff(['-ss', String(m.t), '-i', vidFile, '-frames:v', '1', f]); m.file = rel(dir, f); await pin(f, 'frame'); }
+  // short playable clips: opening, each action beat, each cut, ending (re-encoded small so they open anywhere)
+  const clip = async (a, b, name) => { const f = join(dir, 'clips', name); ff(['-ss', String(Math.max(0, a)), '-t', String(Math.max(.5, b - a)), '-i', vidFile, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', f]); await pin(f, 'clip'); return rel(dir, f); };
+  const clips = [{label: 'opening', file: await clip(0, Math.min(6, ev.duration), 'opening.mp4')}];
+  for (const b of ev.actionBeats ?? []) clips.push({label: 'mechanism ' + b.id, file: await clip(b.start - .5, b.end + .5, `beat-${b.id}.mp4`)});
+  for (const s of (ev.shots ?? []).slice(1)) clips.push({label: 'cut into ' + s.id, file: await clip(s.start - 1.2, s.start + 1.6, `cut-${s.id}.mp4`)});
+  clips.push({label: 'ending', file: await clip(ev.duration - 5, ev.duration, 'ending.mp4')});
+  const overview = join(dir, 'overview.png'); ff(['-i', vidFile, '-vf', 'fps=1/2,scale=216:-2,tile=6x6', '-frames:v', '1', overview]); await pin(overview, 'overview');
+  // hero views and scouting frames from scripts/world-proof.mjs (optional but expected for Cinematic World)
+  const heroViews = [];
+  if (hero) { const hdir = resolve(root, hero), proof = JSON.parse(await readFile(join(hdir, 'proof.json'), 'utf8'));
+    for (const v of proof.hero?.views ?? []) { const src = join(hdir, v.file), dst = join(dir, 'hero', basename(v.file)); await mkdir(dirname(dst), {recursive: true}); await copyFile(src, dst); await pin(dst, 'hero'); heroViews.push({name: v.name, file: rel(dir, dst)}); }
+    if (!heroViews.length) fail('hero folder has no hero views; run world-proof.mjs --hero subject@view@t'); }
+  // reference images and sources (research/visual-references.json: [{title, url, license, file?, notes}])
+  const refs = [];
+  if (references) { const rf = await projectFile(root, references), list = JSON.parse(await readFile(rf, 'utf8'));
+    if (!Array.isArray(list) || !list.length) fail('references must be a non-empty array');
+    for (const r of list) { if (!r?.title || !/^https?:\/\//.test(r.url ?? '') || !r.license) fail('each reference needs title, url and license');
+      let file = null; if (r.file) { const src = await projectFile(root, r.file), dst = join(dir, 'references', basename(src)); await mkdir(dirname(dst), {recursive: true}); await copyFile(src, dst); await pin(dst, 'reference'); file = rel(dir, dst); }
+      refs.push({title: r.title, url: r.url, license: r.license, notes: r.notes ?? null, file}); } }
+  // technical diagnostics from the decoded preview (advisory for composition; unchanged actions are listed as defects)
+  let audit = null, board = null;
+  if (storyboard) { const sb = await projectFile(root, storyboard), raw = await readFile(sb); board = {path: rel(root, sb), sha256: sha(raw)};
+    audit = await auditPreviewFrames({video: vidFile, videoSha256: vSha, board: JSON.parse(raw.toString('utf8')), boardSha256: sha(raw)});
+    const af = join(dir, 'frame-audit.json'); await writeFile(af, JSON.stringify(audit, null, 2) + '\n'); await pin(af, 'diagnostic'); }
+  // blind comprehension sheet: shot frames in shuffled order; options are the narration lines; the key is a separate file
+  const lines = shotLines(ev), shotFrames = moments.filter(m => m.kind === 'shot'), salt = seed ?? randomBytes(8).toString('hex');
+  let s = parseInt(sha(salt).slice(0, 8), 16); const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const order = shotFrames.map((m, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const questions = order.map((i, q) => ({question: q + 1, frame: shotFrames[i].file})), key = order.map(i => lines.findIndex(l => l.shot === shotFrames[i].label));
+  const comp = {instructions: 'For each frame, pick the narration line (option number) it illustrates, using the image only. Do not open answer-key.json.', options: lines.map((l, i) => ({option: i, line: l.narration})), questions};
+  const cf = join(dir, 'comprehension.json'), kf = join(dir, 'answer-key.json');
+  await writeFile(cf, JSON.stringify(comp, null, 2) + '\n'); await writeFile(kf, JSON.stringify({salt, key}, null, 2) + '\n'); await pin(cf, 'comprehension'); await pin(kf, 'answer-key');
+  const packet = {schema: PACKET_SCHEMA, version: 1, status: 'awaiting-independent-review', producerVerdict: null, policy: INDEPENDENT,
+    preview: {evidence: rel(root, evFile), evidenceSha256: evSha, video: rel(root, vidFile), videoSha256: vSha, binding: ev.preflight?.binding ?? null, duration: ev.duration, storyboard: board},
+    criteria: CRITERIA, moments, clips, heroViews, references: refs, narration: lines,
+    diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
+    files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
+  await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
+  await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
+  return {packet, path: rel(root, join(dir, 'packet.json'))};
+}
+
+function reviewSheet(p) {
+  const L = ['# Independent review packet', '', `Status: **${p.status}**. The producer has given no verdict. Review only what is in this folder.`, '',
+    '## What to look at', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
+    '- `frames/`: opening, every shot, every cut, every mechanism (before/during/after) and the ending.', '- `clips/`: playable opening, mechanism, cut and ending clips (with sound).',
+    '- `comprehension.json`: match each frame to its narration line using the picture only (do not open `answer-key.json`).', '',
+    '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',
+    '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => `- ${c}`), '',
+    '## Technical diagnostics (measured, not artistic)', '', p.diagnostics ? `- Unchanged action beats: ${p.diagnostics.staticActions.join(', ') || 'none'}\n- Advisory composition findings: ${p.diagnostics.advisories.length} (sparse frames can be deliberate)` : '- none recorded', '',
+    '## Recording the review', '', 'Write a review JSON (schema `video-creator.independent-review`, see references/quality-review.md) and record it with',
+    '`node scripts/review-packet.mjs record --project <dir> --packet <packet.json> --review <review.json>`.', '', `Limitations: ${p.limitations}`, ''];
+  return L.join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------- verify (render gate)
+export async function verifyPacket({project, packetFile, expected, bindingFor, recomputeFrameAudit = null}) {
+  const root = await realpath(project), pf = await projectFile(root, packetFile), raw = await readFile(pf), p = JSON.parse(raw.toString('utf8')), dir = dirname(pf);
+  if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT || p.producerVerdict !== null || p.status !== 'awaiting-independent-review') fail('not an unreviewed independent-v1 packet');
+  if (!Array.isArray(p.files) || !p.files.length) fail('packet lists no files');
+  for (const f of p.files) { const abs = resolve(dir, f.path); if (!inside(dir, abs)) fail('packet file escapes the packet'); if (await hashFile(abs).catch(() => '') !== f.sha256) fail('packet file changed: ' + f.path); }
+  const evFile = await projectFile(root, p.preview.evidence), ev = JSON.parse(await readFile(evFile, 'utf8'));
+  if (await hashFile(evFile) !== p.preview.evidenceSha256) fail('preview evidence changed since the packet was built');
+  const vid = await projectFile(root, p.preview.video);
+  if (await hashFile(vid) !== p.preview.videoSha256 || ev.media?.sha256 !== p.preview.videoSha256) fail('preview video changed since the packet was built');
+  if (!expected.preflight?.binding || ev.preflight?.binding !== expected.preflight.binding || bindingFor(ev) !== expected.preflight.binding) fail('packet preview was rendered from a different topic, plan, narration or configuration');
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (!same((ev.shots ?? []).map(s => [s.id, s.start, s.end]), (expected.shots ?? []).map(s => [s.id, s.start, s.end]))) fail('packet preview does not cover the current shots');
+  // Required action that does not move is a contradiction, whatever anyone writes: re-derived from pixels.
+  let staticActions = p.diagnostics?.staticActions ?? [];
+  if (recomputeFrameAudit && p.preview.storyboard) {
+    const sbFile = await projectFile(root, p.preview.storyboard.path), raw = await readFile(sbFile);
+    if (sha(raw) !== p.preview.storyboard.sha256) fail('storyboard changed since the packet was built');
+    const fresh = await recomputeFrameAudit({video: vid, videoSha256: p.preview.videoSha256, board: JSON.parse(raw.toString('utf8')), boardSha256: p.preview.storyboard.sha256});
+    staticActions = fresh.actions.filter(a => a.static).map(a => a.beat);
+  }
+  if (staticActions.length) fail('required action does not change on screen in beat(s) ' + staticActions.join(', ') + '; repair the animation, re-render the preview and rebuild the packet');
+  return {schema: PACKET_SCHEMA, status: 'candidate-packet', artisticReview: 'candidate', packetPath: rel(root, pf), packetSha256: sha(raw),
+    evidencePath: p.preview.evidence, evidenceSha256: p.preview.evidenceSha256, videoPath: p.preview.video, videoSha256: p.preview.videoSha256, binding: expected.preflight.binding,
+    advisories: p.diagnostics?.advisories?.length ?? 0};
+}
+
+// ---------------------------------------------------------------------------------------------- record (outside reviewer)
+export async function recordReview({project, packetFile, reviewFile, out = 'visual/independent-review.json'}) {
+  const root = await realpath(project), pf = await projectFile(root, packetFile), praw = await readFile(pf), p = JSON.parse(praw.toString('utf8')), dir = dirname(pf);
+  const r = JSON.parse(await readFile(await projectFile(root, reviewFile), 'utf8'));
+  if (r?.schema !== REVIEW_SCHEMA || r.version !== 1) fail('review must use schema ' + REVIEW_SCHEMA);
+  if (r.packet?.sha256 !== sha(praw)) fail('review is not for this packet (packet.sha256 mismatch)');
+  if (!REVIEWER_KINDS.includes(r.reviewer?.kind)) fail('reviewer.kind must be one of ' + REVIEWER_KINDS.join(', ') + ' (the producing session cannot review its own film)');
+  if (typeof r.reviewer.name !== 'string' || !r.reviewer.name.trim() || typeof r.reviewer.context !== 'string' || r.reviewer.context.trim().length < 12) fail('reviewer needs a name and a context describing how the review was done');
+  for (const c of CRITERIA) { const a = r.criteria?.[c]; if (!a || !Number.isInteger(a.rating) || a.rating < 1 || a.rating > 5 || typeof a.notes !== 'string' || !a.notes.trim()) fail('criterion ' + c + ' needs an integer rating 1–5 and notes'); }
+  if (!Array.isArray(r.defects) || r.defects.some(d => !['blocker', 'major', 'minor'].includes(d?.severity) || !d.where || !d.description)) fail('defects must list where, severity (blocker/major/minor) and description');
+  if (!['accept', 'revise'].includes(r.verdict)) fail('verdict must be accept or revise');
+  if (r.verdict === 'accept' && (r.defects.some(d => d.severity === 'blocker') || CRITERIA.some(c => r.criteria[c].rating < 3))) fail('accept is inconsistent with a blocker defect or a criterion rated below 3');
+  const keyFile = p.files.find(f => f.role === 'answer-key'), key = keyFile ? JSON.parse(await readFile(join(dir, keyFile.path), 'utf8')).key : [];
+  const answers = r.comprehension?.answers;
+  if (key.length && (!Array.isArray(answers) || answers.length !== key.length)) fail('comprehension answers must cover every question');
+  const correct = key.filter((k, i) => answers[i] === k).length;
+  const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
+    preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
+    criteria: r.criteria, defects: r.defects, comprehension: key.length ? {correct, total: key.length} : null,
+    limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
+  const of = resolve(root, out); if (!inside(root, of)) fail('record must be inside the project');
+  await mkdir(dirname(of), {recursive: true}); await writeFile(of, JSON.stringify(record, null, 2) + '\n');
+  return record;
+}
+
+// Current artistic status of a project for QA and publication reports.
+export async function artisticStatus(project, packetSha256 = null) {
+  try { const r = JSON.parse(await readFile(resolve(project, 'visual/independent-review.json'), 'utf8'));
+    if (packetSha256 && r.packet?.sha256 !== packetSha256) return {status: 'candidate', reason: 'recorded review is for a different packet'};
+    return {status: r.status, reviewer: r.reviewer?.kind, verdict: r.verdict}; }
+  catch { return {status: 'candidate', reason: 'no independent review recorded'}; }
+}

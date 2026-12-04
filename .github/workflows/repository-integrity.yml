@@ -44,6 +44,12 @@ jobs:
           node tests/test-grounded-review.mjs
           node tests/test-frame-audit.mjs
           node tests/test-native-api.mjs
+          node tests/test-event-status.mjs
+          node tests/test-review-packet.mjs
+          node tests/test-cinematic-world.mjs
+          node tests/test-cinematic-world-browser.mjs
+          python -I tests/test_environment_sound.py
+          python -I tests/test_mithi_timing.py
           python -I tests/test_project.py
           node tests/test_source_snapshot.mjs
           node tests/test-subject-neutral-contract.mjs

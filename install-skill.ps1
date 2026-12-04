@@ -127,6 +127,8 @@ $required = @(
     'references\styles\x-ray-explainer.md',
     'references\styles\documentary.md',
     'references\styles\3d-explainer.md',
+    'references\styles\cinematic-world.md',
+    'references\world-production.md',
     'references\styles\adaptive-hybrid.md',
     'references\locales\hi-IN.md',
     'references\locales\kn-IN.md',
@@ -142,6 +144,16 @@ $required = @(
     'scripts\styles\x-ray-explainer\backend.mjs',
     'scripts\styles\documentary\backend.mjs',
     'scripts\styles\3d-explainer\backend.mjs',
+    'scripts\styles\cinematic-world\backend.mjs',
+    'scripts\styles\cinematic-world\kit.js',
+    'scripts\styles\cinematic-world\host.html',
+    'scripts\styles\cinematic-world\world.css',
+    'scripts\styles\cinematic-world\vendor\three-r170.cjs',
+    'scripts\styles\cinematic-world\vendor\natural-earth-land-50m.topo.json',
+    'scripts\world-proof.mjs',
+    'scripts\thumbnail.mjs',
+    'scripts\review-packet.mjs',
+    'scripts\lib\review-packet.mjs',
     'scripts\styles\adaptive-hybrid\backend.mjs'
 )
 foreach ($file in $required) {

@@ -24,7 +24,7 @@ Review a decisive action and connected view change in the actual bounded prototy
 
 ## Content-to-scene execution
 
-This is the shared editorial/semantic gate for **all nine native styles**, in addition to the living-scene construction procedure for physical stories. Apply it to the actual project at the existing story-role map, creative-plan, keyframe and preview reviews. It requires no new engine, fixed scene count, mandatory camera move, prebuilt subject or user checkpoint.
+This is the shared editorial/semantic gate for **all ten native styles**, in addition to the living-scene construction procedure for physical stories. Apply it to the actual project at the existing story-role map, creative-plan, keyframe and preview reviews. It requires no new engine, fixed scene count, mandatory camera move, prebuilt subject or user checkpoint.
 
 ### Choose the visual argument before committing
 

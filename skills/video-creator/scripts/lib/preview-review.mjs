@@ -260,7 +260,11 @@ export async function requireProductionPreview(args){
   if(['preview-review-v1','preview-review-v2','preview-review-v3'].includes(manifest.production_policy)&&!args.window&&!args['keys-only']&&!args['validate-only']){
     if(!args.plan||!args.preflight)fail('production requires --plan and --preflight before complete sequence rendering');
     if((args.style==='flat-science'||manifest.config?.effective?.style==='flat-science')&&!args['action-checks'])fail('experimental Flat Science production requires --action-checks and matching geometry preflight');
-    if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
+    if(manifest.review_policy==='independent-v1'){
+      // RC.21: no producer-authored review; a full-scale candidate needs a verified independent review packet.
+      if(args.scale===1&&!args['review-packet'])fail('independent-v1 production requires --review-packet (scripts/review-packet.mjs build) before full-scale rendering');
+      if(args['preview-review'])fail('independent-v1 projects do not take a producer-authored --preview-review; build a review packet instead');
+    }else if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
   }
 }
 export async function verifyPreviewReview({project,reviewFile,expected,bindingFor,hashFile,production,recomputeFrameAudit}){

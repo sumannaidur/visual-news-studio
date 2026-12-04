@@ -7,7 +7,7 @@ import {loadApi,checkTopic,STYLES} from '../native-api.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 // Every native style loads without stubbed-DOM errors and exposes its kit and ctx.
-const kits={'paper-explainer':'paperKit','tech-explainer':'techKit','flat-science':'fsKit','data-storytelling':'dataKit','documentary':'docKit','whiteboard':'wbKit','kinetic-typography':'kineticKit','x-ray-explainer':'xrayKit','3d-explainer':'k3d'};
+const kits={'paper-explainer':'paperKit','tech-explainer':'techKit','flat-science':'fsKit','data-storytelling':'dataKit','documentary':'docKit','whiteboard':'wbKit','kinetic-typography':'kineticKit','x-ray-explainer':'xrayKit','3d-explainer':'k3d','cinematic-world':'vcWorld'};
 for(const style of Object.keys(STYLES)){
  const api=await loadApi(style);
  assert.deepEqual(api.loadErrors,[],style);
@@ -36,7 +36,7 @@ assert.ok(problems.find(p=>p.name==='art.organc').suggestions.includes('organic'
 assert.ok(problems.find(p=>p.name==='ctx.cues').suggestions.includes('cue'));
 // A defaulted destructure of an optional member is not an error.
 assert.deepEqual(checkTopic(api,'const {missing = 1} = globalThis.fsKit;','ok.js'),[]);
-console.log('native API card and topic lint: 9 styles loaded, 9 fixtures clean, guessed names reported');
+console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styles loaded, 9 fixtures clean, guessed names reported');
 // Shared containment helper: detail is clipped by the host body's own shape.
 {
  const sandbox={};sandbox.globalThis=sandbox;

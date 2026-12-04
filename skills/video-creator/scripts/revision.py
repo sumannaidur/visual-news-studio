@@ -84,10 +84,13 @@ def create_revision(parent,request,proposal,authorization,destination):
         if data["scene_contract"] != "subject-neutral-v1" or data.get("production_policy") != "preview-review-v3":
             raise ValueError("unsupported parent scene contract")
         flags.append("--subject-neutral")
-        # Keep the parent's pinned review grounding; RC.19-era parents stay on their policy.
-        if data.get("review_grounding") not in (None, "frame-audit-v1"):
+        # Keep the parent's pinned review policy: RC.21 independent-v1, RC.20 frame-audit-v1, RC.19 none.
+        if data.get("review_policy") == "independent-v1":
+            flags += ["--review-policy", "independent-v1"]
+        elif data.get("review_grounding") in (None, "frame-audit-v1"):
+            flags += ["--review-grounding", data.get("review_grounding") or "none"]
+        else:
             raise ValueError("unsupported parent review grounding")
-        flags += ["--review-grounding", data.get("review_grounding") or "none"]
     created=ledger.main(["init","--root",str(destination),"--topic-file",str(parent/topic["path"])]+flags)["created"]
     child=Path(created["project"])
     try:

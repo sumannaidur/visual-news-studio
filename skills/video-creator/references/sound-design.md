@@ -6,6 +6,20 @@ For each important audible physical event or sustained setting, identify the act
 
 **Narration comes first.** Music and effects support comprehension and never compete with speech.
 
+## Environment sets (RC.21)
+
+When no rights-cleared recording is available, `python scripts/audio/make_procedural_assets.py <out> --ambience-seconds N --environment <set>` generates a matching procedural set with provenance (environment, diegetic flag and note per file in `assets-manifest.json`):
+
+| Set | Files |
+|---|---|
+| kitchen | room tone, gas burner, simmer, steam hiss, pressure-cooker whistle, lid clink |
+| railway | welded-rail rolling, jointed-rail clacks, trackside wind, flange squeal |
+| airport | apron rumble, turbofan idle whine, fuel-truck pump |
+| water | flowing channel, water-wheel paddles |
+| space | a non-diegetic drone bed only — sound does not travel through vacuum |
+
+These are approximations, not recordings: listen to them in the mix and replace them with real recordings when you can. Map each sound to something visible; do not default to whooshes or pops between shots.
+
 ## Decisions (yours)
 
 - **Music:** choose whether to use it, its mood and its level. Prefer a quiet bed that is ducked under speech. If no licensed or original music is available, leave it out and say so.

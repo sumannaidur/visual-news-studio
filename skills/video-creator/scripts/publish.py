@@ -268,6 +268,25 @@ def recorded_audio_credits(report):
     return credits
 
 
+def make_thumbnail(dest, m, media):
+    """RC.21: a headline thumbnail from the chosen cover frame, rendered by local Chromium (correct shaping for every
+    supported locale). A missing browser or Node does not block the package; the manifest says why it was not made."""
+    portrait = media["height"] > media["width"]
+    w, h = (1080, 1920) if portrait else (1280, 720)
+    cmd = [shutil.which("node") or "node", str(Path(__file__).resolve().parent / "thumbnail.mjs"), "--frame", str(dest / "cover-frame.png"),
+           "--headline", m["cover"]["headline"], "--out", str(dest / "thumbnail.png"), "--width", str(w), "--height", str(h), "--lang", m["locale"].split("-")[0]]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return {"status": "not-made", "reason": str(e)[:300]}
+    if r.returncode not in (0, 1) or not (dest / "thumbnail.png").is_file():
+        (dest / "thumbnail.png").unlink(missing_ok=True)
+        return {"status": "not-made", "reason": (r.stderr or r.stdout).strip()[-300:]}
+    info = json.loads(r.stdout.strip().splitlines()[-1])
+    return {"status": "made" if info.get("fitted") else "made-headline-overflows", "file": "thumbnail.png", "width": w, "height": h,
+            "font_px": info.get("fontPx"), "note": "Check legibility at phone size and that the frame has no burned-in caption under the headline."}
+
+
 def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     root = root.resolve()
     if root.is_relative_to(PACKAGE):
@@ -350,6 +369,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-ss", str(m["cover"]["time_seconds"]), "-i", master, "-frames:v", "1", "-threads", "1", dest / "cover-frame.png"])
     if not (dest / "cover-frame.png").is_file():
         raise ValueError("cover frame not extracted")
+    thumbnail = make_thumbnail(dest, m, media)
     (dest / "metadata.json").write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if audio_credits:
         (dest / "audio-credits.txt").write_text("\n".join(audio_credits)+"\n",encoding="utf-8")
@@ -370,7 +390,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         if audio_credits:
             content += ["", "Audio credits (verify applicable license obligations before uploading):", *audio_credits]
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
-        platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", "subtitles": [name for _, name in subtitles]}
+        platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", **({"thumbnail": "thumbnail.png"} if thumbnail.get("file") else {}), "subtitles": [name for _, name in subtitles]}
     for path, name in subtitles:
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):
@@ -385,7 +405,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
-    result = dict(schema="video-creator.publication-package", version=1, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
+    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 

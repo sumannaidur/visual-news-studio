@@ -1,10 +1,10 @@
-# Video Creator 3.0.0-rc.20-dev
+# Video Creator 3.0.0-rc.21-dev
 
 **Status: development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 
 ## Start
 
-The normal editorial direction is cinematic, evidence-grounded reality-based storytelling, not classroom-style lessons. Discover an interesting real situation, investigate its cause and consequences, and develop a connected visual narrative before writing narration. Explicit topics and educational requests remain supported; no fixed style or plot is imposed. For physical-world stories consider Paper as the narrative carrier, with content-driven native specialist inserts for technical, data, internal, scientific and evidence views. Native WebGL 3D remains diagnostic-only; do not bypass subject-neutral admission. See [discovery](references/discovery.md) and [narrative](references/narrative.md).
+The normal editorial direction is cinematic, evidence-grounded reality-based storytelling, not classroom-style lessons. Discover an interesting real situation, investigate its cause and consequences, and develop a connected visual narrative before writing narration. Explicit topics and educational requests remain supported; no fixed style or plot is imposed. For physical-world stories consider Paper as the narrative carrier, with content-driven native specialist inserts for technical, data, internal, scientific and evidence views. Use Cinematic World (CPU-rendered 3D, RC.21) when space, scale or a physical mechanism carries the story; the older 3D Explainer remains diagnostic-only. See [discovery](references/discovery.md) and [narrative](references/narrative.md).
 
 By default a video request runs autonomously from topic to final deliverable. Internal checkpoints are agent-owned review and recovery steps; no routine approval or repeated prompt is required. Use guided or checkpoint mode only when the owner explicitly wants intermediate decisions. See [execution control](SKILL.md#execution-control--one-invocation-to-delivery). The host must support the required tools and sufficient execution time; a material unrecoverable blocker is reported honestly, and publication remains a separate human decision.
 

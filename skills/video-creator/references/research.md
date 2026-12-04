@@ -43,6 +43,10 @@ Rules:
 
 **Output of this stage:** the claim ledger and source note with actual access, supporting relationships, uncertainty and unresolved questions. Follow the current schema; keep additional source/claim-to-segment/visual detail in sources.md if fields are unsupported. Resolve routine issues autonomously within authorization rather than asking the user to direct research. **Stop** if a central claim cannot be sourced and the user hasn't accepted it as uncertain.
 
+### Event status (RC.21)
+
+A claim about an event carries `"event": {"status": ..., "date": "YYYY-MM-DD"}` with status `scheduled`, `planned`, `predicted`, `confirmed-completed`, `unconfirmed`, `cancelled` or `postponed`. Sources carry `published` (YYYY-MM-DD) and, when they report the outcome, `"confirms_outcome": true`. The shared verifier refuses `confirmed-completed` without a confirming source published on or after the event date, and refuses a confirming source on a claim still marked scheduled. A scheduled event whose date has passed is reported as outcome pending: search for the outcome before writing about it in the past tense. Write what the source says: "about 3,200 km", "no engine burn was needed for the boost", not "zero fuel" or "perfect" unless the source says exactly that.
+
 ### Source-first authoring and final factual review
 
 Do this as part of research, not as another stage or a separate report.

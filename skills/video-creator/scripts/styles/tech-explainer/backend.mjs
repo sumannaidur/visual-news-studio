@@ -15,12 +15,12 @@ const BROWSER_ARGS = ['--disable-gpu'];
 // Shared shot-core backend factory (P017.2). Tech Explainer is its first user; another style passes its own folder,
 // host page, kit, stylesheet and topic global, and reuses this engine, view and preflight inspection unchanged.
 // `prepare({topicOptions})` (optional, async) returns script evaluated before the topic, e.g. verified media (P017.7).
-export function createShotBackend({name, dir = here, host = 'host.html', kit = 'kit.js', styleFiles = ['tech.css'], topicGlobal = 'techTopic', label = 'Tech Explainer', prepare = null, browserArgs = BROWSER_ARGS} = {}) {
+export function createShotBackend({name, dir = here, host = 'host.html', kit = 'kit.js', styleFiles = ['tech.css'], topicGlobal = 'techTopic', label = 'Tech Explainer', prepare = null, browserArgs = BROWSER_ARGS, extraSources = [], installTimeoutMs = 12000} = {}) {
   const core = ['engine.js', 'view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs', '../../lib/action-checks.mjs','../paper-explainer/kit.js','../paper-explainer/construction.js'].map(f => join(here, f));
   return {
   name,
   // Files whose contents can change pixels; hashed into the checkpoint configuration.
-  sources: [...sceneRuntimeSources, ...core, ...[kit, host, ...styleFiles, ...(dir === here ? [] : ['backend.mjs'])].map(f => join(dir, f))],
+  sources: [...sceneRuntimeSources, ...core, ...[kit, host, ...styleFiles, ...(dir === here ? [] : ['backend.mjs'])].map(f => join(dir, f)), ...extraSources],
   settings: {browserArgs, deviceScaleFactor: 1},
   // Resolved-plan timing contracts this backend consumes (scripts/lib/resolved-plan.mjs).
   plans: ['video-creator.render-plan/1'],
@@ -61,7 +61,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
           const topic = globalThis.${topicGlobal};
           const result = installTechShots({timeline: ${JSON.stringify(timeline)}, narrationData: ${JSON.stringify(narrationData??null)}, topic,
             locale: ${JSON.stringify(locale ?? null)}, font: ${JSON.stringify(font ?? null)}${plan ? `, plan: ${JSON.stringify(plan)}` : ''}${captions ? `, captions: ${JSON.stringify(captions)}` : ''}${presentation ? `, presentation: ${JSON.stringify(presentation)}` : ''}});
-          return {...result, sceneRuntime: vcSceneRuntime.metadata, composition: topic.composition}; })()`);
+          return {...result, sceneRuntime: vcSceneRuntime.metadata, composition: topic.composition}; })()`, installTimeoutMs);
       },
       ...(name === 'flat-science' ? {measureAction: (t, ids) => evaluate(`(() => { const state=techShots.renderAt(${Number(t)}); return {shot:state.shot, transition:state.transition, objects:(${measureActionDOM})(${JSON.stringify(ids)})}; })()`)} : {}),
       inspectComposition: spec => evaluate(`(${inspectComposition})(${JSON.stringify(spec)}, ${name === '3d-explainer'})`),
@@ -69,6 +69,17 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
       describe: () => evaluate(`({presentation: document.documentElement.dataset.presentation ?? 'framed', lang: document.documentElement.lang, captionFont: getComputedStyle(document.querySelector('footer')).fontFamily,
         labelFont: getComputedStyle(document.documentElement).getPropertyValue('--vc-font').trim()})`),
       seek: t => seekRenderHost(evaluate, 'techShots', t),
+      // Cinematic World camera scouting: replace one view's camera with a world-frame framing (az/el/size/fov) for proofs.
+      worldCamera: (view, spec) => evaluate(`(() => { const w = globalThis.vcWorldActive, v = w?.views.get(${JSON.stringify(String(view))});
+        if (!v) throw new Error('unknown world view ' + ${JSON.stringify(String(view))}); const c = ${JSON.stringify(spec ?? {})};
+        const subject = c.subject ?? v.camera?.subject ?? v.shadowSubject; if (!subject) throw new Error('view ' + ${JSON.stringify(String(view))} + ' has a custom camera; pass --subject <placed object id>');
+        v.camera = vcWorld.cam.frame({subject, size: c.size ?? 'medium', az: c.az ?? 0, el: c.el ?? 10, fov: c.fov ?? 38, around: c.around ?? 'world', offset: c.offset ?? [0, 0]}); return true; })()`),
+      // Cinematic World projection probe: screen position of a world point or object in a view at time t (tests, review facts).
+      worldProject: (view, point, t, w = width, h = height) => evaluate(`globalThis.vcWorldActive.project(${JSON.stringify(view)}, ${JSON.stringify(point)}, ${Number(t)}, ${Number(w)}, ${Number(h)})`),
+      worldCameraAt: (view, t) => evaluate(`globalThis.vcWorldActive.cameraAt(${JSON.stringify(view)}, ${Number(t)}, ${Number(width)} / ${Number(height)})`),
+      // Cinematic World facts (subject identity, views, sets) and mechanism dependency checks at sample times; null for SVG styles.
+      worldFacts: (times = []) => evaluate(`(() => { const w = globalThis.vcWorldActive; if (!w) return null;
+        return {facts: w.facts(), mechanisms: w.checkMechanisms(${JSON.stringify(times.map(Number).filter(Number.isFinite))})}; })()`),
       // Preflight: structured geometry findings for time t without capturing pixels or waiting for paint.
       // Labels (text) must stay inside the stage; art objects only when the topic declares `required: true`.
       // Undeclared art may overflow (decorative bleed, off-screen entrances); required bounds are exempt during transitions.
