@@ -51,13 +51,22 @@ export function shotLines(ev) {
 }
 
 // ---------------------------------------------------------------------------------------------- build
-export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null}) {
+export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null, cleanEvidence = null, cleanVideo = null}) {
   const root = await realpath(project), evFile = await projectFile(root, evidence), vidFile = await projectFile(root, video);
   const ev = JSON.parse(await readFile(evFile, 'utf8')), evSha = await hashFile(evFile), vSha = await hashFile(vidFile);
   if (ev.media?.sha256 !== vSha) fail('preview video does not match its evidence');
   if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
+  const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  const cleanFirst=manifest.review_evidence_policy==='clean-first-v1';
+  let clean=null;
+  if(cleanFirst){
+    const ce=await projectFile(root,cleanEvidence),cv=await projectFile(root,cleanVideo),e=JSON.parse(await readFile(ce,'utf8'));
+    validateCleanPreview(ev,e,await hashFile(cv));
+    clean={evidence:rel(root,ce),evidenceSha256:await hashFile(ce),video:rel(root,cv),videoSha256:await hashFile(cv)};
+  }
   const dir = resolve(root, out); if (!inside(root, dir)) fail('packet folder must be inside the project');
   await mkdir(join(dir, 'frames'), {recursive: true}); await mkdir(join(dir, 'clips'), {recursive: true});
+  if(cleanFirst)await mkdir(join(dir,'blind'),{recursive:true});
   const files = [], pin = async (p, role) => files.push({path: rel(dir, p), role, sha256: await hashFile(p)});
   const moments = packetMoments(ev);
   for (const [i, m] of moments.entries()) { const f = join(dir, 'frames', `${String(i + 1).padStart(2, '0')}-${m.kind}.png`); ff(['-ss', String(m.t), '-i', vidFile, '-frames:v', '1', f]); m.file = rel(dir, f); await pin(f, 'frame'); }
@@ -90,14 +99,35 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   let s = parseInt(sha(salt).slice(0, 8), 16); const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
   const order = shotFrames.map((m, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const questions = order.map((i, q) => ({question: q + 1, frame: shotFrames[i].file})), key = order.map(i => lines.findIndex(l => l.shot === shotFrames[i].label));
-  const comp = {instructions: 'For each frame, pick the narration line (option number) it illustrates, using the image only. Do not open answer-key.json.', options: lines.map((l, i) => ({option: i, line: l.narration})), questions};
-  const cf = join(dir, 'comprehension.json'), kf = join(dir, 'answer-key.json');
+  // Clean frames use anonymous names, no time, shot IDs, narration, options or key.
+  // Original artwork labels remain; this is not a text-free reconstruction.
+  let blind=null;
+  if(cleanFirst){
+    const cleanFile=await projectFile(root,clean.video);
+    const items=[];
+    for(const [i,q] of questions.entries()){
+      const f=join(dir,'blind','image-'+String(i+1).padStart(3,'0')+'.png');
+      ff(['-ss',String(shotFrames[order[i]].t),'-i',cleanFile,'-frames:v','1',f]);
+      await pin(f,'blind-frame');items.push({question:q.question,frame:rel(dir,f)});
+    }
+    const silent=join(dir,'blind','sequence.mp4');
+    ff(['-i',cleanFile,'-map','0:v:0','-c:v','copy','-an','-sn','-dn','-map_metadata','-1',silent]);await pin(silent,'blind-sequence');
+    const instructions=join(dir,'blind','START.md');
+    await writeFile(instructions,'# Visual-only first pass\nView sequence.mp4 and the anonymous images before seeing the contextual packet. Describe the central question, progression, result and each image in your own words. Record uncertainty; do not infer unseen action. Keep this first-pass response before receiving the contextual review. Scene labels remain. Do not open the parent packet.\n');
+    await pin(instructions,'blind-instructions');
+    blind={...clean,sequence:rel(dir,silent),questions:items};
+    for(const [i,q] of questions.entries())q.frame=items[i].frame;
+  }
+  const comp = {instructions: cleanFirst?'After preserving your visual-only observations, match each clean frame to the narration line. Do not read the key.':'For each frame, pick the narration line (option number) it illustrates, using the image only. Do not open answer-key.json.', options: lines.map((l, i) => ({option: i, line: l.narration})), questions};
+  const cf = join(dir, 'comprehension.json'), kf = cleanFirst?join(dir,'private','answer-key.json'):join(dir, 'answer-key.json');
+  if(cleanFirst)await mkdir(dirname(kf),{recursive:true});
   await writeFile(cf, JSON.stringify(comp, null, 2) + '\n'); await writeFile(kf, JSON.stringify({salt, key}, null, 2) + '\n'); await pin(cf, 'comprehension'); await pin(kf, 'answer-key');
   const packet = {schema: PACKET_SCHEMA, version: 1, status: 'awaiting-independent-review', producerVerdict: null, policy: INDEPENDENT,
     preview: {evidence: rel(root, evFile), evidenceSha256: evSha, video: rel(root, vidFile), videoSha256: vSha, binding: ev.preflight?.binding ?? null, duration: ev.duration, storyboard: board},
     criteria: CRITERIA, moments, clips, heroViews, references: refs, narration: lines,
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
     diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
+    ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
   await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
   await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
@@ -106,6 +136,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
 
 function reviewSheet(p) {
   const L = ['# Independent review packet', '', `Status: **${p.status}**. The producer has given no verdict. Review only what is in this folder.`, '',
+    ...(p.blind?['## First pass — visual only','','Send ONLY the blind/ directory to a fresh reviewer. Preserve their independent observations before sending the contextual packet files. Do not send private/ or packet.json (which contains context) in the first pass. The second pass uses the actual preview playback with narration; inspect each required action clip and compare the actual world with planned directions. Audio here is preview narration, not final mixed delivery.','']:[]),
     '## What to look at', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
     '- `frames/`: opening, every shot, every cut, every mechanism (before/during/after) and the ending.', '- `clips/`: playable opening, mechanism, cut and ending clips (with sound).',
     '- `comprehension.json`: match each frame to its narration line using the picture only (do not open `answer-key.json`).', '',
@@ -117,6 +148,33 @@ function reviewSheet(p) {
     '## Recording the review', '', 'Write a review JSON (schema `video-creator.independent-review`, see references/quality-review.md) and record it with',
     '`node scripts/review-packet.mjs record --project <dir> --packet <packet.json> --review <review.json>`.', '', `Limitations: ${p.limitations}`, ''];
   return L.join('\n');
+}
+
+// Compare all non-caption input hashes and geometry settings. Caption removal
+// must be a native render, not a crop, blur or a different creative topic.
+export function validateCleanPreview(ev,clean,videoSha){
+  if(clean.settings?.captions!=='off'||clean.media?.sha256!==videoSha||clean.failures?.length||clean.window!==undefined||clean.batch!==undefined)fail('clean preview must be a complete native --no-captions render');
+  const normalized=e=>JSON.stringify(Object.entries(e.inputs??{}).filter(([k])=>!['captions','captions-loader'].includes(k)).map(([k,v])=>[k,v.sha256]).sort(([a],[b])=>a.localeCompare(b)));
+  const settings=e=>JSON.stringify(Object.entries(e.settings??{}).filter(([k])=>!['captions'].includes(k)).sort(([a],[b])=>a.localeCompare(b)));
+  if(!ev.inputs?.topic||normalized(ev)!==normalized(clean)||settings(ev)!==settings(clean)||ev.browser!==clean.browser||
+    ev.duration!==clean.duration||ev.frames!==clean.frames||JSON.stringify(ev.shots)!==JSON.stringify(clean.shots))fail('clean preview does not match original render inputs, settings and shots');
+}
+async function verifyCleanEvidence(root,p,ev){
+ if(p.evaluationPolicy!=='clean-first-v1'||!p.blind)fail('clean-first packet required');
+ const ce=await projectFile(root,p.blind.evidence),cv=await projectFile(root,p.blind.video);
+ if(await hashFile(ce)!==p.blind.evidenceSha256||await hashFile(cv)!==p.blind.videoSha256)fail('clean preview changed');
+ validateCleanPreview(ev,JSON.parse(await readFile(ce,'utf8')),p.blind.videoSha256);
+}
+export function validateEvaluation(p,r){
+ const failNote=v=>typeof v!=='string'||v.trim().length<12;
+ const w=r.watched;
+ if(!w||!['continuous-playback','partial','unavailable'].includes(w.visual)||!['listened','partial','unavailable'].includes(w.audio)||!Array.isArray(w.observations)||!Array.isArray(w.blindObservations))fail('explicit viewing and listening evidence required');
+ if(w.observations.some(o=>!p.files.some(f=>f.path===o.file&&f.sha256===o.sha256)||failNote(o.observation)))fail('observation needs actual packet artifact hash and specific notes');
+ if(w.blindObservations.some(o=>!p.blind.questions.some(q=>q.question===o.question)||failNote(o.observation)))fail('blind observation needs valid question and specific notes');
+ if(r.verdict==='accept'&&(w.visual!=='continuous-playback'||w.audio!=='listened'||failNote(w.visualStory)||failNote(w.audioNotes)||
+   !p.blind.questions.every(q=>w.blindObservations.some(o=>o.question===q.question))||
+   !p.clips.every(c=>w.observations.some(o=>o.file===c.file))))fail('accept needs full viewing, listening, first-pass observations and all clip observations');
+ return w;
 }
 
 // ---------------------------------------------------------------------------------------------- verify (render gate)
@@ -132,6 +190,8 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
   if (!expected.preflight?.binding || ev.preflight?.binding !== expected.preflight.binding || bindingFor(ev) !== expected.preflight.binding) fail('packet preview was rendered from a different topic, plan, narration or configuration');
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (!same((ev.shots ?? []).map(s => [s.id, s.start, s.end]), (expected.shots ?? []).map(s => [s.id, s.start, s.end]))) fail('packet preview does not cover the current shots');
+  const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  if(manifest.review_evidence_policy==='clean-first-v1')await verifyCleanEvidence(root,p,ev);
   // Required action that does not move is a contradiction, whatever anyone writes: re-derived from pixels.
   let staticActions = p.diagnostics?.staticActions ?? [];
   if (recomputeFrameAudit && p.preview.storyboard) {
@@ -158,11 +218,18 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
   if (!Array.isArray(r.defects) || r.defects.some(d => !['blocker', 'major', 'minor'].includes(d?.severity) || !d.where || !d.description)) fail('defects must list where, severity (blocker/major/minor) and description');
   if (!['accept', 'revise'].includes(r.verdict)) fail('verdict must be accept or revise');
   if (r.verdict === 'accept' && (r.defects.some(d => d.severity === 'blocker') || CRITERIA.some(c => r.criteria[c].rating < 3))) fail('accept is inconsistent with a blocker defect or a criterion rated below 3');
+  if(p.evaluationPolicy==='clean-first-v1'){
+    for(const f of p.files){const abs=resolve(dir,f.path);if(!inside(dir,abs)||await hashFile(abs).catch(()=>'')!==f.sha256)fail('review artifact changed: '+f.path);}
+    const ev=JSON.parse(await readFile(await projectFile(root,p.preview.evidence),'utf8'));
+    await verifyCleanEvidence(root,p,ev);
+    validateEvaluation(p,r);
+  }
   const keyFile = p.files.find(f => f.role === 'answer-key'), key = keyFile ? JSON.parse(await readFile(join(dir, keyFile.path), 'utf8')).key : [];
   const answers = r.comprehension?.answers;
   if (key.length && (!Array.isArray(answers) || answers.length !== key.length)) fail('comprehension answers must cover every question');
   const correct = key.filter((k, i) => answers[i] === k).length;
   const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
+    ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
     criteria: r.criteria, defects: r.defects, comprehension: key.length ? {correct, total: key.length} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};

@@ -20,10 +20,10 @@ export async function main(argv) {
   for (let i = 0; i < rest.length; i++) { if (!rest[i].startsWith('--') || i + 1 >= rest.length) throw Object.assign(new Error('bad argument ' + rest[i]), {usage: true}); a[rest[i].slice(2)] = rest[++i]; }
   if (!a.project) throw Object.assign(new Error('--project is required'), {usage: true});
   if (cmd === 'build') { if (!a.evidence || !a.video) throw Object.assign(new Error('build needs --evidence and --video'), {usage: true});
-    const {packet, path} = await buildPacket({project: a.project, evidence: a.evidence, video: a.video, storyboard: a.storyboard ?? null, hero: a.hero ?? null, references: a.references ?? null, out: a.out ?? 'visual/review-packet'});
+    const {packet, path} = await buildPacket({project: a.project, evidence: a.evidence, video: a.video, storyboard: a.storyboard ?? null, hero: a.hero ?? null, references: a.references ?? null, cleanEvidence:a['clean-evidence']??null,cleanVideo:a['clean-video']??null, out: a.out ?? 'visual/review-packet'});
     return {packet: path, status: packet.status, frames: packet.moments.length, clips: packet.clips.length, heroViews: packet.heroViews.length, references: packet.references.length,
       staticActions: packet.diagnostics?.staticActions ?? null, advisories: packet.diagnostics?.advisories.length ?? null,
-      next: 'Give the packet folder to the owner or a separate review session. Do not review it in the producing session.'}; }
+      next: packet.blind?'Send only blind/ first, preserve observations, then provide contextual review files without private/.':'Give the packet folder to the owner or a separate review session. Do not review it in the producing session.'}; }
   if (cmd === 'record') { if (!a.packet || !a.review) throw Object.assign(new Error('record needs --packet and --review'), {usage: true});
     const r = await recordReview({project: a.project, packetFile: a.packet, reviewFile: a.review}); return {status: r.status, reviewer: r.reviewer.kind, comprehension: r.comprehension, defects: r.defects.length}; }
   if (cmd === 'status') { const sha = a.packet ? createHash('sha256').update(await readFile(resolve(a.project, a.packet))).digest('hex') : null; return artisticStatus(a.project, sha); }

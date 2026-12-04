@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation} from '../lib/review-packet.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
 let passed = 0; const ok = async (name, fn) => { await fn(); passed++; console.log('PASS ' + name); };
@@ -33,4 +33,19 @@ try {
     assert.equal((await artisticStatus(root, 'f'.repeat(64))).status, 'candidate');
   });
 } finally { await rm(root, {recursive: true, force: true}); }
+const ev={inputs:{topic:{sha256:'t'},captions:{sha256:'c'}},settings:{captions:'artifact',scale:.5},browser:'b',duration:2,frames:60,shots:[]};
+const clean={...ev,inputs:{topic:{sha256:'t'}},settings:{captions:'off',scale:.5},media:{sha256:'v'},failures:[]};
+await ok('clean preview must match native source and clock',async()=>{
+ validateCleanPreview(ev,clean,'v');
+ assert.throws(()=>validateCleanPreview(ev,{...clean,settings:ev.settings},'v'),/no-captions/);
+ assert.throws(()=>validateCleanPreview(ev,{...clean,inputs:{topic:{sha256:'different'}}},'v'),/does not match/);
+});
+await ok('accept cannot omit playback, listening or actual clip observations',async()=>{
+ const p={files:[{path:'clips/opening.mp4',sha256:'x'}],clips:[{file:'clips/opening.mp4'}],blind:{questions:[{question:1}]}};
+ const r={verdict:'accept',watched:{visual:'continuous-playback',audio:'listened',visualStory:'The object moves into the opening.',audioNotes:'The narrator is clear at the opening.',blindObservations:[{question:1,observation:'An object enters a narrow opening.'}],observations:[{file:'clips/opening.mp4',sha256:'x',observation:'The object enters from the left.'}]}};
+ validateEvaluation(p,r);
+ assert.throws(()=>validateEvaluation(p,{...r,watched:null}),/explicit viewing/);
+ assert.throws(()=>validateEvaluation(p,{...r,watched:{...r.watched,audio:'unavailable'}}),/accept needs/);
+ assert.throws(()=>validateEvaluation(p,{...r,watched:{...r.watched,observations:[]}}),/accept needs/);
+});
 console.log(`${passed} passed, 0 failed, 0 skipped`);
