@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P07.1 revises the existing narrative treatment selection, scene routing and independent plan challenge to assess the literal planned visual sequence before technical details. Distinguishes relevant real-world settings from decorative surfaces and metaphors, while preserving evidence-led and abstract treatments. Documentation only; no new schema, renderer or automated artistic gate. Production improvement remains unqualified.
+
 P05.3 separates technical QA from artistic acceptance, rejects unresolved major defects, requires actual shot/action observations and final mixed-video review for clean-first acceptance, and checks current artistic acceptance before YouTube upload. No automatic aesthetic score or claim of verified perception.
 
 P05.2 adds clean-first native preview evidence, anonymous silent first-pass visuals and explicit hash-bound clip/listening declarations for new independent-review projects. Legacy projects retain their original pins. The second preview adds render cost; declarations do not prove perception or artistic quality.
