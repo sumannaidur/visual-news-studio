@@ -60,3 +60,20 @@ console.log('Spatial projection, clipping, light, shadows and conservative depth
  const invalid=assembly(4);invalid.contacts[0].a=['base','missing'];
  assert.throws(()=>p.projectAssembly(invalid),/unknown assembly landmark/);
  console.log('Shared-camera assembly scale, depth, support and malformed geometry checks passed.');
+
+{
+ const {createPhysicalWorld}=await import('../lib/physical-world.mjs');
+ const mesh=createPhysicalWorld({objects:[
+ {id:'body',vertices:[[-1,0,0],[1,0,0],[1,2,0],[-1,2,0]],faces:[{indices:[0,1,2,3],color:'#6699cc',cull:false}]},
+ {id:'part',parent:'body',origin:[1,0,0],vertices:[[0,0,0],[1,0,0],[1,1,0]],faces:[{indices:[0,1,2],color:'#aa7733',cull:false}]}
+ ]},createSpatialProjection);
+ const a={width:640,height:480,eye:[0,2,-8],target:[0,1,0]};
+ const b={...a,eye:[6,2,-6]};
+ assert.notEqual(mesh.svg(a),mesh.svg(b));
+ assert.deepEqual(mesh.frame(a).landmarks,mesh.frame(b).landmarks);
+ const moved=mesh.frame(a,{body:{origin:[2,0,0],yaw:90}});
+ assert.ok(Math.abs(moved.landmarks.part[0][0]-2)<1e-8);
+ assert.ok(Math.abs(moved.landmarks.part[0][2]+1)<1e-8);
+ assert.throws(()=>mesh.frame(a,{missing:{}}),/unknown dynamic object/);
+ console.log('Physical world camera continuity and attached geometry passed.');
+}

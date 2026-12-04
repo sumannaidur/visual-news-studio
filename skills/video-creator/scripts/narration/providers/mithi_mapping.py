@@ -34,8 +34,8 @@ class MappingError(ValueError):
 
 
 def core(text):
-    """Letters, marks and digits only (Unicode categories L*, M*, N*), NFC-normalised."""
-    return "".join(c for c in unicodedata.normalize("NFC", text) if unicodedata.category(c)[0] in "LMN")
+    """Letters, marks and digits only (Unicode categories L*, M*, N*), Case-folded and NFC-normalised."""
+    return "".join(c for c in unicodedata.normalize("NFC", text.casefold()) if unicodedata.category(c)[0] in "LMN")
 
 
 def edges_of(raw):

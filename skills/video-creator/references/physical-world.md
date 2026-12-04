@@ -1,0 +1,9 @@
+# Physical world production (RC.21 development increment)
+
+Use project-authored geometry for physical scenes. Copy the self-contained named exports from scripts/lib/spatial-projection.mjs and scripts/lib/physical-world.mjs into project-local source modules and pin them in the existing assembly manifest. Supply createSpatialProjection as the second argument to createPhysicalWorld. Objects have stable IDs, vertices in local coordinates, faces with ordered convex planar indices and #RRGGBB colors, optional origin, yaw and parent. Construct once, call world.svg(camera, poses) inside the native dynamic drawer; poses must come from the actual compiled causal scene state. The frame method exposes the same world landmarks and projected faces for independent dimension/contact checks. Inspect alternate viewpoints and the hero frame before expansion. Do not substitute geometry unrelated to the visible artwork.
+
+Use actual reference-backed shape, scale, materials and authentic rights-cleared assets; retain sources and provenance. This bounded planar CPU path supports parent transforms, shared perspective, directional shading and conservative depth sorting; it does not provide a depth buffer, collision simulation, texture mapping, photorealism or automatic subject construction. Resolve ambiguous overlapping geometry or use an appropriate qualified alternative. The existing native 3D diagnostic admission remains unchanged.
+
+Separate artistic acceptance from technical checks. Do not publish on producer-generated observations. Treat scheduled events as unconfirmed until explicit evidence of outcome is retained.
+
+This increment is not a complete RC.21 production qualification. Actual video rendering, independent review redesign, event-status validator and production performance remain to be verified.

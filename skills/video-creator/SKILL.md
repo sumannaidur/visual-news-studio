@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.20-dev
+  version: 3.0.0-rc.21-dev
   status: V3 subject-neutral development candidate; nine native backends plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; pixel-grounded preview review for new subject-neutral projects; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -71,6 +71,10 @@ For Paper state actions use the actual compiled world in ctx.sceneBuild(world, c
 Use host tools to seek necessary rights-cleared real-world sound; record actual acquisition attempts and specific infeasibility in the existing sound plan when procedural fallback is necessary. Map sounds to visible events and sustained settings; no arbitrary generic sound quota. For command errors, inspect the installed command --help or actual API definition before retrying; reuse successful artifacts.
 
 Review helpers may populate IDs, frame times and hashes only. Do not generate prose from captions, beat IDs, timestamps, plan intent, or templates, or assign passing statuses programmatically. Direct inspection must support each observation; if unavailable mark unreviewed and retain a review candidate. Known templated phrases are rejected by the preview verifier; no text heuristic can establish perception or artistic quality. Do not alter or evade the verifier to deliver faster.
+
+## RC.21 physical-world development increment
+
+For important physical scenes use the [physical-world construction helper](references/physical-world.md) to render actual project-authored geometry from shared camera viewpoints when feasible. Prototype and inspect the subject and mechanism before expanding the film. This is a bounded planar path, not native 3D qualification or artistic acceptance. Preserve original narration capitalization; provider matching is case-folded. Require explicit evidence of event outcome before claiming completion.
 
 ## Spatial construction is mandatory for physical-world views
 

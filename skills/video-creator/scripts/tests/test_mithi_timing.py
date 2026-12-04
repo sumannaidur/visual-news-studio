@@ -28,7 +28,7 @@ shutil.copytree(SOURCE, pkg, ignore=shutil.ignore_patterns("test-*results.json",
 S = pkg / "scripts"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(S / "narration" / "providers"))
-from mithi_mapping import MappingError, map_timeline  # noqa: E402
+from mithi_mapping import MappingError, map_timeline, assign  # noqa: E402
 sys.path.insert(0, str(S / "narration"))
 from timeline import edge_ramp_gains, MITHI_EDGE_REVISION  # noqa: E402
 
@@ -36,6 +36,15 @@ digest = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 snapshot = lambda: {p.relative_to(pkg).as_posix(): digest(p) for p in sorted(pkg.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
 before = snapshot()
 results = []
+assert assign("NASA", ["Nasa"]) == [("NASA", 0, 4, [0])]
+assert assign("NASA ಕನ್ನಡ", ["nasa", "ಕನ್ನಡ"])[1][:3] == ("ಕನ್ನಡ", 5, 11)
+try:
+    assign("NASA", ["NATO"])
+except MappingError as exc:
+    assert exc.code == "word-mismatch"
+else:
+    raise AssertionError("genuine mismatch must be rejected")
+
 
 
 def check(name, ok, **detail):
