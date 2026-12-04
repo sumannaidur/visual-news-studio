@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P07.2 makes the existing visual-production prototype procedure explicitly composition-first: inspect a recognizable representative block-in, develop relevant cast and causal states in context, and expand reviewed scene families only afterward. Clarifies scoped diagnostics, pose-sheet admission, and supported 3D terminology. Documentation only; no new renderer, schema or mandatory stage. Actual visual improvement remains unqualified.
+
 P07.1 revises the existing narrative treatment selection, scene routing and independent plan challenge to assess the literal planned visual sequence before technical details. Distinguishes relevant real-world settings from decorative surfaces and metaphors, while preserving evidence-led and abstract treatments. Documentation only; no new schema, renderer or automated artistic gate. Production improvement remains unqualified.
 
 P05.3 separates technical QA from artistic acceptance, rejects unresolved major defects, requires actual shot/action observations and final mixed-video review for clean-first acceptance, and checks current artistic acceptance before YouTube upload. No automatic aesthetic score or claim of verified perception.
