@@ -24,6 +24,17 @@ assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[fragme
 for(const excerpt of ['A short complete fact.','Density: 1000 kg/m³','ಒತ್ತಡ ಹೆಚ್ಚಾಗುತ್ತದೆ.']){
  assert.equal(verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,excerpt}]}]},()=>excerpt).length,1);
 }
+// Synthetic statistical regression: matching a snapshot elsewhere is not sufficient.
+const statistical={...source,excerpt:'Employability rate for surveyed graduates: 71.5%.',};
+const quantity={metric:'employability rate',population:'surveyed graduates',period:'survey period unknown',unit:'%',denominator:'surveyed graduates',value:'71.5%',source_value:'71.5%',source_index:0};
+const contextual={...doc,claims:[{id:'c1',text:'Surveyed graduates had an employability rate of 71.5%.',status:'verified',sources:[statistical],context:{kind:'direct',support:'The excerpt reports employability rate, not employment.',qualifications:'Survey population only; not a job-placement rate.',quantities:[quantity]}}]};
+const checked=x=>verifyClaims(x,()=>statistical.excerpt+' A different measure was 54.81%.',{contextRequired:true});
+assert.equal(checked(contextual)[0].context.quantityCount,1);
+const altered=(text,q)=>({...contextual,claims:[{...contextual.claims[0],text,context:{...contextual.claims[0].context,quantities:[q]}}]});
+assert.throws(()=>checked(altered('The rate was 54.81%.',{...quantity,value:'54.81%',source_value:'54.81%'})),/absent from selected excerpt/);
+assert.throws(()=>checked(altered('The rate was 80%.',{...quantity,value:'80%'})),/differs from source/);
+assert.throws(()=>checked(altered('71.5% scored above 60%.',quantity)),/undeclared numeric token/);
+assert.throws(()=>checked(altered('Rate 71.5%.',{...quantity,denominator:''})),/incomplete quantity context/);
 const result=assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'globalThis.test=vcSceneAssets.unit()');
 assert.ok(result.output.includes('function unit()'));assert.equal(result.pins.length,2);
 console.log('Subject-neutral contracts passed');

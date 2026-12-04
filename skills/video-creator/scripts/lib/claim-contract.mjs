@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
 const hash=b=>createHash('sha256').update(b).digest('hex');
-export function verifyClaims(doc,load){
+export function verifyClaims(doc,load,{contextRequired=false}={}){
  const fail=m=>{throw Error('claims: '+m)},norm=s=>s.normalize('NFC').replace(/\s+/gu,' ').trim();
  if(doc?.schema!=='video-creator.claims'||doc.version!==1||!Array.isArray(doc.claims)||doc.claims.length>256)fail('invalid ledger');
  const seen=new Set();
@@ -25,9 +25,35 @@ export function verifyClaims(doc,load){
    const text=load(s.snapshot);if(typeof text!=='string'||!norm(text).includes(norm(s.excerpt)))fail('excerpt absent from snapshot');
   }
   if(c.status==='verified'&&!c.sources.length)fail('verified claim has no source');
+  const context=contextRequired&&c.status==='verified'?verifyContext(c,fail,norm):null;
   const event=verifyEvent(c,fail);
-  return {id:c.id,status:c.status,matchingSources:c.sources.length,...(event?{event}:{})};
+  return {id:c.id,status:c.status,matchingSources:c.sources.length,...(context?{context}:{}),...(event?{event}:{})};
  });
+}
+
+// Structured source-context declarations are checked for internal consistency,
+// not independently authenticated or interpreted as a natural-language entailment test.
+function verifyContext(c,fail,norm){
+ const r=c.context, note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=2000;
+ if(!r||!['direct','derived'].includes(r.kind)||!note(r.support)||!note(r.qualifications)||
+    !Array.isArray(r.quantities)||r.quantities.length>32)fail('claim '+c.id+' needs context kind, support, qualifications and quantities');
+ if(r.kind==='derived'&&!note(r.derivation))fail('derived claim '+c.id+' needs derivation');
+ const seen=new Set();
+ for(const q of r.quantities){
+  if(!q||!note(q.metric)||!note(q.population)||!note(q.period)||!note(q.unit)||!note(q.denominator)||
+     !note(q.value)||!note(q.source_value)||!Number.isInteger(q.source_index)||!c.sources[q.source_index])fail('claim '+c.id+' has incomplete quantity context');
+  const excerpt=norm(c.sources[q.source_index].excerpt);
+  if(!excerpt.includes(norm(q.source_value)))fail('claim '+c.id+' quantity source value absent from selected excerpt');
+  if(r.kind==='direct'&&norm(q.value)!==norm(q.source_value))fail('claim '+c.id+' direct quantity differs from source value; use a documented derivation if warranted');
+  const key=JSON.stringify([q.metric,q.population,q.period,q.value,q.unit]);
+  if(seen.has(key))fail('duplicate quantity context '+c.id);seen.add(key);
+ }
+ // Numeric tokens in claim text must be accounted for by the reviewed quantities.
+ // Dates, identifiers, unit exponents and numbers written in words still require editorial review.
+ const tokens=s=>norm(s).match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu)??[];
+ const covered=new Set(r.quantities.flatMap(q=>[...tokens(q.value),...tokens(q.period),...tokens(q.unit),...tokens(q.population),...tokens(q.denominator)]));
+ if(tokens(c.text).some(v=>!covered.has(v)))fail('claim '+c.id+' has an undeclared numeric token; document its quantity/context');
+ return {kind:r.kind,quantityCount:r.quantities.length,scope:'declared context consistency only'};
 }
 
 // RC.21 event status. A claim about a dated event carries event:{status, date}. Scheduled, planned and predicted are
@@ -55,6 +81,8 @@ export async function loadResearchClaims(root,pin){
  const ledgerFile=await pin('research/claims.json');
  pinned.push({path:'research/claims.json',sha256:ledgerFile.sha256});
  const ledger=JSON.parse(ledgerFile.bytes.toString('utf8'));
+ let project={};try{project=JSON.parse(await readFile(resolve(root,'project.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+ const contextRequired=project.claim_review_policy==='context-v1';
  if(!Array.isArray(ledger?.claims)||ledger.claims.length>256)throw Error('claims: invalid ledger');
  for(const c of ledger.claims){
   if(!Array.isArray(c?.sources)||c.sources.length>16)throw Error('claims: invalid sources');
@@ -67,7 +95,7 @@ export async function loadResearchClaims(root,pin){
    paths.set(key,expected);snapshots.set(key,v.bytes.toString('utf8'));pinned.push({path:key,sha256:v.sha256});
   }
  }
- return {claims:verifyClaims(ledger,s=>snapshots.get(s.path)),pins:pinned};
+ return {claims:verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired}),pins:pinned};
 }
 
 /** CLI uses the same bounded input contract as production, without a renderer. */

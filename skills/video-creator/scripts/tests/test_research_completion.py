@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as d:
     snap.write_text("The object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
     notes.write_text("Actual context and limitations reviewed.",encoding="utf-8")
     source=dict(url="https://example.org/report/one",title="Test",accessed="2026-01-01",excerpt="The object’s weight is",snapshot=dict(kind="text",path="research/snapshots/source.txt",sha256=sha(snap)))
-    doc=dict(schema="video-creator.claims",version=1,claims=[dict(id="c1",text="Weight is measured in newtons.",status="verified",sources=[source])])
+    doc=dict(schema="video-creator.claims",version=1,claims=[dict(id="c1",text="Weight is measured in newtons.",status="verified",sources=[source],context=dict(kind="direct",support="The source names newtons as the unit of weight.",qualifications="No numerical measurement is claimed.",quantities=[]))])
     def save():
         ledger.write_text(json.dumps(doc,ensure_ascii=False),encoding="utf-8")
     def complete(*artifacts,extra=()):
@@ -45,6 +45,12 @@ with tempfile.TemporaryDirectory() as d:
     reject=complete(ledger,notes,snap)
     assert reject.returncode==1 and "stale hash" in reject.stderr,reject.stderr
     source["snapshot"]["sha256"]=original
+    save()
+    context=doc["claims"][0].pop("context")
+    save()
+    reject=complete(ledger,notes,snap)
+    assert reject.returncode==1 and "needs context" in reject.stderr,reject.stderr
+    doc["claims"][0]["context"]=context
     save()
     result=complete(ledger,notes,snap)
     assert result.returncode==0,result.stderr

@@ -64,6 +64,22 @@ def load_project(project):
 
 
 def claims_from_research(project, data):
+    if data.get("claim_review_policy") == "context-v1":
+        research = data["stages"]["research"]
+        if research["state"] != "completed":
+            raise StageError("research-not-verified", "complete research before script validation")
+        try:
+            outputs = {o["path"]: o["sha256"] for o in research["outputs"]}
+            for rel, expected in outputs.items():
+                path = (project / rel).resolve()
+                if not path.is_relative_to(project.resolve()) or not path.is_file() or sha(path) != expected:
+                    raise ValueError("stale research output: " + rel)
+            if "research/claims.json" not in outputs:
+                raise ValueError("canonical claims ledger missing")
+            doc = json.loads((project / "research/claims.json").read_text(encoding="utf-8-sig"))
+            return {c["id"] for c in doc["claims"] if c["status"] in ("verified", "uncertain", "owner-supplied")}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise StageError("research-not-verified", str(error)) from None
     ids = set()
     for out in data["stages"]["research"]["outputs"]:
         try:
@@ -163,9 +179,12 @@ def validate_script(project, data, cfg, script_path):
             raise StageError("invalid-script", f"{where}: text is empty")
         if limit and len(" ".join(text.split())) > limit:
             raise StageError("segment-too-long", f"{where}: {len(text)} characters exceeds the {selected['provider']} limit of {limit} ({selected_entry['segment_limits'].get('reason')}); split it")
-        unknown = [c for c in seg.get("claims", []) if c not in known_claims]
+        refs = seg.get("claims", [])
+        if not isinstance(refs, list) or any(not isinstance(c, str) for c in refs):
+            raise StageError("invalid-script", f"{where}: claims must be a list of IDs")
+        unknown = [c for c in refs if c not in known_claims]
         if unknown:
-            raise StageError("unknown-claim", f"{where}: claims not in the research ledger: {unknown}")
+            raise StageError("unknown-claim", f"{where}: unknown or contradicted research claims: {unknown}")
     return script, entry, dict(provider=provider, voice=voice, locale=locale)
 
 

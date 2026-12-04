@@ -20,7 +20,7 @@ For physical subjects, inspect useful authorized visual references of the recogn
 
 ## Claim ledger (project file)
 
-Read the exact current [claim schema](subject-neutral-production.md) before authoring the ledger. Use lowercase IDs matching `^[a-z][a-z0-9-]{0,63}$`; use the same IDs in source notes and later script/beat references. Keep additional editorial notes in the existing sources.md, not new ledger fields.
+Read the exact current [claim schema](subject-neutral-production.md) before authoring the ledger. Use lowercase IDs matching `^[a-z][a-z0-9-]{0,63}$`; use the same IDs in source notes and later script/beat references. Keep additional editorial notes in the existing sources.md. For new projects pinned to claim_review_policy: context-v1, each verified claim also carries the structured context below.
 
 For each claim, record:
 
@@ -42,6 +42,12 @@ Rules:
 - Illustrative numbers (example prices, counts) must be labelled as examples wherever they appear.
 
 **Output of this stage:** the claim ledger and source note with actual access, supporting relationships, uncertainty and unresolved questions. Follow the current schema; keep additional source/claim-to-segment/visual detail in sources.md if fields are unsupported. Resolve routine issues autonomously within authorization rather than asking the user to direct research. If a central claim cannot be sourced, autonomously seek corroboration, narrow or omit it, or explicitly qualify uncertainty where evidence supports doing so and the request permits. Do not present an unsupported assertion as true, even with owner agreement. Block only if the central requested story cannot be supported honestly after these steps. Routine research does not require owner approval; follow SKILL.md execution control.
+
+### Claim context (new projects)
+
+Each verified claim carries `context: {kind:"direct"|"derived",support,qualifications,quantities:[]}`. Describe the exact supporting relationship and limitations, including unknowns; use `derivation` for derived claims. For each numeric quantity add `{metric,population,period,unit,denominator,value,source_value,source_index}`. All textual fields are nonempty strings. Use explicit "not applicable" or "unknown" only when truthful; never invent denominators. The source index is zero-based into that claim's sources. Retain the exact numeric expression in the selected excerpt, and for direct claims keep value identical to source_value; conversions require derivation. Include contextual numeric dates/thresholds as quantities when needed. Non-numeric claims may use an empty quantities array.
+
+Example: a survey's employability rate does not establish its placement rate or the percentage exceeding an unrelated test threshold. Preserve the actual metric, population and period in narration, charts, labels and publication text. Check the original table header and methodology; compare each segment against the saved claim and its source context before synthesis. Do not merely add the missing number to the context to satisfy validation. The validator checks declared context, selected numeric evidence and token coverage, not whether a human-language paraphrase is true. Numbers expressed in words, translations, causality and semantic equivalence still require actual editorial review. Uncertain or owner-supplied claims must remain qualified in speech and visuals. Contradicted claims cannot be referenced for narration or production. The new script validation checks completed research output hashes before synthesis; older projects keep their legacy behavior.
 
 ### Event status (RC.21)
 

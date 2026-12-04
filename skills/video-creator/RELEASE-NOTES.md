@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P05.1 pins claim context for new subject-neutral projects, checks selected numeric expressions and declared metric/population/denominator context, and rejects stale research outputs and contradicted claim references before narration synthesis. This is consistency checking, not automatic factual entailment. Older ledgers remain compatible.
+
 P04.2 checks X-Ray disclosure visibility in native preflight, makes new-project human pose admission depend on measured actions while retaining the legacy contract, and uses unique run subdirectories in six selected regression suites. These checks do not establish semantic or artistic correctness.
 
 P04 repairs null-timing combination summaries, bounds data-chart domains and axis generation, adds a measured fractional change helper for ranked bars, clarifies native return types and Mithi mapping, and isolates the historical narration test scratch directory. These are technical corrections, not artistic qualification.
