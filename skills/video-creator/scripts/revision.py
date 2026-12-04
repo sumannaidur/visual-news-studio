@@ -98,6 +98,17 @@ def create_revision(parent,request,proposal,authorization,destination):
             raise ValueError("unsafe revision location")
         if inv.digest(child/topic["path"])[0]!=topic["sha256"]:
             raise ValueError("topic bytes changed during initialization")
+        # A revision reuses the parent's declared policies, including absence of
+        # a newer pin. Do not silently upgrade the validation of reused artifacts.
+        if data.get("scene_contract") == "subject-neutral-v1":
+            manifest = child / "project.json"
+            current = ledger.load(manifest)
+            for key in ("scene_direction_policy", "pose_case_policy", "claim_review_policy", "style_review_policy"):
+                if key in data:
+                    current[key] = data[key]
+                else:
+                    current.pop(key, None)
+            ledger.atomic_write(manifest, current)
         for rel,f in sorted(copies.items()):
             if rel==topic["path"]:continue
             src=parent/rel; dst=child/rel
