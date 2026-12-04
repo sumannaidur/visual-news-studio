@@ -25,7 +25,8 @@ ap.add_argument("--preview", action="store_true")
 ap.add_argument("--presentation", choices=["framed", "full-bleed"], default=None, help="P018.6: resolve the fixture projects with this presentation preference")
 a = ap.parse_args()
 work = Path(a.work).resolve()
-shutil.rmtree(work, ignore_errors=True)
+work.mkdir(parents=True, exist_ok=True)
+work = Path(tempfile.mkdtemp(prefix="run-", dir=work))
 pkg = work / "installed" / "video-creator"
 shutil.copytree(SOURCE, pkg, ignore=shutil.ignore_patterns("test-*results.json", "__pycache__"))
 S = pkg / "scripts"
@@ -144,7 +145,13 @@ import('{(S / 'styles/x-ray-explainer/backend.mjs').as_uri()}').then(async ({{ba
   try {{
     const info = await s.install({{timeline: tl, topicSource: fs.readFileSync({json.dumps(str(enP / 'xr-topic.js'))}, 'utf8'), plan}});
     const at = info.shots[0].transition.at, mid = [(await s.seek(at - .1)).transition, (await s.seek(at + .1)).transition, (await s.seek(at + .5)).transition];
-    console.log(JSON.stringify({{shots: info.shots.map(x => [x.id, x.cameraTimes.length, x.transition?.type ?? null]), mid}}));
+    const good = await s.inspect(1);
+    const source = fs.readFileSync({json.dumps(str(enP / 'xr-topic.js'))}, 'utf8');
+    await s.install({{timeline:tl,topicSource:source.replace("T.note, 'disclaimer'", "T.note, 'spec'"),plan}});
+    const bad = await s.inspect(1);
+    console.log(JSON.stringify({{shots: info.shots.map(x => [x.id, x.cameraTimes.length, x.transition?.type ?? null]), mid,
+      disclaimerPresent: !good.findings.some(f=>f.type==='xray-disclaimer'),
+      missingDisclaimerDetected: bad.findings.some(f=>f.type==='xray-disclaimer')}}));
   }} finally {{ await s.close(); }}
 }});""")
 try:
@@ -152,6 +159,7 @@ try:
 except Exception:
     facts = {"error": (o + e)[-300:]}
 check("sweep transition active around the cut; camera moments present", facts.get("shots") == [["closed", 2, "sweep"], ["cutaway", 2, None]] and facts.get("mid") == ["sweep", "sweep", None], facts=facts)
+check("X-Ray preflight detects missing disclaimer", facts.get("disclaimerPresent") is True and facts.get("missingDisclaimerDetected") is True, facts=facts)
 # Mechanical consistency on the real kit file (Node VM): pitch radii m·z/2 and meshing spins in the inverse tooth ratio.
 c, o, e = run("node", "-e", f"""
 const vm = require('node:vm'), fs = require('node:fs');

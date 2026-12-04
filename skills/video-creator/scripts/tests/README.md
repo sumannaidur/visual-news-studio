@@ -53,7 +53,7 @@ It writes results to `<work>/smoke-results.json`, never into the package.
 
 ## Preflight tests (self-contained)
 
-`python -I scripts/tests/test_doctor.py --runtime <kokoro runtime.json> [--mithi-runtime <mithi runtime.json>] [--work <dir>]` runs the doctor from an isolated copy. It checks the available route, the distinction between planned, candidate and validated statuses, five unsupported combinations, missing FFmpeg and FFprobe, missing or unconfigured or in-package runtimes, read-only behaviour and package immutability. With `--mithi-runtime` it also checks that te-IN reports synthesis available, word timing unavailable (`word-timing-unavailable`, not READY), and that a non-WSL Mithi runtime is refused.
+`python -I scripts/tests/test_doctor.py --runtime <kokoro runtime.json> [--mithi-runtime <mithi runtime.json>] [--work <dir>]` runs the doctor from an isolated copy. It checks the available route, the distinction between planned, candidate and validated statuses, five unsupported combinations, missing FFmpeg and FFprobe, missing or unconfigured or in-package runtimes, read-only behaviour and package immutability. With `--mithi-runtime` it also checks that te-IN reports synthesis and native word timing available (READY when the runtime probe succeeds), with timing not human-validated, and that a non-WSL Mithi runtime is refused.
 
 `python -I scripts/tests/test_preferences.py --runtime <kokoro runtime.json> [--work <dir>]` runs the preference store from an isolated copy. It checks defaults with no hardcoded language or style, persistence, refusal to overwrite, partial updates, request precedence, 11 invalid values, capability checks through the doctor, schema versions and corrupt stores, confirmed reset with backup, and package protection.
 

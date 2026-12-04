@@ -30,7 +30,11 @@ console.log('Subject-neutral contracts passed');
 
 // Coverage must be transactional and must match timing and actual action IDs.
 import {bindSceneContext} from '../styles/shared/scene-context.mjs';
-import {requireBeatExecution} from '../lib/production-contract.mjs';
+import {requireBeatExecution,requiredPersonCases} from '../lib/production-contract.mjs';
+assert.deepEqual(requiredPersonCases('a',[{kind:'hold'}]),[]);
+assert.deepEqual(requiredPersonCases('a',[{actions:[{verb:'conversation',subjects:['a']}]}]),['talk']);
+assert.deepEqual(requiredPersonCases('a',[{actions:[{verb:'walk',subjects:['a']},{verb:'reach',subjects:['a']},{verb:'carry',subjects:['b']}]}]),['walk-contact','walk-passing','reach-low']);
+assert.deepEqual(requiredPersonCases('a',[{actions:[{verb:'seat-transition',subjects:['a']}]}]),['stand','sit']);
 const resolved=resolveBeats(spec,clock,shots);
 const ctx={duration:2,shots:[{id:'one'}],cue:()=>0,shot:()=>({start:0,end:2})};
 let noChange=true;

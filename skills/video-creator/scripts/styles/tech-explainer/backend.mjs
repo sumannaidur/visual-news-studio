@@ -27,7 +27,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
   // Caption timing contracts this backend renders (scripts/lib/captions.mjs); the visual treatment is this style's own.
   captions: ['video-creator.captions/1'],
   // Geometry checks this backend's inspect(t) performs for scripts/preflight.mjs (Tech Explainer rules: the same geometry checks, applied to this style's own DOM).
-  preflight: {checks: ['safe-area', 'text-clipping', 'required-object-bounds', 'invalid-transform', 'visibility-requirement', 'plate-coverage', 'viewport', 'caption-layout', 'ink-legibility', 'data-marks', 'mechanism']},
+  preflight: {checks: ['safe-area', 'text-clipping', 'required-object-bounds', 'invalid-transform', 'visibility-requirement', 'plate-coverage', 'viewport', 'caption-layout', 'ink-legibility', 'data-marks', 'mechanism', ...(name === 'x-ray-explainer' ? ['xray-disclaimer'] : [])]},
   // Read-only requirement probe for doctor.py (does not launch the browser).
   requirements: [{name: 'chromium-browser', required: true, purpose: 'headless frame rendering'}],
   probe({chrome} = {}) {
@@ -138,6 +138,15 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
           if(el.classList.contains('piece-label')&&!inside(r,textBox,0)) add('text-clipping',owner,{reason:fb?'label outside the text-safe area':'label outside the stage',text:el.textContent,box:rect(r),stage:rect(textBox)});
         }
         const shot=techShots.shots.find(s=>s.id===state.shot), scene=globalThis.techScenes[shot.scene];
+        // Conservative X-Ray convention: every native shot carries an illustrative
+        // label. This checks DOM visibility/bounds, not wording, contrast or occlusion by artwork.
+        if(${JSON.stringify(name)}==='x-ray-explainer'&&!state.transition){
+          const label=[...document.querySelectorAll('.label-disclaimer .piece-label')].find(el=>{
+            const r=box(el);
+            return shown(el)&&el.textContent.trim()&&r.width>0&&r.height>0&&inside(r,textBox,0);
+          });
+          if(!label)add('xray-disclaimer',shot.id,{reason:'nonempty visible in-bounds disclaimer required throughout X-Ray shot'});
+        }
         for(const o of scene.objects) {
           const el=document.getElementById(o.id);
           if(!el||!shown(el)) continue;

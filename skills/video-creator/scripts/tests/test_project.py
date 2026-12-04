@@ -16,7 +16,8 @@ SOURCE = Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser()
 ap.add_argument("--work", default=str(Path(tempfile.gettempdir()) / "vc-project-tests"))
 work = Path(ap.parse_args().work).resolve()
-shutil.rmtree(work, ignore_errors=True)
+work.mkdir(parents=True, exist_ok=True)
+work = Path(tempfile.mkdtemp(prefix="run-", dir=work))
 pkg = work / "installed" / "video-creator"
 shutil.copytree(SOURCE, pkg, ignore=shutil.ignore_patterns("test-*results.json", "__pycache__"))
 tool, prefs = pkg / "scripts" / "project.py", pkg / "scripts" / "preferences.py"
@@ -202,7 +203,8 @@ check("subject-neutral init pins a grounded review policy; revisions may keep th
       g.get("review_policy") == "independent-v1" and "review_grounding" not in legacy and "review_policy" not in legacy
       and code3 == 1 and "require --subject-neutral" in err3 and code4 == 1 and "only valid with init" in err4, err=err3[-120:] + err4[-120:])
 check("new subject-neutral projects pin shot direction policy",
-      g.get("scene_direction_policy") == "shot-direction-v1" and "scene_direction_policy" not in state(P))
+      g.get("scene_direction_policy") == "shot-direction-v1" and "scene_direction_policy" not in state(P)
+      and g.get("pose_case_policy") == "action-relevant-v1" and "pose_case_policy" not in state(P))
 # RC.21: independent artistic review is the default; the RC.20 frame-audit policy can still be pinned explicitly.
 code5, out5, err5 = run("init", "--root", projects, "--topic", "Older policy", "--config", cfg, "--production", "--subject-neutral", "--review-policy", "frame-audit-v1")
 older = state(out5["created"]["project"]) if code5 == 0 else {}

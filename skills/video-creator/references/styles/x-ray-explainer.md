@@ -17,7 +17,7 @@ Inspect actual frames for the intact subject's recognizability, shell and interi
 
 ## Honesty rules
 
-- **Illustrative, never imaging:** these effects imitate no real X-ray, CT, MRI or industrial imaging. Every video in this style shows a `disclaimer` label (for example «illustration only, not a real scan») in each shot that uses a see-through effect. Never present the style as diagnostic or as real inspection data.
+- **Illustrative, never imaging:** these effects imitate no real X-ray, CT, MRI or industrial imaging. Every video in this style shows a `disclaimer` label (for example «illustration only, not a real scan») in each native X-Ray shot, including the intact setup (a conservative convention that avoids ambiguous automatic detection of transparency). Keep it visible, nonempty and inside the text-safe area from shot entry through exit, apart from transition overlays. Native preflight checks DOM visibility and bounds, not translation, semantic accuracy, contrast or actual pixel occlusion; inspect those in rendered frames. Never present the style as diagnostic or as real inspection data.
 - **Structure stays true:** parts keep their real relationships (what is inside what, what drives what, relative sizes where sourced). The kit enforces mechanical consistency where it can:
   - Gears are built from module × teeth, so the pitch radius is m·z/2. Meshing pairs placed at centre distance m(z₁+z₂)/2 are dimensionally consistent.
   - `motion.mesh` spins meshing gears in opposite senses at exactly the inverse tooth ratio.

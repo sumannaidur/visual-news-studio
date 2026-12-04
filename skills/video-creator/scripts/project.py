@@ -255,6 +255,7 @@ def cmd_init(a):
         data["style_review_policy"] = "audience-v1"
         # New projects require the existing shot-direction fields; older ledgers remain compatible.
         data["scene_direction_policy"] = "shot-direction-v1"
+        data["pose_case_policy"] = "action-relevant-v1"
         # RC.21: new subject-neutral productions use the independent review policy (no producer-authored verdicts; a
         # verified review packet gates the full-scale candidate render). Revisions keep their parent's pinned policy:
         # --review-policy frame-audit-v1 (RC.20) or --review-grounding none (RC.19).

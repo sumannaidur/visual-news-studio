@@ -16,7 +16,8 @@ SOURCE = Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser()
 ap.add_argument("--work", default=str(Path(tempfile.gettempdir()) / "vc-plan-tests"))
 work = Path(ap.parse_args().work).resolve()
-shutil.rmtree(work, ignore_errors=True)
+work.mkdir(parents=True, exist_ok=True)
+work = Path(tempfile.mkdtemp(prefix="run-", dir=work))
 pkg = work / "installed" / "video-creator"
 shutil.copytree(SOURCE, pkg, ignore=shutil.ignore_patterns("test-*results.json", "__pycache__"))
 S = pkg / "scripts"

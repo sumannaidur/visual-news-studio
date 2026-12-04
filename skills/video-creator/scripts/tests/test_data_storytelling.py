@@ -24,7 +24,8 @@ ap.add_argument("--preview", action="store_true")
 ap.add_argument("--presentation", choices=["framed", "full-bleed"], default=None, help="P018.6: resolve the fixture projects with this presentation preference")
 a = ap.parse_args()
 work = Path(a.work).resolve()
-shutil.rmtree(work, ignore_errors=True)
+work.mkdir(parents=True, exist_ok=True)
+work = Path(tempfile.mkdtemp(prefix="run-", dir=work))
 pkg = work / "installed" / "video-creator"
 shutil.copytree(SOURCE, pkg, ignore=shutil.ignore_patterns("test-*results.json", "__pycache__"))
 S = pkg / "scripts"

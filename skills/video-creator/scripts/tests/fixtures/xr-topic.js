@@ -71,7 +71,7 @@
       kit.inspect('c-bra', 'small'); kit.illuminate('c-ga', cue('small')); kit.label('c-tag-a', cue('small') + .15);
       kit.inspect('c-brb', 'big'); kit.illuminate('c-gb', cue('big')); kit.label('c-tag-b', cue('big') + .15);
       kit.label('c-tag-slow', 'slow');
-      for (const id of ['s-note', 'c-note']) kit.label(id, S(id[0] === 's' ? 'closed' : 'cutaway').start + .05);
+      // Disclaimers are visible from shot entry; no delayed reveal.
       const cam = (id, startView, views) => { const keys = kit.planCamera(id, views), s = S(id); return [key(s.start, startView), ...keys.slice(keys[0][0] === s.start && keys.length > views.length ? 1 : 0)]; };
       const cameras = {closed: cam('closed', [0, 0, 1.0], [[0, 0, 1.06, 'smooth']]), cutaway: cam('cutaway', [0, 0, 1.06], [[0, 0, 1.0, 'smooth']])};
       return {scenes, cameras, checks: {keyframes: [['window', cue('window') + .7], ['sweep', S('closed').end + .1], ['small', cue('small') + .5], ['slow', cue('slow') + .6]]}};

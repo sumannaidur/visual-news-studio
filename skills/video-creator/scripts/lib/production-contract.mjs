@@ -10,6 +10,17 @@ const pkg=fileURLToPath(new URL('../..',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex'),inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
 const fail=m=>{throw Error('subject-neutral production: '+m)};
 export const productionSources=['production-contract.mjs','assemble-sources.mjs','beat-contract.mjs','claim-contract.mjs'].map(x=>fileURLToPath(new URL(x,import.meta.url)));
+// All captured cases still need source, geometry, hash and inspection checks.
+// Only the minimum required person cases vary with the actual measured actions.
+export function requiredPersonCases(id,rows){
+ const required=new Set();
+ const byVerb={walk:['walk-contact','walk-passing'],carry:['walk-contact','walk-passing','carry-waist'],
+  relocate:['walk-contact','walk-passing','reach-low','carry-waist'],transfer:['reach-low','carry-waist'],
+  reach:['reach-low'],'seat-transition':['stand','sit'],conversation:['talk']};
+ for(const b of rows)for(const a of b.actions??[])if(a.subjects.includes(id))
+  for(const c of byVerb[a.verb]??[])required.add(c);
+ return [...required];
+}
 export async function productionInputs({args,timeline,plan,backend}){
  const root=await realpath(args.project),sources={};let manifest;
  try{manifest=JSON.parse(await readFile(resolve(root,'project.json'),'utf8'))}catch(e){if(e.code==='ENOENT')return {sources};throw e}
@@ -49,7 +60,13 @@ export async function productionInputs({args,timeline,plan,backend}){
   const source=await pin(c.module,c.sha256,262144);
   if(!inside(resolve(root,'visual/cast'),source.path)||typeof c.sheet!=='string'||!c.sheet.startsWith('visual/pose-sheets/'))fail('cast or sheet path '+id);
   const ev=await json(c.sheet),dir=dirname(c.sheet);
-  if(ev.schema!=='video-creator.pose-sheet-evidence'||ev.version!==1||ev.status!=='captured-not-reviewed'||ev.kind!==c.kind||ev.source?.path!==c.module||ev.source?.export!==c.export||ev.source?.sha256!==c.sha256||!Array.isArray(ev.frames)||!ev.frames.length||ev.frames.length>12||!Array.isArray(ev.missing)||ev.missing.length)fail('missing/stale pose cases '+id);
+  if(ev.schema!=='video-creator.pose-sheet-evidence'||ev.version!==1||ev.status!=='captured-not-reviewed'||ev.kind!==c.kind||ev.source?.path!==c.module||ev.source?.export!==c.export||ev.source?.sha256!==c.sha256||!Array.isArray(ev.frames)||!ev.frames.length||ev.frames.length>12||!Array.isArray(ev.missing))fail('missing/stale pose cases '+id);
+  if(manifest.pose_case_policy==='action-relevant-v1'){
+   if(c.kind==='person'){
+    const required=requiredPersonCases(id,beats.rows),captured=new Set(ev.frames.map(f=>f.id));
+    if(required.some(k=>!captured.has(k)))fail('missing action-relevant pose cases '+id+': '+required.filter(k=>!captured.has(k)).join(', '));
+   }else if(ev.missing.length)fail('missing object/environment cases '+id);
+  }else if(ev.missing.length)fail('missing/stale pose cases '+id);
   if(!/^[a-f0-9]{64}$/.test(ev.sheet?.sha256??'')||ev.sheet.file!=='sheet.png')fail('missing sheet pin');
   const sheet=await pin(dir+'/'+ev.sheet.file,ev.sheet.sha256,16*1024*1024),review=await json(c.inspection);
   if(review.status!=='declared-inspected'||review.sheetSha256!==sheet.sha256||review.sourceSha256!==c.sha256||!Array.isArray(review.defects)||review.defects.length||!['agent-image-view','human-image-view'].includes(review.method))fail('current declared inspection required '+id);
