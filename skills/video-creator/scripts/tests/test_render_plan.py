@@ -93,6 +93,13 @@ def resolve_plan(project, timeline):
                                  dict(id="leaf-in", object="leaf", action="appear", at={"word": "leaf"})]),
                       dict(id="close", purpose="water", start={"segment": "s2"}, objects=[dict(id="drop", asset="art")],
                            cues=[dict(id="drop-in", object="drop", action="appear", at={"word": "falls"})])])
+    doc["cinematic"] = True
+    for shot in doc["shots"]:
+        shot["direction"] = dict(action="Show the relationship between original test shapes",
+            environment={"omit": "Abstract synthetic test"}, composition="Keep test shapes in frame",
+            viewpoint={"omit": "Flat diagram"}, lighting={"omit": "Flat diagram"},
+            performance={"omit": "No cast"}, sound={"omit": "Toned fixture"},
+            continuity="Preserve the measured shot boundary", technique="Native SVG fixture", assets=["art"])
     write(project, "plan/creative-plan.json", doc)
     done = py(S / "plan.py", "resolve", project)
     assert done.returncode == 0, done.stderr
@@ -133,6 +140,11 @@ check("keyframes render from the resolved plan with sample-exact cue times and s
       and shots == {"open": (0, 76800 / RATE), "close": (76800 / RATE, 124800 / RATE)}
       and ev["plan"]["sha256"] == digest(P / "plan/resolved-plan.json") and all(c["before"] <= .01 and c["after"] >= .5 for c in ev["cueChecks"]),
       cues=cue_at, shots=shots, out=out[-200:])
+
+check("render evidence retains pinned shot direction as intent, not observation",
+      len(ev.get("plannedDirections", [])) == 2
+      and ev["plannedDirections"][0]["shot"] == "open"
+      and ev["plannedDirections"][0]["direction"]["environment"] == {"omit": "Abstract synthetic test"})
 
 # Low-resolution full render (no Full HD); then an identical rerun reuses the checkpoint.
 full = ["--scale", "0.25", "--fps", "10", "--name", "plan.mp4"]

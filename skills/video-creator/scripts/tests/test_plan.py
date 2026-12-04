@@ -205,6 +205,19 @@ try:
         check("production refuses cinematic " + name, code == 1 and "[invalid-direction]" in err)
     code, out, err = run_plan(P, cin)
     check("production accepts valid cinematic plan", code == 0, err=err[-120:])
+    fixture_manifest["production_policy"] = "preview-review-v3"
+    fixture_manifest["scene_direction_policy"] = "shot-direction-v1"
+    write(P, "project.json", fixture_manifest)
+    for name, doc in [("missing cinematic", cin | {"cinematic": False}),
+                      ("missing direction", plan(tl, [dict(id="x", purpose="p")], cinematic=True))]:
+        code, out, err = run_plan(P, doc)
+        check("current pinned production refuses " + name, code == 1 and "[invalid-direction]" in err, err=err[-120:])
+    code, out, err = run_plan(P, cin)
+    check("current pinned production accepts complete existing directions", code == 0, err=err[-120:])
+    del fixture_manifest["scene_direction_policy"]
+    write(P, "project.json", fixture_manifest)
+    code, out, err = run_plan(P, plan(tl, [dict(id="x", purpose="p")]))
+    check("older unpinned v3 plan remains compatible", code == 0, err=err[-120:])
 finally:
     manifest_path.write_bytes(original_manifest)
     write(P, "plan/creative-plan.json", cin)

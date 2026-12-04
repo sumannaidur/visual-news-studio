@@ -201,6 +201,8 @@ code4, out4, err4 = run("verify", g and out["created"]["project"] or P, "--revie
 check("subject-neutral init pins a grounded review policy; revisions may keep the older policy; flag is init-only",
       g.get("review_policy") == "independent-v1" and "review_grounding" not in legacy and "review_policy" not in legacy
       and code3 == 1 and "require --subject-neutral" in err3 and code4 == 1 and "only valid with init" in err4, err=err3[-120:] + err4[-120:])
+check("new subject-neutral projects pin shot direction policy",
+      g.get("scene_direction_policy") == "shot-direction-v1" and "scene_direction_policy" not in state(P))
 # RC.21: independent artistic review is the default; the RC.20 frame-audit policy can still be pinned explicitly.
 code5, out5, err5 = run("init", "--root", projects, "--topic", "Older policy", "--config", cfg, "--production", "--subject-neutral", "--review-policy", "frame-audit-v1")
 older = state(out5["created"]["project"]) if code5 == 0 else {}

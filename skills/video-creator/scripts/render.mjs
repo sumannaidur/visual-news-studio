@@ -300,7 +300,14 @@ export async function render(argv) {
       Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
       requireBeatExecution(production,evidence);
       if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));
-      if (plan) { checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source; }
+      if (plan) {
+        checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source;
+        // Copy the existing pinned intent for comparison with actual frames. Never mark it as observed.
+        evidence.plannedDirections = plan.shots.filter(s => s.direction).map(s => ({
+          shot: s.id, start: s.start.seconds, end: s.end.seconds, direction: s.direction,
+          ...(s.visual_intent ? {visual_intent: s.visual_intent} : {})
+        }));
+      }
       if (args['review-packet']) evidence.reviewPacket = await verifyPacket({project: args.project, packetFile: args['review-packet'], expected: evidence, bindingFor: preflightBinding, recomputeFrameAudit: auditPreviewFrames});
       if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile,production,recomputeFrameAudit:auditPreviewFrames});
       if (session.describe) evidence.presentation = {...(evidence.presentation ?? {}), ...await session.describe()};

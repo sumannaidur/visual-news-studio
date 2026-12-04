@@ -253,6 +253,8 @@ def cmd_init(a):
     if getattr(a,"subject_neutral",False):
         data["scene_contract"] = "subject-neutral-v1"
         data["style_review_policy"] = "audience-v1"
+        # New projects require the existing shot-direction fields; older ledgers remain compatible.
+        data["scene_direction_policy"] = "shot-direction-v1"
         # RC.21: new subject-neutral productions use the independent review policy (no producer-authored verdicts; a
         # verified review packet gates the full-scale candidate render). Revisions keep their parent's pinned policy:
         # --review-policy frame-audit-v1 (RC.20) or --review-grounding none (RC.19).

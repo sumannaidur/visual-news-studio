@@ -6,7 +6,7 @@ Design the actual setting or abstract visual language, recognizable focal subjec
 
 ## Execution order
 
-Use the existing story-role map, creative decisions, shot directions and actual production source. No extra report or ledger stage is required.
+Use the existing story-role map, creative decisions, shot directions and actual production source. No extra report or ledger stage is required. Newly initialized subject-neutral projects pin `scene_direction_policy: shot-direction-v1`: use `cinematic: true` and the existing complete direction object in every shot. Abstract shots may use the existing reasoned omissions where permitted. Render evidence and the independent packet carry these directions as producer intent, not observations. Compare each essential planned element against actual assembled media after viewing; missing essential elements require source repair or a justified re-plan, not a passing note.
 
 1. Research the recognizable subject, place, physical relationships and authentic visual references. Distinguish documented reality from illustrative reconstruction.
 2. Carry the situation, action, consequence and continuity from the story-role map into the resolved creative plan. Narration provides measured timing, not a list of nouns to illustrate.

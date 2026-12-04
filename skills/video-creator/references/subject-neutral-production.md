@@ -16,7 +16,7 @@ Run existing full preflight and lower-scale complete preview, then preview-story
 
 Not yet qualified: broad native end-to-end execution, general articulated acting and physical interactions beyond bounded demonstrations, automatic sound direction, blind critic, calibrated pixel thresholds, 8 GB resource measurements and human visual comparison. Stop honestly when blocked.
 
-New projects also record style_review_policy: audience-v1. The creative-plan validator requires declared per-shot style alternatives and the selected reason. Existing pinned projects are not retroactively blocked; use the current guide to revise their plan if desired. PNG pose-sheet snapshots are retained under bounded project-scoped admission, not treated as source code.
+New projects also record scene_direction_policy: shot-direction-v1, requiring cinematic: true and the existing complete shot direction fields at plan resolution and render admission. Render evidence and review packets retain the authored directions for comparison against actual media, not as proof of implementation. Older projects without this pin retain compatibility. New projects also record style_review_policy: audience-v1. The creative-plan validator requires declared per-shot style alternatives and the selected reason. Existing pinned projects are not retroactively blocked; use the current guide to revise their plan if desired. PNG pose-sheet snapshots are retained under bounded project-scoped admission, not treated as source code.
 
 ## Visual progression gate (rc.7)
 

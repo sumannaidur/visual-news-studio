@@ -33,7 +33,8 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
   // 2. It was resolved against exactly this narration, which is still the verified narration output.
   const r = resolved.resolution ?? fail('invalid-plan', 'resolved plan has no resolution block; run plan.py resolve');
   if (resolved.schema !== 'video-creator.creative-plan' || resolved.version !== 1) fail('invalid-plan', 'unsupported creative-plan schema or version');
-  if (ledger.production_policy === 'preview-review-v1' && resolved.cinematic !== true)
+  const requiredDirection = ledger.production_policy === 'preview-review-v1' || ledger.scene_direction_policy === 'shot-direction-v1';
+  if (requiredDirection && resolved.cinematic !== true)
     fail('invalid-direction', 'production resolved plan requires cinematic: true; revise and re-resolve the plan');
   const timelineHash = await sha(timelineFile);
   if (r.timeline_sha256 !== timelineHash) fail('stale-plan', `the plan was resolved against another narration timeline (plan ${String(r.timeline_sha256).slice(0, 12)}, --timeline ${timelineHash.slice(0, 12)}); re-resolve the plan`);
@@ -53,6 +54,18 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
     if (!s.id || !isSample(start) || !isSample(end)) fail('invalid-plan', `shot ${i}: id and integer sample bounds required`);
     if ((i === 0 && start !== 0) || (i > 0 && start !== list[i - 1].end.sample) || end <= start || (i === list.length - 1 && end !== count))
       fail('conflicting-shot-boundaries', `shot ${s.id}: boundaries ${start}-${end} do not tile the narration (0-${count})`);
+    // Direction is author intent, not an executable camera or artistic verdict.
+    // Recheck required fields at render admission as well as at plan resolution.
+    if (requiredDirection) {
+      const d = s.direction, essential = ['action','composition','continuity','technique'];
+      const fields = [...essential,'environment','viewpoint','lighting','performance','sound'];
+      const note = v => typeof v === 'string' && !!v.trim();
+      const omission = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && note(v.omit);
+      if (!d || fields.some(k => !note(d[k]) && (essential.includes(k) || !omission(d[k]))) ||
+          !Array.isArray(d.assets) || new Set(d.assets).size !== d.assets.length ||
+          d.assets.some(id => typeof id !== 'string' || !(resolved.assets ?? []).some(a => a.id === id)))
+        fail('invalid-direction', 'shot '+s.id+': required direction fields or asset references missing; re-resolve the plan');
+    }
     const ids = [];
     for (const c of s.cues ?? []) {
       if (c.id === undefined) continue; // only cues with an id are addressable by topic modules
@@ -68,7 +81,7 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
       if (!isSample(sample) || sample < start || sample > end || (j && sample < s.camera[j - 1].at.sample)) fail('invalid-plan', `shot ${s.id} camera[${j}]: sample ${sample} outside the shot or out of order`);
       return {...at(sample), intent: k.intent ?? null};
     });
-    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(s.visual_intent ? {visual_intent:s.visual_intent} : {}), ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
+    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(s.visual_intent ? {visual_intent:s.visual_intent} : {}), ...(s.direction ? {direction:s.direction} : {}), ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
   });
   return {schema: 'video-creator.render-plan', version: 1, sample_rate: rate, sample_count: count, duration: count / rate, shots, cues,
     ...(resolved.style === 'adaptive-hybrid' ? {style: resolved.style} : {}),

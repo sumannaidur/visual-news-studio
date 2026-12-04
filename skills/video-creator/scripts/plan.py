@@ -295,7 +295,8 @@ def load_inputs(project, plan_rel):
         plan = json.loads((project / plan_rel).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as error:
         raise PlanError("invalid-plan", f"cannot read plan: {error}") from None
-    if pj.get("production_policy") == "preview-review-v1" and plan.get("cinematic") is not True:
+    if (pj.get("production_policy") == "preview-review-v1" or
+            pj.get("scene_direction_policy") == "shot-direction-v1") and plan.get("cinematic") is not True:
         raise PlanError("invalid-direction", "production creative plans require cinematic: true and shot directions")
     ref = plan.get("narration") or {}
     nar = pj["stages"]["narration"]
