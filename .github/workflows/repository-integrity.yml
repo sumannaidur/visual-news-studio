@@ -41,6 +41,10 @@ jobs:
         run: |
           set -e
           node tests/test-preview-review.mjs
+          node tests/test-grounded-review.mjs
+          node tests/test-frame-audit.mjs
+          node tests/test-native-api.mjs
+          python -I tests/test_project.py
           node tests/test_source_snapshot.mjs
           node tests/test-subject-neutral-contract.mjs
           python -I tests/test_research_completion.py

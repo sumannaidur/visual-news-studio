@@ -64,5 +64,15 @@
   const pattern = (id, url, size, {rotate = 0} = {}) =>
     `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size}"${rotate ? ` patternTransform="rotate(${rotate})"` : ''}>` +
     `<image href="${url}" width="${size}" height="${size}" preserveAspectRatio="none"/></pattern>`;
-  globalThis.vcTexture = {bake, pattern, KINDS: Object.keys(KINDS)};
+  // RC.20 contour containment: surface detail that belongs inside a body (bands on a planet, liquid in a vessel,
+  // grain on a rail head, ions in a glass sheet) is clipped by that body's own shape markup, so it can never be
+  // drawn past the outline. `shape` is one SVG shape element in the same coordinates as `content`; the optional
+  // `outline` (usually the same shape with a stroke) is drawn on top. Returns markup for a <symbol> or <g>.
+  const within = (id, shape, content, {outline = ''} = {}) => {
+    if (!/^[A-Za-z][\w-]*$/.test(String(id))) throw new Error('vcTexture.within: id must be an SVG id');
+    if (!/^\s*<(circle|ellipse|rect|path|polygon)\b[^>]*\/?>\s*(<\/\1>\s*)?$/.test(String(shape)))
+      throw new Error('vcTexture.within: shape must be one circle, ellipse, rect, path or polygon element');
+    return `<clipPath id="${id}">${shape}</clipPath><g clip-path="url(#${id})" data-vc-within="${id}">${content}</g>${outline}`;
+  };
+  globalThis.vcTexture = {bake, pattern, within, KINDS: Object.keys(KINDS)};
 })();

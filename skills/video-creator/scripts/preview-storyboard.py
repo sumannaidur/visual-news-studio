@@ -98,7 +98,9 @@ def generate(video, evidence, out):
         version = subprocess.check_output(["ffmpeg", "-version"], text=True, encoding="utf-8", errors="replace", timeout=60).splitlines()[0]
         major = re.search(r"ffmpeg version (?:n)?(\d+)", version)
         help_text = subprocess.run(["ffmpeg", "-hide_banner", "-h", "full"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=60).stdout
-        modern = bool(major and int(major.group(1)) >= 6) or "-filter_script" not in help_text
+        # The generic "-/option file" syntax exists from FFmpeg 7.0. FFmpeg 6.x only accepts the
+        # legacy -filter_script, and later releases that removed the legacy option need the generic form.
+        modern = bool(major and int(major.group(1)) >= 7) or "-filter_script" not in help_text
         filter_args = ["-/filter:v", str(filterfile)] if modern else ["-filter_script:v", str(filterfile)]
         sync_args = ["-fps_mode", "passthrough"] if "-fps_mode" in help_text else ["-vsync", "0"]
         command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-i", str(video), "-an",

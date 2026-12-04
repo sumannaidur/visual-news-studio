@@ -1,6 +1,6 @@
 """Video Creator project manifest and production stage ledger (standard library only).
 
-  python scripts/project.py init    --root <projects folder> (--topic "<text>" | --topic-file <file>) [--config <resolve.json>] [--capabilities <doctor.json>] [--id <id>] [--production]
+  python scripts/project.py init    --root <projects folder> (--topic "<text>" | --topic-file <file>) [--config <resolve.json>] [--capabilities <doctor.json>] [--id <id>] [--production [--subject-neutral [--review-grounding frame-audit-v1|none]]]
   python scripts/project.py show    <project>
   python scripts/project.py next    <project>                                   next resumable stage (or none)
   python scripts/project.py start   <project> <stage> [--input <file> ...]
@@ -217,6 +217,12 @@ def cmd_init(a):
     if getattr(a,"subject_neutral",False):
         data["scene_contract"] = "subject-neutral-v1"
         data["style_review_policy"] = "audience-v1"
+        # RC.20: new subject-neutral productions bind review notes to measured preview pixels.
+        # Revisions of older projects pass --review-grounding none to keep their pinned policy.
+        if getattr(a, "review_grounding", "frame-audit-v1") != "none":
+            data["review_grounding"] = "frame-audit-v1"
+    elif getattr(a, "review_grounding", None) not in (None, "none"):
+        raise LedgerError("--review-grounding frame-audit-v1 requires --subject-neutral (it reads the decoded storyboard)")
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 
@@ -271,7 +277,7 @@ def verify_research_outputs(root, outputs):
         raise LedgerError("cannot verify research sources: " + str(e)) from e
 
 
-def verify_production_outputs(root, outputs, render_path=None, require_motion=False, require_speech=False):
+def verify_production_outputs(root, outputs, render_path=None, require_motion=False, require_speech=False, require_frame_audit=False):
     """Require a renderer-declared full-scale gated delivery and all three retained preview pins.
     This checks ledger ownership and integrity, not actual human viewing or artistic truth."""
     pins = {o["path"]: o["sha256"] for o in outputs}
@@ -302,6 +308,11 @@ def verify_production_outputs(root, outputs, render_path=None, require_motion=Fa
             speech = review.get("speechReview")
             if require_speech and (not isinstance(speech, dict) or speech.get("status") != "declared-reviewed" or not isinstance(speech.get("windows"), int) or speech["windows"] < 1):
                 continue
+            frame = review.get("frameAudit")
+            if require_frame_audit or frame is not None:
+                if not isinstance(frame, dict) or frame.get("status") != "declared-resolved":
+                    continue
+                required.append((frame["path"], frame["sha256"]))
             name = ev["name"]
             if Path(name).name != name or not name.endswith(".mp4"):
                 continue
@@ -310,7 +321,7 @@ def verify_production_outputs(root, outputs, render_path=None, require_motion=Fa
                 return
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
-    raise LedgerError("production visual completion requires a full-scale preview-reviewed render and pinned final video, review, preview evidence, preview video and applicable motion audit outputs")
+    raise LedgerError("production visual completion requires a full-scale preview-reviewed render and pinned final video, review, preview evidence, preview video and applicable motion and frame audit outputs")
 
 
 def main(argv):
@@ -323,12 +334,14 @@ def main(argv):
     ap.add_argument("--reject", action="store_true")
     ap.add_argument("--production", action="store_true", help="init a production with mandatory preview review")
     ap.add_argument("--subject-neutral", action="store_true", help="candidate measured beat and cast policy")
+    ap.add_argument("--review-grounding", choices=("frame-audit-v1", "none"), default=None,
+                    help="preview review grounding for subject-neutral productions (default frame-audit-v1; none keeps the RC.19 policy for revisions of older projects)")
     a = ap.parse_args(argv)
     if a.command == "init":
         if not a.root:
             raise LedgerError("--root is required")
         return dict(created=cmd_init(a))
-    if a.production or a.subject_neutral:
+    if a.production or a.subject_neutral or a.review_grounding:
         raise LedgerError("production flags are only valid with init")
     if not a.args:
         raise LedgerError("project folder required")
@@ -370,7 +383,7 @@ def main(argv):
                     raise LedgerError(f"output artifact missing: {rel}")
                 outputs.append(dict(path=rel, sha256=sha(root / rel), bytes=(root / rel).stat().st_size))
             if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
-                verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3")
+                verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3", require_frame_audit=d.get("review_grounding") == "frame-audit-v1")
             if s["inputs_fingerprint"] != expected_fingerprint(d, name, s["declared_inputs"]):
                 raise LedgerError(f"{name}'s inputs changed while it was running; start it again")
             evidence = a.evidence

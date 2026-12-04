@@ -213,8 +213,8 @@ def main(argv):
         sys.path.insert(0, str(SCRIPTS))
         from project import verify_production_outputs, LedgerError
         try:
-            verify_production_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"], require_motion=data["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=data["production_policy"] == "preview-review-v3")
-            r.add("production-preview-review", "passed", "declared review and preview artifacts retained; artistic approval remains separate")
+            verify_production_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"], require_motion=data["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=data["production_policy"] == "preview-review-v3", require_frame_audit=data.get("review_grounding") == "frame-audit-v1")
+            r.add("production-preview-review", "passed", "declared review and preview artifacts retained" + ("; pixel frame audit re-derived and resolved" if data.get("review_grounding") == "frame-audit-v1" else "") + "; artistic approval remains separate")
         except LedgerError as exc:
             r.add("production-preview-review", "failed", str(exc))
 

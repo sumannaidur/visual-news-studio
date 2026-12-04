@@ -18,6 +18,13 @@ from fractions import Fraction
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 PACKAGE = Path(__file__).resolve().parents[1]
 SHORT_PLATFORMS = {"youtube_shorts", "instagram", "tiktok"}
+# RC.20 watermark contrast protection. "auto" (default) measures the actual video under the
+# mark and adds a subtle rounded backing plate for the whole video only when part of the mark
+# would lose contrast (for example white lettering over pale paper, sky or white backgrounds).
+# "plate" always adds it; "none" keeps the bare mark.
+WATERMARK_PROTECTION = ("auto", "plate", "none")
+LIGHT_LUMA, DARK_LUMA = 170, 50            # mark pixel classes (0-255 luma): near-white, near-black
+LIGHT_BACKGROUND, DARK_BACKGROUND = 150, 60   # background means that hide those classes
 
 
 def default_platforms(media):
@@ -95,6 +102,8 @@ def read_profile(path):
     for k, lo, hi in (("fraction", .04, .14), ("opacity", .25, 1), ("margin_fraction", .02, .15)):
         if not isinstance(w.get(k), (float, int)) or isinstance(w[k], bool) or not lo <= w[k] <= hi:
             raise ValueError("invalid watermark " + k)
+    if w.get("protection", "auto") not in WATERMARK_PROTECTION:
+        raise ValueError("invalid watermark protection; use " + ", ".join(WATERMARK_PROTECTION))
     return p
 
 
@@ -151,14 +160,86 @@ def audio_hash(path):
     return run(["ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0", "-c", "copy", "-f", "hash", "-hash", "sha256", "-"]).strip()
 
 
-def render_brand(source, watermark, dest, options, original):
+def mark_tones(watermark):
+    """Share of the mark's opaque pixels that are light or dark (decoded with FFmpeg)."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(watermark), "-frames:v", "1", "-vf", "scale=64:64:force_original_aspect_ratio=decrease,format=rgba",
+                          "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"], capture_output=True, timeout=120)
+    if raw.returncode or not raw.stdout or len(raw.stdout) % 4:
+        raise ValueError("watermark could not be decoded for contrast measurement")
+    data, opaque, light, dark = raw.stdout, 0, 0, 0
+    for i in range(0, len(data), 4):
+        if data[i + 3] >= 128:
+            opaque += 1
+            luma = .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2]
+            light += luma >= LIGHT_LUMA
+            dark += luma <= DARK_LUMA
+    return (light / opaque, dark / opaque) if opaque else (0.0, 0.0)
+
+
+def mark_box(watermark, size):
+    d = json.loads(run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", watermark]))["streams"][0]
+    k = min(size / d["width"], size / d["height"])
+    return max(2, int(d["width"] * k) // 2 * 2), max(2, int(d["height"] * k) // 2 * 2)
+
+
+def region_lumas(source, x, y, w, h):
+    """Mean luma under the watermark area, sampled at 2 fps across the whole video."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(source), "-an", "-vf", f"fps=2,crop={w}:{h}:{x}:{y},scale=8:8,format=gray",
+                          "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"], capture_output=True, timeout=1800)
+    if raw.returncode or not raw.stdout:
+        raise ValueError("watermark area could not be measured: " + raw.stderr.decode("utf-8", "replace")[-300:])
+    return [sum(raw.stdout[i:i + 64]) / 64 for i in range(0, len(raw.stdout) - 63, 64)]
+
+
+def watermark_protection(source, watermark, options, original):
+    """Decide one consistent treatment for the whole video (no flicker between scenes)."""
+    short = min(original["width"], original["height"])
+    size = max(2, round(short * options["fraction"] / 2) * 2)
+    margin = max(2, round(short * options["margin_fraction"] / 2) * 2)
+    mw, mh = mark_box(watermark, size)
+    pad = max(4, round(size * .14 / 2) * 2)
+    pw, ph = mw + 2 * pad, mh + 2 * pad
+    corner = options["corner"]
+    px = margin if corner.endswith("left") else original["width"] - pw - margin
+    py = margin if corner.startswith("top") else original["height"] - ph - margin
+    requested = options.get("protection", "auto")
+    light, dark = mark_tones(watermark)
+    lumas = region_lumas(source, max(0, px), max(0, py), min(pw, original["width"]), min(ph, original["height"])) if requested != "none" else []
+    hidden_light = light >= .1 and any(v >= LIGHT_BACKGROUND for v in lumas)
+    hidden_dark = dark >= .1 and any(v <= DARK_BACKGROUND for v in lumas)
+    if requested == "none":
+        applied = "none"
+    elif requested == "plate" or hidden_light or hidden_dark:
+        # A light-toned or mixed mark gets a dark plate; a purely dark mark gets a light plate.
+        applied = "light-plate" if hidden_dark and not hidden_light and light < .1 else "dark-plate"
+    else:
+        applied = "none"
+    return dict(requested=requested, applied=applied, mark_light_share=round(light, 3), mark_dark_share=round(dark, 3),
+                background_luma_min=round(min(lumas), 1) if lumas else None, background_luma_max=round(max(lumas), 1) if lumas else None,
+                samples=len(lumas), plate=dict(x=px, y=py, width=pw, height=ph, mark_width=mw, mark_height=mh) if applied != "none" else None)
+
+
+def render_brand(source, watermark, dest, options, original, protection=None):
     short = min(original["width"], original["height"])
     size = max(2, round(short * options["fraction"] / 2) * 2)
     margin = max(2, round(short * options["margin_fraction"] / 2) * 2)
     corner = options["corner"]
     x = str(margin) if corner.endswith("left") else f"main_w-overlay_w-{margin}"
     y = str(margin) if corner.startswith("top") else f"main_h-overlay_h-{margin}"
-    filt = f"[1:v]format=rgba,scale={size}:{size}:force_original_aspect_ratio=decrease,colorchannelmixer=aa={options['opacity']}[mark];[0:v][mark]overlay=x={x}:y={y}:eof_action=repeat:repeatlast=1,format=yuv420p[v]"
+    mark = f"[1:v]format=rgba,scale={size}:{size}:force_original_aspect_ratio=decrease,colorchannelmixer=aa={options['opacity']}[mark]"
+    plate = (protection or {}).get("plate")
+    if plate:
+        pw, ph = plate["width"], plate["height"]
+        r = max(2, round(min(pw, ph) * .28))
+        tone, alpha = ("255", .55) if protection["applied"] == "light-plate" else ("0", .42)
+        a = round(255 * alpha * options["opacity"], 2)
+        shape = f"{a}*clip({r}+0.5-hypot(max(0,abs(X-W/2)-(W/2-{r})),max(0,abs(Y-H/2)-(H/2-{r}))),0,1)"
+        mx = plate["x"] + (pw - plate["mark_width"]) // 2
+        my = plate["y"] + (ph - plate["mark_height"]) // 2
+        filt = (f"color=c=black:s={pw}x{ph}:r={original['fps']},format=rgba,geq=r='{tone}':g='{tone}':b='{tone}':a='{shape}'[plate];{mark};"
+                f"[0:v][plate]overlay=x={plate['x']}:y={plate['y']}:shortest=1[base];[base][mark]overlay=x={mx}:y={my}:eof_action=repeat:repeatlast=1,format=yuv420p[v]")
+    else:
+        filt = f"{mark};[0:v][mark]overlay=x={x}:y={y}:eof_action=repeat:repeatlast=1,format=yuv420p[v]"
     run(["ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-n", "-filter_complex_threads", "1", "-i", source, "-i", watermark, "-filter_complex", filt, "-map", "[v]", "-map", "0:a:0", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", dest])
     new = probe(dest)
     tolerance = float(1 / Fraction(original["fps"])) + .03
@@ -253,8 +334,10 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         if digest(dest / "profile.json") != profile_sha:
             raise ValueError("profile changed while copying")
         master = dest / "video-branded.mp4"
-        new = render_brand(source, dest / watermark.name, master, p["watermark"], media)
+        protection = watermark_protection(source, dest / watermark.name, p["watermark"], media)
+        new = render_brand(source, dest / watermark.name, master, p["watermark"], media, protection)
     else:
+        protection = None
         # Independent copy: never hard-link an export to canonical media.
         master = dest / "video-unbranded.mp4"
         shutil.copyfile(source, master)
@@ -294,7 +377,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
             raise ValueError("subtitle changed during copy")
     (dest / "review-before-upload.md").write_text("# Publication review — pending human approval\n\n"
         "- [ ] Watch actual exported video with sound; check hook, progression, payoff and pronunciation.\n"
-        "- [ ] Inspect watermark (if present), caption and cover placement at phone size and in each platform's upload preview.\n"
+        "- [ ] Inspect watermark (if present) over the lightest and darkest scenes, caption and cover placement at phone size and in each platform's upload preview; manifest.json records the measured watermark protection.\n"
         "- [ ] Check factual claims, direct sources, rights and synthetic/reconstruction disclosures.\n"
         "- [ ] Review native-language platform copy; edit only truthfully. Verify format/platform eligibility at upload time.\n"
         "- [ ] Obtain human approval. No upload performed; no guaranteed reach or audience metrics.\n\n"
@@ -302,7 +385,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
-    result = dict(schema="video-creator.publication-package", version=1, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
+    result = dict(schema="video-creator.publication-package", version=1, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 

@@ -1,6 +1,7 @@
 // P042.5A: integrity and coverage of a declared preview review, not an automatic artistic judge.
 import {realpath,stat,readFile} from 'node:fs/promises';
 import {resolve,relative,isAbsolute,sep} from 'node:path';
+import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit} from './frame-audit.mjs';
 const fail=message=>{throw Object.assign(new Error(message),{code:'preview-review-invalid'});};
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=4000;
@@ -170,6 +171,81 @@ export function verifyActionReview(review,beats,board,fps){
  }
  return {status:'declared-reviewed',actions:actions.length};
 }
+// ---------------------------------------------------------------------------
+// RC.20 grounded review (projects initialised with review_grounding
+// "frame-audit-v1"). Two generic mechanisms replace template-by-template
+// whack-a-mole:
+//  1. An observation must say something the metadata does not: after removing
+//     stop words, review boilerplate, numbers, file names and the words of its
+//     own narration/shot/beat context it needs at least three content words,
+//     including one that is not in the narration; and no observation skeleton
+//     (context words and numbers abstracted) may be reused across many samples.
+//  2. Pixel contradictions are fatal: the decoded-frame audit is re-derived from
+//     the reviewed preview, every measured finding needs an individual
+//     resolution, and an action whose sampled frames do not change cannot be
+//     declared as three distinct observed states.
+// Neither mechanism can prove that a reviewer looked or that a film is good.
+export const GROUNDING='frame-audit-v1';
+const STOP=new Set('a an the and or but nor of to in on at by for from with without into onto over under above below between behind beside across through toward towards as is are was were be been being it its this that these those there here then than so such very also just only not no yes do does did has have had can could will would should may might must which who whom whose what when where while each every both all any some same other another more most less least one two three four five six seven eight nine ten first second third its their they them we our you your he she his her i me my'.split(' '));
+const VOCAB=new Set(('early mid middle late initial final progressed progress progression completed complete completion state states visible visibly show shows shown showing frame frames shot shots scene scenes phrase phrases pause paused window windows caption captions subtitle subtitles label labels labelled legible legibility clear clearly readable stable framing framed retained remains remain remaining observed observe observation observations sample samples png jpg sheet action actions beat beats sec secs second seconds ms time timestamp timing during before after start starts end ends active narration narrator spoken speech audio listening unreviewed reviewed review synthetic placeholder correct correctly good fine appropriate appropriately purposeful screen onscreen viewer viewers hold holds held intentional intentionally aligned aligns align alignment matches match matching consistent present presents appears appear displayed display still updated update change changes changed subject subjects geometry composition context comparison schematic diagram element elements object objects content visual visuals view image picture opening ending payoff continuity evidence progress pairs pair paired clip storyboard preview playback reviewer note notes item items looks look looking seen see sees properly well overall correctly accurate accurately readable remains depicted depicts depicting illustrated illustrates illustration on off').split(' '));
+const words=v=>String(v).toLowerCase().normalize('NFKC').match(/[\p{L}\p{M}\p{N}]+/gu)??[];
+const contentWords=(v,context)=>{
+ const ctx=new Set(words(context));
+ const all=words(v).filter(w=>!STOP.has(w)&&!VOCAB.has(w)&&!/^\d/.test(w)&&!/^\d+(?:\.\d+)?s$/.test(w)&&w.length>1);
+ return {content:new Set(all),novel:new Set(all.filter(w=>!ctx.has(w)))};
+};
+export function isGroundedObservation(value,context=''){
+ if(!concrete(value))return false;
+ const {content,novel}=contentWords(value,context);
+ return content.size>=3&&novel.size>=1;
+}
+const skeleton=(v,context)=>{const ctx=new Set(words(context));return words(v).map(w=>/^\d/.test(w)?'#':ctx.has(w)?'@':w).join(' ');};
+export function verifyGroundedNotes(entries){
+ for(const e of entries)if(!isGroundedObservation(e.text,e.context))
+  fail(e.where+' restates metadata instead of describing what is visible; name the actual drawn parts, positions, contacts or changes seen in the decoded frame');
+ const counts=new Map();
+ for(const e of entries.filter(e=>e.sample)){const k=skeleton(e.text,e.context);counts.set(k,(counts.get(k)??0)+1);}
+ const limit=Math.max(3,Math.ceil(entries.filter(e=>e.sample).length*.15));
+ for(const [k,n] of counts)if(n>limit)fail('templated review: '+n+' sample observations share one sentence skeleton ("'+k.slice(0,80)+'"); inspect and describe each frame');
+ return {notes:entries.length};
+}
+function groundedEntries(r,shots,phrases){
+ const out=[],add=(text,context,where,sample=false)=>out.push({text,context,where,sample});
+ const ids=v=>String(v??'').replace(/[-_.]+/g,' ');
+ // A shot's context is its id plus every phrase spoken while it is on screen.
+ const spoken=id=>{const s=shots.find(x=>x.id===id);return s?(phrases??[]).filter(p=>p.end>s.start&&p.start<s.end).map(p=>p.text).join(' '):'';};
+ const shotContext=id=>ids(id)+' '+spoken(id);
+ r.shots.forEach(s=>['visibleAction','observation'].forEach(k=>add(s[k],shotContext(s.id),'shot '+s.id+' '+k)));
+ r.joins.forEach(j=>add(j.observation,shotContext(j.from)+' '+shotContext(j.to),'join '+j.from+'->'+j.to));
+ r.editorial?.opening?.samples?.forEach((x,i)=>add(x.observation,shotContext(shots[0]?.id),'opening sample '+(i+1),true));
+ if(r.editorial?.payoff)add(r.editorial.payoff.observation,shotContext(shots.at(-1)?.id),'payoff');
+ (r.actionReview??[]).forEach(a=>a.samples?.forEach(x=>add(x.observation,ids(a.beat),'action '+a.beat+' '+x.phase,true)));
+ (r.speechReview?.windows??[]).forEach((w,i)=>{
+  const context=(w.text??'')+' '+(phrases?.[w.phrase-1]?.text??'');
+  w.samples?.forEach((x,j)=>add(x.observation,context,'speech window '+(i+1)+' sample '+(j+1),true));
+ });
+ (r.motionAudit?.reviews??[]).forEach((m,i)=>add(m.observation,'','motion interval '+(i+1)));
+ (r.frameAudit?.resolutions??[]).forEach(x=>add(x.observation,'','frame audit '+x.finding));
+ return out;
+}
+export function verifyFrameAuditResolution(audit,review,{board,speechReview}={}){
+ const rows=board.pages.flatMap(p=>p.rows??[]),actionRows=(board.actionPages??[]).flatMap(p=>p.rows??[]);
+ if(audit?.schema!==FRAME_AUDIT_SCHEMA||audit.version!==FRAME_AUDIT_VERSION||audit.status!=='advisory-only'||!Array.isArray(audit.windows)||!Array.isArray(audit.actions)||!Array.isArray(audit.findings)||
+    audit.windows.length!==rows.length||audit.actions.length!==actionRows.length||audit.actions.some((a,i)=>a.beat!==actionRows[i].beat))
+  fail('frame audit is missing, invalid or does not match the storyboard; run scripts/preview-frame-audit.mjs');
+ for(const a of audit.actions)if(a.static)
+  fail('action beat '+a.beat+': the decoded before/during/after frames do not change in the stage area, so distinct observed states cannot be declared; repair the visible action and rerender');
+ (speechReview?.windows??[]).forEach((w,i)=>{if(w.mode==='action'&&audit.windows[i]?.static)
+  fail('speech window '+(i+1)+' is declared as action but its decoded samples do not change; repair the action or declare and justify a hold');});
+ if(!(audit.sparseShare<=THRESHOLDS.maxSparseShare))
+  fail('sparse compositions cover '+Math.round(audit.sparseShare*100)+'% of the film; build the environment and subject at readable scale instead of justifying empty frames');
+ const res=review?.resolutions;
+ if(!Array.isArray(res)||res.length!==audit.findings.length||audit.findings.some((f,i)=>res[i]?.finding!==f.id||res[i].disposition!=='intentional'))
+  fail('every frame audit finding needs an ordered intentional resolution; repair the frame and rerender when it is not deliberate');
+ if(new Set(res.map(x=>normalized(x.observation))).size!==res.length)fail('repeated frame audit resolutions; justify each finding from its own frames');
+ return {status:'declared-resolved',findings:audit.findings.length,staticActions:0,sparseShare:audit.sparseShare};
+}
+
 async function productionPolicy(project){
   try{return JSON.parse(await readFile(resolve(project,'project.json'),'utf8')).production_policy;}
   catch(e){if(e.code==='ENOENT')return undefined;throw e;}
@@ -187,7 +263,7 @@ export async function requireProductionPreview(args){
     if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
   }
 }
-export async function verifyPreviewReview({project,reviewFile,expected,bindingFor,hashFile,production}){
+export async function verifyPreviewReview({project,reviewFile,expected,bindingFor,hashFile,production,recomputeFrameAudit}){
   const root=await realpath(project);
   const inside=path=>{const r=relative(root,path);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep);};
   const file=async p=>{
@@ -206,7 +282,10 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     catch{fail('invalid review JSON: '+p);}
   };
   const {doc:r,path:reviewPath}=await json(reviewFile);
-  const candidate=JSON.parse(await readFile(resolve(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e})).scene_contract==='subject-neutral-v1';
+  const manifest=JSON.parse(await readFile(resolve(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e}));
+  const candidate=manifest.scene_contract==='subject-neutral-v1',grounded=manifest.review_grounding===GROUNDING;
+  if(manifest.review_grounding!==undefined&&!grounded)fail('unknown review grounding policy');
+  if(grounded&&!candidate)fail('grounded review requires the subject-neutral storyboard contract');
   if(!r||r.schema!=='video-creator.preview-review'||r.version!==1||r.status!=='passed'||
     !(r.method==='continuous-playback'||candidate&&r.method==='storyboard-frames')||!note(r.reviewer)||!note(r.summary)||
     !Array.isArray(r.placeholders)||r.placeholders.length||
@@ -233,10 +312,10 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
     fail('preview media evidence is incomplete or not bound to reviewed video');
   const v=await file(r.video.path);
   if(v.size!==p.media.bytes||await hashFile(v.path)!==r.video.sha256)fail('reviewed preview video hash or size mismatch');
-  let actionReview=null;
+  let actionReview=null,board=null,boardPath=null;
   if(candidate){
     if(!sha(r.storyboard?.sha256))fail('current decoded storyboard required');
-    const {doc:board,path:boardPath}=await json(r.storyboard.path);
+    ({doc:board,path:boardPath}=await json(r.storyboard.path));
     if(await hashFile(boardPath)!==r.storyboard.sha256||board.schema!=='video-creator.preview-storyboard'||board.videoSha256!==r.video.sha256||board.evidenceSha256!==r.evidence.sha256||!Array.isArray(board.pages)||!board.pages.length)fail('stale storyboard');
     const windows=speechReviewWindows(expected.phrases,expected.duration),actual=board.pages.flatMap(p=>p.rows??[]);
     if(actual.length!==windows.length||board.windows!==windows.length||actual.some((x,i)=>!Number.isFinite(x.start)||!Number.isFinite(x.end)||Math.abs(x.start-windows[i].start)>1e-7||Math.abs(x.end-windows[i].end)>1e-7||x.text!==windows[i].text||x.phrase!==windows[i].phrase||!Array.isArray(x.samples)||x.samples.length!==3))fail('storyboard windows mismatch');
@@ -279,7 +358,20 @@ export async function verifyPreviewReview({project,reviewFile,expected,bindingFo
   if(theme==='visual-news'&&p.presentation?.theme!==theme)fail('Visual News preview theme evidence mismatch');
   const editorial=theme==='visual-news'||candidate?verifyEditorialReview(r.editorial,shots):null;
   if(candidate)verifySceneObservations(r,shots);
-  return {schema:r.schema,version:r.version,status:'declared-passed',...(actionReview?{actionReview}:{}),...(editorial?{editorial}:{}),...(motionReview?{motionReview}:{}),...(speechReview?{speechReview}:{}),method:r.method,reviewer:r.reviewer,
+  let frameAudit=null;
+  if(grounded){
+    if(!sha(r.frameAudit?.sha256))fail('grounded review requires a pinned frame audit; run scripts/preview-frame-audit.mjs on the reviewed preview');
+    const {doc:audit,path:auditPath}=await json(r.frameAudit.path);
+    if(await hashFile(auditPath)!==r.frameAudit.sha256)fail('frame audit hash mismatch');
+    if(audit.videoSha256!==r.video.sha256||audit.storyboardSha256!==r.storyboard.sha256)fail('frame audit is stale for the reviewed preview or storyboard');
+    if(typeof recomputeFrameAudit!=='function')fail('grounded review requires frame audit re-derivation');
+    const fresh=await recomputeFrameAudit({video:v.path,videoSha256:r.video.sha256,board,boardSha256:r.storyboard.sha256});
+    if(!sameAudit(audit,fresh))fail('frame audit does not match a re-derivation from the reviewed preview pixels');
+    frameAudit={...verifyFrameAuditResolution(audit,r.frameAudit,{board,speechReview:r.speechReview}),
+      path:relative(root,auditPath).split(sep).join('/'),sha256:r.frameAudit.sha256};
+    verifyGroundedNotes(groundedEntries(r,shots,expected.phrases));
+  }
+  return {schema:r.schema,version:r.version,status:'declared-passed',...(actionReview?{actionReview}:{}),...(frameAudit?{frameAudit}:{}),...(editorial?{editorial}:{}),...(motionReview?{motionReview}:{}),...(speechReview?{speechReview}:{}),method:r.method,reviewer:r.reviewer,
     audioReview:r.audioReview,reviewPath:relative(root,reviewPath).split(sep).join('/'),
     evidencePath:relative(root,evPath).split(sep).join('/'),videoPath:relative(root,v.path).split(sep).join('/'),
     reviewSha256:await hashFile(reviewPath),evidenceSha256:r.evidence.sha256,

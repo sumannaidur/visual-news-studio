@@ -33,6 +33,7 @@ import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
 import { verifyPreviewReview, requireProductionPreview } from './lib/preview-review.mjs';
+import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import {loadNarrationData,narrationDataSource} from './lib/narration-data.mjs';
 import {productionInputs,productionSources,requireBeatExecution} from './lib/production-contract.mjs';
 
@@ -294,7 +295,7 @@ export async function render(argv) {
       requireBeatExecution(production,evidence);
       if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));
       if (plan) { checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source; }
-      if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile,production});
+      if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile,production,recomputeFrameAudit:auditPreviewFrames});
       if (session.describe) evidence.presentation = {...(evidence.presentation ?? {}), ...await session.describe()};
       // Pre-render validation: nothing is captured until the installed topic passes. Scenes mount per shot, so the DOM is
       // inspected once inside each shot (a finding is reported once, with the shots it occurs in).

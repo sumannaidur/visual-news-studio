@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits
+from publish import build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand
 
 
 class StyleTests(unittest.TestCase):
@@ -53,10 +53,64 @@ class PlatformTests(unittest.TestCase):
             select_platforms(portrait, requested=["youtube", "youtube"])
 
 
-def png():
+def png(pixel=b"\xff\x00\x00\xaa"):
     def chunk(k, d):
         return struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d) & 0xffffffff)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + b"\xff\x00\x00\xaa" * 16) * 16)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + pixel * 16) * 16)) + chunk(b"IEND", b"")
+
+
+def gray_at(video, x, y, w, h):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-frames:v", "1", "-vf", f"crop={w}:{h}:{x}:{y},format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return sum(raw) / len(raw)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg/FFprobe not available")
+class WatermarkContrastTests(unittest.TestCase):
+    """RC.20: a light mark over a light video gets a measured backing plate; dark videos stay bare."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name).resolve()
+        self.options = {"corner": "top-left", "fraction": .1, "opacity": .9, "margin_fraction": .04}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def video(self, name, color):
+        path = self.base / name
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c={color}:s=320x568:r=24:d=1", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
+        return path
+
+    def mark(self, name, pixel):
+        path = self.base / name
+        path.write_bytes(png(pixel))
+        return path
+
+    def test_light_mark_on_light_video_gets_plate(self):
+        source, mark = self.video("white.mp4", "white"), self.mark("white-mark.png", b"\xff\xff\xff\xff")
+        media = probe(source)
+        decision = watermark_protection(source, mark, self.options, media)
+        self.assertEqual(decision["applied"], "dark-plate")
+        self.assertGreaterEqual(decision["background_luma_max"], 150)
+        out = self.base / "branded.mp4"
+        self.assertEqual(render_brand(source, mark, out, self.options, media, decision), media)
+        plate = decision["plate"]
+        # The plate ring around the mark is visibly darker than the open white background.
+        ring = gray_at(out, plate["x"] + plate["width"] // 2 - 2, plate["y"] + 2, 4, 3)
+        open_area = gray_at(out, 200, 300, 20, 20)
+        self.assertLess(ring, open_area - 40)
+        self.assertEqual(watermark_protection(source, mark, {**self.options, "protection": "none"}, media)["applied"], "none")
+
+    def test_red_mark_on_dark_video_stays_bare(self):
+        source, mark = self.video("blue.mp4", "blue"), self.mark("red-mark.png", b"\xff\x00\x00\xaa")
+        decision = watermark_protection(source, mark, self.options, probe(source))
+        self.assertEqual(decision["applied"], "none")
+        self.assertIsNone(decision["plate"])
+        self.assertEqual(watermark_protection(source, mark, {**self.options, "protection": "plate"}, probe(source))["applied"], "dark-plate")
+
+    def test_dark_mark_on_dark_video_gets_light_plate(self):
+        source, mark = self.video("black.mp4", "black"), self.mark("black-mark.png", b"\x10\x10\x10\xff")
+        self.assertEqual(watermark_protection(source, mark, self.options, probe(source))["applied"], "light-plate")
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg/FFprobe not available")
@@ -107,6 +161,8 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(result["platforms"]["youtube"]["video"], "youtube.mp4")
             self.assertEqual(digest(root/"publication/test/youtube.mp4"),digest(root/"publication/test/video-branded.mp4"))
             self.assertTrue(result["branding_enabled"])
+            self.assertEqual(result["watermark_protection"]["applied"], "none")
+            self.assertEqual(result["watermark_protection"]["requested"], "auto")
             m["platforms"]["instagram"]={**m["platforms"]["youtube"],"title":"Instagram test","copy":"Different platform copy"}
             m["platforms"]["youtube_shorts"]={**m["platforms"]["youtube"],"title":"Shorts test","copy":"Short platform copy"}
             (root/"multi.json").write_text(json.dumps(m),encoding="utf-8")
@@ -123,6 +179,12 @@ class PackageTests(unittest.TestCase):
             override=build(root,profile,"copy.json","qa.json","publication/override",unbranded=True)
             self.assertFalse(override["branding_enabled"])
             self.assertEqual(digest(root/"publication/override/youtube.mp4"),source_sha)
+            p["watermark"]["protection"]="sometimes"
+            profile.write_text(json.dumps(p), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"protection"):
+                read_profile(profile)
+            p["watermark"]["protection"]="auto"
+            profile.write_text(json.dumps(p), encoding="utf-8")
             bad=json.loads((root/"copy.json").read_text())
             bad["platforms"]["youtube"]["hashtags"]=[]
             with self.assertRaisesRegex(ValueError,"hashtags"):

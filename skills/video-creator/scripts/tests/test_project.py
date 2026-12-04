@@ -182,6 +182,17 @@ digest_before = hashlib.sha256(bad.read_bytes()).hexdigest()
 code, out, err = run("verify", bad.parent)
 check("a corrupt manifest is refused and left untouched", code == 1 and hashlib.sha256(bad.read_bytes()).hexdigest() == digest_before)
 
+# RC.20 review grounding: new subject-neutral productions bind reviews to measured preview pixels.
+code, out, err = run("init", "--root", projects, "--topic", "Grounded", "--config", cfg, "--production", "--subject-neutral")
+g = state(out["created"]["project"]) if code == 0 else {}
+code2, out2, err2 = run("init", "--root", projects, "--topic", "Pinned", "--config", cfg, "--production", "--subject-neutral", "--review-grounding", "none")
+legacy = state(out2["created"]["project"]) if code2 == 0 else {}
+code3, out3, err3 = run("init", "--root", projects, "--topic", "Bad", "--config", cfg, "--production", "--review-grounding", "frame-audit-v1")
+code4, out4, err4 = run("verify", g and out["created"]["project"] or P, "--review-grounding", "none")
+check("subject-neutral init pins frame-audit grounding; revisions may keep the older policy; flag is init-only",
+      g.get("review_grounding") == "frame-audit-v1" and "review_grounding" not in legacy and code3 == 1 and "requires --subject-neutral" in err3
+      and code4 == 1 and "only valid with init" in err4, err=err3[-120:])
+
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

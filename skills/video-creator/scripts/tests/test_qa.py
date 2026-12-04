@@ -837,7 +837,7 @@ if not any((opts.reconstruct, opts.retention_lifecycle, opts.editing_benchmark,
             b = end if i == n - 1 else start + (end - start) * (i + 1) / n
             windows.append(dict(start=a, end=b, phrase=phrase, text=text, status="passed",
                 mode="continuity", subject="Synthetic fixture subject",
-                source="Synthetic fixture native source", alignment="Synthetic coverage declaration",
+                source="Synthetic fixture native source", alignment="Synthetic coverage declaration for " + (text or "pause"),
                 holdReason="Synthetic test only, no actual review",
                 samples=[dict(seconds=a+(b-a)*q, observation="Synthetic sample declaration")
                          for q in (.1, .9)]))

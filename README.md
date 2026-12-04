@@ -2,7 +2,7 @@
 
 A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is reality-based storytelling: interesting real situations, hidden systems, decisions and consequences rather than classroom lessons. Explicit educational requests remain supported. Main is the only development branch.
 
-**Development version:** 3.0.0-rc.14-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.20-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 
@@ -39,7 +39,7 @@ Uninstall moves the named skill to a recoverable backup; it never deletes projec
 - Five locale routes through configured local narration runtimes. Technical QA, sampled visual review, continuous listening and human publication approval are distinct.
 - Developer fixtures remain under scripts/tests only; never use them as production artwork.
 
-The 8 GB target and professional visual quality are not yet verified. Run `python skills/video-creator/scripts/tests/run_all.py --list` to inspect test registration. Full testing requires the listed local dependencies; skipped suites are not passes.
+New subject-neutral productions bind preview review to measured preview pixels (see [pixel-grounded review](skills/video-creator/references/quality-review.md#pixel-grounded-review)); `scripts/native-api.mjs` prints and checks native style APIs. The 8 GB target and professional visual quality are not yet verified. Run `python skills/video-creator/scripts/tests/run_all.py --list` to inspect test registration. Full testing requires the listed local dependencies; skipped suites are not passes.
 
 Optional owner branding and platform-specific copy: [audience and publishing](skills/video-creator/references/audience-publishing.md). No automatic uploads or guaranteed engagement.
 
