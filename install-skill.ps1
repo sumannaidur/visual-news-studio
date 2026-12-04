@@ -184,7 +184,16 @@ foreach ($file in $sourceFiles) {
 $originCommit = $null
 if ((Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
     $head = @(& git -C $PSScriptRoot rev-parse HEAD 2>$null)
-    if ($LASTEXITCODE -eq 0 -and $head.Count -eq 1 -and $head[0] -match '^[0-9a-f]{40}
+    if ($LASTEXITCODE -eq 0 -and $head.Count -eq 1 -and $head[0] -match '^[0-9a-f]{40}$') {
+        $changes = @(& git -C $PSScriptRoot status --porcelain --untracked-files=all -- skills/video-creator 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $changes.Count -eq 0) { $originCommit = $head[0] }
+    }
+}
+$identityFiles = @($sourceHashes.Keys | Sort-Object | ForEach-Object {
+    @{ path = ($_ -replace '\\','/'); sha256 = $sourceHashes[$_].ToLowerInvariant() }
+})
+$identity = @{ schema = 'video-creator.install-identity'; version = 1; skill_version = $version; origin_commit = $originCommit; files = $identityFiles }
+$installed = @()
 foreach ($name in $agents) {
     $parent = Get-SkillParent $name
     $target = Join-Path $parent 'video-creator'
