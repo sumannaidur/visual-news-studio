@@ -141,6 +141,8 @@ A generated scaffold is an inventory, never a review. Do not run project helpers
 
 ## Independent artistic review (RC.21)
 
+For independent-v1, apply the [scene-first acceptance](scene-first.md) to actual frames and clips, not plan summaries. Do not classify broken visible anatomy, unsupported furniture, absent essential environments, obscured focal evidence or missing causal action as minor when they undermine the story. Style changes are not evidence of camera direction. A rating of 3 is not permission to overlook a material defect. Where feasible inspect clean visuals without explanatory captions, narration, quiz answers or script first, then inspect the narrated sequence; do not claim blind visual comprehension or continuous playback/listening when only captioned stills were inspected. Keep the existing review schema and thresholds; no new score or paperwork.
+
 New subject-neutral projects use `review_policy: independent-v1`. The producing session makes the film and the evidence; someone else judges it.
 
 1. Render the complete lower-scale preview and its storyboard as usual.
