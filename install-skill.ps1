@@ -180,6 +180,77 @@ foreach ($file in $sourceFiles) {
     $rel = $file.FullName.Substring($source.Length).TrimStart('\','/')
     $sourceHashes[$rel] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
 }
+# Record source identity separately from the copied package. Unknown for ZIP installs.
+$originCommit = $null
+if ((Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $head = @(& git -C $PSScriptRoot rev-parse HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $head.Count -eq 1 -and $head[0] -match '^[0-9a-f]{40}
+foreach ($name in $agents) {
+    $parent = Get-SkillParent $name
+    $target = Join-Path $parent 'video-creator'
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    Assert-OrdinaryDirectory $parent
+    if (Test-Path -LiteralPath $target) { Assert-SkillIdentity $target }
+    $staged = Join-Path $parent ('.vc-stage-' + $stamp)
+    $backup = Join-Path $backupRoot ($stamp + '-' + $name + '-' + $Scope)
+    $movedOld = $false
+    try {
+        New-Item -ItemType Directory -Path $staged | Out-Null
+        foreach ($rel in $sourceHashes.Keys) {
+            $dest = Join-Path $staged $rel
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $source $rel) -Destination $dest
+        }
+        $stagedFiles = @(Get-ChildItem -LiteralPath $staged -File -Recurse -Force)
+        if ($stagedFiles.Count -ne $sourceFiles.Count) { throw 'Staged package file count mismatch' }
+        foreach ($rel in $sourceHashes.Keys) {
+            $p = Join-Path $staged $rel
+            if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing copied file: $rel" }
+            if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -ne $sourceHashes[$rel]) {
+                throw "Copied file hash mismatch: $rel"
+            }
+        }
+        # Only after the copied source has passed the existing byte-for-byte checks.
+        $identityPath = Join-Path $staged '.install-identity.json'
+        if (Test-Path -LiteralPath $identityPath) { throw 'Source package contains reserved installation identity file' }
+        [IO.File]::WriteAllText($identityPath, ($identity | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+        if (Test-Path -LiteralPath $target) {
+            New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+            Assert-OrdinaryDirectory $backupRoot
+            Move-Item -LiteralPath $target -Destination $backup
+            $movedOld = $true
+        }
+        Move-Item -LiteralPath $staged -Destination $target
+    } catch {
+        if ($movedOld -and -not (Test-Path -LiteralPath $target)) {
+            Move-Item -LiteralPath $backup -Destination $target
+        }
+        throw
+    } finally {
+        if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
+    }
+    Write-Host "$name installed: $target ($version, $($sourceFiles.Count) files)"
+    if ($movedOld) { Write-Host "Previous skill backed up: $backup" }
+    $installed += $target
+}
+Write-Host 'Start a new agent session. Existing runtimes, preferences and projects were not modified.'
+if ($Check) {
+    if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Skill installed, but Python was not found for the runtime check.' }
+    foreach ($target in $installed) {
+        Write-Host "Runtime check: $target"
+        & python -I (Join-Path $target 'scripts\doctor.py')
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Skill installed; doctor reports a runtime blocker. Follow its reported remedy.' }
+    }
+}
+) {
+        $changes = @(& git -C $PSScriptRoot status --porcelain --untracked-files=all -- skills/video-creator 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $changes.Count -eq 0) { $originCommit = $head[0] }
+    }
+}
+$identityFiles = @($sourceHashes.Keys | Sort-Object | ForEach-Object {
+    @{ path = ($_ -replace '\\','/'); sha256 = $sourceHashes[$_].ToLowerInvariant() }
+})
+$identity = @{ schema = 'video-creator.install-identity'; version = 1; skill_version = $version; origin_commit = $originCommit; files = $identityFiles }
 $installed = @()
 foreach ($name in $agents) {
     $parent = Get-SkillParent $name

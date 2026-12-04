@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -186,6 +187,41 @@ def config_from(path):
     return dict(effective=data.get("effective", {}), source=data.get("source", {}), file=str(Path(path).resolve()), sha256=sha(path))
 
 
+def skill_provenance(package):
+    """Hash the actual package, not a claimed release name or a Git checkout elsewhere."""
+    descriptor = (package / "SKILL.md").read_text(encoding="utf-8-sig")
+    match = re.search(r"^\s+version:\s*(\S+)\s*$", descriptor, re.MULTILINE)
+    files = {}
+    for path in sorted(package.rglob("*")):
+        rel = path.relative_to(package)
+        if (rel.parts[:2] == ("scripts", "tests") or
+                any(part in ("__pycache__", ".pytest_cache", ".git") for part in rel.parts) or
+                path.suffix in (".pyc", ".pyo") or rel.as_posix() == ".install-identity.json"):
+            continue
+        if path.is_file():
+            files[rel.as_posix()] = sha(path)
+    version = match.group(1) if match else None
+    origin, status = None, "unrecorded"
+    identity = package / ".install-identity.json"
+    if identity.is_file():
+        try:
+            record = json.loads(identity.read_text(encoding="utf-8-sig"))
+            recorded = {row["path"]: row["sha256"] for row in record["files"]
+                        if not row["path"].startswith("scripts/tests/")}
+            commit = record.get("origin_commit")
+            if (record.get("schema") == "video-creator.install-identity" and record.get("version") == 1
+                    and record.get("skill_version") == version and recorded == files):
+                status = "matches-install-manifest"
+                if isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit):
+                    origin = commit
+            else:
+                status = "installation-mismatch"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            status = "invalid-install-manifest"
+    return dict(schema="video-creator.skill-provenance", version=1, skill_version=version,
+                origin_commit=origin, origin_status=status, files=files, files_sha256=digest(files))
+
+
 def cmd_init(a):
     if getattr(a,"subject_neutral",False) and not a.production:
         raise LedgerError("--subject-neutral requires --production")
@@ -229,6 +265,12 @@ def cmd_init(a):
             data["review_grounding"] = "frame-audit-v1"
     elif getattr(a, "review_grounding", None) not in (None, "none") or getattr(a, "review_policy", None):
         raise LedgerError("--review-grounding/--review-policy require --subject-neutral (they read the decoded preview)")
+    provenance = skill_provenance(PACKAGE)
+    provenance_path = folder / "inputs" / "skill-provenance.json"
+    atomic_write(provenance_path, provenance)
+    data["skill_provenance"] = dict(path="inputs/skill-provenance.json", sha256=sha(provenance_path),
+                                    skill_version=provenance["skill_version"], origin_commit=provenance["origin_commit"],
+                                    origin_status=provenance["origin_status"], files_sha256=provenance["files_sha256"])
     atomic_write(folder / "project.json", data)
     return dict(id=pid, project=str(folder))
 

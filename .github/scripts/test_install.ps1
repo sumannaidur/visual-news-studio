@@ -16,6 +16,11 @@ try {
     $targets = @((Join-Path $project '.agents/skills/video-creator'),(Join-Path $project '.claude/skills/video-creator'))
     foreach ($target in $targets) {
         Require (Test-Path (Join-Path $target 'SKILL.md')) 'Missing descriptor'
+        $identity = Get-Content -LiteralPath (Join-Path $target '.install-identity.json') -Raw | ConvertFrom-Json
+        Require ($identity.schema -eq 'video-creator.install-identity') 'Missing installation identity'
+        foreach ($row in $identity.files) {
+            Require ((Get-FileHash -LiteralPath (Join-Path $target $row.path)).Hash.ToLowerInvariant() -eq $row.sha256) "Identity hash mismatch: $($row.path)"
+        }
         Require (-not (Test-Path (Join-Path $target 'scripts/tests'))) 'Developer files leaked into production'
         foreach ($file in (Get-ChildItem -LiteralPath $source -File -Recurse -Force)) {
             $rel = $file.FullName.Substring($source.Length).TrimStart('\','/') -replace '\\','/'

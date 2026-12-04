@@ -72,6 +72,15 @@ check("init creates a versioned, uniquely identified project with topic, config 
       and m["config"]["effective"]["locale"] == "hi-IN" and m["config"]["source"]["locale"] == "request"
       and list(m["stages"]) == ["research", "script", "narration", "creative-plan", "visual-production", "sound", "review-delivery"]
       and all(s["state"] == "pending" for s in m["stages"].values()), id=m.get("id"))
+provenance_pin = m["skill_provenance"]
+provenance_file = Path(P) / provenance_pin["path"]
+provenance = json.loads(provenance_file.read_text(encoding="utf-8"))
+check("project pins actual skill bytes separately from schema version",
+      provenance_pin["sha256"] == hashlib.sha256(provenance_file.read_bytes()).hexdigest()
+      and provenance["files"]["SKILL.md"] == hashlib.sha256((pkg / "SKILL.md").read_bytes()).hexdigest()
+      and provenance["skill_version"] == provenance_pin["skill_version"]
+      and provenance["files_sha256"] == provenance_pin["files_sha256"]
+      and not any(p.startswith("scripts/tests/") for p in provenance["files"]))
 code2, out2, err2 = run("init", "--root", projects, "--topic", "x", "--config", cfg, "--id", m["id"])
 code3, out3, err3 = run("init", "--root", pkg / "projects", "--topic", "x")
 check("existing project and in-package root are refused", code2 == 1 and "never overwritten" in err2 and code3 == 1 and "outside the Skill package" in err3)
