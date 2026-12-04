@@ -96,7 +96,7 @@ It installs the topic once and inspects **every frame time at the output `--fps`
 
 ## Presentation modes (`topic.presentation`)
 
-**Visual News theme (opt-in):** set `theme: 'visual-news'` inside the existing `mode: 'full-bleed'` topic presentation object. Shared caption/hook styling and conservative safe margins apply across all nine native backends; the theme is included in the presentation summary and topic source fingerprints. This is editorial chrome only, not a mixed-backend timeline, brand asset library or guaranteed platform UI fit. Unknown themes or a theme on framed mode fail. Read [Visual News](visual-news.md). Legacy full-bleed/framed topics without this property retain their existing styling.
+**Visual News theme (opt-in):** set `theme: 'visual-news'` inside the existing `mode: 'full-bleed'` topic presentation object. Shared caption/hook styling and conservative safe margins apply across the shared presentation backends; the theme is included in the presentation summary and topic source fingerprints. This is editorial chrome only, not a mixed-backend timeline, brand asset library or guaranteed platform UI fit. Unknown themes or a theme on framed mode fail. Read [Visual News](visual-news.md). Legacy full-bleed/framed topics without this property retain their existing styling.
 
 The default is `framed`: each style's original stage plus a caption panel. Existing topics are unchanged.
 
@@ -166,6 +166,7 @@ A module exporting `backend = {name, sources, settings?, plans?, open(opts)}`.
 | X-Ray Explainer | `scripts/styles/x-ray-explainer/` (its own host, stylesheet, cutaway and mechanics kit and `sweep` transition on the shared shot core) | Implemented (P017.6). Fixture-validated with Telugu in portrait and landscape; no full production yet. See [X-Ray Explainer](styles/x-ray-explainer.md) |
 | Documentary | `scripts/styles/documentary/` (its own host, stylesheet, media kit, verified asset manifest in `prepare` and the `dip` transition on the shared shot core) | Implemented (P017.7). Fixture-validated with original procedural assets and Telugu in portrait and landscape; no full production yet. See [Documentary](styles/documentary.md) |
 | 3D Explainer | `scripts/styles/3d-explainer/` (genuine 3D: the kit's own WebGL2 renderer on CPU SwiftShader, on the shared shot core; `dolly` transition) | Implemented (P017.8). Fixture-validated with Telugu in portrait and landscape; about 0.64 s per 1080x1920 frame on the reference laptop; no full production yet. See [3D Explainer](styles/3d-explainer.md) |
+| Cinematic World | `scripts/styles/cinematic-world/` (three.js CPU WebGL) | Admitted subject to native world requirements; see [world production](world-production.md). Full artistic qualification unverified. |
 | (none) | — | **Not implemented.** The renderer fails with `unsupported-style` |
 
 `scripts/tests/fixtures/solid-backend.mjs` is a test-only backend with no browser. It shows that the boundary works for non-Chromium renderers.

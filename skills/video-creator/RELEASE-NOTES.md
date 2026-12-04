@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P02 consolidates master creative policy and repeated version-specific instructions into stage-owned reading routes; clarifies Cinematic World versus legacy 3D Explainer, autonomous research recovery, and pinned independent versus legacy review. Documentation only; executable contracts and existing projects remain unchanged.
+
 Align scene-first direction, native world routing and independent artistic review instructions. New projects record the actual package file hashes and skill version separately from the project schema version. The installer records the originating Git commit when a clean source checkout is available, with a manifest of copied files. The project compares those bytes before attributing the installation to that recorded origin. Archive `inputs/skill-provenance.json` together with the existing render source snapshots and final evidence. ZIP or modified installations may have unknown origin; do not infer a generating commit from the version alone. This is provenance, not proof of agent compliance, artistic quality or reproducibility of external runtimes.
 
 ## 3.0.0-rc.21-dev — physical worlds, model-driven motion, independent review (unreleased)

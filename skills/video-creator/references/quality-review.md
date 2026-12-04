@@ -125,7 +125,7 @@ Canonical QA completion pins the current verified captions and subtitle files am
 
 ## Pixel-grounded review
 
-Projects initialised by RC.20 with `project.py init --production --subject-neutral` carry `review_grounding: "frame-audit-v1"`. Their preview review is bound to measured pixels, not only to declared text:
+Legacy projects initialised by RC.20 with `project.py init --production --subject-neutral` carry `review_grounding: "frame-audit-v1"`. Their preview review is bound to measured pixels, not only to declared text:
 
 1. **Frame audit.** `node scripts/preview-frame-audit.mjs <preview.mp4> --storyboard <storyboard.json> --out <audit.json>` decodes the exact storyboard sample frames (stage area: the central 68% of the frame height, excluding the title bar and caption band) and measures an 8×8 tile grid. It reports `sparse-composition` runs (window median ≥60% empty tiles), `blank-frame` samples (≥98.5% empty) and, for each action beat and phrase window, whether the sampled frames changed. Thresholds are fixed constants in `scripts/lib/frame-audit.mjs` and are recorded in the audit.
 2. **Contradictions are fatal.** If a measured action beat or a speech window declared `action` does not change between its samples, the review cannot pass, whatever the notes say. Repair the action in source and rerender; do not reclassify a failed action as a hold to get past the gate.
@@ -143,7 +143,7 @@ A generated scaffold is an inventory, never a review. Do not run project helpers
 
 For independent-v1, apply the [scene-first acceptance](scene-first.md) to actual frames and clips, not plan summaries. Do not classify broken visible anatomy, unsupported furniture, absent essential environments, obscured focal evidence or missing causal action as minor when they undermine the story. Style changes are not evidence of camera direction. A rating of 3 is not permission to overlook a material defect. Where feasible inspect clean visuals without explanatory captions, narration, quiz answers or script first, then inspect the narrated sequence; do not claim blind visual comprehension or continuous playback/listening when only captioned stills were inspected. Keep the existing review schema and thresholds; no new score or paperwork.
 
-New subject-neutral projects use `review_policy: independent-v1`. The producing session makes the film and the evidence; someone else judges it.
+New subject-neutral projects use `review_policy: independent-v1`. The producing session makes the film and the evidence; someone else judges it. A self-critical pass is useful for repairs but is not an independent review. If the required reviewer is unavailable, retain a candidate and report the limitation; do not record a fabricated accept.
 
 1. Render the complete lower-scale preview and its storyboard as usual.
 2. Build the packet: `node scripts/review-packet.mjs build --project P --evidence visual/preview/video-evidence.json --video visual/preview/video.mp4 --storyboard visual/preview/storyboard/storyboard.json [--hero visual/hero] [--references research/visual-references.json]`. It contains frames and short clips per shot, an overview sheet, hero views, reference images, the narration lines, the frame-audit diagnostics and a blind comprehension quiz (answer key kept separately). It contains no verdict.

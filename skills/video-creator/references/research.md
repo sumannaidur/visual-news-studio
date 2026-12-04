@@ -41,7 +41,7 @@ Rules:
 - A generalization ("can rise", "one of the largest") needs a source that supports that strength of claim.
 - Illustrative numbers (example prices, counts) must be labelled as examples wherever they appear.
 
-**Output of this stage:** the claim ledger and source note with actual access, supporting relationships, uncertainty and unresolved questions. Follow the current schema; keep additional source/claim-to-segment/visual detail in sources.md if fields are unsupported. Resolve routine issues autonomously within authorization rather than asking the user to direct research. **Stop** if a central claim cannot be sourced and the user hasn't accepted it as uncertain.
+**Output of this stage:** the claim ledger and source note with actual access, supporting relationships, uncertainty and unresolved questions. Follow the current schema; keep additional source/claim-to-segment/visual detail in sources.md if fields are unsupported. Resolve routine issues autonomously within authorization rather than asking the user to direct research. If a central claim cannot be sourced, autonomously seek corroboration, narrow or omit it, or explicitly qualify uncertainty where evidence supports doing so and the request permits. Do not present an unsupported assertion as true, even with owner agreement. Block only if the central requested story cannot be supported honestly after these steps. Routine research does not require owner approval; follow SKILL.md execution control.
 
 ### Event status (RC.21)
 
