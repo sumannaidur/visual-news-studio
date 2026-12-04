@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance} from '../lib/review-packet.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
 let passed = 0; const ok = async (name, fn) => { await fn(); passed++; console.log('PASS ' + name); };
@@ -47,5 +47,13 @@ await ok('accept cannot omit playback, listening or actual clip observations',as
  assert.throws(()=>validateEvaluation(p,{...r,watched:null}),/explicit viewing/);
  assert.throws(()=>validateEvaluation(p,{...r,watched:{...r.watched,audio:'unavailable'}}),/accept needs/);
  assert.throws(()=>validateEvaluation(p,{...r,watched:{...r.watched,observations:[]}}),/accept needs/);
+});
+await ok('material defects and missing observed shot or final delivery block acceptance',async()=>{
+ const p={narration:[{shot:'s1'}],moments:[{kind:'shot',label:'s1',file:'frame.png'}],files:[{path:'frame.png',sha256:'x'}]};
+ const r={verdict:'accept',defects:[],shotReview:[{shot:'s1',status:'passed',frame:'frame.png',sha256:'x',subjectEnvironment:'Subject inside its working environment.',meaning:'Visible relationship explains the result.',compositionContinuity:'Same subject remains in the frame.'}],actionReview:[],finalReview:{video:'audio/final.mp4',videoSha256:'a'.repeat(64),visual:'continuous-playback',audio:'listened',visualNotes:'Actual full resolution inspected.',audioNotes:'Music and narration inspected.'}};
+ validateArtisticAcceptance(p,r);
+ assert.throws(()=>validateArtisticAcceptance(p,{...r,defects:[{severity:'major'}]}),/major or blocker/);
+ assert.throws(()=>validateArtisticAcceptance(p,{...r,shotReview:[]}),/review every shot/);
+ assert.throws(()=>validateArtisticAcceptance(p,{...r,finalReview:null}),/final mixed video/);
 });
 console.log(`${passed} passed, 0 failed, 0 skipped`);

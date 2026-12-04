@@ -49,7 +49,7 @@ class QAError(Exception):
 
 
 
-def artistic_review(project, render_evidence):
+def artistic_review(project, render_evidence, final_video=None):
     """RC.21: artistic status from a recorded outside review bound to the exact packet that gated the render."""
     try:
         ev = json.loads((Path(project) / render_evidence).read_text(encoding="utf-8"))
@@ -59,6 +59,32 @@ def artistic_review(project, render_evidence):
         return {"status": "candidate", "detail": "review candidate: no independent review recorded (owner or separate session); artistic quality is unverified"}
     if rec.get("packet", {}).get("sha256") != packet:
         return {"status": "candidate", "detail": "recorded review is for a different packet; the current film is an unreviewed candidate"}
+    manifest = load_json(project, "project.json") or {}
+    if manifest.get("review_evidence_policy") == "clean-first-v1":
+        try:
+            rp = ev["reviewPacket"]
+            packet_path = (Path(project) / rp["packetPath"]).resolve()
+            if not packet_path.is_relative_to(Path(project).resolve()) or sha(packet_path) != packet:
+                raise ValueError("packet changed")
+            p = json.loads(packet_path.read_text(encoding="utf-8"))
+            if rec.get("evaluationPolicy") != "clean-first-v1" or rec.get("status") != "accepted" or rec.get("verdict") != "accept":
+                raise ValueError("no current artistic acceptance")
+            if any(d["severity"] in ("major", "blocker") for d in rec["defects"]):
+                raise ValueError("unresolved material defect")
+            for row in p["files"]:
+                artifact = (packet_path.parent / row["path"]).resolve()
+                if not artifact.is_relative_to(packet_path.parent) or sha(artifact) != row["sha256"]:
+                    raise ValueError("review packet artifact changed")
+            for row in (p["preview"], p["blind"]):
+                for key in ("video", "evidence"):
+                    artifact = (Path(project) / row[key]).resolve()
+                    if not artifact.is_relative_to(Path(project).resolve()) or sha(artifact) != row[key + "Sha256"]:
+                        raise ValueError("review source changed")
+            final = rec["finalReview"]
+            if not final_video or final["video"] != final_video or sha(Path(project) / final_video) != final["videoSha256"] or final["audio"] != "listened" or final["visual"] != "continuous-playback":
+                raise ValueError("final mixed delivery not reviewed or changed")
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            return {"status": "candidate", "detail": str(exc)}
     who = (rec.get("reviewer") or {}).get("kind", "?")
     return {"status": rec.get("status"), "detail": f"{rec.get('status')} by declared {who} reviewer (identity declared, not verified); verdict {rec.get('verdict')}"}
 
@@ -222,6 +248,7 @@ def main(argv):
     else:
         r.add("render-media-checks", "passed" if render_ev.get("failures") == [] else "failed", render_ev.get("failures"))
 
+    art = {"status": "not-required", "detail": "legacy review policy"}
     if data and data.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
         # Replay the same retained-output contract for the exact chosen final evidence.
         sys.path.insert(0, str(SCRIPTS))
@@ -229,10 +256,10 @@ def main(argv):
         try:
             if data.get("review_policy") == "independent-v1":
                 verify_packet_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"])
-                art = artistic_review(project, paths["render-evidence"])
+                art = artistic_review(project, paths["render-evidence"], paths["video"])
                 r.add("production-preview-review", "passed", "review packet verified and retained; technical gate only")
                 # Artistic acceptance is reported, never inferred: a candidate is not a failure, and not an approval.
-                r.add("artistic-review", "passed" if art["status"] == "accepted" else "unsupported", art["detail"])
+                # Keep subjective acceptance outside the technical check collection.
             else:
                 verify_production_outputs(project, stages["visual-production"]["outputs"], paths["render-evidence"], require_motion=data["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=data["production_policy"] == "preview-review-v3", require_frame_audit=data.get("review_grounding") == "frame-audit-v1")
                 r.add("production-preview-review", "passed", "declared review and preview artifacts retained" + ("; pixel frame audit re-derived and resolved" if data.get("review_grounding") == "frame-audit-v1" else "") + "; artistic approval remains separate")
@@ -358,10 +385,11 @@ def main(argv):
                   config_sha256=(data or {}).get("config", {}).get("sha256"),
                   technical=dict(status="passed" if technical else "failed", checks=r.checks,
                                  blocking=[k for k, c in r.checks.items() if c["status"] != "passed"]),
+                  artistic_review=art,
                   human_review=dict(status=human, checklist=[dict(id=i, question=q, status="pending") for i, q in CHECKLIST],
                                     note="never approved automatically; record with project.py approve human-review"),
-                  publication=dict(status=publication, ready=technical and human == "approved" and publication == "approved",
-                                   note="needs technical pass, approved human review (including licensing) and an explicit publication approval"),
+                  publication=dict(status=publication, ready=technical and art["status"] in ("accepted", "not-required") and human == "approved" and publication == "approved",
+                                   note="needs technical pass, applicable artistic acceptance, approved human review (including licensing) and explicit publication approval"),
                   provenance=provenance, deliverables=deliverables, passed=technical)
     if replay:
         try:
@@ -381,6 +409,7 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     (out / "qa-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     lines = [f"# Delivery report: technical {report['technical']['status'].upper()}", "",
+             f"- Artistic review: **{art['status']}** — {art['detail']}",
              f"- Human review: **{human}** (never automatic). Publication: **{publication}**; ready to publish: **{report['publication']['ready']}**.", "",
              "| Check | Status | Detail |", "|---|---|---|",
              *[f"| {k} | {c['status']} | {json.dumps(c['detail'], ensure_ascii=False)[:160] if c['detail'] is not None else ''} |" for k, c in r.checks.items()], "",
@@ -394,6 +423,8 @@ def main(argv):
         *[f"- [ ] **{i}**: {q}" for i, q in CHECKLIST]]) + "\n", encoding="utf-8")
     if a.complete:
         files = [out / "qa-report.json", out / "delivery-report.md", out / "human-review-checklist.md"]
+        if technical and art["status"] == "accepted":
+            files.append(project / "visual/independent-review.json")
         # Captions were validated above against narration and their file hashes.
         if technical and cap_doc is not None:
             files += [project / a.captions, *(project / path for path in deliverables["subtitles"])]

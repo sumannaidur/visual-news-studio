@@ -105,6 +105,14 @@ def package(project,manifest,platform):
     report=document(q)
     if report.get("schema")!="video-creator.qa-report" or report.get("passed") is not True or report.get("project")!=ledger["id"] or digest(q)!=m["canonical_qa_sha256"] or pins.get(qa["evidence"])!=digest(q) or qa["evidence_sha256"]!=digest(q):
         fail("current canonical QA required")
+    if ledger.get("review_evidence_policy")=="clean-first-v1":
+        if report.get("artistic_review",{}).get("status")!="accepted":
+            fail("current final artistic acceptance required before upload")
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        from qa import artistic_review
+        render_paths=[p for p in report["deliverables"]["supporting"] if p.endswith("-evidence.json")]
+        if not any(artistic_review(root,p,m["canonical_video"])["status"]=="accepted" for p in render_paths):
+            fail("artistic review stale or final mixed delivery unreviewed")
     if report["deliverables"]["video"]!=m["canonical_video"] or pins.get(m["canonical_video"])!=m["canonical_sha256"]:
         fail("canonical video pin mismatch")
     files={}

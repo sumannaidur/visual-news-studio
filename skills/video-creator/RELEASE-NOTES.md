@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P05.3 separates technical QA from artistic acceptance, rejects unresolved major defects, requires actual shot/action observations and final mixed-video review for clean-first acceptance, and checks current artistic acceptance before YouTube upload. No automatic aesthetic score or claim of verified perception.
+
 P05.2 adds clean-first native preview evidence, anonymous silent first-pass visuals and explicit hash-bound clip/listening declarations for new independent-review projects. Legacy projects retain their original pins. The second preview adds render cost; declarations do not prove perception or artistic quality.
 
 P05.1 pins claim context for new subject-neutral projects, checks selected numeric expressions and declared metric/population/denominator context, and rejects stale research outputs and contradicted claim references before narration synthesis. This is consistency checking, not automatic factual entailment. Older ledgers remain compatible.

@@ -207,6 +207,30 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
 }
 
 // ---------------------------------------------------------------------------------------------- record (outside reviewer)
+export function validateArtisticAcceptance(p,r){
+ if(r.verdict!=='accept')return;
+ if(r.defects.some(d=>['major','blocker'].includes(d.severity)))fail('unresolved major or blocker defect prevents acceptance');
+ const notes=v=>typeof v==='string'&&v.trim().length>=12;
+ const rows=r.shotReview;
+ if(!Array.isArray(rows)||rows.length!==p.narration.length)fail('review every shot against actual visible content');
+ for(const [i,s] of p.narration.entries()){
+  const row=rows[i],frame=p.moments.find(m=>m.kind==='shot'&&m.label===s.shot);
+  if(row?.shot!==s.shot||row.status!=='passed'||row.frame!==frame?.file||!p.files.some(f=>f.path===row.frame&&f.sha256===row.sha256)||
+    !['subjectEnvironment','meaning','compositionContinuity'].every(k=>notes(row[k])))fail('missing or unresolved observed shot review '+s.shot);
+ }
+ const actionMoments=p.moments.filter(m=>m.kind==='mechanism');
+ const actions=r.actionReview;
+ if(!Array.isArray(actions)||actions.length!==actionMoments.length)fail('review each actual action state');
+ for(const [i,m] of actionMoments.entries()){
+  const a=actions[i];
+  if(a?.label!==m.label||a.frame!==m.file||a.status!=='passed'||!notes(a.observation)||!p.files.some(f=>f.path===m.file&&f.sha256===a.sha256))fail('unresolved actual action state '+m.label);
+ }
+ const groups=new Map();
+ for(const a of actions){const id=a.label.replace(/ (before|during|after)$/,'');if(!groups.has(id))groups.set(id,[]);groups.get(id).push(a.observation.trim());}
+ for(const obs of groups.values())if(obs.length!==3||new Set(obs).size!==3)fail('action states need distinct observations');
+ const final=r.finalReview;
+ if(!final||final.visual!=='continuous-playback'||final.audio!=='listened'||!notes(final.visualNotes)||!notes(final.audioNotes)||!isSha(final.videoSha256)||typeof final.video!=='string')fail('accept needs actual final mixed video viewing and listening');
+}
 export async function recordReview({project, packetFile, reviewFile, out = 'visual/independent-review.json'}) {
   const root = await realpath(project), pf = await projectFile(root, packetFile), praw = await readFile(pf), p = JSON.parse(praw.toString('utf8')), dir = dirname(pf);
   const r = JSON.parse(await readFile(await projectFile(root, reviewFile), 'utf8'));
@@ -222,7 +246,15 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     for(const f of p.files){const abs=resolve(dir,f.path);if(!inside(dir,abs)||await hashFile(abs).catch(()=>'')!==f.sha256)fail('review artifact changed: '+f.path);}
     const ev=JSON.parse(await readFile(await projectFile(root,p.preview.evidence),'utf8'));
     await verifyCleanEvidence(root,p,ev);
+    if(await hashFile(await projectFile(root,p.preview.evidence))!==p.preview.evidenceSha256||await hashFile(await projectFile(root,p.preview.video))!==p.preview.videoSha256)fail('original preview changed');
     validateEvaluation(p,r);
+    validateArtisticAcceptance(p,r);
+    if(r.verdict==='accept'){
+      const final=await projectFile(root,r.finalReview.video);
+      if(await hashFile(final)!==r.finalReview.videoSha256)fail('final mixed video changed');
+      const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8'));
+      if(manifest.stages?.sound?.state!=='completed'||!manifest.stages.sound.outputs.some(o=>o.path===rel(root,final)&&o.sha256===r.finalReview.videoSha256))fail('final review must bind the completed sound-stage video');
+    }
   }
   const keyFile = p.files.find(f => f.role === 'answer-key'), key = keyFile ? JSON.parse(await readFile(join(dir, keyFile.path), 'utf8')).key : [];
   const answers = r.comprehension?.answers;
@@ -231,7 +263,7 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
   const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
     ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
-    criteria: r.criteria, defects: r.defects, comprehension: key.length ? {correct, total: key.length} : null,
+    criteria: r.criteria, defects: r.defects, ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
   const of = resolve(root, out); if (!inside(root, of)) fail('record must be inside the project');
   await mkdir(dirname(of), {recursive: true}); await writeFile(of, JSON.stringify(record, null, 2) + '\n');
