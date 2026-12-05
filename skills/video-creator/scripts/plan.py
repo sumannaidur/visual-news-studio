@@ -22,6 +22,8 @@ SCRIPTS = Path(__file__).resolve().parent
 PACKAGE = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS / "narration"))
 from timeline import validate as validate_timeline  # noqa: E402
+sys.path.insert(0, str(SCRIPTS))
+from project import Project, LedgerError, reconcile, input_problem  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.creative-plan", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
@@ -371,6 +373,58 @@ def draft_review_inputs(resolved, timeline):
     ]
 
 
+def plan_review_requests(pj):
+    """Requests since the last completed creative plan. Restarts do not reset the budget."""
+    events = []
+    for event in pj["history"]:
+        if event.get("stage") != "creative-plan":
+            continue
+        if event.get("event") == "complete":
+            events = []
+        elif event.get("event") == "plan-review-request":
+            events.append(event)
+    return events
+
+
+def plan_review_budget(pj):
+    requests = plan_review_requests(pj)
+    limit = requests[0]["max_requests"] if requests else 4
+    return dict(requests=len(requests), max_requests=limit, remaining=max(0, limit-len(requests)),
+                scope="registered plan challenges, not observed host invocations or actual review quality")
+
+
+def reserve_plan_review(project, a, hashes, paths, encoded):
+    """Reserve a review slot atomically before dispatch; not a host agent launcher."""
+    plan_path, out, timeline_path = paths
+    with Project(project) as p:
+        reconcile(p.data, project)
+        if p.data["stages"]["creative-plan"]["state"] != "running":
+            raise PlanError("review-stage", "register creative-plan using project.py ensure before requesting a critic")
+        problem = input_problem(p.data, "creative-plan", project)
+        if problem:
+            raise PlanError("review-stage", problem)
+        if sha(plan_path) != hashes["creative_plan_sha256"] or sha(timeline_path) != hashes["timeline_sha256"] or not out.is_file() or out.read_bytes() != encoded:
+            raise PlanError("stale-review-draft", "resolve the actual current draft before reserving review")
+        prior = plan_review_requests(p.data)
+        limit = prior[0]["max_requests"] if prior else 1 + (a.max_repairs if a.max_repairs is not None else 3)
+        if a.max_repairs is not None and limit != 1+a.max_repairs:
+            raise PlanError("review-budget", "the registered review budget cannot change during this planning cycle")
+        if prior and prior[-1]["hashes"] == hashes:
+            return dict(dispatch=False, request=prior[-1]["request"], **plan_review_budget(p.data),
+                        next_action="Use the already reserved challenge and its actual response, or resume that same reviewer work if interrupted. Do not launch another independent review for these identical bytes."), 0
+        if len(prior) >= limit:
+            raise PlanError("review-budget", "planning challenge budget exhausted; retain the best valid draft, record unresolved findings and stop honestly rather than dispatch another critic or declare ready")
+        number = len(prior)+1
+        p.save(dict(event="plan-review-request", stage="creative-plan", request=number, max_requests=limit, hashes=hashes))
+        return dict(dispatch=True, request=number, **plan_review_budget(p.data), **hashes,
+                    mode="initial-whole-draft" if number == 1 else "same-reviewer-regression",
+                    paths=[x.relative_to(project).as_posix() for x in paths],
+                    next_action=("Use one distinct critic context. Inspect the entire saved story and source/phrase windows; consolidate material findings with exact fields, smallest repair and a closure condition. Separate optional polish."
+                                 if number == 1 else
+                                 "Resume the same critic context when supported. Inspect changed fields, previous unresolved findings and adjacent/dependent states, then verify whole-story coherence against the actual current draft and exact hashes. Check for new material regressions; do not restart unrelated critique. If context cannot resume, transfer the compact prior findings and actual current artifacts to one replacement context; disclose that limitation."),
+                    limitation="reservation does not launch or observe the host reviewer; retain actual response and only declare ready after inspection"), 0
+
+
 def reviewed_subject_neutral(project, a, pj):
     """Resolve first, then pin the existing reviewed note on explicit completion.
     No new creative schema, scores or automatic semantic approval.
@@ -384,6 +438,8 @@ def reviewed_subject_neutral(project, a, pj):
                   timeline_sha256=sha(timeline_path))
     evidence = dict(passed=True, shots=len(resolved["shots"]), cues=sum(len(s.get("cues", [])) for s in resolved["shots"]),
                     camera_keys=sum(len(s.get("camera", [])) for s in resolved["shots"]), **resolved["resolution"])
+    if a.command == "review-request":
+        return reserve_plan_review(project, a, hashes, (plan_path, out, timeline_path), encoded)
     if not a.review_note:
         if pj["stages"]["creative-plan"]["state"] == "completed":
             # An approved or legacy completed plan is not silently reopened.
@@ -395,7 +451,8 @@ def reviewed_subject_neutral(project, a, pj):
         return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
                     camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
                     **hashes, phrase_review_index=draft_review_inputs(resolved, timeline),
-                    next_action="Critically review the actual saved plan and resolved event/phrase windows; repair and resolve again, independently challenge the final draft, record Final challenge: ready | <resolved_plan_sha256> in the existing review note only if ready, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
+                    review_budget=plan_review_budget(pj),
+                    next_action="For bounded-v1 planning, reserve the exact draft with plan.py review-request before critic dispatch. Reuse the initial independent reviewer for repairs, consolidate findings, and respect the registered budget. Record Final challenge: ready | <resolved_plan_sha256> only after the current draft passes, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
     supplied = (project / a.review_note).resolve()
     if supplied != note or not note.is_file() or note.stat().st_size > 1024 * 1024:
         raise PlanError("review-note-required", "use the existing plan/creative-decisions.md review note (at most 1 MiB)")
@@ -411,8 +468,13 @@ def reviewed_subject_neutral(project, a, pj):
     expected_verdict = "Final challenge: ready | " + hashes["resolved_plan_sha256"]
     if verdicts != [expected_verdict]:
         raise PlanError("final-challenge-required", "review the final repaired draft independently; the existing review note needs exactly one ready final challenge verdict for the current resolved plan hash. Revise/unreviewed or stale verdicts cannot complete.")
+    requests = plan_review_requests(pj)
+    if pj.get("plan_review_budget_policy") == "bounded-v1" and (not requests or requests[-1]["hashes"] != hashes):
+        raise PlanError("review-request-required", "reserve and actually challenge the exact current draft within the review budget before completing")
     if pj["stages"]["creative-plan"]["state"] != "running":
         ledger(project, "start", "creative-plan")
+    if requests:
+        evidence["review_budget"] = plan_review_budget(pj)
     evidence.update(review_note=dict(path=note.relative_to(project).as_posix(), sha256=sha(note)),
                     review_scope="review note provenance and declared final challenge verdict only; semantic/editorial readiness is the agent's judgment, human approval is separate",
                     final_challenge=dict(status="ready", resolved_plan_sha256=hashes["resolved_plan_sha256"]),
@@ -425,12 +487,17 @@ def reviewed_subject_neutral(project, a, pj):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["validate", "resolve"])
+    ap.add_argument("command", choices=["validate", "resolve", "review-request"])
     ap.add_argument("project")
     ap.add_argument("--plan", default="plan/creative-plan.json")
     ap.add_argument("--out", default="plan/resolved-plan.json")
     ap.add_argument("--review-note", help="finalize a subject-neutral draft using its reviewed creative-decisions.md")
+    ap.add_argument("--max-repairs", type=int, choices=range(0, 21), help="only for the first review-request, and only when owner explicitly specifies a different budget")
     a = ap.parse_args(argv)
+    if a.max_repairs is not None and a.command != "review-request":
+        raise PlanError("review-budget", "--max-repairs is only for review-request")
+    if a.command == "review-request" and a.review_note:
+        raise PlanError("invalid-review-mode", "review-request reserves a slot, not approval")
     project = Path(a.project).resolve()
     if project.is_relative_to(PACKAGE):
         raise PlanError("invalid-project", "projects must live outside the Skill package")
@@ -440,8 +507,8 @@ def main(argv):
     pj = json.loads((project / "project.json").read_text(encoding="utf-8"))
     if pj.get("scene_contract") == "subject-neutral-v1":
         return reviewed_subject_neutral(project, a, pj)
-    if a.review_note:
-        raise PlanError("invalid-review-mode", "--review-note is for subject-neutral production")
+    if a.review_note or a.command == "review-request":
+        raise PlanError("invalid-review-mode", "review requests and --review-note are for subject-neutral production")
     if pj["stages"]["creative-plan"]["state"] != "running":
         ledger(project, "start", "creative-plan")
     evidence_path = project / "plan" / "plan-evidence.json"
@@ -467,6 +534,6 @@ if __name__ == "__main__":
         result, code = main(sys.argv[1:])
         print(json.dumps(result, ensure_ascii=True, indent=2))
         sys.exit(code)
-    except PlanError as error:
+    except (PlanError, LedgerError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

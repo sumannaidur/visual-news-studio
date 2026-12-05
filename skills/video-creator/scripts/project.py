@@ -268,6 +268,7 @@ def cmd_init(a):
     if getattr(a,"subject_neutral",False):
         data["scene_contract"] = "subject-neutral-v1"
         data["style_review_policy"] = "audience-v1"
+        data["plan_review_budget_policy"] = "bounded-v1"
         # New projects require the existing shot-direction fields; older ledgers remain compatible.
         data["scene_direction_policy"] = "shot-direction-v1"
         data["pose_case_policy"] = "action-relevant-v1"

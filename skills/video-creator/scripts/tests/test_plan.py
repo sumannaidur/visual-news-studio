@@ -324,6 +324,46 @@ note.write_text("changed review", encoding="utf-8")
 effective = json.loads(py(S / "project.py", "show", R).stdout)
 check("changing pinned review note invalidates completed plan", effective["stages"]["creative-plan"]["state"] == "invalidated")
 
+# P08.9.1: real CLI reservations, current hashes and persistent budget.
+B, tlb = new_project("en-IN", EN)
+bm = json.loads((B / "project.json").read_text(encoding="utf-8"))
+bm.update(scene_contract="subject-neutral-v1", plan_review_budget_policy="bounded-v1")
+write(B,"project.json",bm)
+base_doc = plan(tlb,[dict(id="a",purpose="whole idea",objects=obj,visual_intent=intent)])
+py(S/"project.py","ensure",B,"creative-plan")
+code, bd, err = run_plan(B,base_doc,"resolve")
+bn=B/"plan/creative-decisions.md"
+def ready_note(d):
+    bn.write_text("\n".join(d[k] for k in ("creative_plan_sha256","resolved_plan_sha256","timeline_sha256"))+"\nFinal challenge: ready | "+d["resolved_plan_sha256"],encoding="utf-8")
+def reserve(*args):
+    return py(S/"plan.py","review-request",B,*args)
+def finalize():
+    return py(S/"plan.py","resolve",B,"--review-note","plan/creative-decisions.md")
+ready_note(bd)
+check("pinned plan cannot complete without current review reservation",finalize().returncode==1)
+one=reserve()
+same=reserve()
+check("initial challenge reserves one slot; identical request is idempotent",
+      one.returncode==same.returncode==0 and json.loads(one.stdout)["dispatch"] is True
+      and json.loads(same.stdout)["dispatch"] is False and json.loads(same.stdout)["requests"]==1)
+for n in range(1,4):
+    code, bd, err = run_plan(B,base_doc|{"style_reason":f"Revised comparison {n}"},"resolve")
+    req=reserve()
+    check(f"repair {n} reserves next slot with same-reviewer guidance",code==req.returncode==0
+          and json.loads(req.stdout)["request"]==n+1 and json.loads(req.stdout)["mode"]=="same-reviewer-regression")
+# A stale attempt/restart must not buy more review requests.
+py(S/"project.py","start",B,"creative-plan")
+code, fifth, err = run_plan(B,base_doc|{"style_reason":"Over budget"},"resolve")
+over=reserve()
+ready_note(fifth)
+check("fifth distinct draft challenge refused after restart; unreserved draft cannot complete",
+      over.returncode==1 and "review-budget" in over.stderr and finalize().returncode==1)
+check("budget cannot be expanded mid-cycle",reserve("--max-repairs","8").returncode==1)
+code, bd, err = run_plan(B,base_doc|{"style_reason":"Revised comparison 3"},"resolve")
+ready_note(bd)
+done=finalize()
+check("last genuinely reviewed draft remains eligible for normal completion",
+      code==done.returncode==0 and json.loads(done.stdout)["review_budget"]["requests"]==4,err=done.stderr[-150:])
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "plan-test-results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -51,6 +51,7 @@ jobs:
           python -I tests/test_environment_sound.py
           python -I tests/test_mithi_timing.py
           python -I tests/test_project.py
+          python -I tests/test_plan.py
           node tests/test_source_snapshot.mjs
           node tests/test-subject-neutral-contract.mjs
           python -I tests/test_research_completion.py

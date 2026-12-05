@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P08.9.1 preserves the P08 production baseline and adds bounded-v1 planning review reservations in existing project history, one initial challenge plus three repair reviews by default. Exact current draft hashes, idempotent repeat requests, persistent budget across restart, final completion binding for new pinned projects, same-reviewer focused regression guidance and CLI regressions. No automatic host dispatch or proof of actual critic use; older policy pins remain compatible.
+
 P08.7 adds idempotent manual stage entry via project.py ensure, preserving current running attempt timestamps and counts, and rechecks actual declared input bytes during reconciliation and completion. Adds offline ledger recovery regressions and stage-entry guidance. No new controller, automatic worker detection or retroactive proof of stage timing.
 
 P08.6 adds advisory pronunciation-risk scanning to existing script validation, checks exact segment text/provider/locale and complete word/phrase mapping before combining, preserves unmapped candidates and refuses blind identical retries. Combined cache identity now includes segment timeline hashes. Adds offline fixture regressions, not native pronunciation or listening qualification.
