@@ -11,6 +11,7 @@ ledger's creative-plan stage for legacy projects. Subject-neutral projects first
 import argparse
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 import subprocess
@@ -90,7 +91,7 @@ class Resolver:
         if edge not in ("start", "end"):
             raise PlanError("invalid-anchor", f"{where}: edge must be start or end")
         offset = anchor.get("offset_ms", 0)
-        if not isinstance(offset, (int, float)) or isinstance(offset, bool):
+        if not isinstance(offset, (int, float)) or isinstance(offset, bool) or not math.isfinite(offset):
             raise PlanError("invalid-anchor", f"{where}: offset_ms must be a number")
         if "word" in anchor:
             scope = self._scope(self.words, anchor, where)
@@ -291,6 +292,40 @@ def validate_plan(plan, timeline, styles):
         run_id=timeline.get("run_id")))
 
 
+def pre_review_checks(plan, timeline):
+    """Reject mechanically ambiguous drafts before spending a critic reservation.
+    This is not a semantic, artistic or renderer feasibility judgment.
+    Applies to bounded-review projects; older pinned plans retain their contract.
+    """
+    resolver = Resolver(timeline)
+    def anchor_check(anchor, where):
+        if not isinstance(anchor, dict):
+            raise PlanError("invalid-anchor", f"{where}: anchor must be an object")
+        selectors = [k for k in ("word", "phrase", "phrase_index", "shot", "at") if k in anchor]
+        if len(selectors) > 1 or ("segment" in anchor and any(k in selectors for k in ("shot", "at"))):
+            raise PlanError("ambiguous-anchor", f"{where}: choose one timing selector; segment may scope a word or phrase")
+        for key in ("occurrence", "phrase_index"):
+            if key in anchor and type(anchor[key]) is not int:
+                raise PlanError("invalid-anchor", f"{where}: {key} must be an integer")
+        if "occurrence" in anchor and not any(k in selectors for k in ("word", "phrase")):
+            raise PlanError("invalid-anchor", f"{where}: occurrence applies only to word or phrase matches")
+    for i, shot in enumerate(plan.get("shots", [])):
+        sid = shot.get("id")
+        native = shot.get("style") if plan.get("style") == "adaptive-hybrid" else plan.get("style")
+        if native == "3d-explainer":
+            raise PlanError("unsupported-production-style", f"shot {sid}: legacy 3d-explainer is diagnostic-only")
+        ids = [obj.get("id") for obj in shot.get("objects", [])]
+        if len(ids) != len(set(ids)):
+            raise PlanError("duplicate-object", f"shot {sid}: object IDs must be unique within the shot")
+        if "start" in shot:
+            anchor_check(shot["start"], f"shot {sid} start")
+            if i == 0 and resolver.anchor(shot["start"], f"shot {sid} start")["sample"] != 0:
+                raise PlanError("first-shot-start", f"shot {sid}: first shot must begin at narration start")
+        for key in ("cues", "camera"):
+            for j, item in enumerate(shot.get(key, [])):
+                anchor_check(item.get("at"), f"shot {sid} {key}[{j}]")
+
+
 def load_inputs(project, plan_rel):
     pj = json.loads((project / "project.json").read_text(encoding="utf-8"))
     try:
@@ -332,6 +367,8 @@ def load_inputs(project, plan_rel):
             if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
                 raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
     resolved = validate_plan(plan, timeline, styles)
+    if pj.get("plan_review_budget_policy") == "bounded-v1":
+        pre_review_checks(plan, timeline)
     resolved["resolution"]["timeline_sha256"] = tl_out["sha256"]
     resolved["resolution"]["timeline"] = tl_out["path"]
     return pj, resolved
@@ -418,6 +455,7 @@ def reserve_plan_review(project, a, hashes, paths, encoded):
         p.save(dict(event="plan-review-request", stage="creative-plan", request=number, max_requests=limit, hashes=hashes))
         return dict(dispatch=True, request=number, **plan_review_budget(p.data), **hashes,
                     mode="initial-whole-draft" if number == 1 else "same-reviewer-regression",
+                    deterministic_validation="passed; not creative approval",
                     paths=[x.relative_to(project).as_posix() for x in paths],
                     next_action=("Use one distinct critic context. Inspect the entire saved story and source/phrase windows; consolidate material findings with exact fields, smallest repair and a closure condition. Separate optional polish."
                                  if number == 1 else

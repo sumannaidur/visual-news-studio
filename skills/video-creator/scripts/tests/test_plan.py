@@ -341,6 +341,23 @@ def finalize():
     return py(S/"plan.py","resolve",B,"--review-note","plan/creative-decisions.md")
 ready_note(bd)
 check("pinned plan cannot complete without current review reservation",finalize().returncode==1)
+# P08.9.2: deterministic errors must not consume the independent review budget.
+for label, bad_shot, expected in [
+    ("duplicate object", {"objects": obj + obj}, "duplicate-object"),
+    ("conflicting anchor selectors", {"cues": [dict(object="o1", action="reveal", at={"word": "shade", "at": "narration-start"})]}, "ambiguous-anchor"),
+    ("nonzero first shot", {"start": {"segment": "s2"}}, "first-shot-start"),
+    ("boolean phrase index", {"camera": [dict(at={"phrase_index": False}, intent="settle")]}, "invalid-anchor"),
+    ("nonfinite offset", {"camera": [dict(at={"at": "narration-start", "offset_ms": float("nan")}, intent="settle")]}, "invalid-anchor"),
+]:
+    invalid = base_doc | {"shots": [base_doc["shots"][0] | bad_shot]}
+    code, _, err = run_plan(B, invalid, "resolve")
+    refused = reserve()
+    history = json.loads((B / "project.json").read_text(encoding="utf-8"))["history"]
+    check("pre-review refuses " + label + " without spending a slot",
+          code == refused.returncode == 1 and expected in err and expected in refused.stderr
+          and not any(e.get("event") == "plan-review-request" for e in history), err=err[-150:])
+code, bd, err = run_plan(B, base_doc, "resolve")
+ready_note(bd)
 one=reserve()
 same=reserve()
 check("initial challenge reserves one slot; identical request is idempotent",
