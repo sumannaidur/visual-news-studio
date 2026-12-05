@@ -150,6 +150,10 @@ python scripts/plan.py resolve  <project> --review-note plan/creative-decisions.
 
 ## Cinematic direction (new productions)
 
+Direct the sequence by the changing information and emotional distance, not by the number of narration segments. Within an existing scene family, distinguish the relationship view (where are the participants and what connects them), the decisive detail (what exactly changes), and the consequence/reaction (what does that change mean). These are possible visual jobs, not mandatory shot types. Choose the subject size from the detail the audience must recognize on a phone; a face, hand, instrument or tiny evidence value may require its own composition. A long explanatory passage may legitimately retain a fixed quantitative comparison if moving the camera would break the reference scale. Otherwise challenge adjacent or prolonged repeated views: identify the new visible information they deliver, or replace a redundant view with a motivated detail, reaction, evidence insert or genuinely changed viewpoint. Do not add decorative motion or arbitrary cuts to satisfy variety.
+
+For an alternate physical viewpoint retain the actual shared scene layout, object dimensions, relative positions, lighting and state; derive projected surfaces through the existing camera geometry and author view-specific subject contours. Preserve screen direction, gaze and action continuity or use an intelligible re-establishing view. A flat crop can serve a detail but does not establish a different camera position. For native 2D stationary framing the optional [composeView helper](scene-craft.md#deliberate-stationary-framing-p081) measures the authored subject and indispensable context in the intended caption-safe frame. Review the actual pixels before accepting a framing choice. Record the purpose and carried state in the existing shot direction; no new shot schema, quotas or mandatory report.
+
 Set top-level `"cinematic": true` on new plans. Legacy v1 plans remain valid without it. Add a `direction` object to every shot:
 
 ```json

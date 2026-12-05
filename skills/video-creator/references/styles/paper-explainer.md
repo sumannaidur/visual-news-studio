@@ -36,6 +36,8 @@ Palette extensions per topic are fine, as long as they keep the warm paper base 
 
 ## Composition and depth
 
+Retain the successful cut-paper identity while composing each view for its visual job. A relationship-wide set can be reused through shared geometry; for an important expression, grip, small mechanism or consequence, draw the contours and surfaces visible at the chosen closer or alternate viewpoint. Do not make a tiny figure and enlarged label carry an intimate human moment. Use authored focal/context bounds with the optional scene-craft composeView helper for a stationary crop; protect the actual hand/contact or evidence and caption region. For genuine perspective changes, project the same set with worldCamera/spatial projection and draw the relevant near/far silhouettes. Keep the same materials, state and scale references across cuts. Where a fixed wide comparison is the clearest visual argument, hold it and animate the actual changing quantity or relationship rather than cutting arbitrarily.
+
 - **Plates:** build each shot from full-frame paper plates: sky or backdrop, ground, subject and a foreground that frames the subject without competing with it. Overscan the back plates by 12%. Cut-outs carry a small paper drop shadow. Add one grain overlay and a soft vignette over the stage. Check that no backdrop shows below or beside an exact-size plate at any camera position.
 - **Parallax:** a camera wrapper moves the layers at different speeds (back 0.45× and 0.7×, foreground 1.2×). Labels must stay inside the clipped stage; artwork may crop.
 - **Orientation:** in vertical 9:16, keep a fixed-height caption card below the stage so captions never reflow the picture.

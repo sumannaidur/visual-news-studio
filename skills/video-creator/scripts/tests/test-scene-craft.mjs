@@ -169,3 +169,20 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  }
  assert.throws(()=>visualCraft.followCamera({...composedOpts,bounds:()=>[0,0,100,100]}),/cannot fit/);
  console.log('Asymmetric camera framing, composition aim, feasible zoom interval, impossible bounds and deterministic keys passed.');
+
+ // Same 2D set, different authored framing jobs. No stock artwork.
+ const cv={width:1000,height:1000,subject:[460,420,540,580],frame:[.08,.08,.92,.78],aim:[.5,.43],zoom:3,limit:.4,minSubjectHeight:.35};
+ const close=visualCraft.composeView(cv);
+ assert.ok(close.meetsRequestedHeight);
+ near(close.subjectHeight,.48);
+ const contextView=visualCraft.composeView({...cv,context:[[180,230,820,650]]});
+ assert.ok(contextView.pose[2]<close.pose[2]);
+ assert.equal(contextView.meetsRequestedHeight,false);
+ for(const b of [contextView.subject,...contextView.context]){
+   assert.ok(b[0]>=.08-1e-8&&b[1]>=.08-1e-8&&b[2]<=.92+1e-8&&b[3]<=.78+1e-8);
+ }
+ assert.deepEqual(visualCraft.composeView(cv),close);
+ assert.throws(()=>visualCraft.composeView({...cv,context:[[500,0,100,100]]}),/invalid composition bounds/);
+ assert.throws(()=>visualCraft.composeView({...cv,minSubjectHeight:2}),/invalid composition bounds/);
+ assert.throws(()=>visualCraft.composeView({...cv,context:[[0,0,1000,1000]]}),/cannot fit/);
+ console.log('Authored stationary framing: focal size, context containment, impossible framing and deterministic view passed.');

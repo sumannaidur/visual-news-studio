@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P08.1 adds optional stationary native composition solving around authored focal/context bounds, measurable requested subject height and explicit repeated-view/connected-view review guidance. Uses the existing camera and projection infrastructure, no new gate or aesthetic score. Numeric framing tests do not establish production artistic quality.
+
 P07.5 adds strict opt-in scene contact reconciliation (explicit selected assets or justified omissions), sound-plan execution guidance and explicit inspection method consistency for new projects. Existing projects retain their review policy. No automatic sound realism or proof of perception.
 
 P07.4 pins context-v2 for new subject-neutral projects, retains prior context-v1 compatibility, checks declared multi-quantity relationships, supported like-for-like arithmetic and numeric-token fragments, and clarifies cohort, causal and chart interpretation. This is declared consistency, not automatic semantic or dimensional reasoning.
