@@ -43,6 +43,15 @@ ENVIRONMENTS = {
         ("water-flow", "ambience", None, "anoisesrc=color=pink:sample_rate=48000:seed=111:duration={d}", "bandpass=f=1200:width_type=h:w=2600,tremolo=f=3:d=0.3,volume=-12dB", True, "flowing stream or channel"),
         ("water-wheel", "ambience", None, "aevalsrc='0.4*exp(-30*mod(t,1.6))*sin(2*PI*180*t)':s=48000:d={d}", "lowpass=f=700,volume=-10dB", True, "paddles slapping water once per paddle pass"),
     ],
+    "interior": [
+        ("ventilation", "ambience", None, "anoisesrc=color=pink:sample_rate=48000:seed=131:duration={d}", "highpass=f=75,lowpass=f=900,volume=-10dB", True, "filtered airflow approximation for an operating ventilation source"),
+        ("fan-motor", "ambience", None, "aevalsrc='(0.12*sin(2*PI*50*t)+0.035*sin(2*PI*100*t))*(0.85+0.15*sin(2*PI*4*t))':s=48000:d={d}", "lowpass=f=600,volume=-9dB", True, "rotating fan motor approximation; not a recording or a calibrated speed model"),
+        ("distant-activity", "ambience", None, "anoisesrc=color=pink:sample_rate=48000:seed=137:duration={d}", "bandpass=f=460:width_type=h:w=600,tremolo=f=0.7:d=0.5,volume=-16dB", True, "indistinct distant activity texture; not intelligible speech or recorded crowd"),
+    ],
+    "street": [
+        ("distant-road", "ambience", None, "anoisesrc=color=brown:sample_rate=48000:seed=139:duration={d}", "highpass=f=40,lowpass=f=650,volume=-10dB", True, "distant road rumble approximation; not specific vehicle recordings"),
+        ("passing-road", "sfx", 3.6, "anoisesrc=color=pink:sample_rate=48000:seed=149:duration={d}", "highpass=f=80,lowpass=f=1400,afade=t=in:d=1.4,afade=t=out:st=1.8:d=1.8,volume=-8dB", True, "passing road-noise envelope; synchronize only with a corresponding passing source"),
+    ],
     "space": [
         ("space-drone", "music", None, "aevalsrc='0.12*sin(2*PI*55*t)+0.08*sin(2*PI*82.4*t)+0.06*sin(2*PI*110.3*t)':s=48000:d={d}", "volume='0.75+0.25*sin(2*PI*0.05*t)':eval=frame,lowpass=f=700,volume=-14dB", False,
          "cinematic, non-diegetic bed: sound does not travel through vacuum; never present it as recorded spacecraft sound"),
@@ -106,6 +115,10 @@ def assets(music_seconds, ambience_seconds=None, foley=False, environment=None):
             ("cloth-rustle", 59, "pink", "bandpass=f=1700:width_type=h:w=2200", .3, .05, .2),
             ("paper-rustle", 67, "white", "bandpass=f=2400:width_type=h:w=2600", .18, .015, .13),
             ("wood-impact", 61, "brown", "bandpass=f=180:width_type=h:w=280", .24, .004, .2),
+            ("step-carpet", 151, "pink", "bandpass=f=170:width_type=h:w=250", .19, .008, .14),
+            ("step-gravel", 157, "white", "bandpass=f=1800:width_type=h:w=2200", .24, .006, .18),
+            ("page-turn", 163, "white", "bandpass=f=1800:width_type=h:w=2200", .42, .06, .27),
+            ("door-close", 167, "brown", "bandpass=f=140:width_type=h:w=220", .32, .006, .26),
         ]:
             result[name] = dict(kind="foley", seconds=length, args=[
                 "-f", "lavfi", "-i", f"anoisesrc=color={color}:sample_rate=48000:seed={seed}:duration={length}",
@@ -113,6 +126,8 @@ def assets(music_seconds, ambience_seconds=None, foley=False, environment=None):
         for name, freqs, length, decay in [
             ("metal-contact", [830, 1370, 2310], .32, 17),
             ("gear-click", [680, 1430, 2620], .08, 65),
+            ("key-tap", [620, 1730, 2850], .065, 85),
+            ("latch-click", [420, 1090, 2540], .12, 42),
         ]:
             expr = "+".join(f"{.22/(i+1)}*sin(2*PI*{hz}*t)" for i, hz in enumerate(freqs))
             result[name] = dict(kind="foley", seconds=length, args=[
@@ -125,8 +140,8 @@ def main():
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--music-seconds", type=float, default=70.0)
     parser.add_argument("--ambience-seconds", type=float, help="also generate four original ambient beds")
-    parser.add_argument("--foley", action="store_true", help="also generate six original action sounds")
-    parser.add_argument("--environment", choices=sorted(ENVIRONMENTS), help="also generate an environment set (needs --ambience-seconds): kitchen, railway, airport, water, space")
+    parser.add_argument("--foley", action="store_true", help="also generate original action sounds")
+    parser.add_argument("--environment", choices=sorted(ENVIRONMENTS), help="also generate an environment set (needs --ambience-seconds)")
     parser.add_argument("--only", nargs="+", help="generate only explicitly requested asset names")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()

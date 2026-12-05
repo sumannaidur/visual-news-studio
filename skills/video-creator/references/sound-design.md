@@ -16,7 +16,15 @@ When no rights-cleared recording is available, `python scripts/audio/make_proced
 | railway | welded-rail rolling, jointed-rail clacks, trackside wind, flange squeal |
 | airport | apron rumble, turbofan idle whine, fuel-truck pump |
 | water | flowing channel, water-wheel paddles |
+| interior | ventilation, fan motor, indistinct distant activity texture |
+| street | distant road rumble, passing road-noise envelope |
 | space | a non-diegetic drone bed only — sound does not travel through vacuum |
+
+P08.3 adds local material approximations for carpet/gravel steps, page turns, door closure, key taps and latch clicks through the existing `--foley` switch. Generate only appropriate assets with `--only`; for example, `--ambience-seconds 12 --environment interior --foley --only ventilation key-tap page-turn` generates three selected sources and their existing hash-bound manifest, not an automatic scene soundtrack. Generate separate project-local asset directories when different lengths or settings are needed, and preserve all actual asset entries and paths in the mix manifest. These signals are synthetic approximations, not real recordings; distant-activity is noise texture, not convincing conversation or actual crowd speech. No mandatory download or sound inventory.
+
+If host permission prevents searching or acquiring recordings, respect it and continue with authorized original local synthesis for suitable sources instead of dropping the entire environment. Reconcile the actual selected beds and Foley with the sound plan. Do not substitute a generic pad or an unrelated pop for a planned audible world. If synthesis is inadequate or actual listening unavailable, disclose the limitation rather than certifying realism.
+
+For existing scene-event compiler ambience entries, use `"shots":["first-shot","next-shot"]` instead of `"shot":"first-shot"` only when the same source continues across those ordered contiguous shots. Supply an authored `why`, a source long enough for the entire interval, and optional relative position keys on that continuous interval. The compiler emits one existing mixer ambience track with outer fades only, preserving source phase and avoiding repeated restarts at cuts. Noncontiguous, reversed, repeated or unknown shot IDs refuse. For separate environments or source state changes choose appropriate separate tracks. No automatic environment choice or sound at every cut.
 
 These are approximations, not recordings: listen to them in the mix and replace them with real recordings when you can. Map each sound to something visible; do not default to whooshes or pops between shots.
 

@@ -130,6 +130,42 @@ with tempfile.TemporaryDirectory() as directory:
     result,report=m.compile_mix(video,evidence,timeline,spec,policy)
     assert result["ambience"]==authored
     save(spec,base)
+    # Generate real local WAVs from the packaged CLI, without downloads or music.
+    import sys
+    generator=source.with_name("make_procedural_assets.py")
+    selected=p/"local-sounds"
+    subprocess.run([sys.executable,"-I",str(generator),str(selected),"--ambience-seconds","6.1",
+                    "--environment","interior","--foley","--only","ventilation","fan-motor","distant-activity",
+                    "step-carpet","step-gravel","page-turn","door-close","key-tap","latch-click"],check=True,timeout=60)
+    local=m.read(selected/"assets-manifest.json")["assets"]
+    assert set(local)=={"ventilation","fan-motor","distant-activity","step-carpet","step-gravel","page-turn","door-close","key-tap","latch-click"}
+    import array
+    for name,entry in local.items():
+        path=selected/entry["file"]
+        assert m.sha(path)==entry["sha256"] and entry["license"] and entry["command"][-1]=="<file>"
+        with wave.open(str(path),"rb") as w:
+            assert w.getframerate()==48000 and w.getnchannels()==2 and w.getsampwidth()==2
+            assert abs(w.getnframes()/48000-entry["seconds"])<.002
+            samples=array.array("h",w.readframes(w.getnframes()))
+            assert max(map(abs,samples))>10 and max(map(abs,samples))<32767
+    street=p/"street-sounds"
+    subprocess.run([sys.executable,"-I",str(generator),str(street),"--ambience-seconds","2",
+                    "--environment","street","--only","distant-road","passing-road"],check=True,timeout=60)
+    assert set(m.read(street/"assets-manifest.json")["assets"])=={"distant-road","passing-road"}
+    # A single ambience row covers two contiguous shots, with one source and
+    # fades only at the outside boundaries. Use the actual generated WAV.
+    for name,entry in local.items():
+        manifest["assets"][name]=entry|{"file":"local-sounds/"+entry["file"]}
+    save(p/"manifest.json",manifest)
+    continuous={"shots":["w","t"],"asset":"ventilation","why":"same operating source across the cut","positions":[[0,-.3,2],[6,.3,1]]}
+    save(policy,explicit|{"ambience":[continuous]})
+    result,report=m.compile_mix(video,evidence,timeline,spec,policy)
+    assert len(result["ambience"])==1 and result["ambience"][0]["start"]==0 and result["ambience"][0]["end"]==6
+    assert result["ambience"][0]["positions"]==continuous["positions"]
+    assert result["ambience"][0]["fade_in"]==result["ambience"][0]["fade_out"]==.25
+    for bad,msg in [(continuous|{"shots":["t","w"]},"ordered and contiguous"),(continuous|{"shots":["w","w"]},"invalid continuous"),(continuous|{"shot":"w"},"invalid continuous"),(continuous|{"why":""},"authored reason"),(continuous|{"asset":"room-tone"},"shorter than shot")]:
+        save(policy,explicit|{"ambience":[bad]})
+        reject(msg)
     save(evidence,ev)
     save(policy,rules)
     (p/"step.wav").write_bytes(b"tampered")

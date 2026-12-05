@@ -142,7 +142,27 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
         raise ValueError("invalid setting beds")
     ambience=[]
     for bed in beds:
-        shot=shots.get(bed.get("shot"))
+        if not isinstance(bed,dict):
+            raise ValueError("invalid setting bed")
+        # A single sustained source may cross contiguous cuts. Do not restart its
+        # source or fade at every shot; the author declares the continuous span.
+        if "shots" in bed:
+            span=bed["shots"]
+            if ("shot" in bed or not isinstance(span,list) or not 2<=len(span)<=64
+                    or not all(isinstance(x,str) and x in shots for x in span)
+                    or len(set(span))!=len(span)):
+                raise ValueError("invalid continuous setting shots")
+            parts=[shots[x] for x in span]
+            if any(not number(p.get("start"),0,total) or not number(p.get("end"),0,total)
+                   or p["end"]<=p["start"] for p in parts):
+                raise ValueError("invalid continuous setting clock")
+            if any(abs(a["end"]-b["start"])>1e-7 for a,b in zip(parts,parts[1:])):
+                raise ValueError("continuous setting shots must be ordered and contiguous")
+            shot={"start":parts[0]["start"],"end":parts[-1]["end"]}
+            if not isinstance(bed.get("why"),str) or not bed["why"].strip():
+                raise ValueError("continuous setting bed needs an authored reason")
+        else:
+            shot=shots.get(bed.get("shot"))
         name=bed.get("asset")
         if not shot or not isinstance(name,str) or not name:
             raise ValueError("unknown setting bed or shot")
@@ -157,7 +177,7 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
             raise ValueError("invalid setting bed mix")
         file,row=asset(name,"ambience")
         if not number(row.get("seconds"),end-start,600):
-            raise ValueError("setting bed shorter than shot")
+            raise ValueError("setting bed shorter than shot or continuous span")
         fade=min(.25,(end-start)/2)
         positions=bed.get("positions",[[0,pan,distance]])
         if not isinstance(positions,list) or not 1<=len(positions)<=32:
