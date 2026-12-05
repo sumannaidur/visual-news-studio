@@ -138,6 +138,19 @@ def pre(out, options=None, *extra, topic=TOPIC, plan="plan/resolved-plan.json"):
 
 
 defect_opts, fixed_opts = {"zoom": 1.8}, {"zoom": 1.1}
+# Focused prototype captures use the actual scene and leave full keyframe evidence untouched.
+selected_dir = P / "render/selected-keys"
+code, out = render(P, selected_dir, "--keys-only", "--key-names", "rest-a", "--options", json.dumps(fixed_opts), topic=TOPIC)
+selected_file = selected_dir / "selected-keys-evidence.json"
+selected = evidence(selected_file) if selected_file.exists() else {}
+check("selected keyframes capture only the requested real state with diagnostic scope",
+      code == 0 and [k["name"] for k in selected.get("keyframes", [])] == ["rest-a"]
+      and selected.get("diagnostic", {}).get("status") == "captured-not-reviewed"
+      and not (selected_dir / "keys-evidence.json").exists()
+      and len(list((selected_dir / "keyframes").glob("key-*.png"))) == 1, out=out[-200:])
+for flags in [("--keys-only", "--key-names", "missing"), ("--keys-only", "--key-names", "rest-a,rest-a"), ("--key-names", "rest-a")]:
+    code, out = render(P, P / "render/invalid-selected", *flags, topic=TOPIC)
+    check("rejects invalid focused capture " + " ".join(flags), code != 0, out=out[-160:])
 code, out = render(P, P / "render/defect-keys", "--keys-only", "--options", json.dumps(defect_opts), topic=TOPIC)
 check("keyframes alone pass for the defective fixture", code == 0, out=out[-160:])
 

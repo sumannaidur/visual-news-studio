@@ -10,6 +10,7 @@
 //   --width/--height <px>  layout canvas (default 1080×1920; use 1920×1080 for horizontal); --scale <0–1> output scale
 //   --fps <n> (30) --quality <1–100> (95) --crf <0–51> (18)
 //   --keys-only            checks and keyframes only; --stop-after <n> simulate interruption (exit 75)
+//   --key-names <a,b>      with --keys-only, capture only selected declared keyframes (diagnostic only)
 //   --capture-seeks <1|3> experimental Paper Explainer capture state applications per frame (default 1)
 //   --batch-frames <n>     checkpoint at most n new frames, return progress without encoding
 //   --validate-only        pre-render validation only (lib/prerender.mjs; no capture)
@@ -61,7 +62,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks', 'paired-clean'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks', 'paired-clean'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -78,6 +79,12 @@ export function parseArgs(argv) {
     if (['keys-only', 'validate-only', 'window', 'stop-after', 'clean-frames'].some(k => args[k] !== undefined)) die('--batch-frames requires a full-range checkpoint and cannot be combined with preview, interruption or cleanup options');
   }
   for (const key of ['min-free-memory-mib', 'min-free-disk-mib']) if (args[key] !== undefined) num(key, v => Number.isSafeInteger(v) && v >= 1 && v <= 2**30);
+  if (args['key-names'] !== undefined) {
+    if (!args['keys-only'] || args['validate-only'] || args.window || args['clean-frames']) die('--key-names requires --keys-only and a separate diagnostic output directory');
+    const names = args['key-names'].split(',');
+    if (!names.length || names.length > 32 || names.some(n => !n.trim() || n !== n.trim()) || new Set(names).size !== names.length) die('--key-names requires 1–32 unique comma-separated declared keyframe names');
+    args['key-names'] = names;
+  }
   if (args.window !== undefined) {
     const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(args.window);
     if (!m || !(Number(m[2]) > Number(m[1]))) die(`Invalid --window ${args.window}; expected start:end in seconds, end > start`);
@@ -354,9 +361,17 @@ export async function render(argv) {
         Object.keys(declarations).some(name => !evidence.checks.keyframes.some(([key]) => key === name)))) {
         throw new Error('Composition declarations must be keyed by existing keyframe names');
       }
+      const selection = args['key-names'];
+      const keyframes = evidence.checks.keyframes;
+      if (selection) {
+        for (const name of selection) if (keyframes.filter(([key]) => key === name).length !== 1) die('Unknown or ambiguous declared keyframe: '+name);
+        evidence.diagnostic = {scope:'selected-keyframes', status:'captured-not-reviewed', selected:selection, declared:keyframes.length,
+          limitation:'Partial visual inspection only; no whole-film acceptance, full preflight or delivery evidence.'};
+      }
       // Retain only the first keyframe at repeatAt, matching the existing find() selection.
       let repeatPng;
-      for (const [name, t] of evidence.checks.keyframes) {
+      for (const [name, t] of keyframes) {
+        if (selection && !selection.includes(name)) continue;
         await checkResources('before-keyframe');
         const state = await seek(t);
         let composition = {status: 'not-declared', findings: []};
@@ -392,7 +407,7 @@ export async function render(argv) {
       }
       if (args['keys-only']) {
         evidence.renderWallSeconds = (performance.now() - elapsed) / 1000;
-        await writeFile(join(args.out, 'keys-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
+        await writeFile(join(args.out, selection ? 'selected-keys-evidence.json' : 'keys-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
         return evidence;
       }
       const total = Math.ceil(seconds * fps);

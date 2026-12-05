@@ -9,6 +9,7 @@ node scripts/render.mjs --project <project dir> --topic <topic module> --timelin
   [--style paper-explainer | --backend <file.mjs>] [--locale <bcp47>] [--font "<css family>"]
   [--width 1080 --height 1920 | --width 1920 --height 1080] [--scale 0.5] [--fps 30] [--quality 95] [--crf 18]
   [--keys-only | --validate-only | --window <start:end>] [--stop-after <n>] [--options <json>] [--chrome <path>] [--clean-frames] [--plan plan/resolved-plan.json]
+| `--key-names <a,b>` | With `--keys-only`, capture only selected declared named keyframes in a fresh diagnostic directory; `selected-keys-evidence.json` is partial inspection evidence, never a full preview or delivery. |
   [--captions captions/captions.json | --no-captions] [--paired-clean] [--preflight <dir>/preflight.json]
 ```
 
