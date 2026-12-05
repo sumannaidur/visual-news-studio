@@ -121,6 +121,17 @@ code, nxt, err = run("next", P)
 check("next names the first unfinished stage and the verified stages it reuses", nxt.get("stage") == "creative-plan" and nxt["ready"]
       and nxt["reuse"] == ["research", "script", "narration"], next=nxt.get("stage"))
 
+# Compact navigation is read-only, preserves reconciliation and avoids history/capability dumps.
+ledger_before = Path(P, "project.json").read_bytes()
+status_code, status, status_err = run("status", P)
+full_code, full, _ = run("show", P)
+check("compact status preserves effective states and next stage without full ledger",
+      status_code == full_code == 0 and status["next"] == nxt
+      and all(status["stages"][k]["state"] == v["state"] for k, v in full["stages"].items())
+      and "history" not in status and "capabilities" not in status
+      and len(json.dumps(status)) < len(json.dumps(full))
+      and Path(P, "project.json").read_bytes() == ledger_before, err=status_err)
+
 # Interrupted-stage recovery: a stage left running is resumable; completed stages are reused.
 run("start", P, "creative-plan")
 code, nxt, err = run("next", P)
@@ -146,6 +157,11 @@ check("a changed artifact invalidates its stage and downstream stages", st.get("
       and st.get("narration") == "invalidated" and st.get("creative-plan") == "invalidated", stages=st)
 code, nxt, err = run("next", P)
 check("next resumes at the earliest invalidated stage", nxt.get("stage") == "script" and "artifact changed" in (nxt.get("invalidated") or {}).get("reason", ""))
+
+compact_code, compact, compact_err = run("status", P)
+check("compact status reports invalidated dependencies and resume reason",
+      compact_code == 0 and compact["next"] == nxt
+      and compact["stages"]["narration"]["state"] == "invalidated", err=compact_err)
 
 # Re-completing upstream with identical output restores nothing automatically, but changed output re-invalidates downstream.
 run("start", P, "script"); run("complete", P, "script", "--output", Path(P, "script/script.json"), "--evidence", evidence(P, "script2"))

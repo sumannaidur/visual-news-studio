@@ -287,6 +287,18 @@ check("subject-neutral resolution produces draft and phrase index without comple
       code == 0 and draft.get("draft") is True and draft.get("completed") is False
       and len(draft.get("phrase_review_index", [])) == 2 and state()["state"] == "pending"
       and not (R / "plan/plan-evidence.json").exists(), err=err[-150:])
+# P08.9.3: compact draft output is presentation only; exact evidence is unchanged.
+draft_bytes = (R / "plan/resolved-plan.json").read_bytes()
+ledger_bytes = (R / "project.json").read_bytes()
+compact_run = py(S / "plan.py", "resolve", R, "--compact")
+compact = json.loads(compact_run.stdout) if compact_run.returncode == 0 else {}
+check("compact resolve retains exact hashes and full saved draft without repeating phrase text",
+      compact_run.returncode == 0 and compact.get("phrase_review_count") == len(draft["phrase_review_index"])
+      and "phrase_review_index" not in compact
+      and all(compact.get(k) == draft[k] for k in ("creative_plan_sha256", "resolved_plan_sha256", "timeline_sha256"))
+      and compact.get("review_budget") == draft.get("review_budget")
+      and (R / "plan/resolved-plan.json").read_bytes() == draft_bytes
+      and (R / "project.json").read_bytes() == ledger_bytes, err=compact_run.stderr[-150:])
 note = R / "plan/creative-decisions.md"
 finish = lambda: py(S / "plan.py", "resolve", R, "--review-note", "plan/creative-decisions.md")
 done = finish()

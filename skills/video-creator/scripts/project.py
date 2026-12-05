@@ -420,9 +420,20 @@ def verify_production_outputs(root, outputs, render_path=None, require_motion=Fa
     raise LedgerError("production visual completion requires a full-scale preview-reviewed render and pinned final video, review, preview evidence, preview video and applicable motion and frame audit outputs")
 
 
+def compact_status(data, root):
+    """Read-only reconciled navigation; full ledger remains available via show."""
+    return dict(project=str(root), id=data["id"], next=next_stage(data, root),
+                stages={name: dict(state=stage["state"], attempts=stage["attempts"],
+                                   output_count=len(stage["outputs"]),
+                                   failure=stage["failure"], invalidated=stage["invalidated"])
+                        for name, stage in data["stages"].items()},
+                approvals=data["approvals"],
+                detail_source="project.json; use show for the complete reconciled ledger")
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["init", "show", "next", "start", "ensure", "complete", "fail", "block", "reconfigure", "verify", "approve"])
+    ap.add_argument("command", choices=["init", "show", "status", "next", "start", "ensure", "complete", "fail", "block", "reconfigure", "verify", "approve"])
     ap.add_argument("args", nargs="*")
     for opt in ("root", "topic", "topic-file", "config", "capabilities", "id", "evidence", "reason", "by", "notes"):
         ap.add_argument("--" + opt)
@@ -444,9 +455,11 @@ def main(argv):
     if not a.args:
         raise LedgerError("project folder required")
     root = Path(a.args[0]).resolve()
-    if a.command in ("show", "next"):
+    if a.command in ("show", "status", "next"):
         data = load(root / "project.json")
         reconcile(data, root)  # report effective states without writing
+        if a.command == "status":
+            return compact_status(data, root)
         return data if a.command == "show" else next_stage(data, root)
     with Project(root) as p:
         d, stages = p.data, p.data["stages"]

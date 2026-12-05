@@ -7,7 +7,8 @@
 ```
 python scripts/project.py init --root <projects folder> (--topic "<text>" | --topic-file <file>) \
        --config <resolve.json> [--capabilities <doctor-or-resolve.json>] [--id <id>] --production --subject-neutral
-python scripts/project.py show <project>
+python scripts/project.py status <project>  # compact read-only navigation
+python scripts/project.py show <project>    # complete reconciled ledger
 python scripts/project.py next <project>
 python scripts/project.py start <project> <stage> [--input <file> ...]
 python scripts/project.py ensure <project> <stage> [--input <file> ...]

@@ -488,7 +488,9 @@ def reviewed_subject_neutral(project, a, pj):
         timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
         return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
                     camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
-                    **hashes, phrase_review_index=draft_review_inputs(resolved, timeline),
+                    **hashes, **(dict(phrase_review_count=sum(r["kind"] == "phrase" for r in timeline["records"]),
+                                    phrase_review_source="Use ordinary resolve for full phrase-to-shot index; inspect actual saved narration and resolved plan.")
+                                  if a.compact else dict(phrase_review_index=draft_review_inputs(resolved, timeline))),
                     review_budget=plan_review_budget(pj),
                     next_action="For bounded-v1 planning, reserve the exact draft with plan.py review-request before critic dispatch. Reuse the initial independent reviewer for repairs, consolidate findings, and respect the registered budget. Record Final challenge: ready | <resolved_plan_sha256> only after the current draft passes, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
     supplied = (project / a.review_note).resolve()
@@ -529,9 +531,12 @@ def main(argv):
     ap.add_argument("project")
     ap.add_argument("--plan", default="plan/creative-plan.json")
     ap.add_argument("--out", default="plan/resolved-plan.json")
+    ap.add_argument("--compact", action="store_true", help="draft resolution: summarize phrase coverage without echoing narration; use ordinary resolve for the full index")
     ap.add_argument("--review-note", help="finalize a subject-neutral draft using its reviewed creative-decisions.md")
     ap.add_argument("--max-repairs", type=int, choices=range(0, 21), help="only for the first review-request, and only when owner explicitly specifies a different budget")
     a = ap.parse_args(argv)
+    if a.compact and (a.command != "resolve" or a.review_note):
+        raise PlanError("invalid-review-mode", "--compact is only for draft resolution")
     if a.max_repairs is not None and a.command != "review-request":
         raise PlanError("review-budget", "--max-repairs is only for review-request")
     if a.command == "review-request" and a.review_note:
