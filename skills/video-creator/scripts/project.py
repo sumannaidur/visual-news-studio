@@ -4,6 +4,7 @@
   python scripts/project.py show    <project>
   python scripts/project.py next    <project>                                   next resumable stage (or none)
   python scripts/project.py start   <project> <stage> [--input <file> ...]
+  python scripts/project.py ensure  <project> <stage> [--input <file> ...]  register or continue same running attempt
   python scripts/project.py complete <project> <stage> --output <file> [...] --evidence <json>
   python scripts/project.py fail    <project> <stage> --reason "<text>" [--evidence <file>]
   python scripts/project.py block   <project> <stage> --reason "<text>"
@@ -156,6 +157,22 @@ def expected_fingerprint(data, name, extra_inputs=None):
     return digest(dict(topic=data["topic"]["sha256"], config=subset, deps=deps, inputs=extra_inputs or []))
 
 
+def input_problem(data, name, root):
+    """Check the current bytes of the originally declared inputs, not just their saved hashes."""
+    stage = data["stages"][name]
+    for rel, expected in stage.get("declared_inputs", []):
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            return f"declared input missing or outside project: {rel}"
+        if sha(path) != expected:
+            return f"declared input changed: {rel}"
+    if any(data["stages"][d]["state"] != "completed" for d in STAGES[name]["depends_on"]):
+        return "upstream stage no longer completed"
+    if stage["inputs_fingerprint"] != expected_fingerprint(data, name, stage.get("declared_inputs")):
+        return "inputs or configuration changed"
+    return None
+
+
 def reconcile(data, root):
     """Invalidate completed stages whose artifacts changed or whose inputs no longer match; cascade downstream."""
     for name in STAGES:  # declaration order is topological
@@ -169,10 +186,8 @@ def reconcile(data, root):
                 reason = f"artifact missing: {out['path']}"; break
             if sha(path) != out["sha256"]:
                 reason = f"artifact changed: {out['path']}"; break
-        if not reason and any(data["stages"][d]["state"] != "completed" for d in STAGES[name]["depends_on"]):
-            reason = "upstream stage no longer completed"
-        if not reason and stage["inputs_fingerprint"] != expected_fingerprint(data, name, stage.get("declared_inputs")):
-            reason = "inputs or configuration changed"
+        if not reason:
+            reason = input_problem(data, name, root)
         if reason:
             stage.update(state="invalidated", invalidated=dict(at=now(), reason=reason))
             for approval in data["approvals"].values():
@@ -406,7 +421,7 @@ def verify_production_outputs(root, outputs, render_path=None, require_motion=Fa
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["init", "show", "next", "start", "complete", "fail", "block", "reconfigure", "verify", "approve"])
+    ap.add_argument("command", choices=["init", "show", "next", "start", "ensure", "complete", "fail", "block", "reconfigure", "verify", "approve"])
     ap.add_argument("args", nargs="*")
     for opt in ("root", "topic", "topic-file", "config", "capabilities", "id", "evidence", "reason", "by", "notes"):
         ap.add_argument("--" + opt)
@@ -435,11 +450,19 @@ def main(argv):
     with Project(root) as p:
         d, stages = p.data, p.data["stages"]
         reconcile(d, root)
-        if a.command in ("start", "complete", "fail", "block"):
+        if a.command in ("start", "ensure", "complete", "fail", "block"):
             if len(a.args) < 2:
                 raise LedgerError("stage name required")
             name = a.args[1]; require_stage(name); s = stages[name]
-        if a.command == "start":
+        if a.command in ("start", "ensure"):
+            if a.command == "ensure" and s["state"] == "running":
+                problem = input_problem(d, name, root)
+                if problem:
+                    raise LedgerError(f"{name}: {problem}; explicitly start a new attempt after resolving it")
+                if a.input and sorted((inside(f, root), sha(f)) for f in a.input) != s["declared_inputs"]:
+                    raise LedgerError(f"{name}: supplied inputs differ from running attempt; explicitly start a new attempt")
+                return dict(project=str(root), stage=name, state="running", attempts=s["attempts"],
+                            action="continue-existing-attempt", limitation="ledger state does not prove worker inactivity; check active processes before resuming")
             if s["state"] == "completed":
                 raise LedgerError(f"{name} is already completed with verified artifacts; it is not repeated (verify or reconfigure to invalidate it)")
             missing = [x for x in STAGES[name]["depends_on"] if stages[x]["state"] != "completed"]
@@ -449,6 +472,8 @@ def main(argv):
             s.update(state="running", attempts=s["attempts"] + 1, started=now(), finished=None, failure=None, declared_inputs=declared,
                      inputs_fingerprint=expected_fingerprint(d, name, declared))
             p.save(dict(event="start", stage=name, attempt=s["attempts"]))
+            if a.command == "ensure":
+                return dict(project=str(root), stage=name, state="running", attempts=s["attempts"], action="started")
         elif a.command == "complete":
             if s["state"] != "running":
                 raise LedgerError(f"{name} is {s['state']}; start it before completing")
@@ -469,8 +494,9 @@ def main(argv):
                     verify_packet_outputs(root, outputs)
                 else:
                     verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3", require_frame_audit=d.get("review_grounding") == "frame-audit-v1")
-            if s["inputs_fingerprint"] != expected_fingerprint(d, name, s["declared_inputs"]):
-                raise LedgerError(f"{name}'s inputs changed while it was running; start it again")
+            problem = input_problem(d, name, root)
+            if problem:
+                raise LedgerError(f"{name}'s inputs changed while it was running: {problem}; start it again")
             evidence = a.evidence
             if canonical_research:
                 report = verify_research_outputs(root, outputs)

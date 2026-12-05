@@ -212,6 +212,34 @@ check("independent-v1 is the default; --review-policy frame-audit-v1 keeps RC.20
       g.get("review_policy") == "independent-v1" and older.get("review_grounding") == "frame-audit-v1" and older.get("review_policy") != "independent-v1",
       default=g.get("review_policy"), older=[older.get("review_policy"), older.get("review_grounding")], err=err5[-160:])
 
+# P08.7: idempotent stage entry and live declared input integrity.
+U = run("init", "--root", projects, "--topic", "Recovery fixture", "--config", cfg)[1]["created"]["project"]
+inp = artifact(U, "inputs/reference.txt", "original")
+rc, first, er = run("ensure", U, "research", "--input", inp)
+before_resume = state(U)
+rc2, resumed, er2 = run("ensure", U, "research")
+check("ensure starts once and continues the same attempt without modifying history",
+      rc == rc2 == 0 and first.get("action") == "started" and resumed.get("action") == "continue-existing-attempt"
+      and resumed.get("attempts") == 1 and before_resume == state(U))
+other = artifact(U, "inputs/other.txt", "different")
+check("ensure refuses changed declared input list", run("ensure", U, "research", "--input", other)[0] == 1)
+inp.write_text("changed", encoding="utf-8")
+outp = artifact(U, "research/result.txt", "result")
+evp = evidence(U, "recovery")
+check("changed running input refuses both ensure and completion",
+      run("ensure", U, "research")[0] == 1
+      and run("complete", U, "research", "--output", outp, "--evidence", evp)[0] == 1
+      and state(U)["stages"]["research"]["attempts"] == 1)
+run("start", U, "research", "--input", inp)
+check("explicit restart pins repaired input and completes", run("complete", U, "research", "--output", outp, "--evidence", evp)[0] == 0)
+run("ensure", U, "script")
+run("complete", U, "script", "--output", artifact(U, "script/result.txt", "script"), "--evidence", evidence(U, "script"))
+check("ensure refuses already completed stage", run("ensure", U, "research")[0] == 1)
+inp.unlink()
+rc, changed, er = run("verify", U)
+check("missing declared input invalidates completed stage and downstream while preserving outputs",
+      rc == 0 and changed["stages"]["research"] == changed["stages"]["script"] == "invalidated"
+      and outp.is_file() and run("next", U)[1]["stage"] == "research")
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

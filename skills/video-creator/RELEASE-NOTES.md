@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P08.7 adds idempotent manual stage entry via project.py ensure, preserving current running attempt timestamps and counts, and rechecks actual declared input bytes during reconciliation and completion. Adds offline ledger recovery regressions and stage-entry guidance. No new controller, automatic worker detection or retroactive proof of stage timing.
+
 P08.6 adds advisory pronunciation-risk scanning to existing script validation, checks exact segment text/provider/locale and complete word/phrase mapping before combining, preserves unmapped candidates and refuses blind identical retries. Combined cache identity now includes segment timeline hashes. Adds offline fixture regressions, not native pronunciation or listening qualification.
 
 P08.5 carries existing ledger claim scope into native render evidence and contextual review packets, indexed by measured beat windows, including quantities, qualifications, source identifiers, event status and declared comparisons. Adds editorial scope/visible qualifier guidance and focused mapping regressions; no new authoring schema, gate or semantic verification. Blind first pass remains context-free.

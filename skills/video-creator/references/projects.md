@@ -10,6 +10,7 @@ python scripts/project.py init --root <projects folder> (--topic "<text>" | --to
 python scripts/project.py show <project>
 python scripts/project.py next <project>
 python scripts/project.py start <project> <stage> [--input <file> ...]
+python scripts/project.py ensure <project> <stage> [--input <file> ...]
 python scripts/project.py complete <project> <stage> --output <artifact> [...] --evidence <evidence.json>
 python scripts/project.py fail  <project> <stage> --reason "<text>" [--evidence <file>]
 python scripts/project.py block <project> <stage> --reason "<text>"
@@ -51,6 +52,7 @@ The review-delivery stage is completed (or failed) by `qa.py report --complete`;
 **States:** a stage is `pending`, `running`, `completed`, `failed`, `blocked` or `invalidated`.
 - `start` refuses a stage whose dependencies aren't all completed.
 - `start` also refuses an already completed stage, so verified work is never repeated.
+- P08.7: use `ensure` at manual stage entry before doing the work. It starts a pending/failed/invalidated/blocked stage subject to dependency checks, or continues the same current running attempt without resetting its start time or incrementing attempts. It refuses completed work, changed running inputs or changed supplied input lists. Inspect and resolve real blockers first; explicitly `start` a new attempt when inputs change or a deliberate retry is necessary. No stage command proves a worker is inactive: check actual process/renderer locks before resuming. Existing self-managed stage tools retain their own transitions.
 
 **Completion:** a stage is `completed` only when all of these hold:
 - At least one output artifact exists inside the project.
@@ -63,6 +65,8 @@ The review-delivery stage is completed (or failed) by `qa.py report --complete`;
 - An artifact goes missing or its hash changes.
 - An upstream stage stops being completed.
 - The stage's fingerprint no longer matches.
+
+Declared input files are now rehashed from actual project bytes during reconciliation and completion, rather than comparing only their saved fingerprint. Missing/changed declared inputs invalidate completed dependent work and refuse completion of a stale running attempt. Pass only stable input files, not outputs being authored during the stage. This does not infer undeclared dependencies or prove that work began after registration.
 
 The artifacts themselves are never deleted. `next` resumes at the earliest unfinished stage and lists the verified stages it reuses. A `running` stage is reported as resumable, since the ledger can't tell interrupted work from work in progress.
 
