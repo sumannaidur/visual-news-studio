@@ -62,5 +62,40 @@ try {
   for(const extra of [['--batch-frames','0'],['--batch-frames','2','--window','0:1'],['--batch-frames','2','--clean-frames']]){
     assert.equal(run(extra).status,2);
   }
-  console.log('PASS bounded batches, unchanged frame hashes, final reuse and option rejection');
+  // P08.9.5: a preview window can be explicitly refreshed without discarding
+  // outside frames; source changes must still invalidate the whole checkpoint.
+  const preview=join(work,'preview');
+  const previewRun=(extra=[])=>run(['--out',preview,'--scale','0.5',...extra]);
+  const initial=previewRun();
+  assert.equal(initial.status,0,initial.stderr);
+  const frameDir=join(preview,'frames');
+  const outside=join(frameDir,'000009.jpg'), outsideHash=sha(await readFile(outside));
+  const refresh=previewRun(['--window','0.4:1.0','--refresh-window','--name','repair.mp4']);
+  assert.equal(refresh.status,0,refresh.stderr);
+  const repair=JSON.parse(await readFile(join(preview,'repair-evidence.json'),'utf8'));
+  assert.equal(repair.checkpoint.refreshed,3);
+  assert.equal(repair.checkpoint.rendered,3);
+  assert.equal(repair.checkpoint.invalidated,0);
+  assert.equal(sha(await readFile(outside)),outsideHash);
+  const assembled=previewRun();
+  assert.equal(assembled.status,0,assembled.stderr);
+  const assembledEvidence=JSON.parse(await readFile(join(preview,'video-evidence.json'),'utf8'));
+  assert.equal(assembledEvidence.checkpoint.reused,10);
+  assert.equal(assembledEvidence.checkpoint.rendered,0);
+  await writeFile(join(work,'topic.js'),'export default {}; // changed source');
+  const changed=previewRun(['--window','0.4:1.0','--refresh-window','--name','changed.mp4']);
+  assert.equal(changed.status,0,changed.stderr);
+  const changedEvidence=JSON.parse(await readFile(join(preview,'changed-evidence.json'),'utf8'));
+  assert.equal(changedEvidence.checkpoint.invalidated,10);
+  assert.equal(changedEvidence.checkpoint.refreshed,0);
+  assert.equal(existsSync(outside),false);
+  const rebuild=previewRun();
+  assert.equal(rebuild.status,0,rebuild.stderr);
+  const rebuilt=JSON.parse(await readFile(join(preview,'video-evidence.json'),'utf8'));
+  assert.equal(rebuilt.checkpoint.reused,3);
+  assert.equal(rebuilt.checkpoint.rendered,7);
+  for(const flags of [['--refresh-window'],['--refresh-window','--window','0:1','--scale','1']]){
+    assert.equal(previewRun(flags).status,2);
+  }
+  console.log('PASS bounded batches, unchanged frame hashes, final reuse, focused refresh, source invalidation and option rejection');
 } finally {await rm(work,{recursive:true,force:true});}

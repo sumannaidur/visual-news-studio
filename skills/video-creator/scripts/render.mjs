@@ -16,6 +16,7 @@
 //   --validate-only        pre-render validation only (lib/prerender.mjs; no capture)
 //   --window <start:end>   render and encode only frames round(start·fps)…ceil(end·fps)−1 at their absolute times, in the
 //                          same checkpoint as the full render (identical frames, reused later); audio is cut to the same times
+//   --refresh-window       with --window, recapture that range even when its checkpoint is current; preserve other current frames
 //   --plan <resolved-plan.json>  verified resolved creative plan (project-relative); shot bounds and speech cues come from it
 //   --preflight <preflight.json>  refuse to render unless that preflight passed for exactly this configuration
 //   --action-checks <checks.json>  experimental Flat Science rendered SVG geometry contract (project-relative)
@@ -52,7 +53,7 @@ export async function hashFile(file) {
 const die = (message, code = 'usage') => { throw Object.assign(new Error(message), {usage: code === 'usage', code}); };
 
 export function parseArgs(argv) {
-  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean']);
+  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window']);
   const args = {name: 'video.mp4', width: 1080, height: 1920, scale: 1, fps: 30, quality: 95, crf: 18, style: 'paper-explainer'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -62,7 +63,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks', 'paired-clean'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -91,6 +92,7 @@ export function parseArgs(argv) {
     if (args['keys-only'] || args['clean-frames']) die('--window cannot be combined with --keys-only or --clean-frames');
     args.window = [Number(m[1]), Number(m[2])];
   }
+  if (args['refresh-window'] && (!args.window || args['validate-only'] || args['paired-clean'] || args.scale >= 1)) die('--refresh-window requires a lower-scale ordinary --window render, not paired clean or validation');
   args.output = [args.width * args.scale, args.height * args.scale];
   if (!args.output.every(v => Number.isInteger(v) && v % 2 === 0)) die(`Output ${args.output.join('×')} must be even whole pixels`);
   if (!/^[\w.-]+\.mp4$/.test(args.name)) die('--name must be a plain .mp4 file name');
@@ -159,7 +161,7 @@ const isJpeg = b => b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b.at(-2) =
 const frameName = i => String(i).padStart(6, '0') + '.jpg';
 
 // frames/manifest.json identifies the configuration; frames/frames.jsonl logs frames written atomically and checked.
-async function openCheckpoint(dir, manifest, total, [from, to] = [0, total]) {
+async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], refresh = false) {
   await mkdir(dir, {recursive: true});
   const stats = {reused: 0, missing: 0, corrupt: 0, invalidated: 0, strayTemp: 0};
   const files = await readdir(dir);
@@ -178,6 +180,7 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total]) {
     try { const entry = JSON.parse(line); if (Number.isInteger(entry.i)) log.set(entry.i, entry); } catch { /* torn final line */ }
   }
   const valid = new Map(), todo = [];
+  if (refresh) stats.refreshed = 0;
   let bytes = 0;
   for (const [i, entry] of log) if ((i < from || i >= to) && i < total && entry) valid.set(i, entry);   // outside the window: kept as logged, verified when encoded
   for (let i = from; i < to; i++) {
@@ -185,6 +188,7 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total]) {
     const entry = log.get(i);
     if (!data) { stats.missing++; todo.push(i); continue; }
     if (!entry || entry.sha256 !== hash(data) || !isJpeg(data)) { stats.corrupt++; todo.push(i); continue; }
+    if (refresh) { stats.refreshed++; todo.push(i); continue; }
     valid.set(i, entry); bytes += data.length; stats.reused++;
   }
   const logFile = join(dir, 'frames.jsonl');
@@ -418,7 +422,7 @@ export async function render(argv) {
       const range = args.window ? [Math.round(args.window[0] * fps), Math.min(total, Math.ceil(args.window[1] * fps - 1e-6))] : [0, total];
       if (range[1] <= range[0]) die(`--window ${args.window.join(':')} has no frames inside 0–${seconds} s`);
       if (args.window) evidence.window = {seconds: args.window, frames: range, start: range[0] / fps, duration: (range[1] - range[0]) / fps};
-      const checkpoint = await openCheckpoint(framesDir, manifest, total, range);
+      const checkpoint = await openCheckpoint(framesDir, manifest, total, range, Boolean(args['refresh-window']));
       evidence.checkpoint = {...checkpoint.stats, configHash, rendered: 0};
       // No sample capture for the estimate: an extra capture changes raster history (P013.1 regression lesson).
       const estimate = checkpoint.averageBytes ?? args.output[0] * args.output[1] * .5;
