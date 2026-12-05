@@ -11,8 +11,10 @@ export function createSceneCraft(){
  const smooth=u=>u*u*(3-2*u),mix=(a,b,u)=>a*(1-u)+b*u;
  const copy=v=>JSON.parse(JSON.stringify(v));
  // Blend authored rig poses, then apply independently authored contact constraints.
- function performance({rig,duration,keys,contacts=[],limits={},balance=null,tolerance=.05}={}){
+ function performance({rig,duration,keys,contacts=[],limits={},balance=null,tolerance=.05,acting=null,speech=null}={}){
   if(!rig||!Array.isArray(rig.joints)||typeof rig.evaluate!=='function'||typeof rig.contact!=='function'||!bounded(duration,.001,300)||!bounded(tolerance,0,10))fail('invalid performance rig or clock');
+  if(acting!==null&&typeof acting?.at!=='function')fail('invalid acting evaluator');
+  if(speech!==null&&typeof speech?.at!=='function')fail('invalid speech evaluator');
   const joints=rig.joints;
   function normalize(p){
    rig.evaluate(p);
@@ -50,6 +52,21 @@ export function createSceneCraft(){
     const a=poses[i-1],b=poses[i],q=smooth((t-a[0])/(b[0]-a[0]));
     pose=Object.fromEntries(joints.map(j=>[j,{angle:mix(a[1][j].angle,b[1][j].angle,q),...(j==='pelvis'?{offset:a[1][j].offset.map((v,k)=>mix(v,b[1][j].offset[k],q)),scale:mix(a[1][j].scale,b[1][j].scale,q)}:{})}]));
    }
+   // Apply authored upper-body gesture offsets before IK, never after contact solving.
+   // Facial channels stay with the current evaluated pose; speech owns timed mouth motion.
+   let expression=null;
+   if(acting!==null){
+    const state=acting.at(t,copy(pose));
+    if(!state||!state.pose||!state.face||typeof state.face!=='object'||Array.isArray(state.face))fail('invalid evaluated acting state');
+    pose=normalize(state.pose);
+    expression={...state.face};
+   }
+   if(speech!==null){
+    const face=speech.at(t,expression??{});
+    if(!face||typeof face!=='object'||Array.isArray(face))fail('invalid evaluated speech state');
+    expression={...face};
+   }
+   if(expression!==null&&Object.values(expression).some(v=>typeof v==='number'&&!finite(v)))fail('invalid evaluated expression');
    const results=[];
    for(const c of holds){
     if(t<c.from||t>c.to)continue;
@@ -69,7 +86,7 @@ export function createSceneCraft(){
     const xs=supports.map(s=>s.target[0]),lo=Math.min(...xs)-balance.footHalfWidth,hi=Math.max(...xs)+balance.footHalfWidth;
     const x=evaluated.anchor('pelvis','centre')[0];balanceError=Math.max(0,lo-x,x-hi);
    }
-   return {pose,contacts:results,violations,balanceError,passed:!violations.length&&results.every(c=>c.reachable&&c.error<=tolerance&&(c.weight<1-1e-8||c.targetError<=tolerance))&&(balanceError===null||balanceError<=(balance.margin??0))};
+   return {pose,...(expression===null?{}:{expression}),contacts:results,violations,balanceError,passed:!violations.length&&results.every(c=>c.reachable&&c.error<=tolerance&&(c.weight<1-1e-8||c.targetError<=tolerance))&&(balanceError===null||balanceError<=(balance.margin??0))};
   }
   function audit(fps=30){
    if(!Number.isInteger(fps)||fps<1||fps>60)fail('invalid performance audit rate');

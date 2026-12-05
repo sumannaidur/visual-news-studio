@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P08.2 optionally integrates existing authored face/gesture and measured speech evaluators into the scene-craft contact performance clock, applying gestures before IK and returning current expression with the solved pose. Adds source-only regression tests and actual visible performance review guidance; no stock characters, automatic emotion selection or natural-motion certification.
+
 P08.1 adds optional stationary native composition solving around authored focal/context bounds, measurable requested subject height and explicit repeated-view/connected-view review guidance. Uses the existing camera and projection infrastructure, no new gate or aesthetic score. Numeric framing tests do not establish production artistic quality.
 
 P07.5 adds strict opt-in scene contact reconciliation (explicit selected assets or justified omissions), sound-plan execution guidance and explicit inspection method consistency for new projects. Existing projects retain their review policy. No automatic sound realism or proof of perception.

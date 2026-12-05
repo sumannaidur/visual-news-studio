@@ -186,3 +186,26 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>visualCraft.composeView({...cv,minSubjectHeight:2}),/invalid composition bounds/);
  assert.throws(()=>visualCraft.composeView({...cv,context:[[0,0,1000,1000]]}),/cannot fit/);
  console.log('Authored stationary framing: focal size, context containment, impossible framing and deterministic view passed.');
+
+ // Actual native face/gesture and speech evaluators on the same clock as contact IK.
+ const acting=globalThis.paperKit.art.characterPerformance({
+  tracks:{gazeX:[[0,0],[1,.6],[2,0]],smile:[[0,0],[1,-.4],[2,.2]]},
+  gestures:{torso:[[0,0],[1,3],[2,0]]},
+  blinks:[{t:.5,close:.05,hold:.02,open:.1}]
+ });
+ const baseOpts={rig,duration:2,keys:[[0,neutral],[2,neutral]],contacts:[{side:'left',limb:'leg',target:foot,angle:0,bend:1,from:0,to:2,support:true}],balance:{footHalfWidth:20}};
+ const acted=C.performance({...baseOpts,acting});
+ near(acted.at(1).expression.gazeX,.6);near(acted.at(1).expression.smile,-.4);
+ near(acted.at(1).pose.torso.angle,3);near(acted.at(.56).expression.lidLeft,1);
+ assert.ok(acted.at(1).contacts.every(c=>c.reachable&&c.targetError<1e-7));
+ assert.ok(acted.audit(30).passed);
+ assert.deepEqual(acted.at(1),acted.at(1));
+ assert.equal(Object.hasOwn(C.performance(baseOpts).at(1),'expression'),false);
+ const speech=globalThis.paperKit.art.speechPerformance({timeline:{version:1,unit:'sample',audio:{sample_rate:1000,sample_count:2000},records:[{kind:'phoneme',label:'a',start:800,end:1200,source:'native_model'}]}});
+ const voiced=C.performance({...baseOpts,acting,speech});
+ assert.ok(voiced.at(1).expression.mouthOpen>.8);
+ near(voiced.at(1).expression.gazeX,.6);
+ near(voiced.at(.5).expression.mouthOpen,0);
+ assert.throws(()=>C.performance({...baseOpts,acting:{}}),/acting evaluator/);
+ assert.throws(()=>C.performance({...baseOpts,acting:{at:()=>({})}}).at(1),/acting state/);
+ console.log('Combined acting, timed speech, preserved foot contact and deterministic pose passed.');
