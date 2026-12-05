@@ -1,6 +1,6 @@
 # Reference index — production reading route
 
-Read the stage owner and only the conditional references needed for the current treatment. [SKILL.md](../SKILL.md) controls scope and autonomy; executable contracts and pinned project policies control admission. Stage owners below define the detailed procedures. Native guides describe implementation, not a competing workflow. Historical notes and examples are not production instructions. Do not bypass a current validator.
+Read the stage owner and only the conditional references needed for the current treatment. [SKILL.md](../SKILL.md) controls scope and autonomy; executable contracts and pinned project policies control admission. Stage owners below define the detailed procedures. Native guides describe implementation, not a competing workflow. Historical notes and examples are not production instructions. During a stage, look up only the applicable operation and native signatures; do not reread every reference after each failed command. Use the actual diagnostic's named field, object or timestamp to locate the relevant source and contract. Batch related repairs and retain current verified upstream artifacts. Do not bypass a current validator.
 
 | When | Reference |
 | --- | --- |

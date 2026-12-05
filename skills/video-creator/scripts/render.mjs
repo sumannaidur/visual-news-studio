@@ -20,6 +20,7 @@
 //   --action-checks <checks.json>  experimental Flat Science rendered SVG geometry contract (project-relative)
 //   --preview-review <review.json>  verify declared whole-sequence preview review before full-scale capture (opt-in)
 //   --review-packet <packet.json>  independent-v1 projects: verify the review packet of the matching preview; output is a review candidate
+//   --paired-clean         optional same-state silent companion for full-bleed lower-scale preview
 //   --captions <captions.json>  caption artifact from scripts/captions.py (timing, text, burn-in, line limit); --no-captions hides captions
 //   --options <json>       topic options; --chrome <path> browser; --clean-frames delete checkpoint after validated MP4
 import { spawnSync } from 'node:child_process';
@@ -267,6 +268,7 @@ export async function render(argv) {
     const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
     const framesDir = join(args.out, 'frames');
     const paired=Boolean(args['paired-clean']),cleanDir=join(args.out,'clean-companion'),cleanFrames=join(cleanDir,'frames');
+    if(paired&&(!captions?.visible||!captions.cues.length))die('paired clean requires visible native captions; use the ordinary clean preview if captions are disabled');
     let cleanCheckpoint=null,cleanManifest=null;
     const fps = args.fps, scale = args.scale;
     const guard = args['min-free-memory-mib'] !== undefined || args['min-free-disk-mib'] !== undefined

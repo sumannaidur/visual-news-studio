@@ -25,7 +25,7 @@ const sha = b => createHash('sha256').update(b).digest('hex');
 const isSha = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const inside = (root, p) => { const r = relative(root, p); return r !== '' && !isAbsolute(r) && r !== '..' && !r.startsWith('..' + sep); };
 const rel = (root, p) => relative(root, p).split(sep).join('/');
-const ff = args => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', ...args], {encoding: 'utf8'}); if (r.status) fail('ffmpeg: ' + r.stderr.slice(-300)); };
+const ff = args => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', ...args], {encoding: 'utf8'}); if (r.status!==0) fail('ffmpeg: ' + String(r.stderr??r.error??'unknown failure').slice(-300)); };
 async function hashFile(p) { return sha(await readFile(p)); }
 async function projectFile(root, p) {
   if (typeof p !== 'string' || !p) fail('path required');
@@ -156,7 +156,7 @@ function reviewSheet(p) {
 export function validateCleanPreview(ev,clean,videoSha,evidenceSha=null){
   if(clean.schema==='video-creator.clean-preview'){
     const pin=ev.cleanCapture,v=clean.media?.video;
-    if(clean.version!==1||clean.method!=='same-frame-overlay-v1'||pin?.method!==clean.method||!isSha(videoSha)||!isSha(evidenceSha)||pin.videoSha256!==videoSha||pin.evidenceSha256!==evidenceSha||clean.media?.sha256!==videoSha||clean.sourceVideoSha256!==ev.media?.sha256||clean.sourceConfigHash!==ev.checkpoint?.configHash||!isSha(clean.sourceConfigHash)||ev.settings?.captions!=='artifact'||!(ev.settings.scale>0&&ev.settings.scale<1)||clean.frames!==ev.frames||pin.frames!==ev.frames||clean.duration!==ev.duration||clean.failures?.length!==0||clean.media?.audio!==null||v?.codec_name!=='h264'||v?.pix_fmt!=='yuv420p'||Number(v?.nb_read_frames)!==ev.frames||v?.r_frame_rate!==ev.settings.fps+'/1'||v?.width!==ev.output?.[0]||v?.height!==ev.output?.[1])fail('paired clean preview does not match source render and media pins');
+    if(ev.window!==undefined||ev.batch!==undefined||ev.failures?.length||clean.version!==1||clean.method!=='same-frame-overlay-v1'||pin?.method!==clean.method||!isSha(videoSha)||!isSha(evidenceSha)||pin.videoSha256!==videoSha||pin.evidenceSha256!==evidenceSha||clean.media?.sha256!==videoSha||clean.sourceVideoSha256!==ev.media?.sha256||clean.sourceConfigHash!==ev.checkpoint?.configHash||!isSha(clean.sourceConfigHash)||ev.settings?.captions!=='artifact'||!(ev.settings.scale>0&&ev.settings.scale<1)||clean.frames!==ev.frames||pin.frames!==ev.frames||clean.duration!==ev.duration||clean.failures?.length!==0||clean.media?.audio!==null||v?.codec_name!=='h264'||v?.pix_fmt!=='yuv420p'||Number(v?.nb_read_frames)!==ev.frames||v?.r_frame_rate!==ev.settings.fps+'/1'||v?.width!==ev.output?.[0]||v?.height!==ev.output?.[1])fail('paired clean preview does not match source render and media pins');
     return;
   }
   if(clean.settings?.captions!=='off'||clean.media?.sha256!==videoSha||clean.failures?.length||clean.window!==undefined||clean.batch!==undefined)fail('clean preview must be a complete native --no-captions render');

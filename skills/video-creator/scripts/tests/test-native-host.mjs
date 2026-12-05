@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {openRenderHost,seekRenderHost} from '../lib/chrome.mjs';
+import {openRenderHost,seekRenderHost,captureWithoutCaption} from '../lib/chrome.mjs';
 
 const opts={width:540,height:960,browserArgs:['--disable-gpu'],hostUrl:'file:///host.html',renderFunction:'renderPaperScene',label:'Test'};
 function mock({ready=[true],navigation={},evalError=null}={}) {
@@ -31,3 +31,9 @@ assert.ok(tech.includes('techShots.renderAt(1.5)'));
 assert.throws(()=>seekRenderHost(x=>x,'techShots',NaN),/invalid native frame seek/);
 assert.throws(()=>seekRenderHost(x=>x,'unknown',1),/invalid native frame seek/);
 console.log('Shared native host lifecycle, error cleanup and frame diagnostics passed.');
+
+const calls=[];const evalMock=async s=>{calls.push(s);return calls.length===1?{value:'1',priority:''}:true;};
+await assert.rejects(captureWithoutCaption(evalMock,async()=>{throw Error('capture failed');}),/capture failed/);
+assert.equal(calls.length,2);assert.ok(calls[1].includes('prior.value'));
+const existing=Buffer.from('frame');assert.equal(await captureWithoutCaption(async()=>({hidden:true}),async()=>{throw Error('unexpected capture');},existing),existing);
+console.log('PASS clean overlay restoration on capture failure and hidden frame reuse');
