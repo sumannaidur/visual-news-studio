@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P07.5 adds strict opt-in scene contact reconciliation (explicit selected assets or justified omissions), sound-plan execution guidance and explicit inspection method consistency for new projects. Existing projects retain their review policy. No automatic sound realism or proof of perception.
+
 P07.4 pins context-v2 for new subject-neutral projects, retains prior context-v1 compatibility, checks declared multi-quantity relationships, supported like-for-like arithmetic and numeric-token fragments, and clarifies cohort, causal and chart interpretation. This is declared consistency, not automatic semantic or dimensional reasoning.
 
 P07.3 adds an optional same-state clean companion for compatible full-bleed lower-scale previews, with independent frame checkpoints, silent media checks and review-packet source binding. Existing separate clean renders remain supported. Adds focused native overlay and evidence regressions and scoped repair guidance. No measured speedup or production qualification is claimed.

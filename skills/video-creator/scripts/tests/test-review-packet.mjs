@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods} from '../lib/review-packet.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
 let passed = 0; const ok = async (name, fn) => { await fn(); passed++; console.log('PASS ' + name); };
@@ -65,3 +65,9 @@ await ok('material defects and missing observed shot or final delivery block acc
  assert.throws(()=>validateArtisticAcceptance(p,{...r,finalReview:null}),/final mixed video/);
 });
 console.log(`${passed} passed, 0 failed, 0 skipped`);
+
+const inspected={visual:'continuous-playback',audio:'listened',inspection:{visual:'continuous-video',audio:'audio-playback',scope:'Entire sequence with audible soundtrack.'}};
+validateInspectionMethods({verdict:'accept',watched:inspected,finalReview:inspected});
+assert.throws(()=>validateInspectionMethods({verdict:'accept',watched:{...inspected,inspection:{...inspected.inspection,visual:'sampled-frames'}},finalReview:inspected}),/contradicts/);
+validateInspectionMethods({verdict:'revise',watched:{visual:'partial',audio:'unavailable',inspection:{visual:'sampled-frames',audio:'measurements-only',scope:'One decoded frame per second; no listening.'}}});
+console.log('P07.5 inspection declaration consistency passed');

@@ -81,6 +81,11 @@ def artistic_review(project, render_evidence, final_video=None):
                     if not artifact.is_relative_to(Path(project).resolve()) or sha(artifact) != row[key + "Sha256"]:
                         raise ValueError("review source changed")
             final = rec["finalReview"]
+            if manifest.get("inspection_method_policy") == "explicit-v1":
+                for observed in (rec["watched"], final):
+                    method = observed["inspection"]
+                    if method["visual"] != "continuous-video" or method["audio"] != "audio-playback" or len(method["scope"].strip()) < 12 or observed["visual"] != "continuous-playback" or observed["audio"] != "listened":
+                        raise ValueError("complete playback and listening methods required")
             if not final_video or final["video"] != final_video or sha(Path(project) / final_video) != final["videoSha256"] or final["audio"] != "listened" or final["visual"] != "continuous-playback":
                 raise ValueError("final mixed delivery not reviewed or changed")
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:

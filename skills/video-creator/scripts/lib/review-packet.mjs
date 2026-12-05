@@ -171,6 +171,19 @@ async function verifyCleanEvidence(root,p,ev){
  if(await hashFile(ce)!==p.blind.evidenceSha256||await hashFile(cv)!==p.blind.videoSha256)fail('clean preview changed');
  validateCleanPreview(ev,JSON.parse(await readFile(ce,'utf8')),p.blind.videoSha256,p.blind.evidenceSha256);
 }
+// Structured declaration, not proof that a reviewer actually perceived media.
+export function validateInspectionMethods(r){
+ const visual={'continuous-playback':'continuous-video','partial':'sampled-frames','unavailable':'unavailable'};
+ const audio={'listened':'audio-playback','partial':'partial-listening','unavailable':'unavailable'};
+ for(const [label,row] of [['preview',r.watched],['final',r.finalReview]]){
+   if(!row&&label==='final'&&r.verdict==='revise')continue;
+   if(!row||!Object.hasOwn(visual,row.visual)||!Object.hasOwn(audio,row.audio))fail(label+' inspection status required');
+   const methods=row.inspection;
+   if(!methods||!(methods.visual===visual[row.visual]||(row.visual==='partial'&&methods.visual==='partial-video'))||
+      !(methods.audio===audio[row.audio]||(row.audio==='unavailable'&&methods.audio==='measurements-only')))fail(label+' inspection method contradicts declared status');
+   if(typeof methods.scope!=='string'||methods.scope.trim().length<12)fail(label+' inspection needs specific coverage and limitations');
+ }
+}
 export function validateEvaluation(p,r){
  const failNote=v=>typeof v!=='string'||v.trim().length<12;
  const w=r.watched;
@@ -254,6 +267,8 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     await verifyCleanEvidence(root,p,ev);
     if(await hashFile(await projectFile(root,p.preview.evidence))!==p.preview.evidenceSha256||await hashFile(await projectFile(root,p.preview.video))!==p.preview.videoSha256)fail('original preview changed');
     validateEvaluation(p,r);
+    const inspectionManifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+    if(inspectionManifest.inspection_method_policy==='explicit-v1')validateInspectionMethods(r);
     validateArtisticAcceptance(p,r);
     if(r.verdict==='accept'){
       const final=await projectFile(root,r.finalReview.video);

@@ -90,6 +90,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert result["foley"]["events"]==[]
     assert [x["id"] for x in report["omitted"]]==["one","silent"]
     assert result["ambience"][0]["start"]==0 and result["ambience"][0]["end"]==3
+    save(policy,scene_policy|{"event_omissions":[]})
+    reject("unreconciled generated contact event")
     # Historical procedural mappings remain available only with an explicit opt-in.
     save(policy,scene_policy|{"use_legacy_defaults":True})
     result,report=m.compile_mix(video,evidence,timeline,spec,policy)
