@@ -51,6 +51,20 @@ assert.throws(()=>relationCheck(relationshipDoc([q1,comparable],[{...ratio,resul
 assert.throws(()=>relationCheck(relationshipDoc([q1,comparable],[{...ratio,unit:'people'}])),/incorrect result unit/);
 assert.throws(()=>relationCheck(relationshipDoc([{...q1,value:'500000',source_value:'500000'}],[],'500000 people.','direct')),/fragment of another numeric token/);
 assert.throws(()=>relationCheck(relationshipDoc([q1,{...comparable,denominator:'unknown'}],[ratio])),/incompatible or unknown/);
+const percentSource={...source,excerpt:'Rate: 40%. Earlier rate: 20%. Zero baseline: 0%.'};
+const pa={...q1,metric:'survey rate',population:'survey population',unit:'%',denominator:'survey respondents',value:'40%',source_value:'40%'};
+const pb={...pa,value:'20%',source_value:'20%'};
+const pdoc=(quantities,relation,text)=>{const d=relationshipDoc(quantities,[relation],text);d.claims[0].sources=[percentSource];return d;};
+const pc=d=>verifyClaims(d,()=>percentSource.excerpt,{comparisonRequired:true});
+const diff={kind:'difference',quantities:[0,1],interpretation:'Difference in comparable rates.',result:'20',unit:'percentage points',precision:0};
+assert.equal(pc(pdoc([pa,pb],diff,'20 percentage points.'))[0].context.relationships[0].result,'20');
+assert.throws(()=>pc(pdoc([pa,pb],{...diff,unit:'%'},'20%.')),/incorrect result unit/);
+const change={...diff,kind:'percent-change',result:'100%',unit:'%'};
+assert.equal(pc(pdoc([pa,{...pb,period:'2024'}],change,'100% relative increase.'))[0].context.relationships[0].result,'100%');
+assert.throws(()=>pc(pdoc([pa,{...pb,value:'0%',source_value:'0%'}],change,'100%.')),/zero baseline/);
+assert.throws(()=>relationCheck(relationshipDoc([q1,q2,{...q1,period:'2024'}],[{kind:'contrast',quantities:[0,1],interpretation:'Different measures.'}])),/every declared quantity/);
+// Older context-v1 documents remain valid without relationship declarations.
+assert.equal(verifyClaims(relationshipDoc([q1,q2],undefined),()=>relSource.excerpt,{contextRequired:true}).length,1);
 console.log('P07.4 declared comparison compatibility, arithmetic and numeric-fragment regressions passed');
 const result=assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'globalThis.test=vcSceneAssets.unit()');
 assert.ok(result.output.includes('function unit()'));assert.equal(result.pins.length,2);
