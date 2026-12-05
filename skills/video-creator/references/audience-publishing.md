@@ -76,3 +76,6 @@ For ongoing channel work, use [discovery and editorial queue](discovery.md) to c
 For each scene, judge alternatives by what the viewer can see and understand, not renderer convenience or easy preflight. Compare a feasible mixed route with the single-style route. Test the hardest representative action early. Distinguish verified findings, models, generalizations, uncertainty and future work. If the evidence does not answer the hook, revise the angle before synthesis.
 
 For physical mechanisms on the shared SVG shot engine, use the direct compiled-world binding described in [executable scene construction](executable-scene.md) instead of independently timing a cosmetic animation. Test a genuinely difficult scene with actual art and intermediate contact/deformation before completing the rest. Static evidence and accurate comparisons remain valid.
+
+
+Thumbnail export is optional but honest: if the native thumbnail renderer fails, reports a non-fitting headline or returns unreadable diagnostics, no invalid thumbnail is advertised. The retained actual cover frame remains available; inspect it and revise the headline in a fresh publication package when needed. Human review remains pending.

@@ -156,12 +156,14 @@ class PackageTests(unittest.TestCase):
             self.assertTrue((root/"publication/test/cover-frame.png").is_file())
             # RC.21 headline thumbnail: made with local Chromium when available, otherwise reported (never silently absent).
             thumb=result["thumbnail"]
-            self.assertIn(thumb["status"],("made","made-headline-overflows","not-made"))
+            self.assertIn(thumb["status"],("made","not-made"))
             if thumb["status"]!="not-made":
                 self.assertTrue((root/"publication/test/thumbnail.png").is_file())
                 self.assertEqual(result["platforms"][next(iter(result["platforms"]))]["thumbnail"],"thumbnail.png")
             else:
                 self.assertTrue(thumb["reason"])
+                self.assertFalse((root/"publication/test/thumbnail.png").exists())
+                self.assertNotIn("thumbnail",result["platforms"][next(iter(result["platforms"]))])
             print("thumbnail:",thumb["status"])
             self.assertTrue((root/"publication/test/youtube.txt").is_file())
             self.assertIn("https://example.org/sound",(root/"publication/test/youtube.txt").read_text(encoding="utf-8"))

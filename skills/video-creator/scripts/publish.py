@@ -278,12 +278,19 @@ def make_thumbnail(dest, m, media):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     except (OSError, subprocess.TimeoutExpired) as e:
+        (dest / "thumbnail.png").unlink(missing_ok=True)
         return {"status": "not-made", "reason": str(e)[:300]}
     if r.returncode not in (0, 1) or not (dest / "thumbnail.png").is_file():
         (dest / "thumbnail.png").unlink(missing_ok=True)
-        return {"status": "not-made", "reason": (r.stderr or r.stdout).strip()[-300:]}
-    info = json.loads(r.stdout.strip().splitlines()[-1])
-    return {"status": "made" if info.get("fitted") else "made-headline-overflows", "file": "thumbnail.png", "width": w, "height": h,
+        return {"status": "not-made", "reason": (r.stderr or r.stdout).strip()[-300:] or "thumbnail renderer failed or produced no file"}
+    try:
+        info = json.loads(r.stdout.strip().splitlines()[-1])
+        if not isinstance(info, dict) or r.returncode != 0 or info.get("fitted") is not True:
+            raise ValueError("headline did not fit or thumbnail renderer failed")
+    except (ValueError, IndexError) as e:
+        (dest / "thumbnail.png").unlink(missing_ok=True)
+        return {"status": "not-made", "reason": str(e)[:300]}
+    return {"status": "made", "file": "thumbnail.png", "width": w, "height": h,
             "font_px": info.get("fontPx"), "note": "Check legibility at phone size and that the frame has no burned-in caption under the headline."}
 
 

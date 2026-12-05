@@ -52,7 +52,11 @@ def now():
 
 
 def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with Path(path).open('rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def digest(obj):
@@ -186,6 +190,14 @@ def reconcile(data, root):
                 reason = f"artifact missing: {out['path']}"; break
             if sha(path) != out["sha256"]:
                 reason = f"artifact changed: {out['path']}"; break
+        if not reason:
+            v = stage.get("validation") or {}
+            rel = v.get("evidence")
+            path = (root / rel).resolve() if isinstance(rel, str) and rel else None
+            if path is None or not path.is_relative_to(root) or not path.is_file():
+                reason = "validation evidence missing or outside project"
+            elif sha(path) != v.get("evidence_sha256"):
+                reason = "validation evidence changed: " + rel
         if not reason:
             reason = input_problem(data, name, root)
         if reason:
@@ -420,6 +432,41 @@ def verify_production_outputs(root, outputs, render_path=None, require_motion=Fa
     raise LedgerError("production visual completion requires a full-scale preview-reviewed render and pinned final video, review, preview evidence, preview video and applicable motion and frame audit outputs")
 
 
+def register_render_preflight(root, outputs):
+    """Resolve the renderer-declared preflight, never guess by filename or search."""
+    pins = {o["path"]: o for o in outputs}
+    for row in list(outputs):
+        if not row["path"].endswith("-evidence.json"):
+            continue
+        try:
+            ev = json.loads((root / row["path"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(ev, dict) or ev.get("settings", {}).get("scale") != 1 or "window" in ev or "batch" in ev or ev.get("failures") != []:
+            continue
+        pre = ev.get("preflight")
+        if not isinstance(pre, dict) or not isinstance(pre.get("path"), str) or not pre.get("binding"):
+            continue
+        path = (root / pre["path"]).resolve()
+        rel = inside(path, root)
+        if not path.is_file():
+            raise LedgerError("render-declared preflight missing: " + rel)
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise LedgerError("render-declared preflight unreadable: " + rel) from error
+        if (report.get("schema") != "video-creator.preflight" or report.get("status") != "passed"
+                or report.get("passed") is not True or report.get("binding", {}).get("sha256") != pre["binding"]):
+            raise LedgerError("render-declared preflight failed or stale: " + rel)
+        current = dict(path=rel, sha256=sha(path), bytes=path.stat().st_size)
+        if rel in pins and pins[rel] != current:
+            raise LedgerError("preflight changed during registration: " + rel)
+        if rel not in pins:
+            outputs.append(current)
+            pins[rel] = current
+    return outputs
+
+
 def compact_status(data, root):
     """Read-only reconciled navigation; full ledger remains available via show."""
     return dict(project=str(root), id=data["id"], next=next_stage(data, root),
@@ -489,6 +536,15 @@ def main(argv):
             if a.command == "ensure":
                 return dict(project=str(root), stage=name, state="running", attempts=s["attempts"], action="started")
         elif a.command == "complete":
+            if s["state"] == "completed":
+                requested = {inside(f, root) for f in a.output}
+                saved = {o["path"] for o in s["outputs"]}
+                v = s["validation"]
+                # Exact retry only. No state or history changes.
+                if requested and requested == saved and a.evidence and inside(a.evidence, root) == v["evidence"]:
+                    return dict(project=str(root), stages={n: st["state"] for n, st in stages.items()},
+                                approvals=d["approvals"], action="already-completed")
+                raise LedgerError(f"{name} is completed; use the exact registered outputs and evidence, or explicitly revise")
             if s["state"] != "running":
                 raise LedgerError(f"{name} is {s['state']}; start it before completing")
             if not a.output:
@@ -503,7 +559,10 @@ def main(argv):
                 if not (root / rel).is_file():
                     raise LedgerError(f"output artifact missing: {rel}")
                 outputs.append(dict(path=rel, sha256=sha(root / rel), bytes=(root / rel).stat().st_size))
+            if len({o["path"] for o in outputs}) != len(outputs):
+                raise LedgerError("duplicate output artifact")
             if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
+                outputs = register_render_preflight(root, outputs)
                 if d.get("review_policy") == "independent-v1":
                     verify_packet_outputs(root, outputs)
                 else:

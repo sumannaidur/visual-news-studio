@@ -256,6 +256,37 @@ rc, changed, er = run("verify", U)
 check("missing declared input invalidates completed stage and downstream while preserving outputs",
       rc == 0 and changed["stages"]["research"] == changed["stages"]["script"] == "invalidated"
       and outp.is_file() and run("next", U)[1]["stage"] == "research")
+# P08.9.6: exact retries and separately pinned validation evidence.
+V = run("init", "--root", projects, "--topic", "Evidence integrity", "--config", cfg)[1]["created"]["project"]
+vo = artifact(V, "research/result.txt", "result")
+ve = evidence(V, "separate")
+run("ensure", V, "research")
+check("initial completion succeeds", run("complete", V, "research", "--output", vo, "--evidence", ve)[0] == 0)
+prior = state(V)
+rc, retry, er = run("complete", V, "research", "--output", vo, "--evidence", ve)
+check("exact completed-stage retry is idempotent", rc == 0 and retry.get("action") == "already-completed" and state(V) == prior, err=er)
+check("different completed-stage outputs are refused", run("complete", V, "research", "--output", ve, "--evidence", ve)[0] == 1)
+run("ensure", V, "script")
+run("complete", V, "script", "--output", artifact(V, "script/result.txt", "script"), "--evidence", evidence(V, "script"))
+ve.write_text('{"passed": true, "changed": true}', encoding="utf-8")
+rc, states, er = run("verify", V)
+check("changed separate evidence invalidates stage and dependents", rc == 0 and states["stages"]["research"] == states["stages"]["script"] == "invalidated", err=er)
+# Exercise actual preflight registration helper with retained producer-shaped evidence.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(tool.parent))
+from project import register_render_preflight, LedgerError
+pre = artifact(V, "qa/preflight.json", json.dumps(dict(schema="video-creator.preflight", status="passed", passed=True, binding={"sha256": "binding"})))
+render = artifact(V, "visual/video-evidence.json", json.dumps(dict(settings={"scale": 1}, failures=[], preflight={"path": str(pre), "binding": "binding"})))
+row = {"path": "visual/video-evidence.json", "sha256": hashlib.sha256(render.read_bytes()).hexdigest(), "bytes": render.stat().st_size}
+rows = register_render_preflight(Path(V), [row])
+check("renderer-declared preflight is registered exactly once", len(rows) == 2 and rows[1]["path"] == "qa/preflight.json" and len(register_render_preflight(Path(V), rows)) == 2)
+pre.write_text(json.dumps(dict(schema="video-creator.preflight", status="passed", passed=True, binding={"sha256": "other"})), encoding="utf-8")
+try:
+    register_render_preflight(Path(V), [row])
+    refused = False
+except LedgerError:
+    refused = True
+check("stale preflight binding refused before stage completion", refused)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
