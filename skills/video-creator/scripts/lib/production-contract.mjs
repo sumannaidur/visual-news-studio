@@ -21,6 +21,25 @@ export function requiredPersonCases(id,rows){
   for(const c of byVerb[a.verb]??[])required.add(c);
  return [...required];
 }
+// Carry source scope to the actual measured visual windows, not a new plan
+// schema. Only declared claim references are covered; no semantic certification.
+export function visualClaimContext(ledger,rows){
+ const byId=new Map(ledger.claims.map(c=>[c.id,c]));
+ const ids=[...new Set(rows.flatMap(b=>b.claims))];
+ return {
+  scope:'Declared beat references and source context only; inspect actual narration, labels and rendered relationships.',
+  claims:ids.map(id=>{
+   const c=byId.get(id);
+   if(!c||c.status==='contradicted')fail('unknown or contradicted visual claim '+id);
+   const context=c.context;
+   return {id,status:c.status,text:c.text,
+    ...(context?{qualifications:context.qualifications,quantities:context.quantities?.map(q=>({metric:q.metric,population:q.population,period:q.period,unit:q.unit,denominator:q.denominator,value:q.value})),relationships:context.relationships?.map(x=>({kind:x.kind,quantities:x.quantities,interpretation:x.interpretation,result:x.result,unit:x.unit}))}:{}),
+    ...(c.event?{event:c.event}:{}),
+    sources:c.sources.map(s=>({title:s.title,url:s.url,published:s.published,accessed:s.accessed}))};
+  }),
+  windows:rows.filter(b=>b.claims.length).map(b=>({beat:b.id,shot:b.shot,start:b.start,end:b.end,claims:[...new Set(b.claims)]}))
+ };
+}
 export async function productionInputs({args,timeline,plan,backend}){
  const root=await realpath(args.project),sources={};let manifest;
  try{manifest=JSON.parse(await readFile(resolve(root,'project.json'),'utf8'))}catch(e){if(e.code==='ENOENT')return {sources};throw e}
@@ -42,7 +61,7 @@ export async function productionInputs({args,timeline,plan,backend}){
  const spec=await json('plan/beats.json'),beats=resolveBeats(spec,timeline,plan.shots);
  const geometry=args['action-checks']?JSON.parse(await readFile(args['action-checks'],'utf8')):null;
  verifyVisualIntent(beats,plan.shots,geometry,Number(args.fps??manifest.config?.effective?.fps??30));
- const {claims}=await loadResearchClaims(root,pin),statuses=new Map(claims.map(c=>[c.id,c.status]));
+ const {claims,ledger}=await loadResearchClaims(root,pin),statuses=new Map(claims.map(c=>[c.id,c.status]));
  for(const row of beats.rows)for(const id of row.claims)if(!['verified','uncertain','owner-supplied'].includes(statuses.get(id)))fail('unknown or contradicted beat claim '+id);
  const groups=backend.name==='adaptive-hybrid'?(await json(relative(root,await realpath(args.topic)))).groups.map(g=>({topic:g.topic,shots:g.shots,assets:g.assets})): [{topic:relative(root,await realpath(args.topic)).split(sep).join('/'),shots:plan.shots.map(s=>s.id),assets:args.options?.assets}];
  if(!Array.isArray(spec.assemblies)||spec.assemblies.length!==groups.length)fail('one assembly per native group required');
@@ -75,7 +94,7 @@ export async function productionInputs({args,timeline,plan,backend}){
   if(!Array.isArray(ev.runtimePins)||!ev.runtimePins.length||ev.runtimePins.length>64)fail('missing runtime pins');
   for(const p of ev.runtimePins){const f=await realpath(resolve(pkg,p.path));if(!inside(pkg,f)||hash(await readFile(f))!==p.sha256)fail('pose runtime changed; recapture '+id);}
  }
- return {sources,beats,claims};
+ return {sources,beats,claims,visualClaimContext:visualClaimContext(ledger,beats.rows)};
 }
 export function requireBeatExecution(production,installed){
  if(!production.beats)return;

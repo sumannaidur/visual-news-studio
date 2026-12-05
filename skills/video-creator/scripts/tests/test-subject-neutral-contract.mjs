@@ -72,7 +72,7 @@ console.log('Subject-neutral contracts passed');
 
 // Coverage must be transactional and must match timing and actual action IDs.
 import {bindSceneContext} from '../styles/shared/scene-context.mjs';
-import {requireBeatExecution,requiredPersonCases} from '../lib/production-contract.mjs';
+import {requireBeatExecution,requiredPersonCases,visualClaimContext} from '../lib/production-contract.mjs';
 assert.deepEqual(requiredPersonCases('a',[{kind:'hold'}]),[]);
 assert.deepEqual(requiredPersonCases('a',[{actions:[{verb:'conversation',subjects:['a']}]}]),['talk']);
 assert.deepEqual(requiredPersonCases('a',[{actions:[{verb:'walk',subjects:['a']},{verb:'reach',subjects:['a']},{verb:'carry',subjects:['b']}]}]),['walk-contact','walk-passing','reach-low']);
@@ -150,3 +150,17 @@ assert.equal(initial.entities[0].properties.width.value,1);
 const incompatible=structuredClone(initial);incompatible.entities[0].properties.width={kind:'boolean',value:false};
 assert.throws(()=>group('second',incompatible),/incompatible persistent property/);
 console.log('Measured properties persist across native groups without copying projected geometry or contact audio.');
+
+ // Actual declared beat windows carry the research meaning, not just claim IDs.
+ const scopeLedger={claims:[...contextual.claims,{id:'c2',text:'An uncertain report.',status:'uncertain',sources:[],event:{status:'unconfirmed',date:'2025-01-01'}}]};
+ const scoped=visualClaimContext(scopeLedger,[{id:'b1',shot:'one',start:0,end:1,claims:['c1','c1']},{id:'b2',shot:'one',start:1,end:2,claims:['c2']},{id:'b3',shot:'two',start:2,end:3,claims:[]}]);
+ assert.equal(scoped.claims.length,2);
+ assert.equal(scoped.claims[0].quantities[0].population,quantity.population);
+ assert.equal(scoped.claims[0].quantities[0].period,quantity.period);
+ assert.equal(scoped.claims[0].quantities[0].denominator,quantity.denominator);
+ assert.equal(scoped.claims[0].qualifications,contextual.claims[0].context.qualifications);
+ assert.equal(scoped.claims[0].sources[0].url,statistical.url);
+ assert.equal(scoped.claims[1].event.status,'unconfirmed');
+ assert.deepEqual(scoped.windows,[{beat:'b1',shot:'one',start:0,end:1,claims:['c1']},{beat:'b2',shot:'one',start:1,end:2,claims:['c2']}]);
+ assert.throws(()=>visualClaimContext(scopeLedger,[{claims:['missing']}]),/unknown or contradicted/);
+ console.log('P08.5 source scope follows declared measured visual windows');

@@ -158,7 +158,7 @@ export async function loadResearchClaims(root,pin){
    paths.set(key,expected);snapshots.set(key,v.bytes.toString('utf8'));pinned.push({path:key,sha256:v.sha256});
   }
  }
- return {claims:verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired,comparisonRequired}),pins:pinned};
+ return {claims:verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired,comparisonRequired}),pins:pinned,ledger};
 }
 
 /** CLI uses the same bounded input contract as production, without a renderer. */
@@ -174,7 +174,7 @@ export async function verifyResearch(project){
   return {bytes,sha256,path:f};
  }
  const result=await loadResearchClaims(root,pin);
- return {schema:'video-creator.research-evidence',version:1,passed:true,failures:[],scope:'offline source traceability only; semantic support and factual accuracy require actual source review',...result};
+ return {schema:'video-creator.research-evidence',version:1,passed:true,failures:[],scope:'offline source traceability only; semantic support and factual accuracy require actual source review',claims:result.claims,pins:result.pins};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  try{

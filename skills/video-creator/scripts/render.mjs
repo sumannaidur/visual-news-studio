@@ -304,6 +304,7 @@ export async function render(argv) {
       }
       Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
       requireBeatExecution(production,evidence);
+      if(production.visualClaimContext) evidence.visualClaimContext=production.visualClaimContext;
       if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));
       if (plan) {
         checkCueUse(plan, evidence.planCuesUsed); evidence.plan = plan.source;
