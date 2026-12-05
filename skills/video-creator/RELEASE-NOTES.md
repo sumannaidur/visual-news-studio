@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P08.4 makes authorized independent review an explicit autonomous execution step, adds machine-readable two-pass handoff instructions to existing packet build output, and clarifies preview critique before final render and final mixed review before QA. No automatic host dispatch, new paid API, acceptance threshold or mandatory report. Actual reviewer availability and perception remain host-dependent.
+
 P08.3 extends existing local procedural assets with selectable everyday interior/street sound approximations and material-specific action transients. The scene-event Foley compiler accepts explicitly justified contiguous shot spans for continuous ambience, preserving one source across cuts with existing mixer controls. Adds actual FFmpeg generation, provenance, timing and compiler regression tests. Synthetic sound identity and acoustic quality remain listening-dependent; no downloads, new dependencies or automatic source selection.
 
 P08.2 optionally integrates existing authored face/gesture and measured speech evaluators into the scene-craft contact performance clock, applying gestures before IK and returning current expression with the solved pose. Adds source-only regression tests and actual visible performance review guidance; no stock characters, automatic emotion selection or natural-motion certification.

@@ -135,10 +135,23 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   return {packet, path: rel(root, join(dir, 'packet.json'))};
 }
 
+// Read-only dispatch instructions, not reviewer invocation or a review verdict.
+export function reviewHandoff(p, packetPath) {
+  const folder = packetPath.replace(/\\/g, '/').split('/').slice(0,-1).join('/');
+  const file = name => folder ? folder+'/'+name : name;
+  return {
+    status:'review-required-for-artistic-acceptance',
+    firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.'}:null,
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path)),p.preview.video],instruction:'After the first pass, inspect actual preview and clips, compare against original request and planned directions, return observed defects and limitations. No answer key or producer verdict.'},
+    finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'},
+    unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
+  };
+}
+
 function reviewSheet(p) {
   const L = ['# Independent review packet', '', `Status: **${p.status}**. The producer has given no verdict. Review only what is in this folder.`, '',
     ...(p.blind?['## First pass — visual only','','Send ONLY the blind/ directory to a fresh reviewer. Preserve their independent observations before sending the contextual packet files. Do not send private/ or packet.json (which contains context) in the first pass. The second pass uses the actual preview playback with narration; inspect each required action clip and compare the actual world with planned directions. Audio here is preview narration, not final mixed delivery.','']:[]),
-    '## What to look at', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
+    '## What to look at', '', 'Autonomous producers: initiate authorized separate review before full-scale rendering when practical, preserve the actual responses, repair material findings and request final mixed review before QA. If delegation is unavailable report the concrete limitation; no extra user request is needed.', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
     '- `frames/`: opening, every shot, every cut, every mechanism (before/during/after) and the ending.', '- `clips/`: playable opening, mechanism, cut and ending clips (with sound).',
     '- `comprehension.json`: match each frame to its narration line using the picture only (do not open `answer-key.json`).', '',
     '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',

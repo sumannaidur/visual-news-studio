@@ -13,7 +13,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {buildPacket, recordReview, artisticStatus} from './lib/review-packet.mjs';
+import {buildPacket, recordReview, artisticStatus, reviewHandoff} from './lib/review-packet.mjs';
 
 export async function main(argv) {
   const [cmd, ...rest] = argv, a = {};
@@ -23,7 +23,7 @@ export async function main(argv) {
     const {packet, path} = await buildPacket({project: a.project, evidence: a.evidence, video: a.video, storyboard: a.storyboard ?? null, hero: a.hero ?? null, references: a.references ?? null, cleanEvidence:a['clean-evidence']??null,cleanVideo:a['clean-video']??null, out: a.out ?? 'visual/review-packet'});
     return {packet: path, status: packet.status, frames: packet.moments.length, clips: packet.clips.length, heroViews: packet.heroViews.length, references: packet.references.length,
       staticActions: packet.diagnostics?.staticActions ?? null, advisories: packet.diagnostics?.advisories.length ?? null,
-      next: packet.blind?'Send only blind/ first, preserve observations, then provide contextual review files without private/.':'Give the packet folder to the owner or a separate review session. Do not review it in the producing session.'}; }
+      next: 'Initiate authorized independent review as part of autonomous production; no separate owner request is needed. If unavailable, keep candidate and report the actual limitation.', handoff: reviewHandoff(packet, path)}; }
   if (cmd === 'record') { if (!a.packet || !a.review) throw Object.assign(new Error('record needs --packet and --review'), {usage: true});
     const r = await recordReview({project: a.project, packetFile: a.packet, reviewFile: a.review}); return {status: r.status, reviewer: r.reviewer.kind, comprehension: r.comprehension, defects: r.defects.length}; }
   if (cmd === 'status') { const sha = a.packet ? createHash('sha256').update(await readFile(resolve(a.project, a.packet))).digest('hex') : null; return artisticStatus(a.project, sha); }

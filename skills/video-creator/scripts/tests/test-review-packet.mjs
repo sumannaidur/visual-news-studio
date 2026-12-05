@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff} from '../lib/review-packet.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
 let passed = 0; const ok = async (name, fn) => { await fn(); passed++; console.log('PASS ' + name); };
@@ -71,3 +71,18 @@ validateInspectionMethods({verdict:'accept',watched:inspected,finalReview:inspec
 assert.throws(()=>validateInspectionMethods({verdict:'accept',watched:{...inspected,inspection:{...inspected.inspection,visual:'sampled-frames'}},finalReview:inspected}),/contradicts/);
 validateInspectionMethods({verdict:'revise',watched:{visual:'partial',audio:'unavailable',inspection:{visual:'sampled-frames',audio:'measurements-only',scope:'One decoded frame per second; no listening.'}}});
 console.log('P07.5 inspection declaration consistency passed');
+
+await ok('review handoff separates blind and contextual evidence without answer key',async()=>{
+ const p={blind:{sequence:'blind/sequence.mp4'},preview:{video:'visual/preview/video.mp4'},files:[
+  {path:'blind/START.md',role:'blind-instructions'},{path:'blind/image-001.png',role:'blind-frame'},
+  {path:'private/answer-key.json',role:'answer-key'},{path:'frames/01-shot.png',role:'frame'},
+  {path:'comprehension.json',role:'comprehension'}]};
+ const h=reviewHandoff(p,'visual/review-packet/packet.json');
+ assert.deepEqual(h.firstPass.paths,['visual/review-packet/blind']);
+ assert.ok(h.contextualPass.paths.includes('visual/review-packet/frames/01-shot.png'));
+ assert.ok(h.contextualPass.paths.includes('visual/preview/video.mp4'));
+ assert.ok(!h.contextualPass.paths.some(x=>x.includes('private/')||x.includes('answer-key')));
+ assert.equal(reviewHandoff({...p,blind:null},'packet.json').firstPass,null);
+ assert.match(h.finalPass.instruction,/before recording acceptance/);
+ assert.match(h.unavailable,/retain candidate/);
+});
