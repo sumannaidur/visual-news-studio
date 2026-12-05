@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findChrome, openRenderHost, seekRenderHost } from '../../lib/chrome.mjs';
+import { findChrome, openRenderHost, seekRenderHost, captureWithoutCaption } from '../../lib/chrome.mjs';
 import { inspectComposition } from '../../lib/composition.mjs';
 import { measureActionDOM } from '../../lib/action-checks.mjs';
 import { inspectDom } from '../../lib/prerender.mjs';
@@ -41,7 +41,11 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
     const motionSource = await readFile(join(here, '../shared/motion.js'), 'utf8');
     const runtime = await loadSceneRuntime();
     const actorKit=await readFile(join(here,'../paper-explainer/kit.js'),'utf8'),actorMotion=await readFile(join(here,'../paper-explainer/construction.js'),'utf8');
+    const capture=async ({format='png',quality,scale})=>Buffer.from((await call('Page.captureScreenshot',{
+      format,fromSurface:true,...(format==='jpeg'?{quality}:{}),clip:{x:0,y:0,width,height,scale}
+    })).data,'base64');
     return {
+      captureClean:(spec,original=null)=>captureWithoutCaption(evaluate,()=>capture(spec),original),
       version: page.version,
       close: page.close,
       async install({timeline, topicSource, topicOptions, plan, captions, presentation, narrationData}) {
@@ -201,9 +205,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
           if(!(Math.abs(b-m.ratio*a)<=tol*Math.max(1,Math.abs(b)))) add('mechanism',m.label??'ratio',{reason:'mechanism ratio violated',expected:m.ratio*a,actual:b}); }
         return {shot:state.shot, transition:state.transition, findings, exempt, zoom};
       })()`),
-      capture: async ({format = 'png', quality, scale}) => Buffer.from((await call('Page.captureScreenshot', {
-        format, fromSurface: true, ...(format === 'jpeg' ? {quality} : {}), clip: {x: 0, y: 0, width, height, scale},
-      })).data, 'base64'),
+      capture,
     };
     });
   },

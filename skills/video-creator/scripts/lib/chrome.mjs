@@ -215,3 +215,30 @@ export function seekRenderHost(evaluate, shotGlobal, t) {
         return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({...state,labels,opacity,outside}))));
       })()`);
 }
+
+// Same-state clean evidence: hide only the native full-bleed caption overlay.
+// Never reflow the stage or hide authored labels. Restore opacity after capture.
+export async function captureWithoutCaption(evaluate,capture,original=null){
+  const state=await evaluate(`(() => {
+    const nodes=document.querySelectorAll('footer.story-caption');
+    if(document.documentElement.dataset.presentation!=='full-bleed'||nodes.length!==1)throw Error('paired clean capture requires one full-bleed native caption overlay');
+    const el=nodes[0],cs=getComputedStyle(el);
+    if(cs.display==='none'||Number(cs.opacity)===0)return {hidden:true};
+    const prior={value:el.style.getPropertyValue('opacity'),priority:el.style.getPropertyPriority('opacity')};
+    el.style.setProperty('opacity','0','important');
+    return new Promise((resolve,reject)=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(Number(getComputedStyle(el).opacity)!==0)reject(Error('caption overlay did not become invisible'));
+      else resolve(prior);
+    })));
+  })()`);
+  if(state.hidden)return original??await capture();
+  try{return await capture();}
+  finally{
+    await evaluate(`(() => {
+      const el=document.querySelector('footer.story-caption'),prior=${JSON.stringify(state)};
+      if(prior.value)el.style.setProperty('opacity',prior.value,prior.priority);
+      else el.style.removeProperty('opacity');
+      return new Promise(resolve=>requestAnimationFrame(()=>resolve(true)));
+    })()`);
+  }
+}

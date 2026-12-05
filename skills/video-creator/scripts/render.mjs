@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, createReadStream } from 'node:fs';
 import { appendFile, mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mjs';
 import { CAPTIONS, HIDDEN, loadCaptions } from './lib/captions.mjs';
@@ -50,7 +50,7 @@ export async function hashFile(file) {
 const die = (message, code = 'usage') => { throw Object.assign(new Error(message), {usage: code === 'usage', code}); };
 
 export function parseArgs(argv) {
-  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only']);
+  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean']);
   const args = {name: 'video.mp4', width: 1080, height: 1920, scale: 1, fps: 30, quality: 95, crf: 18, style: 'paper-explainer'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -60,7 +60,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks', 'paired-clean'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -108,6 +108,7 @@ export function parseArgs(argv) {
     args['action-checks'] = at(args['action-checks']);
     if (!args.plan || !['flat-science','adaptive-hybrid'].includes(args.style) || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
   }
+  if(args['paired-clean']&&(!(args.scale<1)||!args.captions||!args.preflight||args.backend||['keys-only','validate-only','window','batch-frames','stop-after','clean-frames'].some(k=>args[k]!==undefined)))die('--paired-clean requires packaged full-range lower-scale captioned preview with preflight; no diagnostic, batch or cleanup flags');
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
   return args;
 }
@@ -265,6 +266,8 @@ export async function render(argv) {
     const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
     const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
     const framesDir = join(args.out, 'frames');
+    const paired=Boolean(args['paired-clean']),cleanDir=join(args.out,'clean-companion'),cleanFrames=join(cleanDir,'frames');
+    let cleanCheckpoint=null,cleanManifest=null;
     const fps = args.fps, scale = args.scale;
     const guard = args['min-free-memory-mib'] !== undefined || args['min-free-disk-mib'] !== undefined
       ? createResourceGuard({dir: args.out, minMemoryBytes: (args['min-free-memory-mib'] ?? 1024)*2**20,
@@ -391,7 +394,8 @@ export async function render(argv) {
       }
       const total = Math.ceil(seconds * fps);
       evidence.frames = total;
-      const configHash = hash(JSON.stringify({inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.sha256])), settings, browser: evidence.browser, total}));
+      if(paired&&((await session.describe?.())?.presentation!=='full-bleed'||typeof session.captureClean!=='function'))die('paired clean capture requires supported native full-bleed overlay; use separate clean preview','paired-clean-unsupported');
+      const configHash = hash(JSON.stringify({inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.sha256])), settings, browser: evidence.browser, total,...(paired?{pairedClean:'same-frame-overlay-v1'}:{})}));
       const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs};
       const range = args.window ? [Math.round(args.window[0] * fps), Math.min(total, Math.ceil(args.window[1] * fps - 1e-6))] : [0, total];
       if (range[1] <= range[0]) die(`--window ${args.window.join(':')} has no frames inside 0–${seconds} s`);
@@ -401,8 +405,12 @@ export async function render(argv) {
       // No sample capture for the estimate: an extra capture changes raster history (P013.1 regression lesson).
       const estimate = checkpoint.averageBytes ?? args.output[0] * args.output[1] * .5;
       const batch = args['batch-frames'];
-      const todo = batch === undefined ? checkpoint.todo : checkpoint.todo.slice(0, batch);
-      evidence.checkpoint.freeBytesBefore = await ensureSpace(args.out, Math.ceil(todo.length * estimate * 1.5 + (batch === undefined ? (range[1] - range[0]) * estimate * .2 : 0) + 64 * 2 ** 20));
+      if(paired){
+        cleanManifest={...manifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
+        cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
+      }
+      const todo = paired?[...new Set([...checkpoint.todo,...cleanCheckpoint.todo])].sort((a,b)=>a-b):batch === undefined ? checkpoint.todo : checkpoint.todo.slice(0, batch);
+      evidence.checkpoint.freeBytesBefore = await ensureSpace(args.out, Math.ceil((todo.length+(cleanCheckpoint?.todo.length??0)) * estimate * 1.5 + (batch === undefined ? (range[1] - range[0]) * estimate * .2 : 0) + 64 * 2 ** 20));
       const log = join(framesDir, 'frames.jsonl');
       for (const i of todo) {
         await checkResources('before-frame');
@@ -410,14 +418,22 @@ export async function render(argv) {
           throw Object.assign(new Error(`Stopped after ${evidence.checkpoint.rendered} new frames (simulated interruption)`), {code: INTERRUPTED});
         const state = await seek(i / fps);
         if (state.outside.length) throw new Error(`Frame ${i} bounds: ${state.outside.join(', ')}`);
-        const jpeg = await shot('jpeg');
-        const file = join(framesDir, frameName(i));
-        await writeFile(file + '.tmp', jpeg);
-        await rename(file + '.tmp', file);
-        const entry = {i, sha256: hash(jpeg), bytes: jpeg.length, shot: state.shot, caption: state.captionId, transition: state.transition};
-        await appendFile(log, JSON.stringify(entry) + '\n');
-        checkpoint.valid.set(i, entry);
-        evidence.checkpoint.rendered++;
+        let jpeg=null;
+        if(!checkpoint.valid.has(i)){
+          jpeg=await shot('jpeg');
+          const file=join(framesDir,frameName(i));
+          await writeFile(file+'.tmp',jpeg);await rename(file+'.tmp',file);
+          const entry={i,sha256:hash(jpeg),bytes:jpeg.length,shot:state.shot,caption:state.captionId,transition:state.transition};
+          await appendFile(log,JSON.stringify(entry)+'\n');checkpoint.valid.set(i,entry);evidence.checkpoint.rendered++;
+        }
+        if(paired&&!cleanCheckpoint.valid.has(i)){
+          const original=jpeg??await readFile(join(framesDir,frameName(i)));
+          const clean=await session.captureClean({format:'jpeg',quality:args.quality,scale},original);
+          const file=join(cleanFrames,frameName(i));
+          await writeFile(file+'.tmp',clean);await rename(file+'.tmp',file);
+          const entry={i,sha256:hash(clean),bytes:clean.length,shot:state.shot,caption:null,transition:state.transition};
+          await appendFile(join(cleanFrames,'frames.jsonl'),JSON.stringify(entry)+'\n');cleanCheckpoint.valid.set(i,entry);
+        }
       }
       await checkResources('after-frames');
       if (batch !== undefined) {
@@ -479,6 +495,25 @@ export async function render(argv) {
     if (!evidence.window && (evidence.shotsSeen.length !== evidence.shots.length || evidence.captionsSeen.length !== evidence.captions.length ||
       evidence.transitionsSeen.length !== expectedTransitions.size)) failures.push('coverage');   // a window covers part of the story
     evidence.failures = failures;
+    if(paired&&!failures.length){
+      await checkResources('before-clean-encode');
+      const checked=await openCheckpoint(cleanFrames,cleanManifest,evidence.frames,[0,evidence.frames]);
+      if(checked.todo.length)throw Error('paired clean frames incomplete or corrupt');
+      const companion=join(cleanDir,'sequence.mp4'),tmp=join(cleanDir,'sequence.partial.mp4');
+      run('ffmpeg',['-v','error','-y','-framerate',String(fps),'-i',join(cleanFrames,'%06d.jpg'),'-map','0:v:0','-an','-sn','-dn','-frames:v',String(count),'-vf','scale=in_range=pc:out_range=tv,format=yuv420p','-c:v','libx264','-preset','veryfast','-crf',String(args.crf),'-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-r',String(fps),'-movflags','+faststart',tmp]);
+      const cp=JSON.parse(run('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',tmp]));
+      const v=cp.streams[0];
+      if(cp.streams.length!==1||v?.codec_name!=='h264'||v.pix_fmt!=='yuv420p'||v.width!==args.output[0]||v.height!==args.output[1]||Number(v.nb_read_frames)!==count||v.r_frame_rate!==fps+'/1')throw Error('paired clean media checks failed');
+      if(run('ffmpeg',['-v','error','-xerror','-i',tmp,'-f','null','-']).trim())throw Error('paired clean decode failed');
+      await rename(tmp,companion);
+      const doc={schema:'video-creator.clean-preview',version:1,method:'same-frame-overlay-v1',sourceVideoSha256:evidence.media.sha256,sourceConfigHash:evidence.checkpoint.configHash,frames:count,duration:evidence.duration,media:{sha256:await hashFile(companion),video:v,audio:null},failures:[]};
+      const ef=join(cleanDir,'sequence-evidence.json');
+      await writeFile(ef,JSON.stringify(doc,null,2)+'\n');
+      const rel=p=>relative(args.project,p).split('\\').join('/');
+      evidence.cleanCapture={method:doc.method,evidence:rel(ef),evidenceSha256:await hashFile(ef),video:rel(companion),videoSha256:doc.media.sha256,frames:count,reused:cleanCheckpoint.stats.reused,rendered:count-cleanCheckpoint.stats.reused};
+      await checkResources('after-clean-encode');
+      evidence.renderWallSeconds=(performance.now()-elapsed)/1000;
+    }
     await writeFile(join(args.out, basename(args.name, '.mp4') + '-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
     if (failures.length) throw new Error('Media checks failed: ' + failures.join(', '));
     if (args['clean-frames']) await rm(framesDir, {recursive: true});

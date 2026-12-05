@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findChrome, openRenderHost, seekRenderHost } from '../../lib/chrome.mjs';
+import { findChrome, openRenderHost, seekRenderHost, captureWithoutCaption } from '../../lib/chrome.mjs';
 import { inspectComposition } from '../../lib/composition.mjs';
 import { inspectDom } from '../../lib/prerender.mjs';
 import {sceneRuntimeSources,loadSceneRuntime} from '../shared/scene-runtime.mjs';
@@ -35,7 +35,11 @@ export const backend = {
     const motionSource = await readFile(join(here, '../shared/motion.js'), 'utf8');
     const runtime = await loadSceneRuntime();
     const construction = await readFile(join(here, 'construction.js'), 'utf8');
+    const capture=async ({format='png',quality,scale})=>Buffer.from((await call('Page.captureScreenshot',{
+      format,fromSurface:true,...(format==='jpeg'?{quality}:{}),clip:{x:0,y:0,width,height,scale}
+    })).data,'base64');
     return {
+      captureClean:(spec,original=null)=>captureWithoutCaption(evaluate,()=>capture(spec),original),
       version: page.version,
       close: page.close,
       async install({timeline, topicSource, topicOptions, plan, captions, presentation, narrationData}) {
@@ -139,9 +143,7 @@ export const backend = {
         if(fb) globalThis.vcPresentation.active.inspect({add, box, rect, inside, shown, transition:state.transition});
         return {shot:state.shot, transition:state.transition, findings, exempt, zoom};
       })()`),
-      capture: async ({format = 'png', quality, scale}) => Buffer.from((await call('Page.captureScreenshot', {
-        format, fromSurface: true, ...(format === 'jpeg' ? {quality} : {}), clip: {x: 0, y: 0, width, height, scale},
-      })).data, 'base64'),
+      capture,
     };
     });
   },

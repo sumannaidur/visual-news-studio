@@ -184,7 +184,8 @@ export async function prepareHybrid(args){
         async measureAction(t,ids){const s=await route(t);if(typeof s.measureAction!=='function')fail('action measurement only on Flat Science');return s.measureAction(t,ids);},
         async inspectDom(w,h){return requireReady().inspectDom(w,h);},
         async inspectComposition(spec){return requireReady().inspectComposition(spec);},
-        async capture(spec){return requireReady().capture(spec);}
+        async capture(spec){return requireReady().capture(spec);},
+        async captureClean(spec,original=null){const s=requireReady();if(typeof s.captureClean!=='function')fail('native group does not support paired clean capture');return s.captureClean(spec,original);}
       };
     }
   };

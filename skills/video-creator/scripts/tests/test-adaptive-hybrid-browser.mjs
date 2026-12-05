@@ -26,7 +26,7 @@ try{
  const timeline={audio:{sample_rate:1000,sample_count:6000},records:[{kind:'phrase',start:0,end:6000,label:'Synthetic geometry only.'}]};
  const plan={style:'adaptive-hybrid',duration:6,shots,cues:{}};
  session=await backend.open({width:540,height:960,locale:'en-IN'});
- const options={timeline,topicSource:manifest,plan,presentation:'full-bleed',captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}};
+ const options={timeline,topicSource:manifest,plan,presentation:'full-bleed',captions:{schema:'video-creator.captions',version:1,visible:true,locale:'en-IN',max_lines:2,cues:shots.map((_,i)=>({id:'cap-'+i,start:i*2+.1,end:i*2+1.8,text:'Test caption'}))}};
  await assert.rejects(session.capture({format:'png',scale:1}),/install before seeking or capturing/);
  const installed=await session.install(options);
  assert.deepEqual(installed.shots.map(s=>s.style),styles);assert.equal(installed.duration,6);
@@ -34,6 +34,13 @@ try{
  const a=await capture(1,'shot-0'),b=await capture(2,'shot-1'),c=await capture(4,'shot-2');
  assert.notDeepEqual(a,b);assert.notDeepEqual(b,c);
  assert.deepEqual(await capture(1,'shot-0'),a);
+ for(const [t,id] of [[1,'shot-0'],[3,'shot-1'],[5,'shot-2']]){
+   const before=await capture(t,id),clean=await session.captureClean({format:'png',scale:1},before);
+   assert.notDeepEqual(clean,before,'caption overlay must disappear');
+   assert.deepEqual(await session.capture({format:'png',scale:1}),before,'caption overlay must be restored without seek');
+ }
+ const hidden=await capture(0,'shot-0');
+ assert.deepEqual(await session.captureClean({format:'png',scale:1},hidden),hidden,'already hidden overlay reuses capture');
  for(const [t,id] of [[.2,'shot-0'],[3,'shot-1'],[5,'shot-2']]){const r=await session.inspect(t);assert.equal(r.shot,id);assert.deepEqual(r.findings,[]);}
  // A failed style activation must never be returned as an installed renderer.
  await session.seek(1);

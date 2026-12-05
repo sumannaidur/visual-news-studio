@@ -40,6 +40,14 @@ await ok('clean preview must match native source and clock',async()=>{
  assert.throws(()=>validateCleanPreview(ev,{...clean,settings:ev.settings},'v'),/no-captions/);
  assert.throws(()=>validateCleanPreview(ev,{...clean,inputs:{topic:{sha256:'different'}}},'v'),/does not match/);
 });
+await ok('paired clean preview binds the same captured source and encoded clock',async()=>{
+ const h='a'.repeat(64),v='b'.repeat(64),e='c'.repeat(64),src={...ev,output:[540,960],settings:{...ev.settings,fps:30},media:{sha256:h},checkpoint:{configHash:h},cleanCapture:{method:'same-frame-overlay-v1',videoSha256:v,evidenceSha256:e,frames:60}};
+ const companion={schema:'video-creator.clean-preview',version:1,method:'same-frame-overlay-v1',sourceVideoSha256:h,sourceConfigHash:h,frames:60,duration:2,failures:[],media:{sha256:v,audio:null,video:{codec_name:'h264',pix_fmt:'yuv420p',nb_read_frames:'60',r_frame_rate:'30/1',width:540,height:960}}};
+ validateCleanPreview(src,companion,v,e);
+ assert.throws(()=>validateCleanPreview(src,companion,v,h),/paired clean preview/);
+ assert.throws(()=>validateCleanPreview(src,{...companion,frames:59},v,e),/paired clean preview/);
+ assert.throws(()=>validateCleanPreview(src,{...companion,sourceConfigHash:v},v,e),/paired clean preview/);
+});
 await ok('accept cannot omit playback, listening or actual clip observations',async()=>{
  const p={files:[{path:'clips/opening.mp4',sha256:'x'}],clips:[{file:'clips/opening.mp4'}],blind:{questions:[{question:1}]}};
  const r={verdict:'accept',watched:{visual:'continuous-playback',audio:'listened',visualStory:'The object moves into the opening.',audioNotes:'The narrator is clear at the opening.',blindObservations:[{question:1,observation:'An object enters a narrow opening.'}],observations:[{file:'clips/opening.mp4',sha256:'x',observation:'The object enters from the left.'}]}};

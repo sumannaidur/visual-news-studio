@@ -60,8 +60,9 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   const cleanFirst=manifest.review_evidence_policy==='clean-first-v1';
   let clean=null;
   if(cleanFirst){
+    if(!cleanEvidence&&!cleanVideo){if(ev.cleanCapture){cleanEvidence=ev.cleanCapture.evidence;cleanVideo=ev.cleanCapture.video;}else if(ev.settings?.captions==='off'){cleanEvidence=evidence;cleanVideo=video;}}
     const ce=await projectFile(root,cleanEvidence),cv=await projectFile(root,cleanVideo),e=JSON.parse(await readFile(ce,'utf8'));
-    validateCleanPreview(ev,e,await hashFile(cv));
+    validateCleanPreview(ev,e,await hashFile(cv),await hashFile(ce));
     clean={evidence:rel(root,ce),evidenceSha256:await hashFile(ce),video:rel(root,cv),videoSha256:await hashFile(cv)};
   }
   const dir = resolve(root, out); if (!inside(root, dir)) fail('packet folder must be inside the project');
@@ -152,7 +153,12 @@ function reviewSheet(p) {
 
 // Compare all non-caption input hashes and geometry settings. Caption removal
 // must be a native render, not a crop, blur or a different creative topic.
-export function validateCleanPreview(ev,clean,videoSha){
+export function validateCleanPreview(ev,clean,videoSha,evidenceSha=null){
+  if(clean.schema==='video-creator.clean-preview'){
+    const pin=ev.cleanCapture,v=clean.media?.video;
+    if(clean.version!==1||clean.method!=='same-frame-overlay-v1'||pin?.method!==clean.method||!isSha(videoSha)||!isSha(evidenceSha)||pin.videoSha256!==videoSha||pin.evidenceSha256!==evidenceSha||clean.media?.sha256!==videoSha||clean.sourceVideoSha256!==ev.media?.sha256||clean.sourceConfigHash!==ev.checkpoint?.configHash||!isSha(clean.sourceConfigHash)||ev.settings?.captions!=='artifact'||!(ev.settings.scale>0&&ev.settings.scale<1)||clean.frames!==ev.frames||pin.frames!==ev.frames||clean.duration!==ev.duration||clean.failures?.length!==0||clean.media?.audio!==null||v?.codec_name!=='h264'||v?.pix_fmt!=='yuv420p'||Number(v?.nb_read_frames)!==ev.frames||v?.r_frame_rate!==ev.settings.fps+'/1'||v?.width!==ev.output?.[0]||v?.height!==ev.output?.[1])fail('paired clean preview does not match source render and media pins');
+    return;
+  }
   if(clean.settings?.captions!=='off'||clean.media?.sha256!==videoSha||clean.failures?.length||clean.window!==undefined||clean.batch!==undefined)fail('clean preview must be a complete native --no-captions render');
   const normalized=e=>JSON.stringify(Object.entries(e.inputs??{}).filter(([k])=>!['captions','captions-loader'].includes(k)).map(([k,v])=>[k,v.sha256]).sort(([a],[b])=>a.localeCompare(b)));
   const settings=e=>JSON.stringify(Object.entries(e.settings??{}).filter(([k])=>!['captions'].includes(k)).sort(([a],[b])=>a.localeCompare(b)));
@@ -163,7 +169,7 @@ async function verifyCleanEvidence(root,p,ev){
  if(p.evaluationPolicy!=='clean-first-v1'||!p.blind)fail('clean-first packet required');
  const ce=await projectFile(root,p.blind.evidence),cv=await projectFile(root,p.blind.video);
  if(await hashFile(ce)!==p.blind.evidenceSha256||await hashFile(cv)!==p.blind.videoSha256)fail('clean preview changed');
- validateCleanPreview(ev,JSON.parse(await readFile(ce,'utf8')),p.blind.videoSha256);
+ validateCleanPreview(ev,JSON.parse(await readFile(ce,'utf8')),p.blind.videoSha256,p.blind.evidenceSha256);
 }
 export function validateEvaluation(p,r){
  const failNote=v=>typeof v!=='string'||v.trim().length<12;
