@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory() as d:
     result=run("init","--root",root,"--topic","Generic test","--production","--subject-neutral")
     assert result.returncode==0,result.stderr
     p=Path(json.loads(result.stdout)["created"]["project"])
+    assert json.loads((p/"project.json").read_text())["claim_review_policy"]=="context-v2"
     assert run("start",p,"research").returncode==0
     ledger=p/"research/claims.json"
     notes=p/"research/sources.md"

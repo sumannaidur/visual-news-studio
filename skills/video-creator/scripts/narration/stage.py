@@ -64,7 +64,7 @@ def load_project(project):
 
 
 def claims_from_research(project, data):
-    if data.get("claim_review_policy") == "context-v1":
+    if data.get("claim_review_policy") in ("context-v1", "context-v2"):
         research = data["stages"]["research"]
         if research["state"] != "completed":
             raise StageError("research-not-verified", "complete research before script validation")

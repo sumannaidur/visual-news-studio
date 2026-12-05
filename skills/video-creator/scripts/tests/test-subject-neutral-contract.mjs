@@ -35,6 +35,23 @@ assert.throws(()=>checked(altered('The rate was 54.81%.',{...quantity,value:'54.
 assert.throws(()=>checked(altered('The rate was 80%.',{...quantity,value:'80%'})),/differs from source/);
 assert.throws(()=>checked(altered('71.5% scored above 60%.',quantity)),/undeclared numeric token/);
 assert.throws(()=>checked(altered('Rate 71.5%.',{...quantity,denominator:''})),/incomplete quantity context/);
+// P07.4: comparisons use declared source quantities, not incidental numeric matches.
+const relSource={...source,excerpt:'Annual graduates: 1500000. Net workforce additions: 125000.'};
+const q1={metric:'annual graduate count',population:'all engineering disciplines',period:'2025',unit:'people',denominator:'not applicable',value:'1500000',source_value:'1500000',source_index:0};
+const q2={...q1,metric:'net workforce additions',population:'technology sector',value:'125000',source_value:'125000'};
+const relationshipDoc=(quantities,relationships,text='Two different measures.',kind='derived')=>({...doc,claims:[{...doc.claims[0],text,sources:[relSource],context:{kind,support:'Actual selected source values.',qualifications:'Different measures require explicit interpretation.',derivation:'Declared comparison operation.',quantities,relationships}}]});
+const relationCheck=d=>verifyClaims(d,()=>relSource.excerpt,{contextRequired:true,comparisonRequired:true});
+const ratio={kind:'ratio',quantities:[0,1],interpretation:'Claimed ratio of competing applicants to jobs.',result:'12',unit:'ratio',precision:0};
+assert.throws(()=>relationCheck(relationshipDoc([q1,q2],[ratio],'12 applicants per job.')),/incompatible/);
+assert.throws(()=>relationCheck(relationshipDoc([q1,q2],[])),/multiple quantities/);
+assert.equal(relationCheck(relationshipDoc([q1,q2],[{kind:'contrast',quantities:[0,1],interpretation:'Separate totals; not applicants per vacancy.'}]))[0].context.relationships[0].differences.length,2);
+const comparable={...q2,metric:q1.metric,population:q1.population};
+assert.equal(relationCheck(relationshipDoc([q1,comparable],[ratio],'12 times.'))[0].context.relationships[0].result,'12');
+assert.throws(()=>relationCheck(relationshipDoc([q1,comparable],[{...ratio,result:'11'}],'11 times.')),/arithmetic mismatch/);
+assert.throws(()=>relationCheck(relationshipDoc([q1,comparable],[{...ratio,unit:'people'}])),/incorrect result unit/);
+assert.throws(()=>relationCheck(relationshipDoc([{...q1,value:'500000',source_value:'500000'}],[],'500000 people.','direct')),/fragment of another numeric token/);
+assert.throws(()=>relationCheck(relationshipDoc([q1,{...comparable,denominator:'unknown'}],[ratio])),/incompatible or unknown/);
+console.log('P07.4 declared comparison compatibility, arithmetic and numeric-fragment regressions passed');
 const result=assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'globalThis.test=vcSceneAssets.unit()');
 assert.ok(result.output.includes('function unit()'));assert.equal(result.pins.length,2);
 console.log('Subject-neutral contracts passed');

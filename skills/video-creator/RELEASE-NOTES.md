@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P07.4 pins context-v2 for new subject-neutral projects, retains prior context-v1 compatibility, checks declared multi-quantity relationships, supported like-for-like arithmetic and numeric-token fragments, and clarifies cohort, causal and chart interpretation. This is declared consistency, not automatic semantic or dimensional reasoning.
+
 P07.3 adds an optional same-state clean companion for compatible full-bleed lower-scale previews, with independent frame checkpoints, silent media checks and review-packet source binding. Existing separate clean renders remain supported. Adds focused native overlay and evidence regressions and scoped repair guidance. No measured speedup or production qualification is claimed.
 
 P07.2 makes the existing visual-production prototype procedure explicitly composition-first: inspect a recognizable representative block-in, develop relevant cast and causal states in context, and expand reviewed scene families only afterward. Clarifies scoped diagnostics, pose-sheet admission, and supported 3D terminology. Documentation only; no new renderer, schema or mandatory stage. Actual visual improvement remains unqualified.
