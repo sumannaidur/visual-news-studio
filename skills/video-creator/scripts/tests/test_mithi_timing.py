@@ -234,6 +234,47 @@ if a.sample:
     done = py(S / "captions.py", "check", P)
     check("caption artifact passes captions.py check", done.returncode == 0, err=(done.stderr or done.stdout)[-200:])
 
+# P08.6: advisory scan and actual candidate identity/coverage, no model required.
+from stage import pronunciation_risks, segment_issues, segment_ok, StageError
+advisory = pronunciation_risks({"segments":[{"id":"a","text":"IT grew 12.5% — in 2025."},{"id":"b","text":"NASA and ಕನ್ನಡ."}]})
+check("pronunciation scan flags acronyms, numeric expressions and standalone punctuation without rewriting",
+      advisory["total"] == 5 and advisory["findings"][0]["token"] == "IT"
+      and "uppercase-acronym" in advisory["findings"][0]["risks"]
+      and "standalone-symbol" in advisory["findings"][2]["risks"])
+P1=work/"segment-admission"
+segdir=P1/"narration/segments";segdir.mkdir(parents=True)
+name="a-test"
+shutil.copy(fixture/"synthetic-hi.wav",segdir/(name+".wav"))
+candidate=copy.deepcopy(candidate)
+candidate["audio"]["path"]="narration/segments/"+name+".wav"
+candidate["text"]={"speech":"IT sector.","display":"IT sector."}
+candidate["locale"]="en-IN"
+candidate["timing"]={"provider":"mithi"}
+candidate["records"]=[
+ {"kind":"word","label":"IT","start":1,"end":3,"source":"native_model","text_ref":{"field":"speech","start":0,"end":2}},
+ {"kind":"word","label":"sector.","start":4,"end":8,"source":"native_model","text_ref":{"field":"speech","start":3,"end":10}},
+ {"kind":"phrase","label":"IT sector.","start":1,"end":8,"source":"native_model","text_ref":{"field":"speech","start":0,"end":10}}]
+selected={"locale":"en-IN","provider":"mithi","voice":"anirban"}
+expected=candidate["audio"]["path"]
+check("valid segment has complete measured mapping",segment_issues(candidate,"IT sector.",selected,expected,P1)==[])
+unmapped=copy.deepcopy(candidate)
+unmapped["records"][0].update(start=None,end=None,source=None)
+write(P1,"narration/segments/"+name+".timeline.json",unmapped)
+check("unmapped segment detected before combination",segment_issues(unmapped,"IT sector.",selected,expected,P1)==["IT"])
+try:
+    segment_ok(P1,name,"IT sector.",selected)
+    refused=False
+except StageError as error:
+    refused=error.code=="segment-unmapped"
+check("identical unmapped candidate is retained and not blindly regenerated",refused and (P1/expected).is_file())
+try:
+    segment_issues(candidate,"Different text.",selected,expected,P1)
+    refused=False
+except ValueError:
+    refused=True
+check("wrong text identity is rejected despite matching audio hash",refused)
+write(P1,"narration/segments/"+name+".timeline.json",candidate)
+check("valid unchanged segment remains reusable",segment_ok(P1,name,"IT sector.",selected)==candidate)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "mithi-timing-test-results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

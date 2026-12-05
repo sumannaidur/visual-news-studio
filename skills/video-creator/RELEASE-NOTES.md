@@ -2,6 +2,8 @@
 
 ## 3.0.0-rc.22-dev — scene-first direction and provenance (unreleased)
 
+P08.6 adds advisory pronunciation-risk scanning to existing script validation, checks exact segment text/provider/locale and complete word/phrase mapping before combining, preserves unmapped candidates and refuses blind identical retries. Combined cache identity now includes segment timeline hashes. Adds offline fixture regressions, not native pronunciation or listening qualification.
+
 P08.5 carries existing ledger claim scope into native render evidence and contextual review packets, indexed by measured beat windows, including quantities, qualifications, source identifiers, event status and declared comparisons. Adds editorial scope/visible qualifier guidance and focused mapping regressions; no new authoring schema, gate or semantic verification. Blind first pass remains context-free.
 
 P08.4 makes authorized independent review an explicit autonomous execution step, adds machine-readable two-pass handoff instructions to existing packet build output, and clarifies preview critique before final render and final mixed review before QA. No automatic host dispatch, new paid API, acceptance threshold or mandatory report. Actual reviewer availability and perception remain host-dependent.

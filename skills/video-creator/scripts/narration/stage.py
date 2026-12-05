@@ -216,7 +216,54 @@ class RunnerLock:
         self.file.unlink(missing_ok=True)
 
 
-def segment_ok(project, name):
+def pronunciation_risks(script):
+    """Advisory text scan only; never normalize, expand or change spoken text."""
+    findings = []
+    for seg in script["segments"]:
+        for m in re.finditer(r"\S+", seg["text"]):
+            token = m.group()
+            kinds = []
+            if re.search(r"(?<![A-Za-z])[A-Z]{2,}(?![A-Za-z])", token):
+                kinds.append("uppercase-acronym")
+            if any(ch.isdecimal() for ch in token):
+                kinds.append("numeric-expression")
+            if re.search(r"[\u2010-\u2015/\-]", token):
+                kinds.append("compound-or-separator")
+            if re.search(r"[%°₹$€£]", token):
+                kinds.append("unit-or-symbol")
+            if not any(ch.isalnum() for ch in token):
+                kinds.append("standalone-symbol")
+            if kinds:
+                findings.append(dict(segment=seg["id"], token=token, offset=m.start(), risks=kinds))
+    return dict(scope="text-only advisory; verify actual model pronunciation and timing; no automatic substitution",
+                total=len(findings), findings=findings[:80], omitted=max(0,len(findings)-80))
+
+
+def segment_issues(item, text, selected, expected_audio, project):
+    """Validate actual candidate identity and complete measured word/phrase mapping."""
+    validate_timeline(item, project)
+    if item["audio"]["path"] != expected_audio or item["locale"] != selected["locale"] or item["text"]["speech"] != text:
+        raise ValueError("segment identity differs from current request")
+    if item.get("timing", {}).get("provider") != selected["provider"]:
+        raise ValueError("segment provider differs from current request")
+    expected = [(m.group(),m.start(),m.end()) for m in re.finditer(r"\S+", text)]
+    words = [r for r in item["records"] if r["kind"] == "word"]
+    actual = [(r["label"],r["text_ref"]["start"],r["text_ref"]["end"]) for r in words]
+    if actual != expected or any(r["text_ref"]["field"] != "speech" for r in words):
+        raise ValueError("segment word coverage differs from current text")
+    phrases = [r for r in item["records"] if r["kind"] == "phrase"]
+    if not phrases:
+        raise ValueError("segment has no phrase timing")
+    # A timed word must also be covered by a timed phrase. Do not infer timing
+    # for a rejected provider mapping, including a partially mapped phrase.
+    missing = [r["label"] for r in words + phrases if r["source"] not in ("native_model","forced_alignment","manual")]
+    for w in words:
+        if w["source"] is not None and not any(p["source"] is not None and p["start"] <= w["start"] and w["end"] <= p["end"] for p in phrases):
+            missing.append(w["label"])
+    return missing
+
+
+def segment_ok(project, name, text, selected):
     """A previously produced segment is reused only if its timeline validates against its WAV (hash, timebase)."""
     tl = project / "narration" / "segments" / f"{name}.timeline.json"
     wav = project / "narration" / "segments" / f"{name}.wav"
@@ -224,8 +271,14 @@ def segment_ok(project, name):
         return None
     try:
         item = json.loads(tl.read_text(encoding="utf-8"))
-        validate_timeline(item, project)
+        issues = segment_issues(item, text, selected, wav.relative_to(project).as_posix(), project)
+        # An unmapped but valid provider candidate is retained for diagnosis;
+        # repeating the same deterministic text is not a pronunciation repair.
+        if issues:
+            raise StageError("segment-unmapped", f"{name}: unmapped word/phrase timing: {issues[:8]}; revise the affected script segment")
         return item
+    except StageError:
+        raise
     except Exception:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         for f in (project / "narration" / "segments").glob(f"{name}.*"):  # preserve, never delete
@@ -253,7 +306,7 @@ def run(a):
         if nstage["state"] != "running":
             ledger(project, "start", "narration")
         segs_dir = project / "narration" / "segments"; segs_dir.mkdir(parents=True, exist_ok=True)
-        report = dict(run_at=now(), provider=r["provider"], voice=r["voice"], locale=r["locale"], segments=[])
+        report = dict(run_at=now(), provider=r["provider"], voice=r["voice"], locale=r["locale"], segments=[], pronunciation_risks=pronunciation_risks(script))
         if speakers:
             report["speakers"] = speakers
         for seg in script["segments"]:
@@ -264,7 +317,11 @@ def run(a):
                 cache_inputs.append(MITHI_EDGE_REVISION)
             key = hashlib.sha256(json.dumps(cache_inputs, ensure_ascii=False).encode()).hexdigest()[:10]
             name = f"{seg['id']}-{key}"
-            item = segment_ok(project, name)
+            try:
+                item = segment_ok(project, name, text, selected)
+            except StageError as error:
+                ledger(project, "fail", "narration", "--reason", str(error))
+                raise
             reused = item is not None
             if not reused:
                 text_file = segs_dir / f"{name}.txt"
@@ -279,15 +336,24 @@ def run(a):
                     ledger(project, "fail", "narration", "--reason", f"synthesis failed for {seg['id']}: {err.strip()[-300:]}")
                     raise StageError("synthesis-failed", f"{seg['id']}: {err.strip()[-300:]}")
                 item = json.loads((segs_dir / f"{name}.timeline.json").read_text(encoding="utf-8"))
+            try:
+                missing = segment_issues(item, text, selected, f"narration/segments/{name}.wav", project)
+            except (ValueError, KeyError, TypeError, OSError) as error:
+                ledger(project, "fail", "narration", "--reason", f"invalid segment {seg['id']}: {error}")
+                raise StageError("segment-invalid", f"{seg['id']}: {error}") from None
+            if missing:
+                reason = f"{seg['id']}: unmapped word/phrase timing {missing[:8]}; inspect narration/segments/{name}.mapping.json when present and revise only this segment"
+                ledger(project, "fail", "narration", "--reason", reason)
+                raise StageError("segment-unmapped", reason)
             rate = item["audio"]["sample_rate"]
             words = [x for x in item["records"] if x["kind"] == "word"]
             report["segments"].append(dict(id=seg["id"], role=seg["role"], file=name, reused=reused, chars=len(text),
                                            seconds=round(item["audio"]["sample_count"] / rate, 3), words=len(words),
-                                           words_mapped=sum(1 for w in words if w["source"]), sha256=item["audio"]["sha256"], run_id=item["run_id"]))
+                                           words_mapped=sum(1 for w in words if w["source"]), sha256=item["audio"]["sha256"], timeline_sha256=sha(segs_dir / f"{name}.timeline.json"), run_id=item["run_id"]))
             if speakers:
                 report["segments"][-1].update(speaker=seg["speaker"], **selected)
         # Combine (reused when the same segment set and gap were already combined and still validate).
-        combo = hashlib.sha256(json.dumps([[s["file"], s["sha256"]] for s in report["segments"]] + [a.gap_ms]).encode()).hexdigest()[:10]
+        combo = hashlib.sha256(json.dumps([[s["file"], s["sha256"], s["timeline_sha256"]] for s in report["segments"]] + [a.gap_ms]).encode()).hexdigest()[:10]
         out_wav, out_tl = f"narration/narration-{combo}.wav", f"narration/narration-{combo}.timeline.json"
         try:
             combined = json.loads((project / out_tl).read_text(encoding="utf-8")); validate_timeline(combined, project); report["combined_reused"] = True
@@ -361,7 +427,7 @@ def main(argv):
     if a.command == "validate":
         data, cfg = load_project(project)
         script, entry, r = validate_script(project, data, cfg, project / a.script)
-        return dict(valid=True, segments=len(script["segments"]), speakers=speaker_routes(script, r), **r), 0
+        return dict(valid=True, segments=len(script["segments"]), speakers=speaker_routes(script, r), pronunciation_risks=pronunciation_risks(script), **r), 0
     return run(a)
 
 
