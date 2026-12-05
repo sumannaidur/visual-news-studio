@@ -61,6 +61,23 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
         if "gain_db" in item and not number(item["gain_db"],-80,-20):
             raise ValueError("invalid explicit event gain")
         selected[item["id"]]=item
+    # Optional strict reconciliation: every generated event must be selected
+    # or explicitly omitted with a reason. Legacy policies remain valid.
+    omissions = rules.get("event_omissions")
+    omitted_by_id = {}
+    if omissions is not None:
+        if not isinstance(omissions, list) or len(omissions) > 64:
+            raise ValueError("invalid event omissions")
+        for item in omissions:
+            if (not isinstance(item, dict)
+                    or not all(isinstance(item.get(k), str) and item[k].strip()
+                               for k in ("id", "action", "material", "reason"))
+                    or item["id"] in omitted_by_id or item["id"] in selected):
+                raise ValueError("invalid, duplicate or conflicting event omission")
+            omitted_by_id[item["id"]] = item
+        if legacy:
+            raise ValueError("strict event reconciliation requires explicit assets")
+    used_omissions = set()
     used_selections=set()
     def asset(name, kind):
         row = manifest.get(name, {})
@@ -88,7 +105,17 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
         action, material, pos = e.get("action"), e.get("material"), e.get("position")
         if not isinstance(action,str) or not isinstance(material,str):
             raise ValueError("invalid scene event material")
+        omission = omitted_by_id.get(ident)
+        if omission is not None:
+            if omission["action"] != action or omission["material"] != material:
+                raise ValueError("event omission does not match action/material: " + ident)
+            used_omissions.add(ident)
+            omitted.append(dict(id=ident, sample=sample, reason=omission["reason"],
+                                action=action, material=material))
+            continue
         choice=selected.get(ident)
+        if omissions is not None and choice is None:
+            raise ValueError("unreconciled generated contact event: " + ident)
         if choice is not None:
             if choice["action"]!=action or choice["material"]!=material:
                 raise ValueError("explicit event asset does not match action/material: "+ident)
@@ -105,6 +132,8 @@ def scene_mix(ev, clock, spec, rules, manifest_path, manifest, mix_spec, evidenc
         file,_ = asset(name,"foley")
         events.append(dict(id=ident,sample=sample,file=file,action=action,material=material,gain_db=choice.get("gain_db",gain) if choice else gain,
                            pan=max(-1,min(1,dx/width)),distance=max(1,min(100,math.hypot(dx,dy)/ref))))
+    if used_omissions != set(omitted_by_id):
+        raise ValueError("event omission matches no generated contact event")
     if used_selections!=set(selected):
         raise ValueError("explicit event asset matches no generated contact event")
     shots = {s["id"]:s for s in ev["shots"]}
