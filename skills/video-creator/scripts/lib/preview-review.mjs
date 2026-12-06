@@ -2,6 +2,7 @@
 import {realpath,stat,readFile} from 'node:fs/promises';
 import {resolve,relative,isAbsolute,sep} from 'node:path';
 import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit} from './frame-audit.mjs';
+import {verifyPreviewAdmission} from './review-packet.mjs';
 const fail=message=>{throw Object.assign(new Error(message),{code:'preview-review-invalid'});};
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=4000;
@@ -264,6 +265,7 @@ export async function requireProductionPreview(args){
       // RC.21: no producer-authored review; a full-scale candidate needs a verified independent review packet.
       if(args.scale===1&&!args['review-packet'])fail('independent-v1 production requires --review-packet (scripts/review-packet.mjs build) before full-scale rendering');
       if(args['preview-review'])fail('independent-v1 projects do not take a producer-authored --preview-review; build a review packet instead');
+      if(args.scale===1)await verifyPreviewAdmission({project:args.project,packetFile:args['review-packet'],manifest,unavailableReason:args['review-unavailable']??null});
     }else if(args.scale===1&&!args['preview-review'])fail('production requires --preview-review before full-scale rendering');
   }
 }

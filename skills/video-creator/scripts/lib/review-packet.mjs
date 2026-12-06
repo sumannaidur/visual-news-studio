@@ -6,7 +6,8 @@
 //   3. independent artistic evaluation — a reviewer who did NOT produce the film looks at a compact packet;
 //   4. owner publication approval (unchanged: publish/upload still need the owner's explicit approval).
 //
-// The producer never writes an artistic verdict. A full-scale render proceeds with a verified packet and is a REVIEW
+// The producer never writes an artistic verdict. A full-scale render proceeds with a verified packet and, for projects
+// pinned to review-before-capture-v1, current provisional findings or an explicit unavailable-review limitation. It is a REVIEW
 // CANDIDATE; it becomes "accepted" only when an owner or independent-session review is recorded against that exact
 // packet. Reviewer identity and independence are declared, not verifiable by code; the record says so.
 import {createHash, randomBytes} from 'node:crypto';
@@ -152,7 +153,7 @@ export function reviewHandoff(p, packetPath) {
 function reviewSheet(p) {
   const L = ['# Independent review packet', '', `Status: **${p.status}**. The producer has given no verdict. Review only what is in this folder.`, '',
     ...(p.blind?['## First pass — visual only','','Send ONLY the blind/ directory to a fresh reviewer. Preserve their independent observations before sending the contextual packet files. Do not send private/ or packet.json (which contains context) in the first pass. The second pass uses the actual preview playback with narration; inspect each required action clip and compare the actual world with planned directions. Audio here is preview narration, not final mixed delivery.','']:[]),
-    '## What to look at', '', 'Autonomous producers: initiate authorized separate review before full-scale rendering when practical, preserve the actual responses, repair material findings and request final mixed review before QA. If delegation is unavailable report the concrete limitation; no extra user request is needed.', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
+    '## What to look at', '', 'Autonomous producers: for review-before-capture-v1 projects, obtain and record independent contextual preview findings before full-scale capture. Repair material findings and obtain a current review before capture. Request final mixed review before QA. If delegation is unavailable report the concrete limitation; no extra user request is needed.', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
     '- `frames/`: opening, every shot, every cut, every mechanism (before/during/after) and the ending.', '- `clips/`: playable opening, mechanism, cut and ending clips (with sound).',
     '- `comprehension.json`: match each frame to its narration line using the picture only (do not open `answer-key.json`).', '',
     '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',
@@ -212,7 +213,64 @@ export function validateEvaluation(p,r){
 }
 
 // ---------------------------------------------------------------------------------------------- verify (render gate)
-export async function verifyPacket({project, packetFile, expected, bindingFor, recomputeFrameAudit = null}) {
+// Provisional visual findings are not final artistic acceptance. Read-only
+// sequencing check, run before browser startup and again at the packet gate.
+export async function verifyPreviewAdmission({project, packetFile, manifest, unavailableReason = null}) {
+  const policy = manifest.preview_admission_policy;
+  if (policy === undefined) {
+    if (unavailableReason !== null) fail('--review-unavailable applies only to review-before-capture-v1 projects');
+    return null;
+  }
+  if (policy !== 'review-before-capture-v1' || manifest.review_policy !== INDEPENDENT)
+    fail('unsupported preview admission policy');
+  const root = await realpath(project);
+  const pf = await projectFile(root, packetFile);
+  const raw = await readFile(pf);
+  const p = JSON.parse(raw.toString('utf8'));
+  const packetSha = sha(raw);
+  if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT ||
+      p.producerVerdict !== null || p.status !== 'awaiting-independent-review' || !p.preview)
+    fail('preview admission requires the actual independent review packet');
+  const recordPath = 'visual/independent-review.json';
+  let bytes;
+  try { bytes = await readFile(resolve(root, recordPath)); }
+  catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    if (typeof unavailableReason !== 'string' || unavailableReason.trim().length < 12 || unavailableReason.length > 2000)
+      fail('current independent preview findings required before full-scale capture; record the provisional review or state the concrete reviewer-unavailability limitation with --review-unavailable');
+    return {policy, status:'review-unavailable-candidate', packetSha256:packetSha,
+      reason:unavailableReason.trim(), limitation:'Declared host limitation only; no independent preview clearance or artistic acceptance.'};
+  }
+  if (unavailableReason !== null) fail('--review-unavailable cannot override existing review findings; obtain current provisional findings');
+  const rf = await projectFile(root, recordPath);
+  if (await hashFile(rf) !== sha(bytes)) fail('preview review record changed while reading');
+  const r = JSON.parse(bytes.toString('utf8'));
+  if (r?.schema !== 'video-creator.independent-review-record' || r.version !== 1 ||
+      r.packet?.sha256 !== packetSha || r.packet?.path !== rel(root,pf) ||
+      r.preview?.evidenceSha256 !== p.preview.evidenceSha256 ||
+      r.preview?.videoSha256 !== p.preview.videoSha256)
+    fail('recorded preview findings are not for the current packet; review the corrected preview before full-scale capture');
+  if (!REVIEWER_KINDS.includes(r.reviewer?.kind) ||
+      !['accepted','revise'].includes(r.status) ||
+      !['accept','revise'].includes(r.verdict) ||
+      (r.status === 'accepted') !== (r.verdict === 'accept') ||
+      !Array.isArray(r.defects) ||
+      r.defects.some(d=>!['blocker','major','minor'].includes(d?.severity)||!d.where||!d.description))
+    fail('invalid recorded preview findings');
+  if (r.defects.some(d=>['blocker','major'].includes(d.severity)))
+    fail('unresolved major or blocker preview findings; repair source, regenerate preview and obtain current independent findings before full-scale capture');
+  if (!['partial','continuous-playback'].includes(r.watched?.visual) ||
+      !Array.isArray(r.watched?.observations) || !r.watched.observations.length ||
+      r.watched.observations.some(o=>!p.files?.some(f=>f.path===o.file&&f.sha256===o.sha256) ||
+        typeof o.observation !== 'string' || o.observation.trim().length<12))
+    fail('provisional findings need actual observed preview artifacts; unavailable visual inspection is not clearance');
+  return {policy,status:'reviewed-candidate',packetSha256:packetSha,
+    recordPath,recordSha256:sha(bytes),reviewer:r.reviewer.kind,
+    minorDefects:r.defects.length,visual:r.watched.visual,audio:r.watched.audio,
+    limitation:'Declared provisional findings only; no final artistic acceptance or proof of playback.'};
+}
+
+export async function verifyPacket({project, packetFile, expected, bindingFor, recomputeFrameAudit = null, unavailableReason = null}) {
   const root = await realpath(project), pf = await projectFile(root, packetFile), raw = await readFile(pf), p = JSON.parse(raw.toString('utf8')), dir = dirname(pf);
   if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT || p.producerVerdict !== null || p.status !== 'awaiting-independent-review') fail('not an unreviewed independent-v1 packet');
   if (!Array.isArray(p.files) || !p.files.length) fail('packet lists no files');
@@ -226,6 +284,8 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
   if (!same((ev.shots ?? []).map(s => [s.id, s.start, s.end]), (expected.shots ?? []).map(s => [s.id, s.start, s.end]))) fail('packet preview does not cover the current shots');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
   if(manifest.review_evidence_policy==='clean-first-v1')await verifyCleanEvidence(root,p,ev);
+  const admission = await verifyPreviewAdmission({project:root,packetFile:pf,manifest,unavailableReason});
+  if (admission && admission.packetSha256 !== sha(raw)) fail('packet changed during preview admission');
   // Required action that does not move is a contradiction, whatever anyone writes: re-derived from pixels.
   let staticActions = p.diagnostics?.staticActions ?? [];
   if (recomputeFrameAudit && p.preview.storyboard) {
@@ -237,7 +297,7 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
   if (staticActions.length) fail('required action does not change on screen in beat(s) ' + staticActions.join(', ') + '; repair the animation, re-render the preview and rebuild the packet');
   return {schema: PACKET_SCHEMA, status: 'candidate-packet', artisticReview: 'candidate', packetPath: rel(root, pf), packetSha256: sha(raw),
     evidencePath: p.preview.evidence, evidenceSha256: p.preview.evidenceSha256, videoPath: p.preview.video, videoSha256: p.preview.videoSha256, binding: expected.preflight.binding,
-    advisories: p.diagnostics?.advisories?.length ?? 0};
+    advisories: p.diagnostics?.advisories?.length ?? 0, ...(admission?{admission}:{})};
 }
 
 // ---------------------------------------------------------------------------------------------- record (outside reviewer)

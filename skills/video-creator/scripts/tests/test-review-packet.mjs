@@ -5,7 +5,8 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission} from '../lib/review-packet.mjs';
+import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
 let passed = 0; const ok = async (name, fn) => { await fn(); passed++; console.log('PASS ' + name); };
@@ -85,4 +86,47 @@ await ok('review handoff separates blind and contextual evidence without answer 
  assert.equal(reviewHandoff({...p,blind:null},'packet.json').firstPass,null);
  assert.match(h.finalPass.instruction,/before recording acceptance/);
  assert.match(h.unavailable,/retain candidate/);
+});
+
+await ok('P08.9.7B.2 full capture waits for current provisional findings; diagnostics and legacy are unchanged',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'vc-admission-'));
+ try{
+  const path='visual/review-packet/packet.json', record='visual/independent-review.json';
+  await mkdir(join(dir,'visual/review-packet'),{recursive:true});
+  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',
+    preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
+  const raw=JSON.stringify(p);
+  await writeFile(join(dir,path),raw);
+  const manifest={production_policy:'preview-review-v3',review_policy:INDEPENDENT,preview_admission_policy:'review-before-capture-v1'};
+  await writeFile(join(dir,'project.json'),JSON.stringify(manifest));
+  const a={project:dir,scale:1,plan:'plan.json',preflight:'preflight.json','review-packet':path};
+  const check=(extra={})=>verifyPreviewAdmission({project:dir,packetFile:path,manifest,...extra});
+  await assert.rejects(requireProductionPreview(a),/current independent preview findings required/);
+  await requireProductionPreview({...a,scale:.5,'review-packet':undefined});
+  await requireProductionPreview({...a,'keys-only':true});
+  assert.equal(await check({manifest:{review_policy:INDEPENDENT}}),null);
+  await assert.rejects(check({unavailableReason:'pending'}),/current independent/);
+  assert.equal((await check({unavailableReason:'Host has no independent review capability.'})).status,'review-unavailable-candidate');
+  const r={schema:'video-creator.independent-review-record',version:1,packet:{path,sha256:sha(raw)},preview:p.preview,
+    reviewer:{kind:'independent-session'},status:'revise',verdict:'revise',
+    watched:{visual:'partial',audio:'unavailable',observations:[{file:p.files[0].path,sha256:p.files[0].sha256,observation:'The subject occupies the visible working area.'}]},defects:[]};
+  const put=async value=>writeFile(join(dir,record),JSON.stringify(value));
+  await put({...r,defects:[{severity:'major',where:'first shot',description:'Critical object obscured'}]});
+  await assert.rejects(check(),/unresolved major or blocker/);
+  await assert.rejects(check({unavailableReason:'Host could not continue review.'}),/cannot override/);
+  await put({...r,packet:{path,sha256:'f'.repeat(64)}});
+  await assert.rejects(check(),/not for the current packet/);
+  await put({...r,watched:{...r.watched,observations:[]}});
+  await assert.rejects(check(),/actual observed preview/);
+  await put({...r,reviewer:{kind:'producer'}});
+  await assert.rejects(check(),/invalid recorded/);
+  await put({...r,defects:[{severity:'minor',where:'first shot',description:'Small nonessential detail'}]});
+  const accepted=await check();
+  assert.equal(accepted.status,'reviewed-candidate');
+  assert.equal(accepted.minorDefects,1);
+  assert.equal(accepted.recordSha256,sha(await readFile(join(dir,record))));
+  await requireProductionPreview(a);
+  await writeFile(join(dir,path),JSON.stringify({...p,changed:true}));
+  await assert.rejects(requireProductionPreview(a),/not for the current packet/);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

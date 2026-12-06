@@ -224,6 +224,7 @@ check("new subject-neutral projects pin shot direction policy",
 # RC.21: independent artistic review is the default; the RC.20 frame-audit policy can still be pinned explicitly.
 code5, out5, err5 = run("init", "--root", projects, "--topic", "Older policy", "--config", cfg, "--production", "--subject-neutral", "--review-policy", "frame-audit-v1")
 older = state(out5["created"]["project"]) if code5 == 0 else {}
+check("independent-v1 pins early preview admission without changing older policies", g.get("preview_admission_policy") == "review-before-capture-v1" and "preview_admission_policy" not in older and "preview_admission_policy" not in legacy)
 check("independent-v1 is the default; --review-policy frame-audit-v1 keeps RC.20 grounding",
       g.get("review_policy") == "independent-v1" and older.get("review_grounding") == "frame-audit-v1" and older.get("review_policy") != "independent-v1",
       default=g.get("review_policy"), older=[older.get("review_policy"), older.get("review_grounding")], err=err5[-160:])

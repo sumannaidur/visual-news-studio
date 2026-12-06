@@ -295,6 +295,7 @@ def cmd_init(a):
             data["review_policy"] = "independent-v1"
             data["review_evidence_policy"] = "clean-first-v1"
             data["inspection_method_policy"] = "explicit-v1"
+            data["preview_admission_policy"] = "review-before-capture-v1"
         else:
             data["review_grounding"] = "frame-audit-v1"
     elif getattr(a, "review_grounding", None) not in (None, "none") or getattr(a, "review_policy", None):

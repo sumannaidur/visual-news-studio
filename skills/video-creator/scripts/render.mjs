@@ -22,6 +22,7 @@
 //   --action-checks <checks.json>  experimental Flat Science rendered SVG geometry contract (project-relative)
 //   --preview-review <review.json>  verify declared whole-sequence preview review before full-scale capture (opt-in)
 //   --review-packet <packet.json>  independent-v1 projects: verify the review packet of the matching preview; output is a review candidate
+//   --review-unavailable <reason>  explicit host limitation for review-before-capture-v1 candidate only; never overrides recorded findings
 //   --paired-clean         optional same-state silent companion for full-bleed lower-scale preview
 //   --captions <captions.json>  caption artifact from scripts/captions.py (timing, text, burn-in, line limit); --no-captions hides captions
 //   --options <json>       topic options; --chrome <path> browser; --clean-frames delete checkpoint after validated MP4
@@ -63,7 +64,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -108,6 +109,7 @@ export function parseArgs(argv) {
     if (!args.preflight || args.scale !== 1 || args.window || args['keys-only'] || args['validate-only'] || args['preview-review']) die('--review-packet requires --preflight and a full-range scale 1 render (and replaces --preview-review)');
     args['review-packet'] = at(args['review-packet']);
   }
+  if (args['review-unavailable'] !== undefined && !args['review-packet']) die('--review-unavailable requires --review-packet');
   if (args['preview-review'] !== undefined) {
     if (!args.preflight || args.scale !== 1 || args.window || args['keys-only'] || args['validate-only']) die('--preview-review requires --preflight and a full-range scale 1 render');
     args['preview-review'] = at(args['preview-review']);
@@ -325,7 +327,7 @@ export async function render(argv) {
           ...(s.visual_intent ? {visual_intent: s.visual_intent} : {})
         }));
       }
-      if (args['review-packet']) evidence.reviewPacket = await verifyPacket({project: args.project, packetFile: args['review-packet'], expected: evidence, bindingFor: preflightBinding, recomputeFrameAudit: auditPreviewFrames});
+      if (args['review-packet']) evidence.reviewPacket = await verifyPacket({project: args.project, packetFile: args['review-packet'], expected: evidence, bindingFor: preflightBinding, recomputeFrameAudit: auditPreviewFrames, unavailableReason: args['review-unavailable']??null});
       if (args['preview-review']) evidence.previewReview = await verifyPreviewReview({project:args.project,reviewFile:args['preview-review'],expected:evidence,bindingFor:preflightBinding,hashFile,production,recomputeFrameAudit:auditPreviewFrames});
       if (session.describe) evidence.presentation = {...(evidence.presentation ?? {}), ...await session.describe()};
       // Pre-render validation: nothing is captured until the installed topic passes. Scenes mount per shot, so the DOM is

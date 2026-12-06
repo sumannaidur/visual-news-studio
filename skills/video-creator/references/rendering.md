@@ -237,3 +237,8 @@ For a compatible packaged full-bleed lower-scale preview with visible artifact c
 ## Focused preview refresh
 
 Use `--refresh-window` with a lower-scale `--window` render to explicitly recapture the selected range in the current checkpoint. Other frames remain reusable only under the identical configuration hash. Use a separate clip name; then render the full preview normally. Changed input hashes still invalidate all old frames. This option is not paired-clean or final-render evidence.
+
+
+### Preview review before full-resolution capture
+
+New independent-v1 projects pin `review-before-capture-v1`. Record the actual independent provisional review against the current packet before starting scale-1 rendering (verdict `revise`, without finalReview). The renderer checks this before browser startup and again at the packet gate. Material defects and stale or missing findings are refused; a genuinely unavailable independent reviewer may be declared via `--review-unavailable "<specific host limitation>"` only if no review record exists. It remains a candidate, never an acceptance. Diagnostic windows, keyframes and lower-scale previews remain available. Review in parallel with non-rendering work, not speculative full-resolution capture. Existing policies remain unchanged.
