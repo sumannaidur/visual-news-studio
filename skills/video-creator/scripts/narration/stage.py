@@ -1,6 +1,7 @@
 """Script-driven narration stage: script artifact → validated, timed, combined narration with a duration report.
 
   python scripts/narration/stage.py validate <project> [--script script/script.json]
+  python scripts/narration/stage.py claim-context <project> [--script script/script.json]
   python scripts/narration/stage.py run <project> --runtime <provider>=<runtime.json> [--script script/script.json]
                                        [--tolerance 0.10] [--max-attempts 3] [--gap-ms 200] [--accept-deviation "<reason>"]
 
@@ -63,7 +64,7 @@ def load_project(project):
     return data, cfg
 
 
-def claims_from_research(project, data):
+def claims_from_research(project, data, *, include_context=False):
     if data.get("claim_review_policy") in ("context-v1", "context-v2"):
         research = data["stages"]["research"]
         if research["state"] != "completed":
@@ -77,9 +78,18 @@ def claims_from_research(project, data):
             if "research/claims.json" not in outputs:
                 raise ValueError("canonical claims ledger missing")
             doc = json.loads((project / "research/claims.json").read_text(encoding="utf-8-sig"))
-            return {c["id"] for c in doc["claims"] if c["status"] in ("verified", "uncertain", "owner-supplied")}
+            claims = {c["id"]: c for c in doc["claims"] if c["status"] in ("verified", "uncertain", "owner-supplied")}
+            if include_context:
+                v = research.get("validation") or {}
+                ev = (project / v["evidence"]).resolve()
+                if not ev.is_relative_to(project.resolve()) or not ev.is_file() or sha(ev) != v.get("evidence_sha256"):
+                    raise ValueError("stale research validation evidence")
+                return claims
+            return set(claims)
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise StageError("research-not-verified", str(error)) from None
+    if include_context:
+        raise StageError("research-context-unavailable", "structured research context requires a context-v1 or context-v2 project")
     ids = set()
     for out in data["stages"]["research"]["outputs"]:
         try:
@@ -90,6 +100,50 @@ def claims_from_research(project, data):
             if isinstance(claim, dict) and claim.get("id"):
                 ids.add(claim["id"])
     return ids
+
+
+def claim_context(project, data, script_path):
+    """Read-only editorial view: each cited claim appears once, with its exact retained definition."""
+    script_path = script_path.resolve()
+    if not script_path.is_relative_to(project.resolve()) or not script_path.is_file():
+        raise StageError("invalid-script", "script must be a project-local file")
+    try:
+        raw = script_path.read_bytes()
+        script = json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(script, dict) or script.get("schema") != SCHEMA or script.get("version") != VERSION:
+            raise ValueError("unsupported script schema")
+        if not isinstance(script.get("segments"), list) or not script["segments"]:
+            raise ValueError("script segments required")
+        if script.get("locale") != data["config"]["effective"].get("locale"):
+            raise ValueError("script locale differs from project")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise StageError("invalid-script", str(error)) from None
+    claims = claims_from_research(project, data, include_context=True)
+    segments, selected, seen = [], {}, set()
+    for seg in script["segments"]:
+        if (not isinstance(seg, dict) or not isinstance(seg.get("id"), str)
+                or not seg["id"] or seg["id"] in seen
+                or not isinstance(seg.get("text"), str) or not seg["text"].strip()):
+            raise StageError("invalid-script", "segment id and text required; ids must be unique")
+        seen.add(seg["id"])
+        refs = seg.get("claims", [])
+        if not isinstance(refs, list) or any(not isinstance(c, str) for c in refs):
+            raise StageError("invalid-script", "claims must be a list of IDs")
+        for cid in refs:
+            if cid not in claims:
+                raise StageError("unknown-claim", f"{seg['id']}: unknown or contradicted claim {cid}")
+            if cid not in selected:
+                c = claims[cid]
+                selected[cid] = {k: c[k] for k in ("text", "status", "context", "event") if k in c}
+                selected[cid]["sources"] = [
+                    {k: source[k] for k in ("title", "url", "excerpt", "snapshot", "published", "accessed") if k in source}
+                    for source in c["sources"]]
+        segments.append(dict(id=seg["id"], text=seg["text"], claims=refs))
+    return dict(scope="editorial comparison only; not factual entailment or approval",
+                script=script_path.relative_to(project.resolve()).as_posix(),
+                script_sha256=hashlib.sha256(raw).hexdigest(),
+                research_sha256=sha(project / "research/claims.json"),
+                locale=script.get("locale"), segments=segments, claims=selected)
 
 
 def speaker_routes(script, default):
@@ -412,7 +466,7 @@ def run(a):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["validate", "run"])
+    ap.add_argument("command", choices=["validate", "run", "claim-context"])
     ap.add_argument("project")
     ap.add_argument("--script", default="script/script.json")
     ap.add_argument("--runtime", action="append", default=[])
@@ -424,6 +478,9 @@ def main(argv):
     project = Path(a.project).resolve()
     if project.is_relative_to(PACKAGE):
         raise StageError("invalid-project", "projects must live outside the Skill package")
+    if a.command == "claim-context":
+        data, _ = load_project(project)
+        return claim_context(project, data, project / a.script), 0
     if a.command == "validate":
         data, cfg = load_project(project)
         script, entry, r = validate_script(project, data, cfg, project / a.script)

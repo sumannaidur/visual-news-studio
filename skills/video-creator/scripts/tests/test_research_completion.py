@@ -61,4 +61,38 @@ with tempfile.TemporaryDirectory() as d:
     state=json.loads((p/"project.json").read_text())["stages"]["research"]
     assert state["state"]=="completed" and state["validation"]["evidence_sha256"]==sha(p/"research/research-evidence.json")
     assert run("next",p).returncode==0
+    # P08.9.7B.1: inspect the actual draft against the pinned research without TTS,
+    # new review artifacts, or modifying the completed stage.
+    draft = p/"script/script.json"
+    draft.parent.mkdir(exist_ok=True)
+    locale = json.loads((p/"project.json").read_text())["config"]["effective"].get("locale")
+    script = dict(schema="video-creator.script",version=1,locale=locale,segments=[
+        dict(id="s1",text="Weight is measured in newtons.",claims=["c1"]),
+        dict(id="s2",text="That is the unit of weight.",claims=["c1"]),
+        dict(id="s3",text="Let us look closer.",claims=[])])
+    def view():
+        draft.write_text(json.dumps(script),encoding="utf-8")
+        return subprocess.run([sys.executable,"-I",str(SCRIPT.parent/"narration/stage.py"),"claim-context",str(p)],capture_output=True,text=True,encoding="utf-8",timeout=90)
+    before=(p/"project.json").read_bytes()
+    result=view()
+    assert result.returncode==0,result.stderr
+    report=json.loads(result.stdout)
+    assert report["script_sha256"]==sha(draft) and report["research_sha256"]==sha(ledger)
+    assert list(report["claims"])==["c1"] and len(report["segments"])==3
+    assert report["claims"]["c1"]["context"]==context
+    assert report["claims"]["c1"]["sources"][0]["excerpt"]==source["excerpt"]
+    assert report["segments"][2]["claims"]==[] and "not factual entailment" in report["scope"]
+    assert (p/"project.json").read_bytes()==before and not (p/"narration").exists()
+    script["segments"][0]["claims"]=["unknown"]
+    result=view()
+    assert result.returncode==1 and "unknown-claim" in result.stderr,result.stderr
+    script["segments"][0]["claims"]=["c1"]
+    snap.write_text("Changed source bytes.",encoding="utf-8")
+    result=view()
+    assert result.returncode==1 and "stale research output" in result.stderr,result.stderr
+    snap.write_text("The object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
+    (p/"research/research-evidence.json").write_text('{"passed":true}',encoding="utf-8")
+    result=view()
+    assert result.returncode==1 and "stale research validation evidence" in result.stderr,result.stderr
+    assert (p/"project.json").read_bytes()==before
 print("Research completion rejects contextless excerpts, unpinned sources and stale snapshots; canonical evidence recorded.")
