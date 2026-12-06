@@ -242,3 +242,6 @@ Use `--refresh-window` with a lower-scale `--window` render to explicitly recapt
 ### Preview review before full-resolution capture
 
 New independent-v1 projects pin `review-before-capture-v1`. Record the actual independent provisional review against the current packet before starting scale-1 rendering (verdict `revise`, without finalReview). The renderer checks this before browser startup and again at the packet gate. Material defects and stale or missing findings are refused; a genuinely unavailable independent reviewer may be declared via `--review-unavailable "<specific host limitation>"` only if no review record exists. It remains a candidate, never an acceptance. Diagnostic windows, keyframes and lower-scale previews remain available. Review in parallel with non-rendering work, not speculative full-resolution capture. Existing policies remain unchanged.
+
+
+For a bounded lower-scale diagnostic correction, `--window-frames-only` with `--window start:end` (optionally `--refresh-window`) captures and verifies the requested frames without intermediate MP4 encoding. Inspect the actual JPEGs; then run the ordinary complete preview with identical source/configuration to assemble and verify the whole sequence. The diagnostic is not review or delivery evidence. Source changes still invalidate all incompatible frames; no cross-source reuse is implied.

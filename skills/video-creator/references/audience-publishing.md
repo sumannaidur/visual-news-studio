@@ -79,3 +79,6 @@ For physical mechanisms on the shared SVG shot engine, use the direct compiled-w
 
 
 Thumbnail export is optional but honest: if the native thumbnail renderer fails, reports a non-fitting headline or returns unreadable diagnostics, no invalid thumbnail is advertised. The retained actual cover frame remains available; inspect it and revise the headline in a fresh publication package when needed. Human review remains pending.
+
+
+Before authoring platform-specific copy, run `python scripts/publish.py targets --project PROJECT` with the same explicit `--platforms` override (if any) that build will use. It reports the resolved local target set from project orientation and the owner profile without generating an export. Build independently verifies actual canonical media and stage validation evidence. This is not platform eligibility verification or a guarantee of caption-free cover placement.

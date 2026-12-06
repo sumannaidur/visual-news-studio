@@ -294,6 +294,29 @@ def make_thumbnail(dest, m, media):
             "font_px": info.get("fontPx"), "note": "Check legibility at phone size and that the frame has no burned-in caption under the headline."}
 
 
+def publication_targets(root, profile, requested=None):
+    """Read-only local target decision, before authoring platform copy."""
+    root = root.resolve()
+    if root.is_relative_to(PACKAGE):
+        raise ValueError("project must be outside skill")
+    ledger = document(root / "project.json")
+    cfg = ledger["config"]["effective"]
+    # Use the same configured dimensions as the production; do not guess orientation.
+    orientation = cfg.get("orientation")
+    dimensions = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "square": (1080, 1080)}
+    if orientation not in dimensions:
+        raise ValueError("resolve project orientation before selecting publication targets")
+    width, height = dimensions[orientation]
+    media = dict(width=width, height=height)
+    p = read_profile(profile) if profile.exists() else None
+    enabled = p if p and p["enabled"] else None
+    return dict(project=ledger["id"], orientation=orientation,
+                platforms=select_platforms(media, enabled, requested),
+                selection="explicit" if requested is not None else "owner-profile" if enabled else "orientation-default",
+                eligibility="verify against actual canonical media and platform at upload",
+                note="Use exactly these platform keys in publication-copy; build independently checks actual media.")
+
+
 def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     root = root.resolve()
     if root.is_relative_to(PACKAGE):
@@ -313,6 +336,11 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     validation = stages["review-delivery"]["validation"]
     if validation.get("evidence") != qa or validation.get("evidence_sha256") != digest(qa_path) or report.get("passed") is not True or report.get("schema") != "video-creator.qa-report" or report.get("project") != ledger["id"]:
         raise ValueError("current completed canonical QA report required")
+    # Verify separate validation evidence too, not only output artifacts.
+    for name, stage in stages.items():
+        v = stage.get("validation") or {}
+        if v.get("evidence") and digest(local(root, v["evidence"])) != v.get("evidence_sha256"):
+            raise ValueError("stale stage validation evidence: " + name)
     # All recorded output pins must still match. Do not relabel the derivative as canonical QA.
     for name, expected in pins.items():
         if digest(local(root, name)) != expected:
@@ -419,7 +447,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("profile", "build"))
+    ap.add_argument("command", choices=("profile", "targets", "build"))
     ap.add_argument("--profile", type=Path, default=profile_path())
     ap.add_argument("--project", type=Path)
     ap.add_argument("--metadata", default="publication-input.json")
@@ -437,7 +465,7 @@ def main():
         else:
             if a.project is None:
                 raise ValueError("--project required")
-            result = build(a.project, a.profile, a.metadata, a.qa, a.out, a.platforms, a.unbranded)
+            result = publication_targets(a.project, a.profile, a.platforms) if a.command == "targets" else build(a.project, a.profile, a.metadata, a.qa, a.out, a.platforms, a.unbranded)
         print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0
     except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:

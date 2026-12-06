@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand
+from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand
 
 
 class StyleTests(unittest.TestCase):
@@ -39,6 +39,18 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(recorded_audio_credits({}),[])
         with self.assertRaises(ValueError):
             recorded_audio_credits({"provenance":{"audio_assets":{"one.wav":{"recording":{}}}}})
+
+    def test_readonly_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            ledger=root/"project.json"
+            ledger.write_text(json.dumps(dict(id="test",config=dict(effective=dict(orientation="vertical")))),encoding="utf-8")
+            before=ledger.read_bytes()
+            result=publication_targets(root,root/"missing.json",["youtube"])
+            self.assertEqual(result["platforms"],["youtube"])
+            self.assertEqual(result["selection"],"explicit")
+            self.assertEqual(ledger.read_bytes(),before)
+            self.assertFalse((root/"publication").exists())
 
     def test_defaults_and_format_policy(self):
         portrait = {"width": 1080, "height": 1920}

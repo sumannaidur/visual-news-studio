@@ -92,3 +92,6 @@ With enabled branding, record created only after the complete publication manife
 ## Excel-readable topic tracker
 
 The authoritative SQLite memory remains at `%APPDATA%/video-creator/channel/editorial.sqlite3` on Windows. After queue discovery, refresh, reservation, production completion and owner-confirmed publication, run `python scripts/discovery.py export` to regenerate `%APPDATA%/video-creator/channel/topics.csv` (UTF-8 BOM, open in Excel). Use `--output PATH.csv` for a different external destination. This is an export, not a second editable database. It lists current ranked topics first, all other history including stale topics, question, category, event date/status, hook, payoff, score, source URLs, expiry, project and actual published URLs. Keep the full evidence in SQLite. If Excel locks the destination, close it or export elsewhere and report the failure; never lose the authoritative queue. No spreadsheet dependency, scheduling or uploads.
+
+
+Use `python scripts/discovery.py project-status PROJECT` to locate the queue record linked to the exact project ID and resolved folder before marking production created. A same-question record linked to another project is reported separately and must not be silently reassigned or credited with the new video.

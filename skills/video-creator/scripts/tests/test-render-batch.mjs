@@ -77,6 +77,11 @@ try {
   assert.equal(repair.checkpoint.rendered,3);
   assert.equal(repair.checkpoint.invalidated,0);
   assert.equal(sha(await readFile(outside)),outsideHash);
+  const only=previewRun(['--window','0.4:1.0','--refresh-window','--window-frames-only','--name','no-encode.mp4']);
+  assert.equal(only.status,0,only.stderr);
+  const windowResult=JSON.parse(only.stdout.trim());
+  assert.equal(windowResult.status,'frames-ready');assert.equal(windowResult.rendered,3);
+  assert.equal(existsSync(join(preview,'no-encode.mp4')),false);
   const assembled=previewRun();
   assert.equal(assembled.status,0,assembled.stderr);
   const assembledEvidence=JSON.parse(await readFile(join(preview,'video-evidence.json'),'utf8'));

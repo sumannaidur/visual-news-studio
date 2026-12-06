@@ -17,6 +17,7 @@
 //   --window <start:end>   render and encode only frames round(start·fps)…ceil(end·fps)−1 at their absolute times, in the
 //                          same checkpoint as the full render (identical frames, reused later); audio is cut to the same times
 //   --refresh-window       with --window, recapture that range even when its checkpoint is current; preserve other current frames
+//   --window-frames-only   lower-scale diagnostic window capture without intermediate MP4 encoding
 //   --plan <resolved-plan.json>  verified resolved creative plan (project-relative); shot bounds and speech cues come from it
 //   --preflight <preflight.json>  refuse to render unless that preflight passed for exactly this configuration
 //   --action-checks <checks.json>  experimental Flat Science rendered SVG geometry contract (project-relative)
@@ -54,7 +55,7 @@ export async function hashFile(file) {
 const die = (message, code = 'usage') => { throw Object.assign(new Error(message), {usage: code === 'usage', code}); };
 
 export function parseArgs(argv) {
-  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window']);
+  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only']);
   const args = {name: 'video.mp4', width: 1080, height: 1920, scale: 1, fps: 30, quality: 95, crf: 18, style: 'paper-explainer'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -64,7 +65,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -94,6 +95,7 @@ export function parseArgs(argv) {
     args.window = [Number(m[1]), Number(m[2])];
   }
   if (args['refresh-window'] && (!args.window || args['validate-only'] || args['paired-clean'] || args.scale >= 1)) die('--refresh-window requires a lower-scale ordinary --window render, not paired clean or validation');
+  if(args['window-frames-only']&&(!args.window||args.scale>=1||args['validate-only']||args['paired-clean']||args['batch-frames']!==undefined))die('--window-frames-only requires a lower-scale ordinary --window capture');
   args.output = [args.width * args.scale, args.height * args.scale];
   if (!args.output.every(v => Number.isInteger(v) && v % 2 === 0)) die(`Output ${args.output.join('×')} must be even whole pixels`);
   if (!/^[\w.-]+\.mp4$/.test(args.name)) die('--name must be a plain .mp4 file name');
@@ -434,7 +436,7 @@ export async function render(argv) {
         cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
       }
       const todo = paired?[...new Set([...checkpoint.todo,...cleanCheckpoint.todo])].sort((a,b)=>a-b):batch === undefined ? checkpoint.todo : checkpoint.todo.slice(0, batch);
-      evidence.checkpoint.freeBytesBefore = await ensureSpace(args.out, Math.ceil((todo.length+(cleanCheckpoint?.todo.length??0)) * estimate * 1.5 + (batch === undefined ? (range[1] - range[0]) * estimate * .2 : 0) + 64 * 2 ** 20));
+      evidence.checkpoint.freeBytesBefore = await ensureSpace(args.out, Math.ceil((todo.length+(cleanCheckpoint?.todo.length??0)) * estimate * 1.5 + (batch === undefined && !args['window-frames-only'] ? (range[1] - range[0]) * estimate * .2 : 0) + 64 * 2 ** 20));
       const log = join(framesDir, 'frames.jsonl');
       for (const i of todo) {
         await checkResources('before-frame');
@@ -475,6 +477,15 @@ export async function render(argv) {
       evidence.transitionsSeen = [...new Set(entries.map(e => e.transition).filter(Boolean))];
     } finally { await session.close(); }
 
+    if(args['window-frames-only']){
+      const range=evidence.window.frames;
+      const current=JSON.parse(await readFile(join(framesDir,'manifest.json'),'utf8'));
+      if(current.configHash!==evidence.checkpoint.configHash)throw Error('checkpoint configuration changed');
+      const checked=await openCheckpoint(framesDir,current,evidence.frames,range);
+      if(checked.todo.length)throw Error('diagnostic window incomplete or corrupt');
+      evidence.windowCapture={schema:'video-creator.window-capture',version:1,status:'frames-ready',range,verifiedFrames:range[1]-range[0],configHash:current.configHash,rendered:evidence.checkpoint.rendered,reused:evidence.checkpoint.reused,limitation:'Diagnostic frame checkpoint only; no encoded video or whole-sequence review.'};
+      return evidence;
+    }
     // Encode only from a complete, verified frame set.
     await checkResources('before-encode');
     const [from, to] = evidence.window?.frames ?? [0, evidence.frames], count = to - from;
@@ -549,7 +560,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const evidence = await render(process.argv.slice(2));
     const c = evidence.checkpoint;
-    console.log(evidence.batch ? JSON.stringify(evidence.batch) : evidence.validation && !evidence.cueChecks ? `validation ${evidence.validation.status}: ${evidence.validation.findings.length} findings`
+    console.log(evidence.windowCapture ? JSON.stringify(evidence.windowCapture) : evidence.batch ? JSON.stringify(evidence.batch) : evidence.validation && !evidence.cueChecks ? `validation ${evidence.validation.status}: ${evidence.validation.findings.length} findings`
       : evidence.media
       ? `${evidence.name}: ${evidence.window ? `${evidence.window.frames[1] - evidence.window.frames[0]} window frames from ${evidence.window.start.toFixed(3)} s` : `${evidence.frames} frames`},${Number(evidence.media.container.duration).toFixed(3)} s; reused ${c.reused}, rendered ${c.rendered}, corrupt ${c.corrupt}, missing ${c.missing}, invalidated ${c.invalidated}; ${evidence.renderWallSeconds.toFixed(1)} s wall`
       : `keyframes only: ${evidence.keyframes.length} keyframes, ${evidence.cueChecks.length} cue checks passed`);

@@ -428,6 +428,16 @@ def command(db,a):
         return add(db,doc(a.file),True)
     if op=="check":
         return duplicate(db,explicit_identity(doc(a.file))) or {"accepted":True,"reason":"no local identity or high-overlap match; semantic review still needed"}
+    if op=="project-status":
+        root,d,q=load_project(a.project)
+        matches=[r for r in db.execute("SELECT * FROM topics WHERE project_id=?",(d["id"],)) if r["project"] and Path(r["project"]).resolve()==root]
+        if len(matches)>1: fail("multiple queue entries for project")
+        if matches:
+            r=matches[0]
+            if norm(q)!=norm(json.loads(r["candidate"])["question"]): fail("linked topic identity changed")
+            return {"linked":True,"id":r["id"],"status":r["status"],"project_id":d["id"],"project":str(root)}
+        overlaps=[{"id":r["id"],"status":r["status"],"project_id":r["project_id"]} for r in db.execute("SELECT * FROM topics") if norm(json.loads(r["candidate"])["question"])==norm(q)]
+        return {"linked":False,"project_id":d["id"],"same_question":overlaps,"next":"Do not mark another project created; link or track this exact production only through the existing queue policy."}
     if op=="track":
         c=explicit_identity(doc(a.file))
         overlap=duplicate(db,c)
@@ -536,6 +546,7 @@ def main():
         if op=="track":c.add_argument("project",type=Path)
         if op=="import-history":c.add_argument("--confirm-owner-report",action="store_true")
     for op in ("list","next","reserve"):sub.add_parser(op)
+    c=sub.add_parser("project-status");c.add_argument("project",type=Path)
     c=sub.add_parser("export");c.add_argument("--output",type=Path)
     for op in ("refresh","link","block","retry","created","published"):
         c=sub.add_parser(op);c.add_argument("id")

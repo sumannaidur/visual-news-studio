@@ -151,6 +151,13 @@ class QueueTests(unittest.TestCase):
         (project/"project.json").write_text(json.dumps(dict(schema="video-creator.project",version=1,id="explicit",scene_contract="subject-neutral-v1",topic=dict(path="topic.txt",sha256=d.digest(topic)),stages={s:dict(state="pending",outputs=[]) for s in d.STAGES})),encoding="utf-8")
         r=self.cmd("track",file=path,project=project)
         self.assertEqual(r["status"],"in-production")
+        self.assertEqual(self.cmd("project-status",project=project)["id"],r["id"])
+        other=self.root/"another";other.mkdir()
+        (other/"topic.txt").write_bytes(topic.read_bytes())
+        ledger=json.loads((project/"project.json").read_text());ledger["id"]="another"
+        (other/"project.json").write_text(json.dumps(ledger),encoding="utf-8")
+        status=self.cmd("project-status",project=other)
+        self.assertFalse(status["linked"]);self.assertEqual(status["same_question"][0]["id"],r["id"])
         self.assertFalse(self.cmd("check",file=path)["accepted"])
         self.assertEqual(self.cmd("next")["action"],"resume-existing")
         self.assertFalse(self.add(c)["accepted"])

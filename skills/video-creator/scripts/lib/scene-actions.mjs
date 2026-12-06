@@ -53,10 +53,10 @@ export function compileSceneActions(spec,clock){
  }
  // A declared initial world can support a genuine static comparison or continuation.
  const ordered=[...actions.values()].sort((a,b)=>a.start-b.start||a.end-b.end||(a.id<b.id?-1:a.id>b.id?1:0));
- function write(a,entity,channel,value,ease){
+ function write(a,entity,channel,value,ease,waypoints=[]){
   const table=channels.get(entity),writes=table.get(channel)??[];
   if(writes.some(w=>a.start<w.end&&w.start<a.end))fail('overlapping action writes '+entity+'/'+channel);
-  writes.push({start:a.start,end:a.end,value,ease});table.set(channel,writes);
+  writes.push({start:a.start,end:a.end,value,ease,waypoints});table.set(channel,writes);
  }
  for(const a of ordered){
   for(const dep of a.after)if(!actions.has(dep)||actions.get(dep).end>a.start)fail('dependency not completed before '+a.id);
@@ -66,9 +66,17 @@ export function compileSceneActions(spec,clock){
    if(!['smooth','linear'].includes(ease))fail('invalid action easing '+a.id);
    const props=effect.properties??{};
    if(!obj(props)||(!Object.hasOwn(effect,'pose')&&!Object.keys(props).length))fail('empty effect '+a.id);
+   if(Object.hasOwn(effect,'waypoints')&&!Object.hasOwn(effect,'pose'))fail('waypoints require an explicit final pose '+a.id);
    if(Object.hasOwn(effect,'pose')){
     if(!pose(effect.pose))fail('invalid target pose '+a.id);
-    write(a,e.id,'@pose',effect.pose.slice(),ease);
+    const points=list(effect.waypoints??[],32,'pose waypoints').map(p=>{
+     if(!obj(p)||!pose(p.pose)||!['smooth','linear'].includes(p.easing??ease))fail('invalid waypoint '+a.id);
+     const t=time(p.at,true);
+     if(!(a.start<t&&t<a.end))fail('waypoint outside action interior '+a.id);
+     return [t,p.pose.slice(),p.easing??ease];
+    });
+    if(points.some((p,i)=>i&&p[0]<=points[i-1][0]))fail('waypoints must increase '+a.id);
+    write(a,e.id,'@pose',effect.pose.slice(),ease,points);
    }
    for(const [name,value] of Object.entries(props)){
     if(!Object.hasOwn(e.properties,name)||!valid(e.properties[name].kind,value))fail('invalid target property '+e.id+'/'+name);
@@ -84,7 +92,7 @@ export function compileSceneActions(spec,clock){
     const last=keys.at(-1);
     // Explicit unchanged start key holds the preceding state across idle gaps.
     if(w.start>last[0])keys.push([w.start,Array.isArray(last[1])?last[1].slice():last[1],'hold']);
-    keys.push([w.end,w.value,w.ease]);
+    keys.push(...w.waypoints,[w.end,w.value,w.ease]);
     if(keys.length>512)fail('compiled track exceeds 512 keys');
    }
   }

@@ -49,4 +49,12 @@ for(const [edit,pattern] of [
 const bound=clone(scene);
 bound.entities[0].bindings=[{from:{action:'next',edge:'end'},to:8,target:'support',own:'p',anchor:'p'}];
 assert.deepEqual(createSceneWorld(compileSceneActions(bound,clock).spec,clock).at(7).pose('unit'),[20,0,0,1]);
-console.log('Action sequence, concurrent channels, idle holds, dependency validation and scene-world integration passed.');
+const curved=clone(scene);
+curved.actions[1].effects[0].waypoints=[{at:2,pose:[4,-6,15,1],easing:'linear'}];
+const pathWorld=createSceneWorld(compileSceneActions(curved,clock).spec,clock);
+assert.deepEqual(pathWorld.at(2).pose('unit'),[4,-6,15,1]);
+assert.deepEqual(pathWorld.at(3).pose('unit'),[10,0,0,1]);
+assert.deepEqual(pathWorld.at(1.5).pose('unit'),[2,-3,7.5,1]);
+assert.equal(pathWorld.audit().status,'passed');
+for(const at of [1,3,9]){const bad=clone(curved);bad.actions[1].effects[0].waypoints[0].at=at;assert.throws(()=>compileSceneActions(bad,clock),/waypoint|outside/);}
+console.log('Action sequence, concurrent channels, idle holds, authored intermediate poses, dependency validation and scene-world integration passed.');
