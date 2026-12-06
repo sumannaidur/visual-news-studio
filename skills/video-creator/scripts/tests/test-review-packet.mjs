@@ -83,6 +83,9 @@ await ok('review handoff separates blind and contextual evidence without answer 
  assert.ok(h.contextualPass.paths.includes('visual/review-packet/frames/01-shot.png'));
  assert.ok(h.contextualPass.paths.includes('visual/preview/video.mp4'));
  assert.ok(!h.contextualPass.paths.some(x=>x.includes('private/')||x.includes('answer-key')));
+ const compact=reviewHandoff(p,'visual/review-packet/packet.json',{compact:true});
+ assert.equal(compact.contextualPass.artifactIndex,'visual/review-packet/packet.json');
+ assert.ok(!compact.contextualPass.paths.includes('visual/review-packet/frames/01-shot.png'));
  assert.equal(reviewHandoff({...p,blind:null},'packet.json').firstPass,null);
  assert.match(h.finalPass.instruction,/before recording acceptance/);
  assert.match(h.unavailable,/retain candidate/);
@@ -125,6 +128,12 @@ await ok('P08.9.7B.2 full capture waits for current provisional findings; diagno
   assert.equal(accepted.status,'reviewed-candidate');
   assert.equal(accepted.minorDefects,1);
   assert.equal(accepted.recordSha256,sha(await readFile(join(dir,record))));
+  assert.equal(accepted.recordPath,'visual/review-records/'+accepted.recordSha256+'.json');
+  const immutable=await readFile(join(dir,accepted.recordPath));
+  await put({...r,defects:[]});
+  assert.deepEqual(await readFile(join(dir,accepted.recordPath)),immutable);
+  const refreshed=await check();
+  assert.notEqual(refreshed.recordSha256,accepted.recordSha256);
   await requireProductionPreview(a);
   await writeFile(join(dir,path),JSON.stringify({...p,changed:true}));
   await assert.rejects(requireProductionPreview(a),/not for the current packet/);

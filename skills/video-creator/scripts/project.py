@@ -280,7 +280,7 @@ def cmd_init(a):
     if getattr(a,"subject_neutral",False):
         data["scene_contract"] = "subject-neutral-v1"
         data["style_review_policy"] = "audience-v1"
-        data["plan_review_budget_policy"] = "bounded-v1"
+        data["plan_review_budget_policy"] = "bounded-v2"
         # New projects require the existing shot-direction fields; older ledgers remain compatible.
         data["scene_direction_policy"] = "shot-direction-v1"
         data["pose_case_policy"] = "action-relevant-v1"
@@ -360,7 +360,7 @@ def verify_research_outputs(root, outputs):
         raise LedgerError("cannot verify research sources: " + str(e)) from e
 
 
-def verify_packet_outputs(root, outputs, render_path=None):
+def verify_packet_outputs(root, outputs, render_path=None, require_admission=False):
     """independent-v1: a full-scale render gated by a verified review packet, with the packet, preview evidence, preview
     video and final video pinned. The result is a review CANDIDATE; artistic acceptance is recorded separately."""
     pins = {o["path"]: o["sha256"] for o in outputs}
@@ -379,6 +379,29 @@ def verify_packet_outputs(root, outputs, render_path=None):
                 continue
             required = [(rp["packetPath"], rp["packetSha256"]), (rp["evidencePath"], rp["evidenceSha256"]), (rp["videoPath"], rp["videoSha256"]),
                         ((Path(path).parent / name).as_posix(), ev["media"]["sha256"])]
+            if require_admission:
+                admission = rp.get("admission") or {}
+                if admission.get("policy") != "review-before-capture-v1" or admission.get("packetSha256") != rp["packetSha256"]:
+                    continue
+                if admission.get("status") == "reviewed-candidate":
+                    h = admission.get("recordSha256")
+                    p = admission.get("recordPath")
+                    if not isinstance(h, str) or len(h) != 64 or p != "visual/review-records/" + h + ".json":
+                        continue
+                    f = root / p
+                    if inside(f, root) != p or not f.is_file() or sha(f) != h:
+                        continue
+                    record = json.loads(f.read_text(encoding="utf-8"))
+                    if record.get("packet", {}).get("sha256") != rp["packetSha256"]:
+                        continue
+                    if not all(isinstance(v, str) and len(v) == 64 and pins.get(k) == v for k, v in required):
+                        continue
+                    if p not in pins:
+                        outputs.append(dict(path=p, sha256=h, bytes=f.stat().st_size))
+                        pins[p] = h
+                    required.append((p, h))
+                elif admission.get("status") != "review-unavailable-candidate" or not isinstance(admission.get("reason"), str) or len(admission["reason"].strip()) < 12:
+                    continue
             if all(isinstance(h, str) and len(h) == 64 and pins.get(p) == h for p, h in required):
                 return
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -565,7 +588,10 @@ def main(argv):
             if name == "visual-production" and d.get("production_policy") in ("preview-review-v1", "preview-review-v2", "preview-review-v3"):
                 outputs = register_render_preflight(root, outputs)
                 if d.get("review_policy") == "independent-v1":
-                    verify_packet_outputs(root, outputs)
+                    require_admission = d.get("preview_admission_policy") == "review-before-capture-v1"
+                    if require_admission and any(o["path"] == "visual/independent-review.json" for o in outputs):
+                        raise LedgerError("mutable latest review is not a visual-stage output; immutable admission snapshot is registered automatically")
+                    verify_packet_outputs(root, outputs, require_admission=require_admission)
                 else:
                     verify_production_outputs(root, outputs, require_motion=d["production_policy"] in ("preview-review-v2", "preview-review-v3"), require_speech=d["production_policy"] == "preview-review-v3", require_frame_audit=d.get("review_grounding") == "frame-audit-v1")
             problem = input_problem(d, name, root)

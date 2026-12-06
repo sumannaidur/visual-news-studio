@@ -326,6 +326,22 @@ def pre_review_checks(plan, timeline):
                 anchor_check(item.get("at"), f"shot {sid} {key}[{j}]")
 
 
+def pre_review_cut_checks(resolved):
+    """Reject explicitly declared reveal cues crossing a native-style cut.
+    Camera keys and non-reveal actions retain their timing freedom.
+    """
+    if resolved.get("style") != "adaptive-hybrid":
+        return
+    shots = resolved["shots"]
+    for shot, following in zip(shots, shots[1:]):
+        if shot.get("style") == following.get("style"):
+            continue
+        boundary = shot["end"]["seconds"]
+        for cue in shot.get("cues", []):
+            if cue.get("action") == "reveal" and cue["at"]["seconds"] + 0.6 >= boundary:
+                raise PlanError("cue-near-style-cut", f"shot {shot['id']} cue {cue.get('id', cue.get('object'))}: reveal visibility check crosses the native-style cut; revise the actual cue or shot boundary")
+
+
 def load_inputs(project, plan_rel):
     pj = json.loads((project / "project.json").read_text(encoding="utf-8"))
     try:
@@ -367,8 +383,10 @@ def load_inputs(project, plan_rel):
             if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
                 raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
     resolved = validate_plan(plan, timeline, styles)
-    if pj.get("plan_review_budget_policy") == "bounded-v1":
+    if pj.get("plan_review_budget_policy") in ("bounded-v1", "bounded-v2"):
         pre_review_checks(plan, timeline)
+    if pj.get("plan_review_budget_policy") == "bounded-v2":
+        pre_review_cut_checks(resolved)
     resolved["resolution"]["timeline_sha256"] = tl_out["sha256"]
     resolved["resolution"]["timeline"] = tl_out["path"]
     return pj, resolved
@@ -411,12 +429,12 @@ def draft_review_inputs(resolved, timeline):
 
 
 def plan_review_requests(pj):
-    """Requests since the last completed creative plan. Restarts do not reset the budget."""
+    """V2 retains project-wide reservations; legacy V1 retains cycle scope."""
     events = []
     for event in pj["history"]:
         if event.get("stage") != "creative-plan":
             continue
-        if event.get("event") == "complete":
+        if event.get("event") == "complete" and pj.get("plan_review_budget_policy") != "bounded-v2":
             events = []
         elif event.get("event") == "plan-review-request":
             events.append(event)
@@ -446,8 +464,9 @@ def reserve_plan_review(project, a, hashes, paths, encoded):
         limit = prior[0]["max_requests"] if prior else 1 + (a.max_repairs if a.max_repairs is not None else 3)
         if a.max_repairs is not None and limit != 1+a.max_repairs:
             raise PlanError("review-budget", "the registered review budget cannot change during this planning cycle")
-        if prior and prior[-1]["hashes"] == hashes:
-            return dict(dispatch=False, request=prior[-1]["request"], **plan_review_budget(p.data),
+        matching = next((event for event in reversed(prior) if event["hashes"] == hashes), None) if p.data.get("plan_review_budget_policy") == "bounded-v2" else (prior[-1] if prior and prior[-1]["hashes"] == hashes else None)
+        if matching:
+            return dict(dispatch=False, request=matching["request"], **plan_review_budget(p.data),
                         next_action="Use the already reserved challenge and its actual response, or resume that same reviewer work if interrupted. Do not launch another independent review for these identical bytes."), 0
         if len(prior) >= limit:
             raise PlanError("review-budget", "planning challenge budget exhausted; retain the best valid draft, record unresolved findings and stop honestly rather than dispatch another critic or declare ready")
@@ -492,7 +511,7 @@ def reviewed_subject_neutral(project, a, pj):
                                     phrase_review_source="Use ordinary resolve for full phrase-to-shot index; inspect actual saved narration and resolved plan.")
                                   if a.compact else dict(phrase_review_index=draft_review_inputs(resolved, timeline))),
                     review_budget=plan_review_budget(pj),
-                    next_action="For bounded-v1 planning, reserve the exact draft with plan.py review-request before critic dispatch. Reuse the initial independent reviewer for repairs, consolidate findings, and respect the registered budget. Record Final challenge: ready | <resolved_plan_sha256> only after the current draft passes, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
+                    next_action="For bounded planning, reserve the exact draft with plan.py review-request before critic dispatch. Reuse the initial independent reviewer for repairs, consolidate findings, and respect the registered budget. Record Final challenge: ready | <resolved_plan_sha256> only after the current draft passes, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
     supplied = (project / a.review_note).resolve()
     if supplied != note or not note.is_file() or note.stat().st_size > 1024 * 1024:
         raise PlanError("review-note-required", "use the existing plan/creative-decisions.md review note (at most 1 MiB)")
@@ -509,7 +528,9 @@ def reviewed_subject_neutral(project, a, pj):
     if verdicts != [expected_verdict]:
         raise PlanError("final-challenge-required", "review the final repaired draft independently; the existing review note needs exactly one ready final challenge verdict for the current resolved plan hash. Revise/unreviewed or stale verdicts cannot complete.")
     requests = plan_review_requests(pj)
-    if pj.get("plan_review_budget_policy") == "bounded-v1" and (not requests or requests[-1]["hashes"] != hashes):
+    policy = pj.get("plan_review_budget_policy")
+    reserved = any(e["hashes"] == hashes for e in requests) if policy == "bounded-v2" else bool(requests and requests[-1]["hashes"] == hashes)
+    if policy in ("bounded-v1", "bounded-v2") and not reserved:
         raise PlanError("review-request-required", "reserve and actually challenge the exact current draft within the review budget before completing")
     if pj["stages"]["creative-plan"]["state"] != "running":
         ledger(project, "start", "creative-plan")

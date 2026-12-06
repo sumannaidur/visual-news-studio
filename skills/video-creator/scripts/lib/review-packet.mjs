@@ -11,6 +11,7 @@
 // CANDIDATE; it becomes "accepted" only when an owner or independent-session review is recorded against that exact
 // packet. Reviewer identity and independence are declared, not verifiable by code; the record says so.
 import {createHash, randomBytes} from 'node:crypto';
+import {createReadStream} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
@@ -27,7 +28,22 @@ const isSha = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const inside = (root, p) => { const r = relative(root, p); return r !== '' && !isAbsolute(r) && r !== '..' && !r.startsWith('..' + sep); };
 const rel = (root, p) => relative(root, p).split(sep).join('/');
 const ff = args => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', ...args], {encoding: 'utf8'}); if (r.status!==0) fail('ffmpeg: ' + String(r.stderr??r.error??'unknown failure').slice(-300)); };
-async function hashFile(p) { return sha(await readFile(p)); }
+async function hashFile(p) {
+  const digest=createHash('sha256');
+  for await(const chunk of createReadStream(p,{highWaterMark:65536}))digest.update(chunk);
+  return digest.digest('hex');
+}
+async function preserveReview(root,bytes){
+  const digest=sha(bytes), name='visual/review-records/'+digest+'.json';
+  const target=resolve(root,name), folder=dirname(target);
+  await mkdir(folder,{recursive:true});
+  if(!inside(root,await realpath(folder)))fail('review archive escapes project');
+  try{await writeFile(target,bytes,{flag:'wx'});}
+  catch(e){if(e.code!=='EEXIST')throw e;}
+  const actual=await projectFile(root,name);
+  if(await hashFile(actual)!==digest)fail('immutable review snapshot changed');
+  return {recordPath:name,recordSha256:digest};
+}
 async function projectFile(root, p) {
   if (typeof p !== 'string' || !p) fail('path required');
   const f = await realpath(resolve(root, p)).catch(() => fail('missing ' + p));
@@ -138,13 +154,13 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
 }
 
 // Read-only dispatch instructions, not reviewer invocation or a review verdict.
-export function reviewHandoff(p, packetPath) {
+export function reviewHandoff(p, packetPath, {compact=false}={}) {
   const folder = packetPath.replace(/\\/g, '/').split('/').slice(0,-1).join('/');
   const file = name => folder ? folder+'/'+name : name;
   return {
     status:'review-required-for-artistic-acceptance',
     firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.'}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path)),p.preview.video],instruction:'After the first pass, inspect actual preview and clips, compare against original request and planned directions, return observed defects and limitations. No answer key or producer verdict.'},
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview and clips, compare against original request and planned directions, return observed defects and limitations. No answer key or producer verdict.',...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
@@ -264,8 +280,9 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
       r.watched.observations.some(o=>!p.files?.some(f=>f.path===o.file&&f.sha256===o.sha256) ||
         typeof o.observation !== 'string' || o.observation.trim().length<12))
     fail('provisional findings need actual observed preview artifacts; unavailable visual inspection is not clearance');
+  const snapshot=await preserveReview(root,bytes);
   return {policy,status:'reviewed-candidate',packetSha256:packetSha,
-    recordPath,recordSha256:sha(bytes),reviewer:r.reviewer.kind,
+    ...snapshot,reviewer:r.reviewer.kind,
     minorDefects:r.defects.length,visual:r.watched.visual,audio:r.watched.audio,
     limitation:'Declared provisional findings only; no final artistic acceptance or proof of playback.'};
 }
@@ -362,7 +379,14 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     criteria: r.criteria, defects: r.defects, ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
   const of = resolve(root, out); if (!inside(root, of)) fail('record must be inside the project');
-  await mkdir(dirname(of), {recursive: true}); await writeFile(of, JSON.stringify(record, null, 2) + '\n');
+  const encoded=Buffer.from(JSON.stringify(record,null,2)+'\n');
+  await mkdir(dirname(of), {recursive: true});
+  if(!inside(root,await realpath(dirname(of))))fail('review record folder escapes project');
+  await preserveReview(root,encoded);
+  const temp=of+'.'+randomBytes(8).toString('hex')+'.tmp';
+  const {rename,unlink}=await import('node:fs/promises');
+  try{await writeFile(temp,encoded,{flag:'wx'});await rename(temp,of);}
+  finally{await unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});}
   return record;
 }
 

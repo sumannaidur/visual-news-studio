@@ -23,7 +23,7 @@ export async function main(argv) {
     const {packet, path} = await buildPacket({project: a.project, evidence: a.evidence, video: a.video, storyboard: a.storyboard ?? null, hero: a.hero ?? null, references: a.references ?? null, cleanEvidence:a['clean-evidence']??null,cleanVideo:a['clean-video']??null, out: a.out ?? 'visual/review-packet'});
     return {packet: path, status: packet.status, frames: packet.moments.length, clips: packet.clips.length, heroViews: packet.heroViews.length, references: packet.references.length,
       staticActions: packet.diagnostics?.staticActions ?? null, advisories: packet.diagnostics?.advisories.length ?? null,
-      next: 'Initiate authorized independent review as part of autonomous production; no separate owner request is needed. If unavailable, keep candidate and report the actual limitation.', handoff: reviewHandoff(packet, path)}; }
+      next: 'Initiate authorized independent review as part of autonomous production; no separate owner request is needed. If unavailable, keep candidate and report the actual limitation.', handoff: reviewHandoff(packet, path,{compact:a.compact==='true'})}; }
   if (cmd === 'record') { if (!a.packet || !a.review) throw Object.assign(new Error('record needs --packet and --review'), {usage: true});
     const r = await recordReview({project: a.project, packetFile: a.packet, reviewFile: a.review}); return {status: r.status, reviewer: r.reviewer.kind, comprehension: r.comprehension, defects: r.defects.length}; }
   if (cmd === 'status') { const sha = a.packet ? createHash('sha256').update(await readFile(resolve(a.project, a.packet))).digest('hex') : null; return artisticStatus(a.project, sha); }
