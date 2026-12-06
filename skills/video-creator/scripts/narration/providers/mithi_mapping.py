@@ -44,7 +44,10 @@ def match_key(text):
     """Comparison form for text words against model words: letters, marks and digits, NFC, Unicode case-folded.
     Used only to decide that a text word and model words are the same word (NASA vs the model's Nasa); records keep
     the original editorial text and offsets, and a different word is still rejected."""
-    return unicodedata.normalize("NFC", core(text).casefold())
+    # Decimal glyphs from different scripts can denote the same exact digit.
+    # Do not expand numbers, drop digits or convert arbitrary numeric symbols.
+    canonical = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in core(text))
+    return unicodedata.normalize("NFC", canonical.casefold())
 
 
 def edges_of(raw):
@@ -92,10 +95,13 @@ def assign(text, model_words):
     plan, j = [], 0
     for label, lo, hi in words:
         target, got, parts = match_key(label), "", []
-        if not target:
+        if not target or not any(unicodedata.category(c)[0] in "LN" for c in target):
             raise MappingError("untimed-word", f"text word {label!r} has no letters or digits to time")
         while j < len(model_words) and len(got) < len(target):
-            got += match_key(model_words[j]); parts.append(j); j += 1
+            part = match_key(model_words[j])
+            if not part or not any(unicodedata.category(c)[0] in "LN" for c in part):
+                raise MappingError("word-mismatch", f"model word {model_words[j]!r} has no lexical core")
+            got += part; parts.append(j); j += 1
             if not target.startswith(got):
                 raise MappingError("word-mismatch", f"text word {label!r} does not match the model words {[model_words[p] for p in parts]}")
         if got != target:

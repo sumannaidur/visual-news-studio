@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import unicodedata
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -293,6 +294,39 @@ def pronunciation_risks(script):
                 total=len(findings), findings=findings[:80], omitted=max(0,len(findings)-80))
 
 
+def speech_preflight(script, routes, default):
+    """Conservative pre-synthesis diagnostics; never infer a number's spoken meaning."""
+    findings = []
+    for seg in script["segments"]:
+        selected = routes[seg["speaker"]] if routes else default
+        if selected["provider"] != "mithi":
+            continue
+        for m in re.finditer(r"\S+", seg["text"]):
+            token = m.group()
+            # The native mapper requires a lexical core for every whitespace token.
+            # A mark alone is not a spoken word either.
+            if not any(unicodedata.category(ch)[0] in "LN" for ch in token):
+                findings.append(dict(segment=seg["id"], token=token, offset=m.start(),
+                                     reason="standalone-nonlexical-token"))
+    return dict(scope="Mithi lexical admission only; not pronunciation or timing verification",
+                passed=not findings, total=len(findings), findings=findings[:80],
+                omitted=max(0, len(findings)-80))
+
+
+def mapping_failure_detail(project, name):
+    """Expose the retained provider's actual rejection rather than a list of all null words."""
+    path = project / "narration" / "segments" / f"{name}.mapping.json"
+    try:
+        if path.stat().st_size > 4 * 1024 * 1024:
+            return ""
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if doc.get("result") == "rejected" and isinstance(doc.get("reason"), str):
+            return f"; provider rejection: {doc['reason'][:600]}"
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return ""
+
+
 def segment_issues(item, text, selected, expected_audio, project):
     """Validate actual candidate identity and complete measured word/phrase mapping."""
     validate_timeline(item, project)
@@ -329,7 +363,7 @@ def segment_ok(project, name, text, selected):
         # An unmapped but valid provider candidate is retained for diagnosis;
         # repeating the same deterministic text is not a pronunciation repair.
         if issues:
-            raise StageError("segment-unmapped", f"{name}: unmapped word/phrase timing: {issues[:8]}; revise the affected script segment")
+            raise StageError("segment-unmapped", f"{name}: unmapped word/phrase timing: {issues[:8]}{mapping_failure_detail(project, name)}; revise the affected script segment")
         return item
     except StageError:
         raise
@@ -350,6 +384,9 @@ def run(a):
         raise StageError("script-not-verified", f"{script_rel} must be a verified output of the completed script stage")
     script, entry, r = validate_script(project, data, cfg, script_path)
     speakers = speaker_routes(script, r)
+    preflight = speech_preflight(script, speakers, r)
+    if not preflight["passed"]:
+        raise StageError("speech-preflight", f"author locale-appropriate spoken wording or attach punctuation before synthesis: {preflight['findings'][:8]}")
     providers = sorted({speakers[seg["speaker"]]["provider"] for seg in script["segments"]} if speakers else {r["provider"]})
     runtimes = launchers.discover(providers, dict(x.split("=", 1) for x in a.runtime))
     for provider in providers:
@@ -396,7 +433,7 @@ def run(a):
                 ledger(project, "fail", "narration", "--reason", f"invalid segment {seg['id']}: {error}")
                 raise StageError("segment-invalid", f"{seg['id']}: {error}") from None
             if missing:
-                reason = f"{seg['id']}: unmapped word/phrase timing {missing[:8]}; inspect narration/segments/{name}.mapping.json when present and revise only this segment"
+                reason = f"{seg['id']}: unmapped word/phrase timing {missing[:8]}{mapping_failure_detail(project, name)}; inspect narration/segments/{name}.mapping.json when present and revise only this segment"
                 ledger(project, "fail", "narration", "--reason", reason)
                 raise StageError("segment-unmapped", reason)
             rate = item["audio"]["sample_rate"]
@@ -484,7 +521,9 @@ def main(argv):
     if a.command == "validate":
         data, cfg = load_project(project)
         script, entry, r = validate_script(project, data, cfg, project / a.script)
-        return dict(valid=True, segments=len(script["segments"]), speakers=speaker_routes(script, r), pronunciation_risks=pronunciation_risks(script), **r), 0
+        speakers = speaker_routes(script, r)
+        preflight = speech_preflight(script, speakers, r)
+        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
     return run(a)
 
 

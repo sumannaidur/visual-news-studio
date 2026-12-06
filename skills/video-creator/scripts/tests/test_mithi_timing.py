@@ -235,12 +235,34 @@ if a.sample:
     check("caption artifact passes captions.py check", done.returncode == 0, err=(done.stderr or done.stdout)[-200:])
 
 # P08.6: advisory scan and actual candidate identity/coverage, no model required.
-from stage import pronunciation_risks, segment_issues, segment_ok, StageError
+from stage import pronunciation_risks, speech_preflight, mapping_failure_detail, segment_issues, segment_ok, StageError
+from mithi_mapping import assign
 advisory = pronunciation_risks({"segments":[{"id":"a","text":"IT grew 12.5% — in 2025."},{"id":"b","text":"NASA and ಕನ್ನಡ."}]})
 check("pronunciation scan flags acronyms, numeric expressions and standalone punctuation without rewriting",
       advisory["total"] == 5 and advisory["findings"][0]["token"] == "IT"
       and "uppercase-acronym" in advisory["findings"][0]["risks"]
       and "standalone-symbol" in advisory["findings"][2]["risks"])
+# Topic-independent lexical admission for all supported locales.
+for locale, phrase in [("en-IN","Read this"),("hi-IN","यह देखिए"),("kn-IN","ಇದನ್ನು ನೋಡಿ"),("ta-IN","இதைக் காணுங்கள்"),("te-IN","ఇది చూడండి")]:
+    draft={"segments":[{"id":"s1","text":phrase+" —"}]}
+    result=speech_preflight(draft,{},{"provider":"mithi","locale":locale})
+    check("standalone punctuation refused before synthesis "+locale, not result["passed"] and result["findings"][0]["token"]=="—")
+    draft["segments"][0]["text"]=phrase+"."
+    check("attached punctuation remains valid "+locale,speech_preflight(draft,{},{"provider":"mithi","locale":locale})["passed"])
+check("preflight is provider-specific and honors speaker routes",
+      speech_preflight({"segments":[{"id":"s","speaker":"a","text":"यह —"}]},
+                       {"a":{"provider":"kokoro-onnx"}},{"provider":"mithi"})["passed"])
+for digits in ("१२३","೧೨೩","௧௨௩","౧౨౩","123"):
+    plan=assign(digits,["123"])
+    check("equivalent decimal glyphs preserve original label and offsets "+digits,
+          plan==[(digits,0,len(digits),[0])])
+for original, model in [("१२३",["124"]),("12",["one","two"]),("12",["1","-","2"])]:
+    try:
+        assign(original,model)
+        refused=False
+    except MappingError:
+        refused=True
+    check("no fabricated numeric expansion or empty model word "+original+str(model),refused)
 P1=work/"segment-admission"
 segdir=P1/"narration/segments";segdir.mkdir(parents=True)
 name="a-test"
@@ -260,6 +282,8 @@ check("valid segment has complete measured mapping",segment_issues(candidate,"IT
 unmapped=copy.deepcopy(candidate)
 unmapped["records"][0].update(start=None,end=None,source=None)
 write(P1,"narration/segments/"+name+".timeline.json",unmapped)
+write(P1,"narration/segments/"+name+".mapping.json",{"result":"rejected","reason":"[word-mismatch] original token differs from model word"})
+check("retained provider rejection exposed directly", "original token differs" in mapping_failure_detail(P1,name))
 check("unmapped segment detected before combination",segment_issues(unmapped,"IT sector.",selected,expected,P1)==["IT"])
 try:
     segment_ok(P1,name,"IT sector.",selected)
