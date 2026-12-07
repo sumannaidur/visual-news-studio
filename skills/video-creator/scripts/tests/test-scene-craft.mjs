@@ -253,3 +253,38 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.ok(!excursion.passed&&excursion.first.some(r=>r.t>0&&r.t<1));
  console.log('TP2-C moving prop contact and intermediate camera framing audit passed');
 }
+
+// P01.2–P01.4 structural checks: generated geometry, material coordinates and light response.
+{
+ const craft=createSceneCraft();
+ const box={id:'beam',origin:[-1,-1,4],size:[2,2,1],color:'#808080'};
+ const faces=craft.environmentGeometry({boxes:[box],arrays:[{box:{...box,id:'post'},count:2,step:[3,0,0]}]});
+ assert.equal(faces.length,18);
+ assert.equal(new Set(faces.map(f=>f.id)).size,18);
+ assert.deepEqual(faces.find(f=>f.id==='post-1-front').points[0],[2,-1,4]);
+ const camera={width:800,height:600,eye:[0,0,0],target:[0,0,1],ambient:.2,light:[0,0,-1]};
+ const projection=createSpatialProjection(camera);
+ assert.deepEqual(projection.polygon(faces.find(f=>f.id==='beam-front').points).normal,[0,0,-1]);
+ assert.ok(craft.projectedSet({projection,faces}).svg.includes('<polygon'));
+ assert.throws(()=>craft.environmentGeometry({boxes:[box,box]}),/duplicate/);
+ assert.throws(()=>craft.environmentGeometry({boxes:[{...box,size:[0,1,1]}]}),/invalid environment/);
+ const opts={receiver:'beam-front',origin:[-1,-1,4],u:[1,0,0],v:[0,1,0],size:[2,2],colors:['#303030','#aaaaaa'],count:24,seed:12};
+ const details=craft.materialDetail(opts);
+ assert.equal(details.length,24);
+ assert.deepEqual(details,craft.materialDetail(opts));
+ assert.notDeepEqual(details,craft.materialDetail({...opts,seed:13}));
+ assert.ok(details.every(d=>d.points.every(([x,y,z])=>x>=-1&&x<=1&&y>=-1&&y<=1&&z===4)));
+ assert.throws(()=>craft.materialDetail({...opts,count:129}),/invalid material/);
+ const face=faces.find(f=>f.id==='beam-front');
+ const plain=craft.projectedSet({projection,faces:[face],details});
+ const lit=createSpatialProjection({...camera,lighting:{keyColor:'#ff8040',ambientColor:'#ffffff'}});
+ const colored=craft.projectedSet({projection:lit,faces:[face],details});
+ assert.notEqual(colored.svg,plain.svg);
+ assert.ok(colored.svg.includes('fill="#804d33"'));
+ const filled=createSpatialProjection({...camera,lighting:{keyColor:'#ff8040',fills:[{direction:[0,0,-1],color:'#0040ff',intensity:.5}]}});
+ assert.notEqual(craft.projectedSet({projection:filled,faces:[face],details}).svg,colored.svg);
+ const tinted=craft.projectedSet({projection,faces:[face],shadows:[{receiver:face.id,points:[[-.5,-.5,3],[-.5,.5,3],[.5,.5,3],[.5,-.5,3]],plane:{point:[0,0,4],normal:[0,0,1]},color:'#18283c'}]});
+ assert.ok(tinted.svg.includes('#18283c'));
+ assert.throws(()=>createSpatialProjection({...camera,lighting:{keyColor:'red'}}),/invalid colored lighting/);
+ console.log('P01.2–P01.4 authored environment volumes, deterministic material marks and colored lighting passed.');
+}

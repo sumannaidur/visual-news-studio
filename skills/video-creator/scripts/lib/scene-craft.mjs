@@ -186,7 +186,7 @@ export function createSceneCraft(){
   for(const x of rows){if(!id(x?.id)||ids.has(x.id)||!validColor(x.color))fail('invalid set face');ids.set(x.id,x)}
   const result=projection.orderFaces(rows);
   const n=x=>Number(x.toFixed(3)),points=ps=>ps.map(p=>p.map(n).join(',')).join(' ');
-  const shade=(color,s)=>'#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*clamp(s,0,1)).toString(16).padStart(2,'0')).join('');
+  const shade=(color,s)=>'#'+[1,3,5].map((i,j)=>Math.round(parseInt(color.slice(i,i+2),16)*clamp(Array.isArray(s)?s[j]:s,0,1)).toString(16).padStart(2,'0')).join('');
   // Optional authored atmospheric perspective in the projection's world units.
   // Use the same transmission for a receiver and its shadow, so shadows fade
   // into the same air color rather than remaining dark on a distant surface.
@@ -248,12 +248,12 @@ export function createSceneCraft(){
    const clipped=clipToReceiver(mark.points,receiver.points);
    if(!clipped.length)continue;
    const arr=detailMap.get(d.receiver)??[];
-   arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir(shade(d.color,receiver.shade),receiver.depth)+'" opacity="'+n(d.opacity??1)+'"/>');
+   arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir(shade(d.color,receiver.illumination??receiver.shade),receiver.depth)+'" opacity="'+n(d.opacity??1)+'"/>');
    detailMap.set(d.receiver,arr);
   }
   const shadowMap=new Map();
   for(const s of list(shadows,64,'set shadows')){
-   if(!ids.has(s.receiver)||!Array.isArray(s.points)||s.points.length<3||s.points.length>64||!bounded(s.opacity??.2,0,.8))fail('invalid set shadow');
+   if(!ids.has(s.receiver)||!Array.isArray(s.points)||s.points.length<3||s.points.length>64||!bounded(s.opacity??.2,0,.8)||(s.color!==undefined&&!validColor(s.color)))fail('invalid set shadow');
    const projected=s.points.map(p=>projection.shadow(p,s.plane)).map(p=>p&&projection.project(p));
    if(projected.some(p=>!p))continue;
    const receiver=visibleFaces.get(s.receiver);
@@ -261,10 +261,58 @@ export function createSceneCraft(){
    const clipped=clipToReceiver(projected.map(p=>[p.x,p.y]),receiver.points);
    if(!clipped.length)continue;
    const arr=shadowMap.get(s.receiver)??[];
-   arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir('#111111',receiver.depth)+'" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
+   arr.push('<polygon points="'+points(clipped)+'" fill="'+inAir(s.color??'#111111',receiver.depth)+'" opacity="'+n(s.opacity??.2)+'"/>');shadowMap.set(s.receiver,arr);
   }
-  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+inAir(shade(ids.get(x.id).color,x.shade),x.depth)+'"/>'+ (detailMap.get(x.id)??[]).join('')+(shadowMap.get(x.id)??[]).join('')).join('');
+  const svg=result.faces.map(x=>'<polygon points="'+points(x.points)+'" fill="'+inAir(shade(ids.get(x.id).color,x.illumination??x.shade),x.depth)+'"/>'+ (detailMap.get(x.id)??[]).join('')+(shadowMap.get(x.id)??[]).join('')).join('');
   return {svg,faces:result.faces,ambiguous:result.ambiguous};
+ }
+ // Construct closed rectangular volumes in world units with outward winding.
+ // Each element is authored; repetition is explicit and bounded, not scenery inference.
+ function environmentGeometry({boxes=[],arrays=[]}={}){
+  const xyz=v=>Array.isArray(v)&&v.length===3&&v.every(x=>bounded(x,-1e6,1e6));
+  const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+  const faces=[],used=new Set();
+  function box(b,offset=[0,0,0],suffix=''){
+   if(!b||!id(b.id)||!xyz(b.origin)||!xyz(b.size)||!b.size.every(x=>x>0)||!hex(b.color)||!bounded(b.yaw??0,-36000,36000))fail('invalid environment box');
+   if(b.colors!==undefined&&(!b.colors||typeof b.colors!=='object'||Array.isArray(b.colors)||Object.entries(b.colors).some(([k,v])=>!['bottom','top','front','back','left','right'].includes(k)||!hex(v))))fail('invalid environment face colors');
+   const a=(b.yaw??0)*Math.PI/180,C=Math.cos(a),S=Math.sin(a);
+   const vertex=(x,y,z)=>[b.origin[0]+offset[0]+C*x+S*z,b.origin[1]+offset[1]+y,b.origin[2]+offset[2]-S*x+C*z];
+   const [x,y,z]=b.size;
+   const pts=[vertex(0,0,0),vertex(x,0,0),vertex(x,y,0),vertex(0,y,0),vertex(0,0,z),vertex(x,0,z),vertex(x,y,z),vertex(0,y,z)];
+   const sides={bottom:[0,1,5,4],top:[3,7,6,2],front:[0,3,2,1],back:[4,5,6,7],left:[0,4,7,3],right:[1,2,6,5]};
+   for(const [side,indices] of Object.entries(sides)){
+    const name=b.id+suffix+'-'+side;
+    if(!id(name)||used.has(name)||faces.length>=256)fail('environment face budget or duplicate id');
+    used.add(name);faces.push({id:name,points:indices.map(i=>pts[i].slice()),color:b.colors?.[side]??b.color,cull:true});
+   }
+  }
+  for(const b of list(boxes,42,'environment boxes'))box(b);
+  for(const a of list(arrays,42,'environment arrays')){
+   if(!a||!Number.isInteger(a.count)||a.count<1||a.count>42||!xyz(a.step)||(a.count>1&&Math.hypot(...a.step)<1e-9))fail('invalid environment array');
+   for(let i=0;i<a.count;i++)box(a.box,a.step.map(v=>v*i),'-'+i);
+  }
+  return faces;
+ }
+ // Deterministic bounded material marks in receiver-local coordinates.
+ // Authored physical dimensions, grain direction and palette; no random per-frame changes.
+ function materialDetail({receiver,origin,u,v,size,kind='grain',count=48,seed=1,colors,opacity=.24}={}){
+  const xyz=a=>Array.isArray(a)&&a.length===3&&a.every(x=>bounded(x,-1e6,1e6));
+  if(!id(receiver)||!xyz(origin)||!xyz(u)||!xyz(v)||!Array.isArray(size)||size.length!==2||!size.every(x=>bounded(x,1e-5,1e5))||!['grain','speckle','brushed'].includes(kind)||!Number.isInteger(count)||count<1||count>128||!Number.isSafeInteger(seed)||!Array.isArray(colors)||!colors.length||colors.length>8||!colors.every(x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x))||!bounded(opacity,0,1))fail('invalid material detail');
+  const normal=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  if(Math.hypot(...normal)<1e-9)fail('degenerate material basis');
+  let state=seed>>>0;
+  const rand=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296};
+  const [w,h]=size,details=[];
+  for(let i=0;i<count;i++){
+   const dx=w*(kind==='speckle'?.008+rand()*.025:kind==='brushed'?.12+rand()*.45:.035+rand()*.22);
+   const dy=h*(kind==='speckle'?.008+rand()*.025:kind==='brushed'?.001+rand()*.003:.003+rand()*.012);
+   const x=rand()*(w-dx),y=rand()*(h-dy);
+   const mark=[[x,y+dy/2],[x+dx*.2,y],[x+dx,y+dy/2],[x+dx*.8,y+dy]];
+   const points=mark.map(([a,b])=>origin.map((o,k)=>o+a*u[k]+b*v[k]));
+   if(!points.every(xyz))fail('material detail outside coordinate bounds');
+   details.push({receiver,points,color:colors[Math.floor(rand()*colors.length)],opacity:opacity*(.45+.55*rand())});
+  }
+  return details;
  }
  // Generate actual eased camera keys from the authored moving focus point.
  // Coordinates are stage-normalized, matching both native shot engines.
@@ -434,5 +482,5 @@ export function createSceneCraft(){
   }
   return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,materialDetail,followCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }

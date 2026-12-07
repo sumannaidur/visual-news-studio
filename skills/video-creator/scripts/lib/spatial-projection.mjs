@@ -19,6 +19,24 @@ export function createSpatialProjection(config){
  const light=unit(requireVec(config.light??[-1,2,-1],'direction to light'),'light');
  const ambient=config.ambient??0.35;
  if(!finite(ambient)||ambient<0||ambient>1)fail('ambient must be 0..1');
+ // Optional colored key/fill lighting; directional shadow still follows the key.
+ const lighting=config.lighting??null;
+ const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+ const rgb=v=>[1,3,5].map(i=>parseInt(v.slice(i,i+2),16)/255);
+ let lamps=null;
+ if(lighting!==null){
+  if(!lighting||!color(lighting.ambientColor??'#ffffff')||!color(lighting.keyColor??'#ffffff')||!finite(lighting.keyIntensity??1)|| (lighting.keyIntensity??1)<0||(lighting.keyIntensity??1)>2||!Array.isArray(lighting.fills??[])||(lighting.fills??[]).length>3)fail('invalid colored lighting');
+  lamps=[{direction:light,color:rgb(lighting.keyColor??'#ffffff'),intensity:lighting.keyIntensity??1}];
+  for(const f of lighting.fills??[]){
+   if(!f||!color(f.color)||!finite(f.intensity)||f.intensity<0||f.intensity>1)fail('invalid fill light');
+   lamps.push({direction:unit(requireVec(f.direction,'fill direction'),'fill direction'),color:rgb(f.color),intensity:f.intensity});
+  }
+ }
+ const ambientRGB=lighting===null?null:rgb(lighting.ambientColor??'#ffffff');
+ function illumination(normal){
+  if(lamps===null)return null;
+  return ambientRGB.map((v,i)=>Math.min(1,v*ambient+(1-ambient)*lamps.reduce((sum,l)=>sum+l.color[i]*l.intensity*Math.max(0,dot(normal,l.direction)),0)));
+ }
  const camera=p=>{const q=sub(requireVec(p,'world point'),eye);return [dot(q,right),dot(q,vertical),dot(q,forward)]};
  function screen(p){
   const k=mode==='perspective'?focal/p[2]:orthoScale;
@@ -58,7 +76,7 @@ export function createSpatialProjection(config){
   const area=projected.reduce((sum,p,i)=>{const q=projected[(i+1)%projected.length];return sum+p.x*q.y-q.x*p.y},0);
   if(Math.abs(area)<1e-8)return null;
   const depths=projected.map(p=>p.depth),xs=projected.map(p=>p.x),ys=projected.map(p=>p.y);
-  return {points:projected.map(p=>[p.x,p.y]),front,normal,shade:ambient+(1-ambient)*Math.max(0,Math.min(1,dot(normal,light))),depth:depths.reduce((a,x)=>a+x,0)/depths.length,nearDepth:Math.min(...depths),farDepth:Math.max(...depths),bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+  return {points:projected.map(p=>[p.x,p.y]),front,normal,shade:ambient+(1-ambient)*Math.max(0,Math.min(1,dot(normal,light))),...(lamps===null?{}:{illumination:illumination(normal)}),depth:depths.reduce((a,x)=>a+x,0)/depths.length,nearDepth:Math.min(...depths),farDepth:Math.max(...depths),bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
  }
  function orderFaces(faces){
   if(!Array.isArray(faces)||faces.length>256)fail('invalid face collection');
