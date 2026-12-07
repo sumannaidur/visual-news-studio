@@ -5,10 +5,10 @@ import {createSceneWorld} from './scene-world.mjs';
 export const authoringContract=Object.freeze({
  schema:'video-creator.native-authoring',version:1,
  clock:{duration:'positive seconds, <=600',cues:'id -> seconds',shots:'id -> {start,end}',turns:'optional measured speaker turns'},
- actions:{version:1,entities:'[{id,asset,pose:[x,y,rotation,scale],properties?,anchors?,bindings?}]',
+ actions:{version:1,entities:'[{id,asset,pose:[x,y,rotation,scale],properties?,anchors?,parent?,bindings?}]',
   actions:'[{id,start,end,after?,effects:[{entity,pose?,properties?,easing?,waypoints?}]}]',
   waypoint:'{at,pose:[x,y,rotation,scale],easing?}',time:'seconds or {cue,offset_ms?} or {shot,edge,offset_ms?}'},
- world:{version:1,entities:'[{id,asset,keys:[[seconds,pose,easing?]],properties?,anchors?,bindings?}]'},
+ world:{version:1,entities:'[{id,asset,keys:[[seconds,pose,easing?]],properties?,anchors?,parent?,bindings?}]'},
  note:'Shared state and action contract; authored geometry, camera, visual output and backend-specific APIs still require native preflight.'
 });
 const fail=m=>{throw Error('authoring-contract: '+m)};

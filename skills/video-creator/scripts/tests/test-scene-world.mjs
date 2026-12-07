@@ -101,3 +101,29 @@ console.log('Scene state, handover, contacts, speech windows, Foley timing and P
  assert.throws(()=>createSceneWorld(conflict,{duration:2}),/parented entities cannot/);
  console.log('P01.1 nested scene hierarchy and invalid dependency rejection passed.');
 }
+
+// P01.6 rigid attachment preserves target-relative orientation and uniform scale.
+{
+ const rs={version:1,entities:[
+  {id:'arm',asset:'arm',anchors:{tip:[1,0]},keys:[[0,[0,0,0,1]],[2,[0,0,90,2],'linear']]},
+  {id:'tool',asset:'tool',anchors:{grip:[0,0]},keys:[[0,[1,0,15,.5]]],bindings:[{from:0,to:2,target:'arm',own:'grip',anchor:'tip',rigid:true}]}
+ ]};
+ const rw=createSceneWorld(rs,{duration:2});
+ assert.ok(Math.abs(rw.at(2).pose('tool')[0])<1e-8);
+ assert.ok(Math.abs(rw.at(2).pose('tool')[1]-2)<1e-8);
+ assert.deepEqual(rw.at(2).pose('tool').slice(2),[105,1]);
+ assert.deepEqual(rw.at(1).anchor('tool','grip'),rw.at(1).anchor('arm','tip'));
+ assert.deepEqual(rw.at(0).pose('tool'),[1,0,15,.5]);
+}
+// P01.7 same world and artwork on the Tech performance plate interface.
+{
+ const tech={plan:ctx.plan,aspect:.6,performancePlate:(id,viewBox,performance)=>({id,viewBox,performance})};
+ const cameraKeys=[[0,[0,0,1],'linear'],[4,[0,0,1],'linear']];
+ const config={...cfg,shots:{demo:{...cfg.shots.demo,cameraKeys}}};
+ const p=paperSceneBuild(ctx,w,config),q=paperSceneBuild(tech,w,config);
+ assert.deepEqual(p.cameras,q.cameras);
+ assert.equal(q.scenes['world-demo'].objects[0].performance.draw(2),p.scenes['world-demo'].objects[0].draw(2));
+ assert.deepEqual(q.scenes['world-demo'].objects[0].performance.at(2).pose('pot'),w.at(2).pose('pot'));
+ assert.throws(()=>paperSceneBuild(tech,w,{...config,shots:{demo:{...config.shots.demo,cameraKeys:[[1,[0,0,1],'linear']]}}}),/shot start/);
+ console.log('P01.6–P01.7 rigid attachment and shared native plate adapter passed.');
+}

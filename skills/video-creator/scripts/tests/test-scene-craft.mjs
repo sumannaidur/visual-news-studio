@@ -288,3 +288,13 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>createSpatialProjection({...camera,lighting:{keyColor:'red'}}),/invalid colored lighting/);
  console.log('P01.2–P01.4 authored environment volumes, deterministic material marks and colored lighting passed.');
 }
+
+{
+ const craft=createSceneCraft(),opts={start:0,end:2,width:1000,height:1000,focus:t=>[500+120*Math.sin(Math.PI*t/2),500],bounds:t=>[440+120*Math.sin(Math.PI*t/2),440,560+120*Math.sin(Math.PI*t/2),560],frame:[.2,.2,.8,.8],zoom:2.5,samples:2,maxSamples:32,fps:30};
+ const path=craft.directedCamera(opts);
+ assert.ok(path.converged&&path.audit.passed);
+ assert.deepEqual(path,craft.directedCamera(opts));
+ const failed=craft.directedCamera({...opts,frame:[.44,.44,.56,.56],zoom:1,maxSamples:2,focus:()=>[500,500],bounds:t=>[440+120*Math.sin(Math.PI*t/2),440,560+120*Math.sin(Math.PI*t/2),560]});
+ assert.equal(failed.converged,false);
+ console.log('P01.5 bounded camera refinement reports unsatisfied intermediate framing.');
+}

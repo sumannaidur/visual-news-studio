@@ -17,7 +17,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
  ctx.beatCoverage=()=>({rows:coverage.slice(),scope:'generated state only; no proof of pixels or meaning'});
  const clock={duration:ctx.duration,cue:ctx.cue,shot:ctx.shot,turns};
  ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft});
- if(typeof ctx.dynamic==='function')ctx.sceneBuild=(world,config)=>api.paperSceneBuild(ctx,world,config);
+ if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>api.paperSceneBuild(ctx,world,config);
  // First beat path uses measured phrase/word records, or existing resolved cues.
  // Semantic author supplies the verb and parameters; no visibility cue is registered.
  const anchor=(ref,edge)=>{

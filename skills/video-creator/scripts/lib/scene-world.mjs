@@ -80,7 +80,8 @@ export function createSceneWorld(spec,clock){
    if(!r||!id(r.target)||!id(r.own)||!id(r.anchor))fail('invalid attachment '+e.id);
    const from=time(r.from),to=time(r.to);
    if(to<=from)fail('empty attachment '+e.id);
-   return {from,to,target:r.target,own:r.own,anchor:r.anchor};
+   if(r.rigid!==undefined&&typeof r.rigid!=='boolean')fail('invalid rigid attachment '+e.id);
+   return {from,to,target:r.target,own:r.own,anchor:r.anchor,rigid:r.rigid===true};
   });
   if(bindings.some((r,i)=>i&&r.from<bindings[i-1].to))fail('overlapping attachments '+e.id);
   if(e.parent!==undefined&&(!id(e.parent)||e.parent===e.id))fail('invalid parent '+e.id);
@@ -133,7 +134,11 @@ export function createSceneWorld(spec,clock){
     const parent=solve(n.parent),p=worldPoint(v.slice(0,2),parent);
     v[0]=p[0];v[1]=p[1];v[2]+=parent[2];v[3]*=parent[3];
    }
-   if(r){const q=worldPoint(nodes.get(r.target).anchors[r.anchor],solve(r.target));const local=rotate(n.anchors[r.own],v[2],v[3]);v[0]=q[0]-local[0];v[1]=q[1]-local[1]}
+   if(r){
+    const target=solve(r.target),q=worldPoint(nodes.get(r.target).anchors[r.anchor],target);
+    if(r.rigid){v[2]+=target[2];v[3]*=target[3];}
+    const local=rotate(n.anchors[r.own],v[2],v[3]);v[0]=q[0]-local[0];v[1]=q[1]-local[1];
+   }
    if(!pose(v))fail('nonfinite evaluated pose '+k);
    visiting.delete(k);poses[k]=v;return v;
   }
@@ -152,7 +157,14 @@ export function createSceneWorld(spec,clock){
  const tolerance=spec.switchTolerance??0.5;if(!finite(tolerance)||tolerance<0)fail('invalid switch tolerance');
  // Check both sides of each attachment boundary, including active cycles.
  state(0);state(duration);
- for(const t of switches){const a=state(t,true),b=state(t);for(const k of nodes.keys())if(len(a.pose(k),b.pose(k))>tolerance)fail('attachment jump '+k+' at '+t)}
+ for(const t of switches){
+  const a=state(t,true),b=state(t);
+  for(const k of nodes.keys()){
+   const x=a.pose(k),y=b.pose(k),n=nodes.get(k);
+   if(len(x,y)>tolerance)fail('attachment jump '+k+' at '+t);
+   if(n.bindings.some(r=>r.rigid&&(r.from===t||r.to===t))&&(Math.abs(((x[2]-y[2])%360+540)%360-180)>1e-6||Math.abs(x[3]-y[3])>1e-6))fail('rigid attachment orientation or scale jump '+k+' at '+t);
+  }
+ }
  const keyTimes=[...new Set([...nodes.values()].flatMap(n=>n.keys.map(k=>k[0])))];
  const leftTimes=new Set([...switches,...keyTimes].filter(t=>t>0));
  function audit(fps=30){

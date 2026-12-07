@@ -372,6 +372,20 @@ export function createSceneCraft(){
    return [t,[...window(z).map(([a,b],j)=>clamp(desired[j],a,b)),z],curve];
   });
  }
+ // Refine a native camera trajectory against actual frame-clock bounds.
+ function directedCamera({fps=30,maxSamples=64,...options}={}){
+  if(!Number.isInteger(maxSamples)||maxSamples<2||maxSamples>64||typeof options.bounds!=='function')fail('invalid directed camera budget or bounds');
+  const samples=options.samples??4;
+  if(!Number.isInteger(samples)||samples<2||samples>maxSamples)fail('invalid directed camera sample count');
+  const m=options.margin??.04,frame=options.frame??[m,m,1-m,1-m];
+  let n=samples;
+  for(;;){
+   const keys=followCamera({...options,samples:n,curve:'linear'});
+   const audit=auditCamera({keys,width:options.width,height:options.height,bounds:options.bounds,frame,fps});
+   if(audit.passed||n===maxSamples)return {keys,audit,converged:audit.passed};
+   n=Math.min(maxSamples,2*n-1);
+  }
+ }
  // Compose a single native 2D view around authored subject and context bounds.
  // Uses the existing pan/zoom solver; no automatic camera direction or new viewpoint.
  function composeView({width,height,subject,context=[],focus=null,frame=[.06,.06,.94,.86],aim=null,zoom=3,limit=.4,minSubjectHeight=0}={}){
@@ -482,5 +496,5 @@ export function createSceneCraft(){
   }
   return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,materialDetail,followCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,materialDetail,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }
