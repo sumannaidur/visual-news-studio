@@ -50,6 +50,7 @@ SUITES = [
     ("test_source_restore.py", "core", [], None),
     ("test_audio_profile.py", "ffmpeg", ["ffmpeg"], None),
     ("test_mix_preflight.py", "ffmpeg", ["ffmpeg"], None),
+    ("test_render_benchmark.py", "ffmpeg", ["ffmpeg"], None),
     ("test-render-batch.mjs", "node", ["node", "ffmpeg"], None),
     ("test-native-host.mjs", "node", ["node"], None),
     ("test-chrome-startup.mjs", "node", ["node"], None),
