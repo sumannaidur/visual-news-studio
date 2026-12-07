@@ -1,0 +1,223 @@
+"""Common production navigation, delivery admission and exact missing-artifact recovery.
+Uses existing project/QA contracts. Does not generate creative content or approve publication.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from project import (Project, STAGES, LedgerError, load, reconcile, next_stage,
+                     sha, skill_provenance, PACKAGE, main as ledger_main)
+
+
+def local(root, name):
+    if not isinstance(name, str) or not name or Path(name).is_absolute():
+        raise LedgerError("expected a project-relative artifact path")
+    path = (root / name).resolve()
+    if not path.is_relative_to(root) or path.relative_to(root).as_posix() != name:
+        raise LedgerError("noncanonical artifact path: " + name)
+    return path
+
+
+def pins(data):
+    result = {}
+    for stage in data["stages"].values():
+        if stage["state"] != "completed":
+            continue
+        rows = [(o["path"], o["sha256"]) for o in stage["outputs"]]
+        v = stage.get("validation") or {}
+        rows.append((v["evidence"], v["evidence_sha256"]))
+        for name, digest in rows:
+            if name in result and result[name] != digest:
+                raise LedgerError("conflicting artifact pins: " + name)
+            result[name] = digest
+    return result
+
+
+def verified(root, name, expected):
+    f = local(root, name)
+    if not f.is_file() or sha(f) != expected:
+        raise LedgerError("missing or changed artifact: " + name)
+    return f
+
+
+def read_current(root):
+    data = load(root / "project.json")
+    for name in pins(data):
+        local(root, name)
+    reconcile(data, root)
+    return data
+
+
+def package_identity(root, data):
+    pin = data["skill_provenance"]
+    saved = json.loads(verified(root, pin["path"], pin["sha256"]).read_text(encoding="utf-8"))
+    actual = skill_provenance(PACKAGE)
+    if saved["files_sha256"] != actual["files_sha256"] or saved["files"] != actual["files"]:
+        raise LedgerError("installed skill differs from project-pinned package; use pinned release or explicit revision")
+    verified(root, data["topic"]["path"], data["topic"]["sha256"])
+
+
+def navigation(root):
+    data = read_current(root)
+    package_identity(root, data)
+    nxt = next_stage(data, root)
+    stage = nxt["stage"]
+    state = ("delivery-check-required" if stage is None else
+             "blocked" if not nxt["resumable"] else
+             "inspect-worker-before-resume" if nxt["state"] == "running" else
+             "ready-to-enter")
+    return dict(schema="video-creator.production-navigation", version=1,
+                project=data["id"], state=state, next=nxt,
+                stage_attempts={k: v["attempts"] for k,v in data["stages"].items()},
+                limitation="navigation does not establish worker liveness or creative acceptance")
+
+
+def enter(root):
+    nav = navigation(root)
+    if nav["state"] != "ready-to-enter" or nav["next"]["state"] != "pending":
+        raise LedgerError("enter only starts the earliest pending stage; inspect recovery or explicit restart for other states")
+    # Existing ledger validates dependencies and owns the write lock.
+    return ledger_main(["ensure", str(root), nav["next"]["stage"]])
+
+
+def delivery(root, manifest=None, no_package_reason=None):
+    data = read_current(root)
+    package_identity(root, data)
+    if not data.get("production_policy") or data.get("scene_contract") != "subject-neutral-v1":
+        raise LedgerError("subject-neutral canonical production required")
+    if any(s["state"] != "completed" for s in data["stages"].values()):
+        raise LedgerError("all seven canonical stages must be completed")
+    registered = pins(data)
+    v = data["stages"]["review-delivery"]["validation"]
+    qa = verified(root, v["evidence"], v["evidence_sha256"])
+    report = json.loads(qa.read_text(encoding="utf-8"))
+    technical = report.get("technical") or {}
+    checks = technical.get("checks") or {}
+    required = {"stage:"+n for n in STAGES if n != "review-delivery"} | {
+        "final-video", "visual-preflight", "render-media-checks", "production-preview-review",
+        "captions", "audio-mix", "narration-sync", "narration-timeline",
+        "artifact:video", "artifact:render-evidence", "artifact:preflight", "artifact:mix-evidence"}
+    if (report.get("schema") != "video-creator.qa-report" or report.get("version") != 1
+        or report.get("project") != data["id"] or report.get("config_sha256") != data["config"]["sha256"]
+        or report.get("passed") is not True or technical.get("status") != "passed"
+        or technical.get("blocking") != [] or not required <= checks.keys()
+        or any(c.get("status") != "passed" for c in checks.values())):
+        raise LedgerError("current canonical QA with mandatory passing checks required")
+    video = report["deliverables"]["video"]
+    if video not in registered:
+        raise LedgerError("canonical video is not registered")
+    verified(root, video, registered[video])
+    for name in report["deliverables"].get("subtitles", []):
+        if name not in registered:
+            raise LedgerError("subtitle not registered: " + name)
+        verified(root, name, registered[name])
+    if bool(manifest) == bool(no_package_reason):
+        raise LedgerError("provide exactly one package manifest or explicit no-package reason")
+    package = None
+    if manifest:
+        m = local(root, manifest)
+        doc = json.loads(m.read_text(encoding="utf-8"))
+        if (doc.get("schema") != "video-creator.publication-package" or doc.get("version") != 1
+            or doc.get("project") != data["id"] or doc.get("canonical_video") != video
+            or doc.get("canonical_sha256") != registered[video]
+            or doc.get("canonical_qa_sha256") != v["evidence_sha256"]
+            or doc.get("derivative_checks") != "passed" or doc.get("uploaded") is not False):
+            raise LedgerError("publication package does not match canonical delivery")
+        seen = set()
+        for row in doc["files"]:
+            name = row["file"]
+            if not isinstance(name, str) or Path(name).name != name or name in seen:
+                raise LedgerError("invalid publication inventory")
+            seen.add(name)
+            f = verified(root, (m.parent.relative_to(root) / name).as_posix(), row["sha256"])
+            if f.stat().st_size != row["bytes"]:
+                raise LedgerError("publication artifact size differs: " + name)
+        if not doc["platforms"] or doc["shared_video"] not in seen:
+            raise LedgerError("publication inventory incomplete")
+        for row in doc["platforms"].values():
+            for name in [row["video"], row["copy"], row["cover"], *row["subtitles"]]:
+                if name not in seen:
+                    raise LedgerError("publication artifact not inventoried: " + name)
+        package = dict(path=manifest, sha256=sha(m), platforms=sorted(doc["platforms"]))
+    elif len(no_package_reason.strip()) < 12:
+        raise LedgerError("record the explicit owner decision declining packaging")
+    return dict(schema="video-creator.delivery-admission", version=1, project=data["id"],
+                canonical_video=video, video_sha256=registered[video], qa_sha256=v["evidence_sha256"],
+                package=package, package_declined_reason=no_package_reason,
+                status="canonical-candidate", artistic_review=report.get("artistic_review"),
+                human_review=data["approvals"]["human_review"]["status"],
+                publication_authorized=False,
+                limitation="integrity admission only; does not replay media QA, prove host invocation, verify owner statements or grant approval")
+
+
+def recover(root, name, source):
+    # Must be offline: ledger lock is not a lock on external renderers or arbitrary shell commands.
+    with Project(root) as p:
+        package_identity(root, p.data)
+        expected = pins(p.data).get(name)
+        if not expected:
+            raise LedgerError("artifact must have a retained completed-stage pin; no recovery of invalidated pins")
+        dest = local(root, name)
+        if dest.exists() or dest.is_symlink():
+            raise LedgerError("recovery never overwrites an existing artifact")
+        source = Path(source).resolve()
+        if not source.is_file() or sha(source) != expected:
+            raise LedgerError("recovery source does not match original pin")
+        if not dest.parent.is_dir():
+            raise LedgerError("original artifact parent must exist")
+        fd, tmp = tempfile.mkstemp(prefix=".recover-", dir=dest.parent)
+        try:
+            with os.fdopen(fd, "wb") as out, source.open("rb") as inp:
+                shutil.copyfileobj(inp, out, 1024 * 1024)
+                out.flush()
+                os.fsync(out.fileno())
+            if sha(tmp) != expected:
+                raise LedgerError("recovery copy hash differs")
+            # Atomic no-overwrite publication on filesystems supporting hard links.
+            os.link(tmp, dest)
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+        return dict(schema="video-creator.artifact-recovery", version=1, path=name,
+                    sha256=expected, restored=True, ledger_changed=False,
+                    limitation="exact byte restoration only; run normal reconciliation before delivery; no approval restored or granted")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="command", required=True)
+    for name in ("next", "enter", "delivery", "recover"):
+        parser = sub.add_parser(name)
+        parser.add_argument("project")
+        if name == "delivery":
+            parser.add_argument("--manifest")
+            parser.add_argument("--no-package-reason")
+        if name == "recover":
+            parser.add_argument("--artifact", required=True)
+            parser.add_argument("--source", required=True)
+            parser.add_argument("--offline", action="store_true", required=True)
+    a = ap.parse_args()
+    root = Path(a.project).resolve()
+    try:
+        if a.command == "next":
+            result = navigation(root)
+        elif a.command == "enter":
+            result = enter(root)
+        elif a.command == "delivery":
+            result = delivery(root, a.manifest, a.no_package_reason)
+        else:
+            result = recover(root, a.artifact, a.source)
+        print(json.dumps(result, ensure_ascii=True, indent=2))
+    except (LedgerError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print("[production] " + str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

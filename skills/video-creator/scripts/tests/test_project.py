@@ -312,6 +312,35 @@ check("qualification detects changed output without mutating ledger",
       rc == 0 and report["stages"]["research"]["state"] == "invalidated" and state(Q) == before_q, err=er)
 artifact(R, "inputs/topic.txt", "changed")
 check("qualification refuses changed topic identity", qualify("report", R)[0] == 1)
+# TP2-A: controller navigation and exact recovery.
+controller = pkg / "scripts" / "production.py"
+def control(*args):
+    done = subprocess.run([sys.executable, "-I", str(controller), *map(str, args)],
+                          capture_output=True, text=True, encoding="utf-8")
+    return done.returncode, json.loads(done.stdout) if done.stdout else {}, done.stderr
+C = run("init", "--root", projects, "--topic", "Controller fixture", "--config", cfg)[1]["created"]["project"]
+rc, nav, er = control("next", C)
+check("controller chooses first pending stage", rc == 0 and nav["next"]["stage"] == "research", err=er)
+check("controller starts only earliest pending stage",
+      control("enter", C)[0] == 0 and control("enter", C)[0] == 1
+      and state(C)["stages"]["research"]["attempts"] == 1)
+co = artifact(C, "research/result.txt", "original")
+ce = evidence(C, "controller")
+run("complete", C, "research", "--output", co, "--evidence", ce)
+backup = work / "recovery-copy.txt"
+backup.write_bytes(co.read_bytes())
+before_c = state(C)
+co.unlink()
+bad = work / "bad-recovery.txt"
+bad.write_text("different", encoding="utf-8")
+args = ("recover", C, "--artifact", "research/result.txt", "--offline", "--source")
+check("recovery refuses wrong bytes", control(*args, bad)[0] == 1 and not co.exists())
+rc, recovery, er = control(*args, backup)
+check("exact recovery preserves ledger and refuses overwrite",
+      rc == 0 and recovery["restored"] and co.read_bytes() == backup.read_bytes()
+      and state(C) == before_c and control(*args, backup)[0] == 1, err=er)
+check("controller refuses incomplete nonproduction delivery",
+      control("delivery", C, "--no-package-reason", "Owner explicitly declined packaging")[0] == 1)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
