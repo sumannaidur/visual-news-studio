@@ -384,6 +384,18 @@ try:
     refused=False
 except LedgerError:refused=True
 check("TP2-F rejects repeated host identities",refused)
+from qualification import gate,performance_summary,quality_record,acceptance_summary,CRITERIA
+check("TP2-F missing metrics remain missing",gate(None)=="missing" and performance_summary(tel)["retained_render_seconds"] is None)
+inspection=dict(visual="continuous-playback",audio="listened",inspection=dict(visual="continuous-video",audio="audio-playback",scope="Full fixture playback and listening"))
+record=dict(schema="video-creator.independent-review-record",version=1,evaluationPolicy="clean-first-v1",status="accepted",verdict="accept",criteria={k:dict(rating=4) for k in CRITERIA},defects=[],watched=inspection,finalReview={**inspection,"videoSha256":"a"*64},reviewer=dict(kind="owner"),semanticCoverage=dict(complete=True,reviewed=2,total=2))
+qr=quality_record(record,"a"*64)
+check("TP2-F recomputes twelve-criterion score",qr["score"]==8 and qr["eligible"])
+check("TP2-F refuses stale final review",not quality_record(record,"b"*64)["eligible"])
+rows=[dict(host=h,quality=qr,checks={"canonical":"passed"}) for h in ("claude","codex","antigravity")]
+check("TP2-F missing replay blocks evidence target status",acceptance_summary(rows,None)["status"]=="incomplete")
+check("TP2-F matching evidence does not grant qualification",acceptance_summary(rows,True)["status"]=="evidence-targets-met" and not acceptance_summary(rows,True)["qualified"])
+rows[2]["quality"]={**qr,"score":9}
+check("TP2-F excessive quality spread fails",acceptance_summary(rows,True)["status"]=="failed")
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

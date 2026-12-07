@@ -189,6 +189,152 @@ def benchmark_runs(contract, entries):
                 qualified=False,limitation="Read-only evidence inventory. Host labels are supplied, not attested; quality, native rendering, cost, token and time acceptance remain unqualified.")
 
 
+CRITERIA=("recognizability","environment","physical-correctness","scientific-correctness","cinematography","composition",
+          "lighting","materials","animation","storytelling","continuity","sound-and-narration")
+
+
+def gate(value):
+    return "missing" if value is None else "passed" if value is True else "failed"
+
+
+def performance_summary(telemetry):
+    renders=[r for r in telemetry["retained_renders"] if r["complete"]]
+    def total(key):
+        values=[r.get(key) for r in renders]
+        return sum(values) if values and all(type(x) in (int,float) and math.isfinite(x) and x>=0 for x in values) else None
+    wall,frames=total("wall_seconds"),total("frames")
+    return dict(retained_render_count=len(renders),retained_render_seconds=wall,
+                retained_output_frames=frames,frames_per_wall_second=frames/wall if wall and frames is not None else None,
+                rendered_frames=total("rendered"),reused_frames=total("reused"),
+                clean_rendered_frames=total("clean_rendered"),clean_reused_frames=total("clean_reused"),
+                stage_attempts=sum(s["attempts"] for s in telemetry["stages"].values()),
+                recorded_failed_attempts=sum(s["failures"] for s in telemetry["stages"].values()),
+                minimum_observed_free_memory_bytes=min((r["resources"]["minObservedMemoryBytes"] for r in renders if isinstance(r.get("resources"),dict) and type(r["resources"].get("minObservedMemoryBytes")) is int),default=None),
+                peak_process_memory_bytes=None,
+                scope="retained complete renders only; excludes lost history; free system memory is not process RSS")
+
+
+def quality_record(record, video_sha):
+    """Recompute the shared rubric from actual retained record, not its claimed score."""
+    if record.get("schema")!="video-creator.independent-review-record" or record.get("version")!=1:
+        raise LedgerError("invalid independent review record")
+    ratings=[record["criteria"][k]["rating"] for k in CRITERIA]
+    if any(type(x) is not int or not 1<=x<=5 for x in ratings):
+        raise LedgerError("invalid independent rubric ratings")
+    final=record.get("finalReview") or {}
+    watched=record.get("watched") or {}
+    complete=all(x.get("visual")=="continuous-playback" and x.get("audio")=="listened" and
+                 (x.get("inspection") or {}).get("visual")=="continuous-video" and
+                 (x.get("inspection") or {}).get("audio")=="audio-playback" and
+                 len((x.get("inspection") or {}).get("scope","").strip())>=12 for x in (watched,final))
+    score=2*sum(ratings)/len(ratings)
+    material=any(x["severity"] in ("major","blocker") for x in record["defects"])
+    semantic=record.get("semanticCoverage") or {}
+    eligible=(record.get("evaluationPolicy")=="clean-first-v1" and record.get("status")=="accepted" and
+              record.get("verdict")=="accept" and (record.get("reviewer") or {}).get("kind") in ("owner","independent-session","external")
+              and complete and final.get("videoSha256")==video_sha and not material and min(ratings)>=3 and
+              semantic.get("complete") is True and type(semantic.get("total")) is int and semantic["total"]>0 and
+              semantic.get("reviewed")==semantic["total"])
+    return dict(score=score,ratings=dict(zip(CRITERIA,ratings)),complete_declared_inspection=complete,
+                eligible=eligible,material_defects=material,reviewer=record.get("reviewer"),
+                scope="declared independent review; no automated perception or identity attestation")
+
+
+def host_evidence(root,entry,video_sha,project):
+    """Optional external host export, explicitly declared rather than authenticated."""
+    spec=entry.get("host_evidence")
+    if spec is None:return None
+    f=Path(spec["path"]).resolve()
+    if sha(f)!=spec["sha256"]:raise LedgerError("host evidence hash mismatch")
+    d=json.loads(f.read_text(encoding="utf-8-sig"))
+    if d.get("schema")!="video-creator.host-measurement" or d.get("version")!=1 or d.get("host")!=entry["host"] or d.get("project")!=project or d.get("video_sha256")!=video_sha:
+        raise LedgerError("host evidence identity mismatch")
+    for k in ("output_tokens","active_seconds","external_paid_cost"):
+        v=d.get(k)
+        if v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v<0 or (k=="output_tokens" and type(v) is not int)):
+            raise LedgerError("invalid host measurement "+k)
+    if not isinstance(d.get("measurement_scope"),str) or len(d["measurement_scope"].strip())<20:
+        raise LedgerError("host measurement scope required")
+    if sha(f)!=spec["sha256"]:raise LedgerError("host evidence changed")
+    return {k:d.get(k) for k in ("output_tokens","active_seconds","external_paid_cost","measurement_scope")} | {"sha256":spec["sha256"],"provenance":"declared external host export; not authenticated"}
+
+
+def acceptance_summary(rows,replay_equal):
+    scores=[r["quality"]["score"] for r in rows if r.get("quality") and r["quality"]["eligible"]]
+    spread=max(scores)-min(scores) if len(scores)==3 else None
+    checks={"quality_spread":gate(None if spread is None else spread<=.5),"frozen_decoded_parity":gate(replay_equal)}
+    for row in rows:
+        checks.update({row["host"]+":"+k:v for k,v in row["checks"].items()})
+    return dict(checks=checks,quality_spread=spread,
+                status="failed" if "failed" in checks.values() else "incomplete" if "missing" in checks.values() else "evidence-targets-met",
+                qualified=False,publication_authorized=False,
+                limitation="Evidence targets only; owner must confirm actual independent execution, runtime equivalence, source accuracy, native-language listening and performance comparison. No automatic release or approval.")
+
+
+def final_assessment(contract,entries,replay_manifest=None,replay_entries=None):
+    from production import delivery
+    from publish import inspect_package
+    from render_benchmark import frozen_compare
+    from fractions import Fraction
+    base=benchmark_runs(contract,entries)
+    rows=[]
+    for entry,r in zip(entries,base["runs"]):
+        root=Path(entry["project"]).resolve()
+        before=sha(root/"project.json")
+        q=r["report"]; media=r["media"]
+        perf=performance_summary(q["telemetry"])
+        checks=dict(inputs=gate(not r["input_differences"]),canonical=gate(r["canonical_complete"]))
+        quality=host=None
+        if media:
+            ledger=load(root/"project.json")
+            expected=media["container_sha256"]
+            props=media["video_properties"]
+            dims={"vertical":(1080,1920),"horizontal":(1920,1080),"square":(1080,1080)}[contract["effective"]["orientation"]]
+            duration=media["video_timing"]["duration_ts"]
+            seconds=float(Fraction(duration)) if duration is not None else None
+            checks["dimensions"]=gate((props["width"],props["height"])==dims)
+            checks["duration"]=gate(None if seconds is None else 54<=seconds<=66)
+            checks["fps"]=gate(None if not seconds else abs(media["video"]["frames"]/seconds-contract["effective"]["fps"])<.05)
+            native=[]
+            for row in q["telemetry"]["retained_renders"]:
+                if not row["complete"] or row["scale"]!=1:continue
+                ev=json.loads((root/row["path"]).read_text(encoding="utf-8"))
+                if sha(root/row["path"])!=row["sha256"]:raise LedgerError("render evidence changed")
+                settings=ev["settings"]
+                native.append((settings.get("width"),settings.get("height"))==dims and settings.get("fps")==contract["effective"]["fps"] and tuple(ev.get("output",[]))==dims)
+            checks["native_render"]=gate(any(native) if native else None)
+            review="visual/independent-review.json"
+            pin=q["stages"]["review-delivery"]["outputs"].get(review)
+            if pin:
+                f=root/review
+                if sha(f)!=pin:raise LedgerError("independent review changed")
+                quality=quality_record(json.loads(f.read_text(encoding="utf-8")),expected)
+            checks["quality"]=gate(None if quality is None else quality["eligible"] and quality["score"]>=8)
+            host=host_evidence(root,entry,expected,r["project"])
+            checks["tokens"]=gate(None if not host or host["output_tokens"] is None else host["output_tokens"]<150000)
+            checks["paid_cost"]=gate(None if not host or host["external_paid_cost"] is None else host["external_paid_cost"]==0)
+            checks["active_time"]=gate(None if not host or host["active_seconds"] is None else host["active_seconds"]>0)
+            checks["retained_render_time"]=gate(None if perf["retained_render_seconds"] is None else perf["retained_render_seconds"]>0)
+            package=entry.get("publication")
+            if package:
+                inspection=inspect_package(root,package["manifest"],package["sha256"])
+                admission=delivery(root,manifest=package["manifest"])
+                checks["publication"]=gate(inspection["passed"] and admission["package"]["sha256"]==package["sha256"] and admission["video_sha256"]==expected)
+            else:checks["publication"]="missing"
+        else:
+            checks.update({k:"missing" for k in ("dimensions","duration","fps","native_render","quality","tokens","paid_cost","active_time","retained_render_time","publication")})
+        if sha(root/"project.json")!=before:raise LedgerError("project changed during final assessment")
+        rows.append(dict(host=entry["host"],project=r["project"],checks=checks,performance=perf,quality=quality,host_measurements=host,media=media))
+    replay=None
+    if bool(replay_manifest)!=bool(replay_entries):raise LedgerError("provide both replay files or neither")
+    if replay_manifest:
+        replay=frozen_compare(json.loads(Path(replay_manifest).read_text(encoding="utf-8-sig")),json.loads(Path(replay_entries).read_text(encoding="utf-8-sig")))
+    summary=acceptance_summary(rows,None if replay is None else replay["all_decoded_av_equal"])
+    return dict(schema="video-creator.tp2-final-assessment",version=1,contract_sha256=base["contract_sha256"],runs=rows,
+                replay=None if replay is None else {k:replay[k] for k in ("input_sha256","all_decoded_av_equal","replay_execution_verified")},
+                **summary)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
@@ -196,12 +342,15 @@ def main():
     sub.add_parser("compare").add_argument("projects", nargs="+")
     sub.add_parser("contract").add_argument("document")
     b=sub.add_parser("benchmark");b.add_argument("contract");b.add_argument("entries")
+    a=sub.add_parser("assess");a.add_argument("contract");a.add_argument("entries");a.add_argument("--replay-manifest");a.add_argument("--replay-entries")
     args = ap.parse_args()
     try:
         if args.command == "compare" and len(args.projects) < 2:
             ap.error("compare requires at least two projects")
         if args.command=="contract":
             result=benchmark_contract(json.loads(Path(args.document).read_text(encoding="utf-8-sig")))
+        elif args.command=="assess":
+            result=final_assessment(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")),args.replay_manifest,args.replay_entries)
         elif args.command=="benchmark":
             result=benchmark_runs(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")))
         else:
@@ -210,7 +359,7 @@ def main():
     except (LedgerError, OSError, ValueError, KeyError, TypeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    return 0
+    return 1 if args.command=="assess" and result["status"]!="evidence-targets-met" else 0
 
 
 if __name__ == "__main__":

@@ -73,6 +73,7 @@ def collect(root, data):
                                     frames=number(ev.get("frames")), rendered=number(cp.get("rendered")),
                                     reused=number(cp.get("reused")), clean_rendered=number(clean.get("rendered")),
                                     clean_reused=number(clean.get("reused")),
+                                    resources=ev.get("resources"),
                                     complete=ev.get("failures")==[] and bool(ev.get("media")) and not ev.get("window") and not ev.get("batch")))
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
