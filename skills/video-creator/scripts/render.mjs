@@ -578,12 +578,16 @@ export async function render(argv) {
       return result.stdout + result.stderr;
     };
     await checkResources('before-ffmpeg');
-    const cut = evidence.window ? ['-ss', String(from / fps)] : [], length = evidence.window ? ['-t', String(count / fps)] : [];
+    // Bound both output streams by the same verified frame clock. A video-only
+    // -frames:v limit can terminate the whole transcode before delayed video
+    // packets and audio have drained (notably FFmpeg 4.4). Do not use -shortest
+    // here: padded narration is explicitly bounded by the intended duration.
+    const cut = evidence.window ? ['-ss', String(from / fps)] : [], length = ['-t', String(count / fps)];
     run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', String(fps), '-start_number', String(from),
-      '-i', join(framesDir, '%06d.jpg'), ...cut, '-i', audioFile, '-map', '0:v', '-map', '1:a', '-frames:v', String(count),
+      '-i', join(framesDir, '%06d.jpg'), ...cut, '-i', audioFile, '-map', '0:v', '-map', '1:a',
       '-vf', 'scale=in_range=pc:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', String(args.crf),
       '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-r', String(fps),
-      '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'apad', '-shortest', ...length, '-movflags', '+faststart', partial]);
+      '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'apad', ...length, '-movflags', '+faststart', partial]);
     await checkResources('after-encode');
     await rename(partial, file);
     const probe = JSON.parse(run('ffprobe', ['-v', 'error', '-count_frames', '-show_entries',

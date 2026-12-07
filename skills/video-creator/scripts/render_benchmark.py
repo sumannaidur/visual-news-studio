@@ -48,7 +48,7 @@ def decoded_video(path):
     raw = run(["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-threads", "1",
                "-i", path, "-map", "0:v:0", "-an", "-sn", "-dn",
                "-c:v", "rawvideo", "-pix_fmt", "yuv420p", "-threads", "1",
-               "-fps_mode", "passthrough", "-f", "framehash", "-hash", "sha256", "-"])
+               "-vsync", "0", "-f", "framehash", "-hash", "sha256", "-"])
     rows, timebase = [], None
     for line in raw.splitlines():
         if line.startswith("#tb 0:"):

@@ -54,10 +54,15 @@ try {
   const done=await batch(3);
   assert.equal(done.rendered,0);assert.equal(done.reused,10);
   const final=run();
-  assert.equal(final.status,0,final.stderr);
+  assert.equal(final.status,0,final.stderr+'\n'+(await readFile(join(out,'video-evidence.json'),'utf8').catch(()=>'')));
   const evidence=JSON.parse(await readFile(join(out,'video-evidence.json'),'utf8'));
   assert.equal(evidence.checkpoint.reused,10);assert.equal(evidence.checkpoint.rendered,0);
   assert.deepEqual(evidence.failures,[]);
+  assert.equal(Number(evidence.media.video.nb_read_frames),10);
+  assert.ok(Math.abs(Number(evidence.media.video.duration)-2)<=.03,JSON.stringify(evidence.media));
+  assert.ok(Math.abs(Number(evidence.media.audio.duration)-2)<=.03,JSON.stringify(evidence.media));
+  assert.ok(Math.abs(evidence.media.speechOnset.sourceWav-.5)<=.03,JSON.stringify(evidence.media.speechOnset));
+  assert.ok(Math.abs(evidence.media.speechOnset.mp4-.5)<=.03,JSON.stringify(evidence.media.speechOnset));
   assert.equal(evidence.checkpoint.configHash,first.configHash);
   assert.equal(sha(await readFile(frame)),original);
   for(const extra of [['--batch-frames','0'],['--batch-frames','2','--window','0:1'],['--batch-frames','2','--clean-frames']]){
