@@ -77,3 +77,38 @@ export function verifyVisualIntent(beats,shots,geometry=null,fps=30){
  }
  return true;
 }
+
+// Route from authored visual jobs, not narration keywords. Keep an explicit style choice authoritative.
+// Scores are transparent preferences, not claims of renderer quality or topic understanding.
+export function visualStyleRoutes(beats,shots,{available,selected=null}={}){
+ const fail=m=>{throw Error('visual style routing: '+m)};
+ const native=['paper-explainer','tech-explainer','flat-science','data-storytelling','documentary','whiteboard','kinetic-typography','x-ray-explainer','cinematic-world'];
+ if(!Array.isArray(available)||!available.length||available.some(s=>!native.includes(s))||new Set(available).size!==available.length)fail('available qualified native styles required');
+ if(selected!==null&&selected!=='auto'&&selected!=='adaptive-hybrid'&&!available.includes(selected))fail('explicit style unavailable');
+ const rows=shots.map(s=>{
+  const bs=beats.rows.filter(b=>b.shot===s.id),actions=bs.flatMap(b=>b.actions??[]),holds=bs.filter(b=>b.kind==='hold').map(b=>b.hold.type);
+  const mode=s.visual_intent?.mode;
+  const human=actions.some(a=>a.verb!=='state');
+  const job=s.visual_intent?.visual_job??(mode==='evidence'||holds.includes('evidence-read')?'evidence':mode==='comparison'||holds.includes('data-compare')?'comparison':human?'human-action':mode==='action'?'mechanism':'continuity');
+  const ranked={
+   evidence:['documentary','paper-explainer','tech-explainer'],
+   comparison:['data-storytelling','flat-science','tech-explainer','paper-explainer'],
+   'human-action':['paper-explainer','cinematic-world','tech-explainer'],
+   mechanism:['tech-explainer','flat-science','paper-explainer','cinematic-world'],
+   interior:['x-ray-explainer','tech-explainer','flat-science'],
+   spatial:['cinematic-world','paper-explainer','tech-explainer'],
+   concept:['flat-science','whiteboard','paper-explainer'],
+   typography:['kinetic-typography','paper-explainer'],
+   continuity:['paper-explainer','tech-explainer','cinematic-world']
+  }[job];
+  if(!ranked)fail('unknown visual job '+job);
+  const candidates=[...ranked.filter(x=>available.includes(x)),...available.filter(x=>!ranked.includes(x))];
+  const explicit=selected&&selected!=='auto'&&selected!=='adaptive-hybrid'?selected:null;
+  return {shot:s.id,job,candidates,recommended:explicit??candidates[0],actual:s.style??explicit??null};
+ });
+ // Continuity preference: retain a suitable preceding carrier for a continuity shot.
+ for(let i=1;i<rows.length;i++)if(rows[i].job==='continuity'&&(!selected||['auto','adaptive-hybrid'].includes(selected)))rows[i].recommended=rows[i-1].recommended;
+ const groups=[];
+ for(const row of rows){const last=groups.at(-1);if(last?.style===row.recommended)last.shots.push(row.shot);else groups.push({style:row.recommended,shots:[row.shot]});}
+ return {rows,groups,scope:'advisory visual-job routing; preserve explicit selection and review actual subject, evidence, style capability and cut continuity'};
+}

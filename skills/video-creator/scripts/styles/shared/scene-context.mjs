@@ -17,7 +17,21 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
  ctx.beatCoverage=()=>({rows:coverage.slice(),scope:'generated state only; no proof of pixels or meaning'});
  const clock={duration:ctx.duration,cue:ctx.cue,shot:ctx.shot,turns};
  ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft});
- if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>api.paperSceneBuild(ctx,world,config);
+ if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>{
+  const scoped=beatData?.rows.filter(b=>ctx.shots.some(s=>s.id===b.shot))??[];
+  // Only the shared world adapter has this drawing contract. Custom native artwork retains existing checks.
+  if(world===ctx.compiledBeatWorld?.()&&scoped.length){
+   const requirements=Object.create(null);
+   for(const b of scoped){
+    const ids=b.kind==='hold'?b.hold.subjects:b.actions.filter(a=>a.verb==='state').flatMap(a=>a.subjects);
+    const known=new Set(world.at(b.start).entities().map(e=>e.id));
+    const required=ids.filter(id=>known.has(id));
+    requirements[b.shot]=[...new Set([...(requirements[b.shot]??[]),...required])];
+   }
+   return api.paperSceneBuild(ctx,world,{...config,requiredSubjects:requirements});
+  }
+  return api.paperSceneBuild(ctx,world,config);
+ };
  // First beat path uses measured phrase/word records, or existing resolved cues.
  // Semantic author supplies the verb and parameters; no visibility cue is registered.
  const anchor=(ref,edge)=>{
@@ -82,8 +96,8 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     for(const prior of beatData.rows.filter(b=>!shots.has(b.shot)&&b.kind==='action'&&b.end<=first).sort((a,b)=>a.end-b.end)){
      for(const action of prior.actions.filter(a=>a.verb==='state').sort((a,b)=>(a.window?.end_sample??Math.round(prior.end*rate))-(b.window?.end_sample??Math.round(prior.end*rate))))for(const effect of action.effects){
       const entity=byId.get(effect.entity);
-      if(!entity||!Object.hasOwn(cast,effect.entity)||cast[effect.entity]?.kind!==beatData.cast[effect.entity]?.kind)continue;
-      for(const [name,value] of Object.entries(effect.properties??{})){
+      const ownsEntity=entity&&Object.hasOwn(cast,effect.entity)&&cast[effect.entity]?.kind===beatData.cast[effect.entity]?.kind;
+      for(const [name,value] of Object.entries(ownsEntity?(effect.properties??{}):{})){
        if(!Object.hasOwn(entity.properties,name))continue;
        const channel=entity.properties[name];
        const valid=channel.kind==='number'?typeof value==='number'&&Number.isFinite(value):channel.kind==='boolean'?typeof value==='boolean':channel.kind==='enum'&&typeof value==='string'&&value.length>0&&value.length<=80;
@@ -92,7 +106,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
       }
       for(const r of effect.responses??[]){
        const target=byId.get(r.entity),channel=target?.properties?.[r.property];
-       if(!channel)continue;
+       if(!channel||!Object.hasOwn(cast,r.entity)||cast[r.entity]?.kind!==beatData.cast[r.entity]?.kind)continue;
        const value=effect.properties?.[r.driver]*r.factor+r.offset;
        if(channel.kind!=='number'||!Number.isFinite(value))fail('incompatible persistent causal response '+r.entity+'/'+r.property);
        channel.value=value;

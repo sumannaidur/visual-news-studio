@@ -107,6 +107,12 @@ export function measureStoryboard(board,frames){
  const blank=new Set();
  for(const w of windows)w.frames.forEach(f=>{if(emptyOf(f)>=THRESHOLDS.blankFraction&&!blank.has(f)){blank.add(f);
   findings.push({id:'blank-'+String([...blank].length).padStart(3,'0'),kind:'blank-frame',frame:f,seconds:round(f/board.fps),window:w.window,emptyFraction:round(emptyOf(f))});}});
+ for(const row of actions)for(const frame of row.frames){
+  if(emptyOf(frame)>=THRESHOLDS.blankFraction&&!blank.has(frame)){
+   blank.add(frame);
+   findings.push({id:'blank-'+String(blank.size).padStart(3,'0'),kind:'blank-frame',frame,seconds:round(frame/board.fps),beat:row.beat,emptyFraction:round(emptyOf(frame))});
+  }
+ }
  const sparseSeconds=findings.filter(f=>f.kind==='sparse-composition').reduce((s,f)=>s+(f.end-f.start),0);
  const total=rows.length?rows.at(-1).end-rows[0].start:0;
  return {windows,actions,findings,sparseShare:total>0?round(sparseSeconds/total):0};

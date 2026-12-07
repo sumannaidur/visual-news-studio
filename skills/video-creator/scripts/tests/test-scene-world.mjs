@@ -127,3 +127,13 @@ console.log('Scene state, handover, contacts, speech windows, Foley timing and P
  assert.throws(()=>paperSceneBuild(tech,w,{...config,shots:{demo:{...config.shots.demo,cameraKeys:[[1,[0,0,1],'linear']]}}}),/shot start/);
  console.log('P01.6–P01.7 rigid attachment and shared native plate adapter passed.');
 }
+
+{
+ const required={...cfg,requiredSubjects:{demo:['pot']}};
+ const scene=paperSceneBuild(ctx,w,required);
+ assert.match(scene.scenes['world-demo'].objects[0].draw(2),/<path/);
+ assert.throws(()=>paperSceneBuild(ctx,w,{...required,shots:{demo:{entities:['bench']}}}),/required beat subject absent/);
+ const placeholder=paperSceneBuild(ctx,w,{...required,drawers:{...cfg.drawers,pot:()=>'<g><!-- <path/> --></g>'}});
+ assert.throws(()=>placeholder.scenes['world-demo'].objects[0].draw(2),/no drawable SVG/);
+ console.log('P02 shared world adapter checks required subject draw markup.');
+}

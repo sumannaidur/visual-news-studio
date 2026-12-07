@@ -4,7 +4,7 @@ import {resolve,relative,isAbsolute,sep,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {assembleSources} from './assemble-sources.mjs';
-import {resolveBeats,verifyVisualIntent} from './beat-contract.mjs';
+import {resolveBeats,verifyVisualIntent,visualStyleRoutes} from './beat-contract.mjs';
 import {loadResearchClaims} from './claim-contract.mjs';
 const pkg=fileURLToPath(new URL('../..',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex'),inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
@@ -62,9 +62,22 @@ export function narrationClaimLinks(script,timeline,rows,ledger){
   const visual=[...new Set(links.flatMap(r=>r.claims))];
   const missing=[...new Set(refs)].filter(c=>!visual.includes(c));
   if(missing.length)findings.push({segment:s.id,kind:'spoken-claim-without-overlapping-visual-reference',claims:missing});
-  windows.push({segment:s.id,startSample:a,endSample:b,claims:[...new Set(refs)],phrases:phrases.map(q=>({startSample:q.start,endSample:q.end,text:q.label})),visualBeats:links.map(r=>r.id),visualClaims:visual});
+  windows.push({segment:s.id,startSample:a,endSample:b,claims:[...new Set(refs)],phrases:phrases.map(q=>{
+   const matches=rows.filter(r=>r.start<q.end/rate&&r.end>q.start/rate);
+   const ids=[...new Set(matches.flatMap(r=>r.claims))];
+   const spoken=refs.filter(c=>ids.includes(c));
+   const boundaries=[q.start,q.end,...matches.flatMap(r=>[Math.max(q.start,Math.round(r.start*rate)),Math.min(q.end,Math.round(r.end*rate))])].sort((a,b)=>a-b);
+   let linkedSamples=0;
+   for(let j=1;j<boundaries.length;j++){
+    const lo=boundaries[j-1],hi=boundaries[j];
+    if(hi>lo&&matches.some(r=>r.start*rate<=lo+1e-6&&r.end*rate>=hi-1e-6&&r.claims.some(c=>refs.includes(c))))linkedSamples+=hi-lo;
+   }
+   return {startSample:q.start,endSample:q.end,text:q.label,visualBeats:matches.map(r=>r.id),visualClaims:ids,overlappingSegmentClaims:[...new Set(spoken)],linkedSamples,totalSamples:q.end-q.start};
+  }),visualBeats:links.map(r=>r.id),visualClaims:visual});
  }
- return {sampleRate:rate,windows,findings,scope:'declared claim overlap on measured speech clock; not factual entailment or pixel inspection'};
+ const phrases=windows.flatMap(w=>w.phrases.map(q=>({...q,segment:w.segment,segmentClaims:w.claims})));
+ const claimPhrases=phrases.filter(q=>q.segmentClaims.length);
+ return {sampleRate:rate,windows,findings,phraseCoverage:{total:claimPhrases.length,withOverlap:claimPhrases.filter(q=>q.linkedSamples>0).length,fullyLinked:claimPhrases.filter(q=>q.linkedSamples===q.totalSamples).length,linkedSamples:claimPhrases.reduce((n,q)=>n+q.linkedSamples,0),totalSamples:claimPhrases.reduce((n,q)=>n+q.totalSamples,0),unlinked:claimPhrases.filter(q=>q.linkedSamples<q.totalSamples).map(q=>({segment:q.segment,startSample:q.startSample,endSample:q.endSample,linkedSamples:q.linkedSamples}))},scope:'declared claim overlap on measured speech clock; script claims are segment-level, not phrase entailment or pixel inspection'};
 }
 export async function productionInputs({args,timeline,plan,backend}){
  const root=await realpath(args.project),sources={};let manifest;
@@ -121,6 +134,9 @@ export async function productionInputs({args,timeline,plan,backend}){
   for(const p of ev.runtimePins){const f=await realpath(resolve(pkg,p.path));if(!inside(pkg,f)||hash(await readFile(f))!==p.sha256)fail('pose runtime changed; recapture '+id);}
  }
  const visual=visualClaimContext(ledger,beats.rows);
+ const styles=['paper-explainer','tech-explainer','flat-science','data-storytelling','documentary','whiteboard','kinetic-typography','x-ray-explainer','cinematic-world'];
+ // These are supported candidate names, not a host readiness probe; actual admission still uses the installed backend.
+ visual.styleRoutes=visualStyleRoutes(beats,plan.shots,{available:styles,selected:backend.name==='adaptive-hybrid'?'adaptive-hybrid':backend.name});
  const scriptPin=manifest.stages?.script?.outputs?.find(o=>o.path==='script/script.json');
  if(scriptPin&&manifest.stages.script.state==='completed'){
   const script=await json(scriptPin.path,scriptPin.sha256);

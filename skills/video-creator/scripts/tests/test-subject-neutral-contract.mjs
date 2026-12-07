@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {resolveBeats} from '../lib/beat-contract.mjs';
+import {resolveBeats,visualStyleRoutes} from '../lib/beat-contract.mjs';
 import {verifyClaims} from '../lib/claim-contract.mjs';
 import {assembleSources} from '../lib/assemble-sources.mjs';
 const h='a'.repeat(64),clock={audio:{sample_rate:1000,sample_count:2000},records:[{kind:'phrase',start:0,end:1000,label:'test'}]},shots=[{id:'one',start:{seconds:0},end:{seconds:2}}];
@@ -205,4 +205,31 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
  const outside=structuredClone(first);outside.actions[1].window.end_sample=1001;
  assert.throws(()=>resolveBeats({...spec,beats:[outside,hold]},clock,shots),/window outside beat/);
  console.log('P02 measured serial state choreography passed.');
+}
+
+{
+ const routes=visualStyleRoutes({rows:[{shot:'e',kind:'hold',hold:{type:'evidence-read'}},{shot:'m',kind:'action',actions:[{verb:'state'}]},{shot:'c',kind:'hold',hold:{type:'continuity'}}]},[
+  {id:'e',visual_intent:{mode:'evidence'}},{id:'m',visual_intent:{mode:'action'}},{id:'c',visual_intent:{mode:'continuity'}}
+ ],{available:['paper-explainer','documentary','tech-explainer']});
+ assert.deepEqual(routes.groups,[{style:'documentary',shots:['e']},{style:'tech-explainer',shots:['m','c']}]);
+ const fixed=visualStyleRoutes({rows:[]},[{id:'e',visual_intent:{mode:'evidence'}}],{available:['paper-explainer','documentary'],selected:'paper-explainer'});
+ assert.equal(fixed.rows[0].recommended,'paper-explainer');
+ assert.throws(()=>visualStyleRoutes({rows:[]},[{id:'e',visual_intent:{visual_job:'imaginary'}}],{available:['paper-explainer']}),/unknown visual job/);
+ assert.equal(traced.phraseCoverage.total,2);
+ assert.equal(traced.phraseCoverage.fullyLinked,1);
+ assert.equal(traced.phraseCoverage.linkedSamples,800);
+ assert.equal(traced.phraseCoverage.totalSamples,1600);
+ const partial=narrationClaimLinks(traceScript,traceTimeline,[{id:'part',start:.2,end:.5,claims:['c1']}],scopeLedger);
+ assert.equal(partial.phraseCoverage.linkedSamples,300);
+ console.log('P02 visual-job routing and measured phrase overlap diagnostics passed.');
+}
+
+{
+ const causalCast={driver:{...cast.unit},target:{...cast.unit}};
+ const rows=[{id:'first',shot:'first',kind:'action',start:0,end:1,actions:[{id:'drive',verb:'state',subjects:['driver','target'],effects:[{entity:'driver',properties:{value:4},responses:[{driver:'value',entity:'target',property:'value',factor:2,offset:1}]}]}]},{id:'second',shot:'second',kind:'hold',start:1,end:2,hold:{type:'continuity',subjects:['target']}}];
+ const ctx={duration:2,shots:[{id:'second'}],cue:()=>0,shot:()=>({start:1,end:2})};
+ bindSceneContext(ctx,{audio:{sample_rate:1000,sample_count:2000},records:[]},{production:{beats:{cast:causalCast,rows}}},{createSceneWorld,compileSceneActions});
+ const result=ctx.beats.compile({cast:{target:{kind:'object'}},worldSpec:{entities:[{id:'target',asset:'unit',pose:[0,0,0,1],properties:{value:{kind:'number',value:1}}}]}});
+ assert.equal(result.world.at(1).properties('target').value,9);
+ console.log('P02 causal state carries across views without requiring the original driver to remain in view.');
 }

@@ -13,6 +13,9 @@ export function paperSceneBuild(ctx,world,config){
   const view=config.shots?.[shot.id];
   if(!view||!Array.isArray(view.entities)||new Set(view.entities).size!==view.entities.length)fail('missing or duplicate shot entities '+shot.id);
   const names=new Set(view.entities);
+  const required=config.requiredSubjects?.[shot.id]??[];
+  if(required.some(id=>!names.has(id)))fail('required beat subject absent from shot '+shot.id+': '+required.filter(id=>!names.has(id)).join(', '));
+  if(!names.size&&required.length)fail('empty required world shot '+shot.id);
   let camera;
   if(view.cameraKeys!==undefined){
    const ks=view.cameraKeys;
@@ -37,6 +40,8 @@ export function paperSceneBuild(ctx,world,config){
     const render=config.drawers[e.asset];if(typeof render!=='function')fail('missing authored asset '+e.asset);
     const body=render({entity:e,state:s,t,shot:shot.id,width:W,height:H});
     if(typeof body!=='string'||!body.trim())fail('empty asset '+e.asset);
+    // Detect markup-only placeholders on the shared SVG path, not the meaning or visibility of geometry.
+    if(required.includes(e.id)&&!/<(?:path|rect|circle|ellipse|polygon|polyline|line|image|use|text)\b/i.test(body.replace(/<!--[\s\S]*?-->/g,'')))fail('required subject has no drawable SVG element '+e.id);
     const [x,y,a,z]=e.pose;
     svg+='<g transform="translate('+f(x)+' '+f(y)+') rotate('+f(a)+') scale('+f(z)+')">'+body+'</g>';
    }

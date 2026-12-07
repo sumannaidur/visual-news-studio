@@ -50,3 +50,9 @@ try{
  assert.equal(m.windows[0].static,false);
  console.log('frame audit: empty stage, blank frame, unchanged and moving actions measured from encoded pixels; re-derivation enforced');
 }finally{await rm(dir,{recursive:true,force:true});}
+
+{
+ const flat=new Uint8Array(96*96).fill(200),noise=Uint8Array.from({length:96*96},(_,i)=>(i*7919)%251);
+ const result=measureStoryboard({fps:30,pages:[{rows:[{start:0,end:1,samples:[{frame:0},{frame:1},{frame:2}]}]}],actionPages:[{rows:[{beat:'hidden-blank',start:0,end:1,samples:[{frame:0},{frame:3},{frame:2}]}]}]},new Map([[0,noise],[1,noise],[2,noise],[3,flat]]));
+ assert.ok(result.findings.some(f=>f.kind==='blank-frame'&&f.frame===3&&f.beat==='hidden-blank'));
+}
