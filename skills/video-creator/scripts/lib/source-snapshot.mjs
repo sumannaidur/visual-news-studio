@@ -45,8 +45,16 @@ export async function preserveSources({out,inputs,packageRoot,project}){
   const raw=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
   const digest=hash(raw);
   const parent=join(out,'source-snapshots');
-  await mkdir(parent,{recursive:true}); await ordinary(parent,true);
   const dest=join(parent,digest);
+  // Check the real destination and temporary paths before any snapshot writes.
+  if(process.platform==='win32'){
+    const pending=join(parent,'.pending-XXXXXX');
+    for(const path of [join(dest,'manifest.json'),join(pending,'manifest.json'),
+      ...[...copies.keys()].flatMap(name=>[join(dest,...name.split('/')),join(pending,...name.split('/'))])]){
+      if(path.length>240)throw Error('Windows portable snapshot path budget exceeded ('+path.length+' > 240): '+path+'; use a shorter real workspace or source name');
+    }
+  }
+  await mkdir(parent,{recursive:true}); await ordinary(parent,true);
   async function verify(){
     await ordinary(dest,true);
     await exact(join(dest,'manifest.json'),digest);

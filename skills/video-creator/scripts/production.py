@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from project import (Project, STAGES, LedgerError, load, reconcile, next_stage,
                      sha, skill_provenance, PACKAGE, main as ledger_main)
+from path_budget import assess
 
 
 def local(root, name):
@@ -75,11 +76,14 @@ def navigation(root):
     return dict(schema="video-creator.production-navigation", version=1,
                 project=data["id"], state=state, next=nxt,
                 stage_attempts={k: v["attempts"] for k,v in data["stages"].items()},
+                path_budget=assess(root),
                 limitation="navigation does not establish worker liveness or creative acceptance")
 
 
 def enter(root):
     nav = navigation(root)
+    if not nav["path_budget"]["passed"]:
+        raise LedgerError("Windows portable path budget exceeded; use a shorter real workspace")
     if nav["state"] != "ready-to-enter" or nav["next"]["state"] != "pending":
         raise LedgerError("enter only starts the earliest pending stage; inspect recovery or explicit restart for other states")
     # Existing ledger validates dependencies and owns the write lock.

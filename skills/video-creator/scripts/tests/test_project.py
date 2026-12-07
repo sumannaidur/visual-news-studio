@@ -341,6 +341,36 @@ check("exact recovery preserves ledger and refuses overwrite",
       and state(C) == before_c and control(*args, backup)[0] == 1, err=er)
 check("controller refuses incomplete nonproduction delivery",
       control("delivery", C, "--no-package-reason", "Owner explicitly declined packaging")[0] == 1)
+# TP2-A.5–A.7: path budget, observed intervals and portable frozen inputs.
+from path_budget import assess, units
+from replay_inputs import build as freeze_inputs, verify as verify_inputs
+from production_telemetry import collect
+check("Windows budget counts UTF-16 units and refuses long roots",
+      units("a\U0001f600") == 3 and not assess(work / ("x"*150), True)["passed"])
+check("non-Windows budget is advisory", assess(work / ("x"*150), False)["passed"])
+tel = collect(Path(C), state(C))
+check("telemetry retains actual attempt and does not invent host metrics",
+      tel["stages"]["research"]["attempts"] == 1 and tel["attempts"][0]["outcome"] == "complete"
+      and tel["attempts"][0]["elapsed_seconds"] is not None and tel["host_tokens"] is None)
+selection = [{"path":"research/result.txt","role":"research"}]
+frozen = freeze_inputs(C, selection)
+other = work / "portable-replay"
+other.mkdir()
+artifact(other, "research/result.txt", "original")
+check("frozen inputs verify in independent directory", verify_inputs(other, frozen)["verified"])
+artifact(other, "research/result.txt", "changed")
+try:
+    verify_inputs(other, frozen)
+    refused = False
+except LedgerError:
+    refused = True
+check("replay refuses changed bytes", refused)
+try:
+    freeze_inputs(C, [{"path":"../outside.txt","role":"research"}])
+    refused = False
+except LedgerError:
+    refused = True
+check("replay refuses traversal", refused)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

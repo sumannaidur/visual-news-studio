@@ -7,6 +7,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from project import STAGES, load, reconcile, sha, digest, LedgerError
+from production_telemetry import collect
 
 
 def report(root):
@@ -52,6 +53,7 @@ def report(root):
         "stages": stages, "approvals": data["approvals"],
         "scope": "ledger and artifact integrity only; not independent creative, media or runtime qualification",
         "host_tokens": None, "host_active_seconds": None,
+        "telemetry": collect(root, data),
     }
 
 

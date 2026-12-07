@@ -263,6 +263,15 @@ def cmd_init(a):
     folder = root / pid
     if folder.exists():
         raise LedgerError(f"{folder} already exists; projects are never overwritten")
+    if a.production and os.name == "nt":
+        # Import locally so isolated CLI and existing embedded callers remain supported.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from path_budget import assess
+        budget = assess(folder)
+        if not budget["passed"]:
+            raise LedgerError("Windows portable path budget exceeded before project creation: "
+                              + str(budget["projected_snapshot_units"]) + " > " + str(budget["limit"])
+                              + "; choose a shorter real workspace root (not a drive alias)")
     topic = a.topic if a.topic else Path(a.topic_file).read_text(encoding="utf-8")
     folder.mkdir(parents=True)
     (folder / "inputs").mkdir()
