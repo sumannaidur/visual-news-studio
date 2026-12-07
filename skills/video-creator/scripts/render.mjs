@@ -30,7 +30,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, createReadStream } from 'node:fs';
-import { appendFile, mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile, realpath, lstat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mjs';
@@ -66,7 +66,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only'];
+    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -123,7 +123,13 @@ export function parseArgs(argv) {
     args['action-checks'] = at(args['action-checks']);
     if (!args.plan || !['flat-science','adaptive-hybrid'].includes(args.style) || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
   }
-  if(args['paired-clean']&&(!(args.scale<1)||!args.captions||!args.preflight||args.backend||['keys-only','validate-only','window','batch-frames','stop-after','clean-frames'].some(k=>args[k]!==undefined)))die('--paired-clean requires packaged full-range lower-scale captioned preview with preflight; no diagnostic, batch or cleanup flags');
+  if(args['paired-clean']&&(!(args.scale<1)||!args.captions||!args.preflight||args.backend||['keys-only','validate-only','window','stop-after','clean-frames'].some(k=>args[k]!==undefined)))die('--paired-clean requires packaged full-range lower-scale captioned preview with preflight; no window, keyframe, interruption or cleanup flags');
+  if(args['reuse-from']!==undefined){
+    if(args.scale>=1||['keys-only','validate-only','window','refresh-window','clean-frames'].some(k=>args[k]!==undefined))die('--reuse-from requires a full-range lower-scale preview checkpoint, not a diagnostic or cleanup');
+    args['reuse-from']=at(args['reuse-from']);
+    const rel=relative(args.project,args['reuse-from']);
+    if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||args['reuse-from']===args.out)die('--reuse-from must be a different preview directory inside the project');
+  }
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
   return args;
 }
@@ -200,6 +206,51 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], ref
   await writeFile(logFile + '.tmp', [...valid.values()].map(e => JSON.stringify(e) + '\n').join(''));
   await rename(logFile + '.tmp', logFile);
   return {stats, valid, todo, averageBytes: stats.reused ? bytes / stats.reused : null};
+}
+
+// Copy exact-configuration verified frames from a separate quiescent preview.
+ // No hard links: repairs must not mutate another revision. No local shot identity
+ // can authorize reuse after arbitrary JS or timing changes.
+export async function importCheckpoint({source,dest,manifest,checkpoint,total}){
+  const sourceManifest=JSON.parse(await readFile(join(source,'manifest.json'),'utf8'));
+  if(sourceManifest.configHash!==manifest.configHash||sourceManifest.frames!==total)
+    return {imported:0,reason:'configuration-mismatch'};
+  const rows=new Map();
+  for(const line of (await readFile(join(source,'frames.jsonl'),'utf8')).split('\n')){
+    try{const e=JSON.parse(line);if(Number.isInteger(e.i)&&e.i>=0&&e.i<total)rows.set(e.i,e);}catch{}
+  }
+  let imported=0,invalid=0;
+  const missing=[];
+  for(const i of checkpoint.todo){
+    const e=rows.get(i);
+    if(!e){missing.push(i);continue;}
+    const f=join(source,frameName(i));
+    let bytes;
+    try{
+      const info=await lstat(f);
+      if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024*1024)throw Error('unsafe frame');
+      bytes=await readFile(f);
+    }catch{invalid++;missing.push(i);continue;}
+    if(!isJpeg(bytes)||e.sha256!==hash(bytes)||e.bytes!==bytes.length){invalid++;missing.push(i);continue;}
+    const target=join(dest,frameName(i));
+    await writeFile(target+'.tmp',bytes);await rename(target+'.tmp',target);
+    await appendFile(join(dest,'frames.jsonl'),JSON.stringify(e)+'\n');
+    checkpoint.valid.set(i,e);imported++;
+  }
+  checkpoint.todo=missing;
+  return {imported,invalid,reason:'exact-configuration'};
+}
+
+// Select at most N absolute time positions, not N captioned frames: a clean-only
+// missing frame consumes one position too. This also handles asymmetric resumes.
+export function capturePositions(primary,clean=null,limit=undefined){
+  const todo=clean===null?primary.slice():[...new Set([...primary,...clean])].sort((a,b)=>a-b);
+  return limit===undefined?todo:todo.slice(0,limit);
+}
+export function captureStorageEstimate({todo,primary,clean=[],estimate,encodeFrames=0}){
+  const selected=new Set(todo);
+  const newFrames=primary.filter(i=>selected.has(i)).length+clean.filter(i=>selected.has(i)).length;
+  return Math.ceil(newFrames*estimate*1.5+encodeFrames*estimate*.2+64*2**20);
 }
 
 export async function ensureSpace(dir, needed) {
@@ -438,8 +489,33 @@ export async function render(argv) {
         cleanManifest={...manifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
         cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
       }
-      const todo = paired?[...new Set([...checkpoint.todo,...cleanCheckpoint.todo])].sort((a,b)=>a-b):batch === undefined ? checkpoint.todo : checkpoint.todo.slice(0, batch);
-      evidence.checkpoint.freeBytesBefore = await ensureSpace(args.out, Math.ceil((todo.length+(cleanCheckpoint?.todo.length??0)) * estimate * 1.5 + (batch === undefined && !args['window-frames-only'] ? (range[1] - range[0]) * estimate * .2 : 0) + 64 * 2 ** 20));
+      if(args['reuse-from']){
+        const source=await realpath(args['reuse-from']),project=await realpath(args.project),destination=await realpath(args.out);
+        const rel=relative(project,source),back=relative(source,destination),forth=relative(destination,source);
+        const outside=r=>isAbsolute(r)||r==='..'||r.startsWith('..'+(process.platform==='win32'?'\\':'/'));
+        if(!rel||outside(rel)||!back||!outside(back)||!outside(forth)||source!==args['reuse-from'])die('reuse source must be a distinct canonical project preview directory');
+        // Lock the source against cooperative renderers for the entire copy.
+        const unlock=await acquireLock(source);
+        try{
+          const srcFrames=join(source,'frames');
+          if(await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
+          await ensureSpace(args.out,Math.ceil((checkpoint.todo.length+(cleanCheckpoint?.todo.length??0))*estimate*1.5+64*2**20));
+          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total});
+          evidence.checkpoint.reused+=evidence.checkpoint.transfer.imported;
+          if(paired){
+            const srcClean=join(source,'clean-companion','frames');
+            if(existsSync(srcClean)){
+              if(await realpath(srcClean)!==srcClean)die('noncanonical clean reuse frame directory');
+              evidence.checkpoint.cleanTransfer=await importCheckpoint({source:srcClean,dest:cleanFrames,manifest:cleanManifest,checkpoint:cleanCheckpoint,total});
+              cleanCheckpoint.stats.reused+=evidence.checkpoint.cleanTransfer.imported;
+            }
+          }
+        }finally{await unlock();}
+      }
+      const todo=capturePositions(checkpoint.todo,paired?cleanCheckpoint.todo:null,batch);
+      evidence.checkpoint.freeBytesBefore=await ensureSpace(args.out,captureStorageEstimate({todo,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate,
+        encodeFrames:batch===undefined&&!args['window-frames-only']?(range[1]-range[0])*(paired?2:1):0}));
+      let cleanRendered=0;
       const log = join(framesDir, 'frames.jsonl');
       for (const i of todo) {
         await checkResources('before-frame');
@@ -461,15 +537,16 @@ export async function render(argv) {
           const file=join(cleanFrames,frameName(i));
           await writeFile(file+'.tmp',clean);await rename(file+'.tmp',file);
           const entry={i,sha256:hash(clean),bytes:clean.length,shot:state.shot,caption:null,transition:state.transition};
-          await appendFile(join(cleanFrames,'frames.jsonl'),JSON.stringify(entry)+'\n');cleanCheckpoint.valid.set(i,entry);
+          await appendFile(join(cleanFrames,'frames.jsonl'),JSON.stringify(entry)+'\n');cleanCheckpoint.valid.set(i,entry);cleanRendered++;
         }
       }
       await checkResources('after-frames');
       if (batch !== undefined) {
-        const remaining = checkpoint.todo.length - evidence.checkpoint.rendered;
+        const remaining=paired?capturePositions(checkpoint.todo.filter(i=>!checkpoint.valid.has(i)),cleanCheckpoint.todo.filter(i=>!cleanCheckpoint.valid.has(i))).length:checkpoint.todo.length-evidence.checkpoint.rendered;
         evidence.batch = {schema: 'video-creator.render-batch', version: 1, status: remaining ? 'partial' : 'frames-ready',
           limit: batch, totalFrames: total, verifiedFrames: total - remaining, remainingFrames: remaining,
-          configHash, rendered: evidence.checkpoint.rendered, reused: checkpoint.stats.reused,
+          configHash, rendered: evidence.checkpoint.rendered, reused: evidence.checkpoint.reused,
+          ...(paired?{pairedClean:{rendered:cleanRendered,reused:cleanCheckpoint.stats.reused,remaining:total-cleanCheckpoint.valid.size},positionsCaptured:todo.length}:{}),
           renderWallSeconds: (performance.now() - elapsed) / 1000, ...(guard ? {resources: guard.summary} : {})};
         // This is progress, never media or stage-completion evidence.
         return evidence;
