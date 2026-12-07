@@ -336,5 +336,49 @@ export function createSceneCraft(){
   const subjectHeight=projectedSubject[3]-projectedSubject[1];
   return {pose,subject:projectedSubject,context:projectedContext,subjectHeight,meetsRequestedHeight:subjectHeight+1e-9>=minSubjectHeight,scope:'authored stage-plane bounds only; not visible-pixel or perspective proof'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera,composeView};
+ // Generate project-authored planar details in shared world coordinates.
+ // Useful for architectural seams, rails, material marks, structural bays.
+ // u/v are authored basis vectors (world units), not screen-space decoration.
+ function surfacePattern({receiver,origin,u,v,marks,columns=1,rows=1,step=[1,1]}={}){
+  const xyz=p=>Array.isArray(p)&&p.length===3&&p.every(x=>bounded(x,-1e6,1e6));
+  if(!id(receiver)||!xyz(origin)||!xyz(u)||!xyz(v)||!Array.isArray(step)||step.length!==2||!step.every(x=>bounded(x,1e-6,1e5))||
+     !Number.isInteger(columns)||!Number.isInteger(rows)||columns<1||rows<1||columns*rows>128)fail('invalid surface pattern basis');
+  const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  if(Math.hypot(...cross)<1e-9)fail('degenerate surface pattern basis');
+  if(!Array.isArray(marks)||!marks.length||marks.length*columns*rows>128)fail('surface pattern detail budget');
+  for(const mark of marks){
+   if(!mark||!Array.isArray(mark.points)||mark.points.length<3||mark.points.length>64||!mark.points.every(point)||
+      typeof mark.color!=='string'||!/^#[0-9a-f]{6}$/i.test(mark.color)||!bounded(mark.opacity??1,0,1))fail('invalid surface pattern mark');
+   // Require an ordered convex nondegenerate polygon (the receiver clipper assumes convex marks).
+   let sign=0;
+   for(let i=0;i<mark.points.length;i++){
+    const a=mark.points[i],b=mark.points[(i+1)%mark.points.length],c=mark.points[(i+2)%mark.points.length];
+    const turn=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+    if(Math.abs(turn)<1e-9)fail('degenerate surface pattern polygon');
+    if(sign&&Math.sign(turn)!==sign)fail('nonconvex surface pattern polygon');sign=Math.sign(turn);
+   }
+  }
+  const out=[];
+  for(let j=0;j<rows;j++)for(let i=0;i<columns;i++)for(const mark of marks){
+   const points=mark.points.map(([a,b])=>origin.map((o,k)=>o+(a+i*step[0])*u[k]+(b+j*step[1])*v[k]));
+   if(!points.every(xyz))fail('surface pattern outside coordinate bounds');
+   out.push({receiver,points,color:mark.color,opacity:mark.opacity??1});
+  }
+  return out;
+ }
+ // Solve multiple authored framing jobs in one persistent scene. No automatic
+ // selection of subject, scale or camera position; each view declares its own.
+ function composeSequence({width,height,views}={}){
+  if(!Array.isArray(views)||!views.length||views.length>32)fail('invalid composition sequence');
+  const seen=new Set();
+  return views.map(view=>{
+   if(!view||!id(view.id)||seen.has(view.id)||!['establish','action','detail','comparison','evidence','result'].includes(view.role))fail('invalid composition view');
+   seen.add(view.id);
+   const {id:identifier,role,...spec}=view;
+   if(Object.hasOwn(spec,'width')||Object.hasOwn(spec,'height'))fail('composition sequence uses shared stage dimensions');
+   const result=composeView({width,height,...spec});
+   return {id:identifier,role,...result};
+  });
+ }
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera,composeView,surfacePattern,composeSequence};
 }

@@ -28,8 +28,8 @@ export function inspectComposition(spec, is3D = false) {
     Math.min(a.right,b.right) - Math.max(a.left,b.left) > 1 &&
     Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top) > 1;
   const errors = [];
-  if (!spec || typeof spec !== 'object' || Array.isArray(spec) || Object.keys(spec).some(k => !['regions','annotations','allow'].includes(k))) {
-    return {status: 'failed', findings: [{status:'failed', check:'declaration', reason:'Expected regions, annotations or allow in a keyframe object'}]};
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec) || Object.keys(spec).some(k => !['regions','annotations','allow','focal'].includes(k))) {
+    return {status: 'failed', findings: [{status:'failed', check:'declaration', reason:'Expected regions, annotations, allow or focal in a keyframe object'}]};
   }
   for (const k of ['regions','annotations','allow']) if (spec[k] !== undefined && !Array.isArray(spec[k])) errors.push(k);
   if (errors.length) return {status:'failed', findings:errors.map(id => ({status:'failed', check:'declaration', id, reason:'Expected an array'}))};
@@ -51,7 +51,7 @@ export function inspectComposition(spec, is3D = false) {
     id: el.classList.contains('piece-label') ? el.parentElement.id : el.closest('footer') ? '@caption' : '@hook',
     box: bounds(el),
   })).filter(x => x.box);
-  const byRegion = new Map();
+  const byRegion = new Map(), measured = new Map();
   for (const r of regions) {
     if (!r || typeof r.id !== 'string' || !r.id || byRegion.has(r.id)) { fail('declaration',r?.id,'Expected a unique protected object ID'); continue; }
     byRegion.set(r.id, null);
@@ -71,7 +71,36 @@ export function inspectComposition(spec, is3D = false) {
       issue('crop',r.id,undefined,'Protected evidence crosses the stage edge');
     for (const l of labels) if (overlaps(l.box,view)) issue('overlap',r.id,l.id,`Protected evidence overlaps ${l.id}`);
     byRegion.set(r.id, view);
+    const vw=Math.max(0,view.right-view.left),vh=Math.max(0,view.bottom-view.top);
+    const fw=frame.right-frame.left,fh=frame.bottom-frame.top;
+    if(fw>0&&fh>0)measured.set(r.id,{widthFraction:vw/fw,heightFraction:vh/fh,areaFraction:vw*vh/(fw*fh),
+      retainedFraction:vw*vh/((b.right-b.left)*(b.bottom-b.top))});
     if (is3D) unsupported('mesh-occlusion',r.id,'Projected proxy geometry cannot detect occlusion or material visibility');
+  }
+  // Optional focal geometry objectives belong to this authored shot, never a
+  // universal minimum size or demand for full-screen artwork.
+  const focalMeasurements=[];
+  if(spec.focal!==undefined){
+    if(!Array.isArray(spec.focal)||!spec.focal.length||spec.focal.length>16)fail('declaration',undefined,'Focal objectives need 1–16 rows');
+    else{
+      const seenFocal=new Set();
+      for(const row of spec.focal){
+        const keys=['minWidth','minHeight','minArea','minRetained'];
+        if(!row||typeof row.id!=='string'||seenFocal.has(row.id)||!byRegion.has(row.id)||
+          Object.keys(row).some(k=>!['id','reason',...keys].includes(k))||
+          typeof row.reason!=='string'||!row.reason.trim()||
+          !keys.some(k=>Object.hasOwn(row,k))||keys.some(k=>Object.hasOwn(row,k)&&(!Number.isFinite(row[k])||row[k]<0||row[k]>1))){
+          fail('declaration',row?.id,'Focal objective needs unique protected region, reason and normalized thresholds');continue;
+        }
+        seenFocal.add(row.id);
+        const actual=measured.get(row.id);
+        if(!actual){fail('focal-visibility',row.id,'Focal objective has no measurable visible region');continue;}
+        const fields={minWidth:'widthFraction',minHeight:'heightFraction',minArea:'areaFraction',minRetained:'retainedFraction'};
+        focalMeasurements.push({id:row.id,...actual,reason:row.reason,scope:'screen-space bounds, not visible pixels or occlusion'});
+        for(const [key,field] of Object.entries(fields))if(Object.hasOwn(row,key)&&actual[field]+1e-9<row[key])
+          fail('focal-scale',row.id,field+' '+actual[field].toFixed(3)+' below authored objective '+row[key]);
+      }
+    }
   }
   // Compare browser-computed opaque sRGB colours on the label itself.
   const luminance = colour => {
@@ -126,5 +155,5 @@ export function inspectComposition(spec, is3D = false) {
   const status = findings.some(f => f.status === 'failed') ? 'failed' :
     findings.some(f => f.status === 'unsupported') ? 'unsupported' :
     regions.length || annotations.length ? 'passed' : 'not-declared';
-  return {status, findings};
+  return {status, findings, ...(spec.focal===undefined?{}:{focalMeasurements})};
 }

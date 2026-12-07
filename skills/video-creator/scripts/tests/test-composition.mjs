@@ -21,6 +21,12 @@ try {
   };
   assert.equal((await check()).status,'passed');
   assert.equal((await check({})).status,'not-declared');
+  const focus={...spec,focal:[{id:'subject',reason:'Readable decisive subject',minHeight:.2,minWidth:.2,minRetained:1}]};
+  const focusResult=await check(focus);
+  assert.equal(focusResult.status,'passed',JSON.stringify(focusResult));
+  assert.ok(Math.abs(focusResult.focalMeasurements[0].heightFraction-55/240)<1e-6);
+  await expect('focal-scale','failed',{...spec,focal:[{id:'subject',reason:'Detail view',minHeight:.5}]});
+  await expect('declaration','failed',{...spec,focal:[{id:'subject',reason:'invalid threshold',minHeight:2}]});
   await expect('mesh-occlusion','unsupported',spec,true);
   await page.evaluate(`document.querySelector('#leader').setAttribute('d', 'M110 62H145')`);
   await expect('anchor','failed');

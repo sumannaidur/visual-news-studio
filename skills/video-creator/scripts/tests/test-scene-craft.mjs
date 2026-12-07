@@ -209,3 +209,26 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>C.performance({...baseOpts,acting:{}}),/acting evaluator/);
  assert.throws(()=>C.performance({...baseOpts,acting:{at:()=>({})}}).at(1),/acting state/);
  console.log('Combined acting, timed speech, preserved foot contact and deterministic pose passed.');
+
+// TP2-C: shared physical surface coordinates and distinct framing jobs.
+{
+ const craft=createSceneCraft();
+ const opts={receiver:'floor',origin:[0,0,6],u:[1,0,0],v:[0,1,0],columns:3,rows:2,step:[2,3],
+  marks:[{points:[[0,0],[.1,0],[.1,1],[0,1]],color:'#999999'}]};
+ const details=craft.surfacePattern(opts);
+ assert.equal(details.length,6);
+ assert.deepEqual(details[0].points[0],[0,0,6]);
+ assert.deepEqual(details[5].points[0],[4,3,6]);
+ assert.deepEqual(details,craft.surfacePattern(opts));
+ assert.throws(()=>craft.surfacePattern({...opts,v:[2,0,0]}),/degenerate/);
+ assert.throws(()=>craft.surfacePattern({...opts,columns:100,rows:2}),/budget|basis/);
+ assert.throws(()=>craft.surfacePattern({...opts,marks:[{...opts.marks[0],points:[[0,0],[1,0],[.3,.3],[1,1],[0,1]]}]}),/nonconvex/);
+ const subject=[460,420,540,580],frame=[.08,.08,.92,.78];
+ const views=craft.composeSequence({width:1000,height:1000,views:[
+  {id:'establish',role:'establish',subject,context:[[180,230,820,650]],frame},
+  {id:'detail',role:'detail',subject,frame,minSubjectHeight:.35}]});
+ assert.ok(views[1].subjectHeight>views[0].subjectHeight);
+ assert.ok(views[1].meetsRequestedHeight);
+ assert.throws(()=>craft.composeSequence({width:1000,height:1000,views:[{id:'bad',role:'unknown',subject}]}),/invalid composition view/);
+ console.log('TP2-C shared world surface patterns and distinct authored framing jobs passed');
+}
