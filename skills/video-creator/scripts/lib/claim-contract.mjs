@@ -47,12 +47,12 @@ function verifyContext(c,fail,norm,comparisonRequired=false){
   if(comparisonRequired){
    const numbers=s=>norm(s).match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu)??[];
    const selected=new Set(numbers(excerpt));
+   if(numbers(q.source_value).some(n=>!selected.has(n)))fail('claim '+c.id+' source value is only a fragment of another numeric token');
    // A signed decimal in the source cannot support its opposite sign.
    // Require explicit signed token boundaries for plain signed numeric values.
    const signed=s=>norm(s).replace(/\u2212/gu,'-').match(/[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*/gu)??[];
    const value=norm(q.source_value).replace(/\u2212/gu,'-');
    if(/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*%?$/u.test(value)&&!signed(excerpt).includes(value.replace(/%$/u,'')))fail('claim '+c.id+' signed numeric source token differs');
-   if(numbers(q.source_value).some(n=>!selected.has(n)))fail('claim '+c.id+' source value is only a fragment of another numeric token');
   }
   if(r.kind==='direct'&&norm(q.value)!==norm(q.source_value))fail('claim '+c.id+' direct quantity differs from source value; use a documented derivation if warranted');
   const key=JSON.stringify([q.metric,q.population,q.period,q.value,q.unit]);
