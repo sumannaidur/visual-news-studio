@@ -6,8 +6,8 @@ export const authoringContract=Object.freeze({
  schema:'video-creator.native-authoring',version:1,
  clock:{duration:'positive seconds, <=600',cues:'id -> seconds',shots:'id -> {start,end}',turns:'optional measured speaker turns'},
  actions:{version:1,entities:'[{id,asset,pose:[x,y,rotation,scale],properties?,anchors?,parent?,bindings?}]',
-  actions:'[{id,start,end,after?,effects:[{entity,pose?,properties?,easing?,waypoints?}]}]',
-  waypoint:'{at,pose:[x,y,rotation,scale],easing?}',time:'seconds or {cue,offset_ms?} or {shot,edge,offset_ms?}'},
+  actions:'[{id,start,end,after?,effects:[{entity,pose?,properties?,easing?,waypoints?,responses?}]}]',
+  response:'{driver,entity,property,factor,offset}',waypoint:'{at,pose:[x,y,rotation,scale],easing?}',time:'seconds or {cue,offset_ms?} or {shot,edge,offset_ms?}'},
  world:{version:1,entities:'[{id,asset,keys:[[seconds,pose,easing?]],properties?,anchors?,parent?,bindings?}]'},
  note:'Shared state and action contract; authored geometry, camera, visual output and backend-specific APIs still require native preflight.'
 });
@@ -30,8 +30,13 @@ export function checkAuthoring(doc){
  // Evaluate both endpoints and optional bounded sample points; actual contacts use the native audit.
  const samples=doc.samples??[];
  if(!Array.isArray(samples)||samples.length>64||samples.some(t=>!finite(t)||t<0||t>c.duration))fail('invalid sample times');
- const times=[...new Set([0,...samples,c.duration])].sort((a,b)=>a-b);
- return {schema:'video-creator.authoring-probe-result',version:1,passed:true,kind:doc.kind,
-  actions:compiled?.actions??null,samples:times.map(t=>({t,entities:world.at(t).entities()})),
-  limitation:'Native state compiler and sampled numeric geometry only; no pixel, contact audit, timing provenance or artistic approval.'};
+ const actionTimes=doc.actionSamples===true?(compiled?.actions??[]).flatMap(a=>[a.start,(a.start+a.end)/2,a.end]):[];
+ const times=[...new Set([0,...samples,...actionTimes,c.duration])].sort((a,b)=>a-b);
+ if(times.length>256)fail('probe sample budget exceeded');
+ const requested=doc.entities??null;
+ if(requested!==null&&(!Array.isArray(requested)||!requested.length||requested.length>128||new Set(requested).size!==requested.length||requested.some(id=>!world.at(0).entities().some(e=>e.id===id))))fail('invalid probe entity filter');
+ const audit=doc.auditFps===undefined?null:world.audit(doc.auditFps);
+ return {schema:'video-creator.authoring-probe-result',version:1,passed:audit===null||audit.status==='passed',kind:doc.kind,
+  actions:compiled?.actions??null,...(audit?{contactAudit:audit}:{}),samples:times.map(t=>({t,entities:world.at(t).entities().filter(e=>requested===null||requested.includes(e.id))})),
+  limitation:'Native state compiler and sampled numeric geometry only; optional declared anchor contact audit, no pixel, timing provenance or artistic approval.'};
 }

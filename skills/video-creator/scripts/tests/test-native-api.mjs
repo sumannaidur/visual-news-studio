@@ -93,3 +93,25 @@ console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styl
  assert.throws(()=>sceneDependencies({...args,inputs:{topic:{sha256:'bad'}}}),/invalid dependency hash/);
  console.log('TP2-B native probes and conservative dependency identities passed');
 }
+
+{
+ const api=await loadApi('paper-explainer');
+ assert.ok(api.shared.craft.members.environmentGeometry);
+ assert.ok(api.shared.craft.members.directedCamera);
+ assert.ok(api.shared.projection.members.projectAssembly);
+ const bad='const craft = ctx.scene.craft(); craft.directedCamra({}); ctx.scene.craft().materialDetial({});';
+ assert.deepEqual(checkTopic(api,bad).map(p=>p.name).sort(),['craft.directedCamra','ctx.scene.craft().materialDetial']);
+ assert.deepEqual(checkTopic(api,'const craft = ctx.scene.craft(); craft.directedCamera({});'),[]);
+ const {checkAuthoring}=await import('../lib/authoring-contract.mjs');
+ const doc={schema:'video-creator.authoring-probe',version:1,kind:'actions',clock:{duration:4},actionSamples:true,entities:['moving'],auditFps:10,spec:{version:1,entities:[
+  {id:'moving',asset:'art',pose:[0,0,0,1],anchors:{tip:[0,0]}},
+  {id:'fixed',asset:'art',pose:[0,0,0,1],anchors:{tip:[0,0]}}
+ ],actions:[{id:'move',start:1,end:3,effects:[{entity:'moving',pose:[10,0,0,1]}]}],contacts:[{id:'touch',a:['moving','tip'],b:['fixed','tip'],from:0,to:4,tolerance:0}]}};
+ const report=checkAuthoring(doc);
+ assert.deepEqual(report.samples.map(s=>s.t),[0,1,2,3,4]);
+ assert.ok(report.samples.every(s=>s.entities.length===1&&s.entities[0].id==='moving'));
+ assert.equal(report.passed,false);
+ assert.equal(report.contactAudit.status,'failed');
+ assert.throws(()=>checkAuthoring({...doc,entities:['absent']}),/invalid probe entity filter/);
+ console.log('P03 runtime-derived shared API checks and compact action/contact probes passed');
+}

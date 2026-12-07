@@ -15,6 +15,8 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import {authoringContract,checkAuthoring} from './lib/authoring-contract.mjs';
+import {createSceneCraft} from './lib/scene-craft.mjs';
+import {createSpatialProjection} from './lib/spatial-projection.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)),styles=join(here,'styles');
 const SHOT_CORE=['shared/presentation.js','shared/texture.js','shared/motion.js','tech-explainer/engine.js','tech-explainer/view.js','paper-explainer/kit.js','paper-explainer/construction.js'];
@@ -92,7 +94,8 @@ export async function loadApi(style){
  const globals={};
  for(const k of Object.keys(sandbox))if(!before.has(k))globals[k]=describe(sandbox[k]);
  const engine=await readFile(join(styles,spec.engine),'utf8'),context=await readFile(join(styles,'shared/scene-context.mjs'),'utf8');
- return {schema:'video-creator.native-api',version:1,style,topicGlobal:spec.topic,files:spec.files,globals,ctx:ctxKeys(engine,context),loadErrors:errors,
+ const shared={craft:describe(createSceneCraft()),projection:describe(createSpatialProjection({width:100,height:100,eye:[0,0,0],target:[0,0,1]}))};
+ return {schema:'video-creator.native-api',version:1,style,topicGlobal:spec.topic,files:spec.files,globals,shared,ctx:ctxKeys(engine,context),loadErrors:errors,
   note:'Actual names loaded from the installed sources. Signatures are parameter lists only; read the source for semantics.'};
 }
 
@@ -136,6 +139,13 @@ export function checkTopic(api,source,file='topic.js'){
   }
  }
  for(const m of code.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(globalThis\.[A-Za-z_$][\w$.]*)\s*[;,\n]/g)){const d=resolvePath(m[2]);if(d)aliases.set(m[1],d);}
+ // Resolve simple factory-return aliases to actual shared runtime members.
+ for(const m of code.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*ctx\.scene\.(craft|projection)\s*\(/g)){
+  const d=api.shared?.[m[2]];if(d)aliases.set(m[1],d);
+ }
+ for(const m of code.matchAll(/\bctx\.scene\.craft\(\s*\)\.([A-Za-z_$][\w$]*)/g)){
+  const keys=membersOf(api.shared?.craft);if(keys&&!keys.includes(m[1]))problems.push({file,line:line(m.index),name:'ctx.scene.craft().'+m[1],reason:'no such member',suggestions:suggest(m[1],keys)});
+ }
  for(const [alias,d] of aliases){
   const keys=membersOf(d);if(!keys)continue;
   const re=new RegExp('(?<![\\w$.])'+alias.replace(/\$/g,'\\$')+'\\.([A-Za-z_$][\\w$]*)','g');
@@ -162,6 +172,7 @@ function card(api){
   else lines.push(`${indent}${name}: ${d.type}`);
  };
  for(const [k,v] of Object.entries(api.globals))walk('globalThis.'+k,v,'');
+ for(const [k,v] of Object.entries(api.shared??{}))walk('ctx.scene.'+k+'(...)',v,'');
  if(api.loadErrors.length)lines.push('','Load warnings (stubbed DOM):',...api.loadErrors.map(e=>'- '+e));
  lines.push('',api.note);
  return lines.join('\n');
@@ -169,11 +180,18 @@ function card(api){
 
 export async function main(argv){
  if(argv[0]==='--shared'&&argv.length===1){console.log(JSON.stringify(authoringContract,null,2));return 0;}
- if(argv[0]==='--probe'&&argv.length===2){console.log(JSON.stringify(checkAuthoring(JSON.parse(await readFile(argv[1],'utf8'))),null,2));return 0;}
- const style=argv[0],checks=[];let json=false;
- for(let i=1;i<argv.length;i++){if(argv[i]==='--json')json=true;else if(argv[i]==='--check'&&argv[i+1])checks.push(argv[++i]);else throw Object.assign(new Error('unknown argument '+argv[i]),{usage:true});}
- if(!style)throw Object.assign(new Error('usage: native-api.mjs <style> [--json] [--check topic.js ...]'),{usage:true});
+ if(argv[0]==='--probe'&&argv.length===2){const result=checkAuthoring(JSON.parse(await readFile(argv[1],'utf8')));console.log(JSON.stringify(result,null,2));return result.passed?0:1;}
+ const style=argv[0],checks=[];let json=false,focus=null;
+ for(let i=1;i<argv.length;i++){if(argv[i]==='--json')json=true;else if(argv[i]==='--focus'&&argv[i+1])focus=argv[++i];else if(argv[i]==='--check'&&argv[i+1])checks.push(argv[++i]);else throw Object.assign(new Error('unknown argument '+argv[i]),{usage:true});}
+ if(!style)throw Object.assign(new Error('usage: native-api.mjs <style> [--json] [--focus path] [--check topic.js ...]'),{usage:true});
  const api=await loadApi(style);
+ if(focus!==null){
+  if(checks.length)throw Object.assign(new Error('--focus cannot be combined with --check'),{usage:true});
+  const parts=focus.split('.');let value=api.shared?.[parts[0]]??api.globals[parts[0]];
+  for(const part of parts.slice(1))value=value?.members?.[part];
+  if(!value)throw Object.assign(new Error('unknown API focus '+focus),{usage:true});
+  console.log(JSON.stringify({style,path:focus,api:value},null,2));return 0;
+ }
  if(!checks.length){console.log(json?JSON.stringify(api,null,2):card(api));return 0;}
  const problems=[];
  for(const f of checks)problems.push(...checkTopic(api,await readFile(f,'utf8'),f));
