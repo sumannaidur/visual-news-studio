@@ -53,7 +53,7 @@ export function narrationClaimLinks(script,timeline,rows,ledger){
   if(s.id!==t.id||!Number.isSafeInteger(a)||!Number.isSafeInteger(t.sample_count)||a<previous||b<=a||b>count)fail('claim trace segment clock mismatch');
   previous=b;
   const text=String(s.text).trim().replace(/\s+/gu,' '),offset=t.text_offset?.speech;
-  if(!Number.isSafeInteger(offset)||offset<0||timeline.text.speech.slice(offset,offset+text.length)!==text)fail('claim trace spoken text mismatch '+s.id);
+  if(!Number.isSafeInteger(offset)||offset<0||Array.from(timeline.text.speech).slice(offset,offset+Array.from(text).length).join('')!==text)fail('claim trace spoken text mismatch '+s.id);
   const refs=s.claims??[];
   if(!Array.isArray(refs)||refs.some(c=>!known.has(c)))fail('claim trace unknown script claim '+s.id);
   const phrases=timeline.records.filter(r=>r.kind==='phrase'&&r.segment===s.id);

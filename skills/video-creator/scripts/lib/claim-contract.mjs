@@ -49,7 +49,7 @@ function verifyContext(c,fail,norm,comparisonRequired=false){
    const selected=new Set(numbers(excerpt));
    // A signed decimal in the source cannot support its opposite sign.
    // Require explicit signed token boundaries for plain signed numeric values.
-   const signed=s=>norm(s).replace(/\u2212/gu,'-').match(/(?<![\p{L}\p{N}.,])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?![\p{N}.,])/gu)??[];
+   const signed=s=>norm(s).replace(/\u2212/gu,'-').match(/[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*/gu)??[];
    const value=norm(q.source_value).replace(/\u2212/gu,'-');
    if(/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*%?$/u.test(value)&&!signed(excerpt).includes(value.replace(/%$/u,'')))fail('claim '+c.id+' signed numeric source token differs');
    if(numbers(q.source_value).some(n=>!selected.has(n)))fail('claim '+c.id+' source value is only a fragment of another numeric token');

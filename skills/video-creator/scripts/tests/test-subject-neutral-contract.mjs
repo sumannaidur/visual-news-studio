@@ -176,3 +176,15 @@ const negative={...statistical,excerpt:'The measured change was -12%.'};
 const signDoc={...contextual,claims:[{...contextual.claims[0],text:'The change was 12%.',sources:[negative],context:{...contextual.claims[0].context,quantities:[{...quantity,value:'12%',source_value:'12%'}]}}]};
 assert.throws(()=>verifyClaims(signDoc,()=>negative.excerpt,{comparisonRequired:true}),/signed numeric/);
 console.log('TP2-D measured claim links and signed numerical evidence passed');
+
+// Sentence punctuation is not part of a decimal token; retain explicit sign checks.
+assert.equal(relationCheck(relationshipDoc([q1,comparable],[ratio],'12 times.'))[0].context.relationships[0].result,'12');
+const minusSource={...negative,excerpt:'The measured change was −12%.'};
+const minusDoc={...signDoc,claims:[{...signDoc.claims[0],text:'The change was −12%.',sources:[minusSource],context:{...signDoc.claims[0].context,quantities:[{...quantity,value:'−12%',source_value:'−12%'}]}}]};
+assert.equal(verifyClaims(minusDoc,()=>minusSource.excerpt,{comparisonRequired:true})[0].context.quantityCount,1);
+assert.throws(()=>verifyClaims({...signDoc,claims:[{...signDoc.claims[0],sources:[minusSource]}]},()=>minusSource.excerpt,{comparisonRequired:true}),/signed numeric/);
+console.log('TP2-D signed numerical sentence punctuation regressions passed');
+
+const unicodeScript={segments:[{...traceScript.segments[0],text:'𐐀 Measured rate.'},traceScript.segments[1]]};
+const unicodeTimeline={...traceTimeline,text:{speech:'𐐀 Measured rate. Uncertain report.'},segments:[traceTimeline.segments[0],{...traceTimeline.segments[1],text_offset:{speech:17}}]};
+assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLedger).windows.length,2);
