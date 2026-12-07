@@ -69,6 +69,17 @@ class DialogueTests(unittest.TestCase):
         combined = {"segments": [{"id": "a", "offset_samples": 0, "sample_count": 100}, {"id": "b", "offset_samples": 120, "sample_count": 90}, {"id": "c", "offset_samples": 230, "sample_count": 70}]}
         self.assertEqual([t["voice"] for t in speaker_turns(script, routes, combined)], ["vaidehi", "anirban", "satvik"])
 
+    def test_invalid_measured_turns(self):
+        script, _, default = self.validate(SCRIPT)
+        routes = speaker_routes(script, default)
+        segments=[dict(id="a",offset_samples=0,sample_count=100),dict(id="b",offset_samples=100,sample_count=100),dict(id="c",offset_samples=200,sample_count=100)]
+        for index, field, value in [(1,"offset_samples",99),(0,"sample_count",0),(1,"offset_samples",100.5),(2,"sample_count",101)]:
+            bad=copy.deepcopy(segments)
+            bad[index][field]=value
+            with self.assertRaises(StageError):
+                speaker_turns(script,routes,{"segments":bad,"audio":{"sample_count":300}})
+        self.assertEqual(len(speaker_turns(script,routes,{"segments":segments,"audio":{"sample_count":300}})),3)
+
     def test_legacy(self):
         script = copy.deepcopy(SCRIPT)
         del script["speakers"]

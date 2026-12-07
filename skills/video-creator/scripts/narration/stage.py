@@ -186,9 +186,18 @@ def speaker_turns(script, routes, combined):
     segments = combined.get("segments", [])
     if [m["id"] for m in segments] != [seg["id"] for seg in script["segments"]]:
         raise StageError("invalid-dialogue", "combined segment order differs from script")
-    return [dict(segment=seg["id"], speaker=seg["speaker"], **routes[seg["speaker"]],
-                 start=m["offset_samples"], end=m["offset_samples"] + m["sample_count"])
-            for seg, m in zip(script["segments"], segments)]
+    turns, previous = [], 0
+    for seg, m in zip(script["segments"], segments):
+        start, count = m.get("offset_samples"), m.get("sample_count")
+        if type(start) is not int or type(count) is not int or start < previous or count <= 0:
+            raise StageError("invalid-dialogue", "speaker turns must be ordered, non-overlapping sample intervals")
+        end = start + count
+        total = combined.get("audio", {}).get("sample_count")
+        if total is not None and (type(total) is not int or end > total):
+            raise StageError("invalid-dialogue", "speaker turn exceeds combined audio")
+        turns.append(dict(segment=seg["id"],speaker=seg["speaker"],**routes[seg["speaker"]],start=start,end=end))
+        previous = end
+    return turns
 
 
 def validate_script(project, data, cfg, script_path):

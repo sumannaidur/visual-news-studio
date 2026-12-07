@@ -160,6 +160,12 @@ def ambience_tracks(spec, total):
             last = key[0]
         if keys[0][0] != 0:
             raise ValueError("ambience first position must start at zero")
+        duck = track.get("duck")
+        if duck is not None:
+            if not isinstance(duck,dict) or set(duck)!={"threshold","ratio","attack_ms","release_ms"} or not (
+                number(duck["threshold"],.001,1) and number(duck["ratio"],1,20) and
+                number(duck["attack_ms"],.01,2000) and number(duck["release_ms"],.01,9000)):
+                raise ValueError("invalid ambience ducking parameters")
         yield track, start, end, gain, fi, fo, keys
 
 
@@ -214,7 +220,10 @@ def foley_events(spec, total):
 def build_graph(spec, base, total, narration_gain=1.0):
     """Return (inputs, filter_complex) mixing narration, ducked music and delayed SFX into [mix]."""
     inputs, chains, mix = [str(base / spec["narration"])], [], []
-    chains.append(f"[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[nar][key]")
+    ambient = list(ambience_tracks(spec,total))
+    duck_indices = [k for k,row in enumerate(ambient) if row[0].get("duck") is not None]
+    keys = "[nar][key]" + "".join(f"[ambkey{k}]" for k in duck_indices)
+    chains.append(f"[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit={2+len(duck_indices)}{keys}")
     mix.append(f"[nar]volume={narration_gain}[narv]")
     if spec.get("music"):
         m = spec["music"]; inputs.append(str(base / m["file"])); i = len(inputs) - 1
@@ -236,7 +245,7 @@ def build_graph(spec, base, total, narration_gain=1.0):
         chains.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={sfx.get('gain_db', -18)}dB,adelay={delay}|{delay}[s{k}]")
         sfx_labels.append(f"[s{k}]")
     ambient_labels = []
-    for k, (track, start, end, gain, fi, fo, keys) in enumerate(ambience_tracks(spec, total)):
+    for k, (track, start, end, gain, fi, fo, keys) in enumerate(ambient):
         inputs.append(str(base / track["file"])); i = len(inputs) - 1
         length = (end - start) / 48000
         pan, dist = spatial_expr(keys, 1), spatial_expr(keys, 2)
@@ -249,7 +258,14 @@ def build_graph(spec, base, total, narration_gain=1.0):
             chain += f",afade=t=in:d={fi}"
         if fo:
             chain += f",afade=t=out:st={length-fo}:d={fo}"
-        chains.append(chain + f",adelay={start}S:all=1[amb{k}]")
+        if track.get("duck") is not None:
+            d=track["duck"]
+            # Pad the delayed layer to the full narration interval so the
+            # compressor key uses the absolute clock, not source-local time.
+            chains.append(chain + f",adelay={start}S:all=1,apad,atrim=end_sample={round(total*48000)}[ambraw{k}]")
+            chains.append(f"[ambraw{k}][ambkey{k}]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack_ms']}:release={d['release_ms']}[amb{k}]")
+        else:
+            chains.append(chain + f",adelay={start}S:all=1[amb{k}]")
         ambient_labels.append(f"[amb{k}]")
     foley_labels = []
     # Reuse a single decoded source per asset, then split for repeated events.
@@ -402,7 +418,7 @@ def main():
                                  input_sample_rate=spec["foley"]["sample_rate"], output_sample_rate=48000, events=foley)
     if ambient:
         evidence["ambience"] = [dict(file=t["file"], start_sample=start, end_sample=end, gain_db=gain,
-                                     fade_in=fi, fade_out=fo, positions=keys, sample_rate=48000)
+                                     fade_in=fi, fade_out=fo, positions=keys, sample_rate=48000, duck=t.get("duck"))
                                 for t, start, end, gain, fi, fo, keys in ambient]
     if spec.get("video"):
         v = spec["video"]; src, dst = base / v["input"], base / v["output"]

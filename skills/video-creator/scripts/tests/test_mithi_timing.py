@@ -308,6 +308,18 @@ try:
 except MappingError:
     rejected = True
 check("frontend mismatches rejected before audio inference", rejected)
+from onset_repair import inspect as inspect_onset, repair as repair_onset
+rate=24000
+sample=[0]*2400
+sample[10:80]=[20000 if i%2 else -20000 for i in range(70)]
+sample[1200:1800]=[2000]*600
+fixed,finding=repair_onset(sample,rate,1200)
+check("isolated pre-speech onset repair preserves sample clock and interior",finding["candidate"] and len(fixed)==len(sample) and fixed[300:]==sample[300:] and max(abs(x) for x in fixed[:300])==0)
+check("near-speech burst is not repaired",not inspect_onset(sample,rate,350)["candidate"])
+noisy=sample.copy()
+noisy[350:500]=[1000]*150
+check("sustained noise not automatically muted",not inspect_onset(noisy,rate,1200)["candidate"])
+check("quiet normal onset unchanged",repair_onset([0]*2400,rate,1200)[0]==[0]*2400)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "mithi-timing-test-results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
