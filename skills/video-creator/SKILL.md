@@ -61,7 +61,7 @@ For new projects, `project.py init` records installed skill version and actual p
 
 - For physical worlds, [scene-first](references/scene-first.md), [assembled spatial checks](references/spatial-projection.md#assembled-world-checks) and the selected native guide govern construction. Cinematic World uses its own [world production](references/world-production.md) procedure (hero proof, camera scouting, model-driven mechanisms); do not apply shared SVG assumptions to it.
 - For factual claims, [research](references/research.md) governs source context and event status. For sound, [sound design](references/sound-design.md) governs acquisition and fallbacks. For cover and publication, [audience and publishing](references/audience-publishing.md) governs delivery.
-- For new subject-neutral projects use [independent-v1 review](references/quality-review.md#independent-artistic-review-rc21). Existing projects retain their pinned review policy. Self-critique can guide repairs but cannot replace a required independent reviewer; if unavailable, retain an honest candidate.
+- For new clean-first review packets with semanticWindows, use the existing independent reviewer response to inspect actual measured proposition windows and apply the common rating anchors; no extra critic or report. For new subject-neutral projects use [independent-v1 review](references/quality-review.md#independent-artistic-review-rc21). Existing projects retain their pinned review policy. Self-critique can guide repairs but cannot replace a required independent reviewer; if unavailable, retain an honest candidate.
 
 ## Seven stages
 

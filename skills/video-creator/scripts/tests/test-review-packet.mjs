@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -138,4 +138,27 @@ await ok('P08.9.7B.2 full capture waits for current provisional findings; diagno
   await writeFile(join(dir,path),JSON.stringify({...p,changed:true}));
   await assert.rejects(requireProductionPreview(a),/not for the current packet/);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+await ok('TP2-C semantic window evidence and common rubric',async()=>{
+ const ev={duration:2,frames:60,phrases:[{start:0,end:2,text:'The valve releases pressure.'}]};
+ const board={pages:[{rows:[{start:0,end:2,phrase:1,text:'The valve releases pressure.',samples:[{frame:0},{frame:30},{frame:59}]}]}]};
+ // Derive actual phrase indexing from the canonical speech clock, not a second implementation.
+ const {speechReviewWindows}=await import('../lib/preview-review.mjs');
+ const w=speechReviewWindows(ev.phrases,ev.duration)[0];
+ Object.assign(board.pages[0].rows[0],{phrase:w.phrase,text:w.text,start:w.start,end:w.end});
+ const p={semanticWindows:semanticWindows(ev,board)};
+ const row={window:1,status:'explained',frames:[0,30,59],observation:'A brass spindle rises above the circular seat and a white plume exits the narrow gap.',meaning:'The opened passage lets the trapped vapor escape.'};
+ assert.equal(validateSemanticReview(p,{verdict:'accept',semanticReview:[row]}).complete,true);
+ assert.throws(()=>validateSemanticReview(p,{verdict:'accept',semanticReview:[{...row,frames:[60]}]}),/storyboard samples/);
+ assert.throws(()=>validateSemanticReview(p,{verdict:'accept',semanticReview:[{...row,status:'missing'}]}),/unresolved semantic/);
+ assert.throws(()=>validateSemanticReview(p,{verdict:'accept',semanticReview:[]}),/every semantic/);
+ assert.equal(validateSemanticReview(p,{verdict:'revise'}).complete,false);
+ const ratings=Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'fixture'}]));
+ const review={criteria:ratings,defects:[],verdict:'accept',watched:{visual:'continuous-playback',audio:'listened'},finalReview:{visual:'continuous-playback',audio:'listened'}};
+ assert.equal(rubricSummary(review).scoreOutOf10,8);
+ assert.equal(rubricSummary(review).qualificationCandidate,true);
+ assert.equal(rubricSummary({...review,watched:{visual:'partial',audio:'unavailable'}}).qualificationCandidate,false);
+ assert.equal(rubricSummary({...review,defects:[{severity:'major'}]}).qualificationCandidate,false);
+ console.log('TP2-C semantic evidence coverage and common rating conversion passed');
 });

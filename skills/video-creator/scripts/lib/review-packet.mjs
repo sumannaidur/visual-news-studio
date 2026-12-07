@@ -16,6 +16,7 @@ import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {auditPreviewFrames} from './frame-audit.mjs';
+import {speechReviewWindows,isGroundedObservation} from './preview-review.mjs';
 
 export const INDEPENDENT = 'independent-v1';
 export const PACKET_SCHEMA = 'video-creator.review-packet', REVIEW_SCHEMA = 'video-creator.independent-review';
@@ -67,6 +68,74 @@ export function shotLines(ev) {
   return (ev.shots ?? []).map(s => ({shot: s.id, start: s.start, end: s.end, narration: ph.filter(p => p.end > s.start && p.start < s.end).map(p => p.text).join(' ')}));
 }
 
+// Index actual storyboard samples for the measured spoken propositions. No
+// extra captures, no producer-generated observations, no invented timing.
+export function semanticWindows(ev,board){
+ const expected=speechReviewWindows(ev.phrases??[],ev.duration);
+ const rows=board?.pages?.flatMap(p=>p.rows??[])??[];
+ if(rows.length!==expected.length)fail('semantic review storyboard window count mismatch');
+ return expected.map((w,i)=>{
+  const r=rows[i];
+  if(!Number.isFinite(r.start)||!Number.isFinite(r.end)||Math.abs(r.start-w.start)>1e-7||Math.abs(r.end-w.end)>1e-7||
+     r.phrase!==w.phrase||r.text!==w.text||!Array.isArray(r.samples)||r.samples.length!==3||
+     r.samples.some(s=>!Number.isSafeInteger(s.frame)||s.frame<0||s.frame>=ev.frames))fail('semantic review storyboard clock mismatch at '+(i+1));
+  return {window:i+1,start:w.start,end:w.end,phrase:w.phrase,text:w.text,frames:r.samples.map(s=>s.frame)};
+ });
+}
+export const ARTISTIC_RUBRIC=Object.freeze({
+ version:1,scale:{1:'Absent or fundamentally wrong',2:'Materially deficient',3:'Functional but ordinary or inconsistent',4:'Strong, coherent and convincing for the requested treatment',5:'Exceptional, precise and sustained'},
+ criteria:{
+  recognizability:'Actual subject, defining structure and identity',
+  environment:'Relevant setting, scale, support and spatial relationships',
+  'physical-correctness':'Believable constraints, contact, motion or truthful schematic limits',
+  'scientific-correctness':'Accurate meaning, quantities, evidence and scope',
+  cinematography:'Motivated viewpoint, camera and visual progression',
+  composition:'Readable focal hierarchy, spacing and caption clearance',
+  lighting:'Coherent, useful illumination or intentional graphic treatment',
+  materials:'Recognizable surfaces and intentional visual finish appropriate to style',
+  animation:'Purposeful, readable state changes and convincing motion where required',
+  storytelling:'Engaging question, causal explanation and earned payoff',
+  continuity:'Identity, state, spatial and explanatory coherence across edits',
+  'sound-and-narration':'Natural intelligible narration and appropriate, balanced sound'
+ },target:8,maxSpread:.5
+});
+export function rubricSummary(r){
+ const ratings=CRITERIA.map(c=>r.criteria?.[c]?.rating);
+ if(ratings.some(x=>!Number.isInteger(x)||x<1||x>5))fail('invalid rubric ratings');
+ const score=ratings.reduce((a,b)=>a+b,0)*2/ratings.length;
+ const complete=r.watched?.visual==='continuous-playback'&&r.watched?.audio==='listened'&&
+  r.finalReview?.visual==='continuous-playback'&&r.finalReview?.audio==='listened';
+ const material=(r.defects??[]).some(d=>['major','blocker'].includes(d.severity));
+ return {version:1,scoreOutOf10:Math.round(score*1000)/1000,lowestRating:Math.min(...ratings),
+  targetMet:score>=ARTISTIC_RUBRIC.target,completeDeclaredInspection:complete,
+  qualificationCandidate:complete&&!material&&Math.min(...ratings)>=3&&score>=ARTISTIC_RUBRIC.target&&r.verdict==='accept',
+  limitation:'Equal-weight conversion of declared human/independent ratings; not automated perception or proof of reviewer independence'};
+}
+export function validateSemanticReview(p,r){
+ if(!p.semanticWindows)return null;
+ const rows=r.semanticReview;
+ // Partial review may omit uninspected windows. Acceptance requires all.
+ if(rows===undefined&&r.verdict!=='accept')return {reviewed:0,total:p.semanticWindows.length,complete:false};
+ if(!Array.isArray(rows)||rows.length>p.semanticWindows.length)fail('invalid semantic review rows');
+ const seen=new Set(),notes=new Set();
+ for(const row of rows){
+  const w=p.semanticWindows.find(x=>x.window===row?.window);
+  if(!w||seen.has(row.window)||!['explained','partial','missing','unreviewed'].includes(row.status))fail('invalid or duplicate semantic review window');
+  seen.add(row.window);
+  if(row.status==='unreviewed'){if(r.verdict==='accept')fail('unreviewed semantic window');continue;}
+  if(!Array.isArray(row.frames)||!row.frames.length||row.frames.some(f=>!w.frames.includes(f))||
+     new Set(row.frames).size!==row.frames.length||!isGroundedObservation(row.observation,w.text??'')||
+     typeof row.meaning!=='string'||row.meaning.trim().length<12)fail('semantic observation needs actual storyboard samples and specific visible relationship');
+  const note=row.observation.trim().toLowerCase().replace(/\s+/g,' ');
+  if(notes.has(note)&&w.phrase!==null)fail('repeated semantic observation; inspect the particular spoken proposition');
+  notes.add(note);
+  if(r.verdict==='accept'&&row.status!=='explained')fail('unresolved semantic window '+row.window);
+ }
+ if(r.verdict==='accept'&&seen.size!==p.semanticWindows.length)fail('accept requires every semantic window');
+ return {reviewed:rows.filter(x=>x.status!=='unreviewed').length,total:p.semanticWindows.length,
+  complete:rows.length===p.semanticWindows.length&&rows.every(x=>x.status==='explained')};
+}
+
 // ---------------------------------------------------------------------------------------------- build
 export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null, cleanEvidence = null, cleanVideo = null}) {
   const root = await realpath(project), evFile = await projectFile(root, evidence), vidFile = await projectFile(root, video);
@@ -108,9 +177,11 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
       let file = null; if (r.file) { const src = await projectFile(root, r.file), dst = join(dir, 'references', basename(src)); await mkdir(dirname(dst), {recursive: true}); await copyFile(src, dst); await pin(dst, 'reference'); file = rel(dir, dst); }
       refs.push({title: r.title, url: r.url, license: r.license, notes: r.notes ?? null, file}); } }
   // technical diagnostics from the decoded preview (advisory for composition; unchanged actions are listed as defects)
-  let audit = null, board = null;
+  let audit = null, board = null, semantic = null;
   if (storyboard) { const sb = await projectFile(root, storyboard), raw = await readFile(sb); board = {path: rel(root, sb), sha256: sha(raw)};
-    audit = await auditPreviewFrames({video: vidFile, videoSha256: vSha, board: JSON.parse(raw.toString('utf8')), boardSha256: sha(raw)});
+    const boardDoc=JSON.parse(raw.toString('utf8'));
+    audit = await auditPreviewFrames({video: vidFile, videoSha256: vSha, board: boardDoc, boardSha256: sha(raw)});
+    if(cleanFirst)semantic=semanticWindows(ev,boardDoc);
     const af = join(dir, 'frame-audit.json'); await writeFile(af, JSON.stringify(audit, null, 2) + '\n'); await pin(af, 'diagnostic'); }
   // blind comprehension sheet: shot frames in shuffled order; options are the narration lines; the key is a separate file
   const lines = shotLines(ev), shotFrames = moments.filter(m => m.kind === 'shot'), salt = seed ?? randomBytes(8).toString('hex');
@@ -143,6 +214,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   const packet = {schema: PACKET_SCHEMA, version: 1, status: 'awaiting-independent-review', producerVerdict: null, policy: INDEPENDENT,
     preview: {evidence: rel(root, evFile), evidenceSha256: evSha, video: rel(root, vidFile), videoSha256: vSha, binding: ev.preflight?.binding ?? null, duration: ev.duration, storyboard: board},
     criteria: CRITERIA, moments, clips, heroViews, references: refs, narration: lines,
+    ...(semantic?{semanticWindows:semantic,artisticRubric:ARTISTIC_RUBRIC}:{}),
     ...(ev.visualClaimContext?{visualClaimContext:ev.visualClaimContext}:{}),
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
     diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
@@ -176,7 +248,9 @@ function reviewSheet(p) {
     '## Compare planned directions after viewing', '', 'The following is producer intent, not a description of the rendered frames. Compare the actual subject, environment, action, camera, continuity and sound with this plan; report missing essential elements as defects. Do not infer that a planned detail is visible.', '',
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)), '',
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
-    '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => `- ${c}`), '',
+    ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
+    '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => '- '+c+(p.artisticRubric?': '+p.artisticRubric.criteria[c]:'')), '',
+    ...(p.artisticRubric?['Rating anchors: '+Object.entries(p.artisticRubric.scale).map(([k,v])=>k+' = '+v).join('; ')+'.','Qualification target 8/10, not a replacement for existing acceptance or human approval.']:[]),
     '## Technical diagnostics (measured, not artistic)', '', p.diagnostics ? `- Unchanged action beats: ${p.diagnostics.staticActions.join(', ') || 'none'}\n- Advisory composition findings: ${p.diagnostics.advisories.length} (sparse frames can be deliberate)` : '- none recorded', '',
     '## Recording the review', '', 'Write a review JSON (schema `video-creator.independent-review`, see references/quality-review.md) and record it with',
     '`node scripts/review-packet.mjs record --project <dir> --packet <packet.json> --review <review.json>`.', '', `Limitations: ${p.limitations}`, ''];
@@ -362,6 +436,7 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     const inspectionManifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
     if(inspectionManifest.inspection_method_policy==='explicit-v1')validateInspectionMethods(r);
     validateArtisticAcceptance(p,r);
+    validateSemanticReview(p,r);
     if(r.verdict==='accept'){
       const final=await projectFile(root,r.finalReview.video);
       if(await hashFile(final)!==r.finalReview.videoSha256)fail('final mixed video changed');
@@ -376,7 +451,7 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
   const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
     ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
-    criteria: r.criteria, defects: r.defects, ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
+    criteria: r.criteria, defects: r.defects, ...(p.semanticWindows?{semanticReview:r.semanticReview??[],semanticCoverage:validateSemanticReview(p,r),rubric:rubricSummary(r)}:{}), ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
   const of = resolve(root, out); if (!inside(root, of)) fail('record must be inside the project');
   const encoded=Buffer.from(JSON.stringify(record,null,2)+'\n');
