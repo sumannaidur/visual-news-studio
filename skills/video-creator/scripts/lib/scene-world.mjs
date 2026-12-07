@@ -83,9 +83,20 @@ export function createSceneWorld(spec,clock){
    return {from,to,target:r.target,own:r.own,anchor:r.anchor};
   });
   if(bindings.some((r,i)=>i&&r.from<bindings[i-1].to))fail('overlapping attachments '+e.id);
-  nodes.set(e.id,{id:e.id,asset:e.asset,depth:e.depth??0,anchors,keys:tracks(e.keys,e.id),bindings,properties:propertyTracks(e.properties??{},e.id),speaker:e.speaker??null});
+  if(e.parent!==undefined&&(!id(e.parent)||e.parent===e.id))fail('invalid parent '+e.id);
+  if(e.parent!==undefined&&bindings.length)fail('parented entities cannot use world-space attachment bindings: '+e.id);
+  nodes.set(e.id,{id:e.id,asset:e.asset,parent:e.parent??null,depth:e.depth??0,anchors,keys:tracks(e.keys,e.id),bindings,properties:propertyTracks(e.properties??{},e.id),speaker:e.speaker??null});
  }
  if(!nodes.size)fail('no entities');
+ // Static hierarchy uses local poses; existing unparented entities retain world-space semantics.
+ for(const n of nodes.values()){
+  const seen=new Set([n.id]);let parent=n.parent;
+  while(parent!==null){
+   if(!nodes.has(parent))fail('unknown parent '+parent+' for '+n.id);
+   if(seen.has(parent))fail('parent dependency cycle '+n.id);
+   seen.add(parent);parent=nodes.get(parent).parent;
+  }
+ }
  function anchorExists(entity,name){return nodes.has(entity)&&Object.hasOwn(nodes.get(entity).anchors,name)}
  for(const n of nodes.values())for(const r of n.bindings)if(!anchorExists(n.id,r.own)||!anchorExists(r.target,r.anchor))fail('unknown attachment anchor '+n.id);
  const renderOrder=[...nodes.values()].sort((a,b)=>a.depth-b.depth);
@@ -118,6 +129,10 @@ export function createSceneWorld(spec,clock){
    if(visiting.has(k))fail('attachment dependency cycle at '+t+' ('+k+')');
    visiting.add(k);
    const n=nodes.get(k),v=interp(n.keys,t,left),r=bindingAt(n.bindings,t,left);
+   if(n.parent!==null){
+    const parent=solve(n.parent),p=worldPoint(v.slice(0,2),parent);
+    v[0]=p[0];v[1]=p[1];v[2]+=parent[2];v[3]*=parent[3];
+   }
    if(r){const q=worldPoint(nodes.get(r.target).anchors[r.anchor],solve(r.target));const local=rotate(n.anchors[r.own],v[2],v[3]);v[0]=q[0]-local[0];v[1]=q[1]-local[1]}
    if(!pose(v))fail('nonfinite evaluated pose '+k);
    visiting.delete(k);poses[k]=v;return v;

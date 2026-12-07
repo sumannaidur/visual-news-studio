@@ -78,3 +78,26 @@ console.log('Scene state, handover, contacts, speech windows, Foley timing and P
  assert.match(adapted.scenes['world-second'].objects[0].draw(2.1),/data-value="10"/);
  assert.match(adapted.scenes['world-second'].objects[0].draw(3.1),/data-value="30"/);
  console.log('Persistent state channels, time-local handovers and exact-key contact sampling passed.');
+
+// P01.1: persistent nested authored geometry, independent of seek order and camera.
+{
+ const hierarchy={version:1,entities:[
+  {id:'detail',asset:'detail',parent:'assembly',anchors:{tip:[1,0]},keys:[[0,[2,0,15,.5]]]},
+  {id:'assembly',asset:'assembly',parent:'carrier',keys:[[0,[3,0,0,1]]]},
+  {id:'carrier',asset:'carrier',keys:[[0,[10,20,90,2]],[2,[20,20,90,2],'linear']]}
+ ]};
+ const hw=createSceneWorld(hierarchy,{duration:2});
+ const near=(a,b)=>a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<1e-8));
+ near(hw.at(1).pose('detail'),[15,30,105,1]);
+ near(hw.at(1).anchor('detail','tip'),[15+Math.cos(105*Math.PI/180),30+Math.sin(105*Math.PI/180)]);
+ near(hw.at(2).pose('detail'),[20,30,105,1]);
+ near(hw.at(0).pose('detail'),[10,30,105,1]);
+ near(hw.at(1).entities().find(e=>e.id==='detail').pose,[15,30,105,1]);
+ const missing=structuredClone(hierarchy);missing.entities[0].parent='unknown';
+ assert.throws(()=>createSceneWorld(missing,{duration:2}),/unknown parent/);
+ const cycle=structuredClone(hierarchy);cycle.entities[2].parent='detail';
+ assert.throws(()=>createSceneWorld(cycle,{duration:2}),/parent dependency cycle/);
+ const conflict=structuredClone(hierarchy);conflict.entities[0].bindings=[{from:0,to:2,target:'carrier',own:'tip',anchor:'tip'}];
+ assert.throws(()=>createSceneWorld(conflict,{duration:2}),/parented entities cannot/);
+ console.log('P01.1 nested scene hierarchy and invalid dependency rejection passed.');
+}
