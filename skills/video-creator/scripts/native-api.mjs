@@ -14,6 +14,7 @@ import {readFile} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import vm from 'node:vm';
+import {authoringContract,checkAuthoring} from './lib/authoring-contract.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)),styles=join(here,'styles');
 const SHOT_CORE=['shared/presentation.js','shared/texture.js','shared/motion.js','tech-explainer/engine.js','tech-explainer/view.js','paper-explainer/kit.js','paper-explainer/construction.js'];
@@ -167,6 +168,8 @@ function card(api){
 }
 
 export async function main(argv){
+ if(argv[0]==='--shared'&&argv.length===1){console.log(JSON.stringify(authoringContract,null,2));return 0;}
+ if(argv[0]==='--probe'&&argv.length===2){console.log(JSON.stringify(checkAuthoring(JSON.parse(await readFile(argv[1],'utf8'))),null,2));return 0;}
  const style=argv[0],checks=[];let json=false;
  for(let i=1;i<argv.length;i++){if(argv[i]==='--json')json=true;else if(argv[i]==='--check'&&argv[i+1])checks.push(argv[++i]);else throw Object.assign(new Error('unknown argument '+argv[i]),{usage:true});}
  if(!style)throw Object.assign(new Error('usage: native-api.mjs <style> [--json] [--check topic.js ...]'),{usage:true});

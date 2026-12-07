@@ -38,6 +38,7 @@ import { CAPTIONS, HIDDEN, loadCaptions } from './lib/captions.mjs';
 import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
+import { sceneDependencies } from './lib/scene-dependencies.mjs';
 import { verifyPreviewReview, requireProductionPreview } from './lib/preview-review.mjs';
 import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
@@ -232,6 +233,7 @@ export async function presentationFor({args, backend}) {
 export async function configuration({args, backend, audioFile, presentation = null, narration = {sources:{}}, production = {sources:{}}}) {
   const sources = {renderer: fileURLToPath(import.meta.url), topic: args.topic, timeline: args.timeline, audio: audioFile,
     'source-snapshot': join(here,'lib/source-snapshot.mjs'),
+    'scene-dependencies': join(here,'lib/scene-dependencies.mjs'),
     'preview-review': join(here,'lib/preview-review.mjs'),
     'prerender': join(here,'lib/prerender.mjs'),
     'resource-guard': join(here,'lib/resource-guard.mjs'),
@@ -318,6 +320,7 @@ export async function render(argv) {
         evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
       Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
+      if(plan) evidence.sceneDependencies=sceneDependencies({inputs,settings,browser:session.version,plan,hybridGroups:evidence.hybridGroups});
       requireBeatExecution(production,evidence);
       if(production.visualClaimContext) evidence.visualClaimContext=production.visualClaimContext;
       if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));

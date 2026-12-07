@@ -70,3 +70,26 @@ console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styl
    assert.equal(JSON.stringify(keys),JSON.stringify([[2,[1],null],[3,[.3],'out']]));
    console.log('P04 chart domain, bounded axis and descending motion checks passed');
  }
+
+// TP2-B: actual native compiler probes and conservative scene dependency inventory.
+{
+ const {checkAuthoring}=await import('../lib/authoring-contract.mjs');
+ const doc={schema:'video-creator.authoring-probe',version:1,kind:'actions',clock:{duration:2,cues:{move:1}},
+  spec:{version:1,entities:[{id:'object',asset:'art',pose:[0,0,0,1]}],
+    actions:[{id:'move',start:0,end:{cue:'move'},effects:[{entity:'object',pose:[10,0,0,1]}]}]},samples:[.5]};
+ const result=checkAuthoring(doc);
+ assert.equal(result.samples[1].entities[0].pose[0],5);
+ assert.throws(()=>checkAuthoring({...doc,spec:{...doc.spec,entities:[{id:'object',asset:'art',keys:[[0,[0,0,0,1]]]}]}}),/initial entity/);
+ assert.throws(()=>checkAuthoring({...doc,clock:{duration:2,cues:{}}}),/unknown cue/);
+ const {sceneDependencies}=await import('../lib/scene-dependencies.mjs');
+ const shots=[{id:'a',start:{sample:0},end:{sample:10}},{id:'b',start:{sample:10},end:{sample:20}}];
+ const args={inputs:{topic:{path:'/a/topic.js',sha256:'a'.repeat(64)}},settings:{fps:30},browser:'test-browser',plan:{shots,cues:{}}};
+ const first=sceneDependencies(args), relocated=sceneDependencies({...args,inputs:{topic:{path:'/b/topic.js',sha256:'a'.repeat(64)}}});
+ assert.deepEqual(first,relocated);
+ const revised=sceneDependencies({...args,inputs:{topic:{sha256:'b'.repeat(64)}}});
+ assert.equal(first.shots[0].localDiagnosticSha256,revised.shots[0].localDiagnosticSha256);
+ assert.notEqual(first.shots[0].conservativeSha256,revised.shots[0].conservativeSha256);
+ assert.ok(revised.shots.every(s=>s.reuseAcrossRevision===false));
+ assert.throws(()=>sceneDependencies({...args,inputs:{topic:{sha256:'bad'}}}),/invalid dependency hash/);
+ console.log('TP2-B native probes and conservative dependency identities passed');
+}
