@@ -164,3 +164,15 @@ console.log('Measured properties persist across native groups without copying pr
  assert.deepEqual(scoped.windows,[{beat:'b1',shot:'one',start:0,end:1,claims:['c1']},{beat:'b2',shot:'one',start:1,end:2,claims:['c2']}]);
  assert.throws(()=>visualClaimContext(scopeLedger,[{claims:['missing']}]),/unknown or contradicted/);
  console.log('P08.5 source scope follows declared measured visual windows');
+
+import {narrationClaimLinks} from '../lib/production-contract.mjs';
+const traceScript={segments:[{id:'s1',text:'Measured rate.',claims:['c1']},{id:'s2',text:'Uncertain report.',claims:['c2']}]};
+const traceTimeline={audio:{sample_rate:1000,sample_count:2000},text:{speech:'Measured rate. Uncertain report.'},segments:[{id:'s1',offset_samples:0,sample_count:1000,text_offset:{speech:0}},{id:'s2',offset_samples:1000,sample_count:1000,text_offset:{speech:15}}],records:[{kind:'phrase',segment:'s1',start:100,end:900,label:'Measured rate.',source:'native_model'},{kind:'phrase',segment:'s2',start:1100,end:1900,label:'Uncertain report.',source:'native_model'}]};
+const traceRows=[{id:'b1',start:0,end:1,claims:['c1']},{id:'b2',start:1,end:2,claims:[]}];
+const traced=narrationClaimLinks(traceScript,traceTimeline,traceRows,scopeLedger);
+assert.equal(traced.windows[0].visualBeats[0],'b1');assert.equal(traced.findings[0].segment,'s2');
+assert.throws(()=>narrationClaimLinks({...traceScript,segments:[{...traceScript.segments[0],text:'Wrong.'},traceScript.segments[1]]},traceTimeline,traceRows,scopeLedger),/spoken text mismatch/);
+const negative={...statistical,excerpt:'The measured change was -12%.'};
+const signDoc={...contextual,claims:[{...contextual.claims[0],text:'The change was 12%.',sources:[negative],context:{...contextual.claims[0].context,quantities:[{...quantity,value:'12%',source_value:'12%'}]}}]};
+assert.throws(()=>verifyClaims(signDoc,()=>negative.excerpt,{comparisonRequired:true}),/signed numeric/);
+console.log('TP2-D measured claim links and signed numerical evidence passed');

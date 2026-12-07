@@ -10,6 +10,33 @@ from project import STAGES, load, reconcile, sha, digest, LedgerError
 from production_telemetry import collect
 
 
+def content_integrity(root, data):
+    """Summarize actual hash-bound stage evidence, not reviewer truth."""
+    out = {}
+    for name in ("research", "narration", "sound"):
+        stage = data["stages"][name]
+        v = stage.get("validation") or {}
+        path, expected = v.get("evidence"), v.get("evidence_sha256")
+        # Existing ledger variants may use evidence_path; do not guess file names.
+        path = path or v.get("evidence_path")
+        row = {"state": stage["state"], "evidence_verified": False}
+        if stage["state"] == "completed" and isinstance(path,str) and isinstance(expected,str):
+            f = (root/path).resolve()
+            if f.is_relative_to(root) and f.is_file() and sha(f)==expected:
+                ev=json.loads(f.read_text(encoding="utf-8"))
+                row.update(evidence_verified=True,passed=ev.get("passed"))
+                if name=="research":
+                    row["claims"]=len(ev.get("claims",[]))
+                elif name=="narration":
+                    row.update(integrity=ev.get("integrity"), timing_status=ev.get("timing_status"),
+                               measured_seconds=ev.get("measured_seconds"), segments=len(ev.get("segments",[])))
+                else:
+                    row.update(checks=ev.get("checks"), speech_over_bed_lu=ev.get("speech_over_bed_lu"))
+        out[name]=row
+    return {"stages":out,"listening_verified":None,"semantic_accuracy_verified":None,
+            "scope":"retained stage evidence; no new listening or factual review"}
+
+
 def report(root):
     root = Path(root).resolve()
     data = load(root / "project.json")
@@ -54,6 +81,7 @@ def report(root):
         "scope": "ledger and artifact integrity only; not independent creative, media or runtime qualification",
         "host_tokens": None, "host_active_seconds": None,
         "telemetry": collect(root, data),
+        "content_integrity": content_integrity(root,data),
     }
 
 

@@ -40,6 +40,32 @@ export function visualClaimContext(ledger,rows){
   windows:rows.filter(b=>b.claims.length).map(b=>({beat:b.id,shot:b.shot,start:b.start,end:b.end,claims:[...new Set(b.claims)]}))
  };
 }
+// Join actual measured segment/phrase windows to declared script and visual
+// claim IDs. Missing overlaps are diagnostics, not semantic entailment.
+export function narrationClaimLinks(script,timeline,rows,ledger){
+ const rate=timeline.audio.sample_rate,count=timeline.audio.sample_count;
+ const segments=timeline.segments,known=new Set(ledger.claims.filter(c=>c.status!=='contradicted').map(c=>c.id));
+ if(!Number.isSafeInteger(rate)||rate<=0||!Number.isSafeInteger(count)||count<=0||
+    !Array.isArray(script.segments)||!Array.isArray(segments)||segments.length!==script.segments.length)fail('claim trace segment clock mismatch');
+ let previous=0;const windows=[],findings=[];
+ for(const [i,s] of script.segments.entries()){
+  const t=segments[i],a=t.offset_samples,b=a+t.sample_count;
+  if(s.id!==t.id||!Number.isSafeInteger(a)||!Number.isSafeInteger(t.sample_count)||a<previous||b<=a||b>count)fail('claim trace segment clock mismatch');
+  previous=b;
+  const text=String(s.text).trim().replace(/\s+/gu,' '),offset=t.text_offset?.speech;
+  if(!Number.isSafeInteger(offset)||offset<0||timeline.text.speech.slice(offset,offset+text.length)!==text)fail('claim trace spoken text mismatch '+s.id);
+  const refs=s.claims??[];
+  if(!Array.isArray(refs)||refs.some(c=>!known.has(c)))fail('claim trace unknown script claim '+s.id);
+  const phrases=timeline.records.filter(r=>r.kind==='phrase'&&r.segment===s.id);
+  if(!phrases.length||phrases.some(r=>!Number.isSafeInteger(r.start)||!Number.isSafeInteger(r.end)||r.start<a||r.end>b||r.end<=r.start||!['native_model','forced_alignment','manual'].includes(r.source)))fail('claim trace missing measured phrases '+s.id);
+  const links=rows.filter(r=>phrases.some(q=>r.start<q.end/rate&&r.end>q.start/rate));
+  const visual=[...new Set(links.flatMap(r=>r.claims))];
+  const missing=[...new Set(refs)].filter(c=>!visual.includes(c));
+  if(missing.length)findings.push({segment:s.id,kind:'spoken-claim-without-overlapping-visual-reference',claims:missing});
+  windows.push({segment:s.id,startSample:a,endSample:b,claims:[...new Set(refs)],phrases:phrases.map(q=>({startSample:q.start,endSample:q.end,text:q.label})),visualBeats:links.map(r=>r.id),visualClaims:visual});
+ }
+ return {sampleRate:rate,windows,findings,scope:'declared claim overlap on measured speech clock; not factual entailment or pixel inspection'};
+}
 export async function productionInputs({args,timeline,plan,backend}){
  const root=await realpath(args.project),sources={};let manifest;
  try{manifest=JSON.parse(await readFile(resolve(root,'project.json'),'utf8'))}catch(e){if(e.code==='ENOENT')return {sources};throw e}
@@ -94,7 +120,13 @@ export async function productionInputs({args,timeline,plan,backend}){
   if(!Array.isArray(ev.runtimePins)||!ev.runtimePins.length||ev.runtimePins.length>64)fail('missing runtime pins');
   for(const p of ev.runtimePins){const f=await realpath(resolve(pkg,p.path));if(!inside(pkg,f)||hash(await readFile(f))!==p.sha256)fail('pose runtime changed; recapture '+id);}
  }
- return {sources,beats,claims,visualClaimContext:visualClaimContext(ledger,beats.rows)};
+ const visual=visualClaimContext(ledger,beats.rows);
+ const scriptPin=manifest.stages?.script?.outputs?.find(o=>o.path==='script/script.json');
+ if(scriptPin&&manifest.stages.script.state==='completed'){
+  const script=await json(scriptPin.path,scriptPin.sha256);
+  if(Array.isArray(timeline.segments))visual.narrationLinks=narrationClaimLinks(script,timeline,beats.rows,ledger);
+ }
+ return {sources,beats,claims,visualClaimContext:visual};
 }
 export function requireBeatExecution(production,installed){
  if(!production.beats)return;
