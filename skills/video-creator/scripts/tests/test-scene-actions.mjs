@@ -58,3 +58,17 @@ assert.deepEqual(pathWorld.at(1.5).pose('unit'),[2,-3,7.5,1]);
 assert.equal(pathWorld.audit().status,'passed');
 for(const at of [1,3,9]){const bad=clone(curved);bad.actions[1].effects[0].waypoints[0].at=at;assert.throws(()=>compileSceneActions(bad,clock),/waypoint|outside/);}
 console.log('Action sequence, concurrent channels, idle holds, authored intermediate poses, dependency validation and scene-world integration passed.');
+
+{
+ const causal={version:1,entities:[
+  {id:'input',asset:'input',pose:[0,0,0,1],properties:{value:{kind:'number',value:2}}},
+  {id:'output',asset:'output',pose:[0,0,0,1],properties:{value:{kind:'number',value:5}}}
+ ],actions:[{id:'drive',start:1,end:3,effects:[{entity:'input',properties:{value:6},responses:[{driver:'value',entity:'output',property:'value',factor:2,offset:1}]}]}]};
+ const world=createSceneWorld(compileSceneActions(causal,{duration:4}).spec,{duration:4});
+ for(const time of [0,1,1.2,2,2.9,3,4])assert.ok(Math.abs(world.at(time).properties('output').value-(2*world.at(time).properties('input').value+1))<1e-9);
+ const bad=structuredClone(causal);bad.entities[1].properties.value.value=4;
+ assert.throws(()=>compileSceneActions(bad,{duration:4}),/initial state mismatch/);
+ const conflicting=structuredClone(causal);conflicting.actions[0].effects.push({entity:'output',properties:{value:9}});
+ assert.throws(()=>compileSceneActions(conflicting,{duration:4}),/overlapping/);
+ console.log('P02 synchronized affine causal state response passed.');
+}

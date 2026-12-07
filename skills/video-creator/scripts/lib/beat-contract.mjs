@@ -22,13 +22,28 @@ export function resolveBeats(spec,timeline,shots){
    for(const x of row.actions){
     if(!id(x?.id)||actions.has(x.id)||!['walk','carry','relocate','transfer','conversation','reach','seat-transition','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action');
     actions.add(x.id);
-    if(x.verb==='state'){if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!e||!x.subjects.includes(e.entity)))fail('state effects need named subjects')}
+    if(x.verb==='state'){
+     if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!e||!x.subjects.includes(e.entity)))fail('state effects need named subjects');
+     for(const e of x.effects)if(e.responses!==undefined&&(!Array.isArray(e.responses)||e.responses.some(r=>!r||!x.subjects.includes(r.entity))))fail('causal responses need named subjects');
+     if(x.window!==undefined){
+      const w=x.window;
+      if(!w||!Number.isSafeInteger(w.start_sample)||!Number.isSafeInteger(w.end_sample)||w.start_sample<a||w.end_sample>z||w.end_sample<=w.start_sample)fail('state action window outside beat');
+     }
+     if(x.after!==undefined&&(!Array.isArray(x.after)||x.after.length>16||new Set(x.after).size!==x.after.length||x.after.some(k=>!id(k)||k===x.id)))fail('invalid state dependencies');
+    }
     else if(!p||!x.subjects.some(k=>cast[k].kind==='person'))fail('human action needs measured phrase and person');
    }
   }else if(row.kind!=='hold'||!['establishing','evidence-read','data-compare','continuity','explanation'].includes(row.hold?.type)||!subjects(row.hold.subjects))fail('typed hold needs subjects');
   cursor=z;return {...row,start:a/rate,end:z/rate,phraseIndex:p?span.phrase_index:null};
  });
  if(cursor!==count)fail('beats do not cover narration');
+ const stateWindows=new Map();
+ for(const row of rows)for(const x of row.actions??[])if(x.verb==='state')stateWindows.set(x.id,{start:x.window?x.window.start_sample/rate:row.start,end:x.window?x.window.end_sample/rate:row.end,shot:row.shot,after:x.after??[]});
+ // Cross-group dependencies are checked on the common narration clock before native compilation.
+ for(const [key,w] of stateWindows)for(const dep of w.after){
+  const prior=stateWindows.get(dep);
+  if(!prior||prior.end>w.start+1e-9)fail('state dependency not completed before '+key);
+ }
  return {cast,rows,rate,count};
 }
 

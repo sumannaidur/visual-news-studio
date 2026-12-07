@@ -188,3 +188,21 @@ console.log('TP2-D signed numerical sentence punctuation regressions passed');
 const unicodeScript={segments:[{...traceScript.segments[0],text:'𐐀 Measured rate.'},traceScript.segments[1]]};
 const unicodeTimeline={...traceTimeline,text:{speech:'𐐀 Measured rate. Uncertain report.'},segments:[traceTimeline.segments[0],{...traceTimeline.segments[1],text_offset:{speech:17}}]};
 assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLedger).windows.length,2);
+
+{
+ const first={...action,actions:[
+  {...action.actions[0],window:{start_sample:0,end_sample:400}},
+  {...action.actions[0],id:'a2',window:{start_sample:400,end_sample:1000},after:['a1'],effects:[{entity:'unit',pose:[3,2,0,1]}]}
+ ]};
+ const schedule=resolveBeats({...spec,beats:[first,hold]},clock,shots);
+ const cx={duration:2,shots:[{id:'one'}],cue:()=>0,shot:()=>({start:0,end:2})};
+ bindSceneContext(cx,clock,{production:{beats:schedule}},{createSceneWorld,compileSceneActions});
+ const built=cx.beats.compile({cast:{unit:{kind:'object'}},worldSpec:{entities:[{id:'unit',asset:'unit',pose:[0,0,0,1]}]}});
+ assert.deepEqual(built.world.at(.4).pose('unit'),[1,2,0,1]);
+ assert.deepEqual(built.world.at(1).pose('unit'),[3,2,0,1]);
+ const bad=structuredClone(first);bad.actions[1].window.start_sample=300;
+ assert.throws(()=>resolveBeats({...spec,beats:[bad,hold]},clock,shots),/dependency not completed/);
+ const outside=structuredClone(first);outside.actions[1].window.end_sample=1001;
+ assert.throws(()=>resolveBeats({...spec,beats:[outside,hold]},clock,shots),/window outside beat/);
+ console.log('P02 measured serial state choreography passed.');
+}

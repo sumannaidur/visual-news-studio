@@ -10,7 +10,7 @@ export function compileSceneActions(spec,clock){
  const valid=(kind,v)=>kind==='number'?finite(v):kind==='boolean'?typeof v==='boolean':kind==='enum'&&typeof v==='string'&&v.length>0&&v.length<=80;
  const duration=clock?.duration;
  if(spec?.version!==1||!finite(duration)||duration<=0||duration>600)fail('invalid version or clock');
- const actions=new Map(),entities=new Map(),channels=new Map();
+ const actions=new Map(),entities=new Map(),channels=new Map(),responses=[];
  function time(v,allowAction=false){
   let t;
   if(finite(v))t=v;
@@ -65,6 +65,19 @@ export function compileSceneActions(spec,clock){
    const e=entities.get(effect.entity),ease=effect.easing??'smooth';
    if(!['smooth','linear'].includes(ease))fail('invalid action easing '+a.id);
    const props=effect.properties??{};
+   // Affine numeric responses are compiled from the same driver trajectory, not an independent reveal.
+   // Every mapping explicitly declares its physical relationship and initial consistency.
+   if(effect.responses!==undefined){
+    if(!Object.hasOwn(effect,'pose')&&!Object.keys(props).length)fail('responses require a driver write '+a.id);
+    for(const r of list(effect.responses,16,'causal responses')){
+     if(!obj(r)||!Object.hasOwn(props,r.driver)||e.properties[r.driver]?.kind!=='number'||!entities.has(r.entity)||entities.get(r.entity).properties[r.property]?.kind!=='number'||!finite(r.factor)||!finite(r.offset))fail('invalid causal response '+a.id);
+     if(r.entity===e.id&&r.property===r.driver)fail('self causal response '+a.id);
+     const value=props[r.driver]*r.factor+r.offset;
+     if(!finite(value))fail('nonfinite causal response '+a.id);
+     write(a,r.entity,r.property,value,ease);
+     responses.push({action:a.id,start:a.start,source:e.id,driver:r.driver,target:r.entity,property:r.property,factor:r.factor,offset:r.offset});
+    }
+   }
    if(!obj(props)||(!Object.hasOwn(effect,'pose')&&!Object.keys(props).length))fail('empty effect '+a.id);
    if(Object.hasOwn(effect,'waypoints')&&!Object.hasOwn(effect,'pose'))fail('waypoints require an explicit final pose '+a.id);
    if(Object.hasOwn(effect,'pose')){
@@ -96,6 +109,19 @@ export function compileSceneActions(spec,clock){
     if(keys.length>512)fail('compiled track exceeds 512 keys');
    }
   }
+ }
+ // Verify the dependent start state matches the driver mapping before interpolation.
+ // With identical easing and affine endpoints the relationship holds throughout the action.
+ for(const r of responses){
+  const at=(entity,name,t)=>{
+   const keys=entities.get(entity).properties[name].keys;
+   const i=keys.findIndex(k=>k[0]>t);
+   if(i<0)return keys.at(-1)[1];
+   const x=keys[i-1],y=keys[i],q=(t-x[0])/(y[0]-x[0]);
+   return y[2]==='hold'?x[1]:x[1]+(y[1]-x[1])*(y[2]==='smooth'?q*q*(3-2*q):q);
+  };
+  const expected=at(r.source,r.driver,r.start)*r.factor+r.offset,actual=at(r.target,r.property,r.start);
+  if(!finite(expected)||Math.abs(expected-actual)>1e-8*Math.max(1,Math.abs(expected),Math.abs(actual)))fail('causal response initial state mismatch '+r.action);
  }
  const interval=row=>({...row,from:time(row.from,true),to:time(row.to,true)});
  const worldEntities=[...entities.values()].map(e=>({...e,bindings:e.bindings.map(interval)}));

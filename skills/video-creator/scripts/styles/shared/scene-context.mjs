@@ -47,7 +47,9 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     for(const id of ids)if(!Object.hasOwn(cast,id)||cast[id]?.kind!==beatData.cast[id]?.kind)fail('missing project cast '+id);
     if(b.kind==='hold'){pending.push({id:b.id,status:'executed',kind:'hold',type:b.hold.type,start:b.start,end:b.end});continue;}
     for(const a of b.actions){
-     if(a.verb==='state'){stateActions.push({id:a.id,start:b.start,end:b.end,effects:a.effects});continue}
+     if(a.verb==='state'){
+      stateActions.push({id:a.id,start:a.window?a.window.start_sample/rate:b.start,end:a.window?a.window.end_sample/rate:b.end,effects:a.effects,after:a.after??[]});continue
+     }
      let p=params[a.id];if(!p)fail('missing verb parameters '+a.id);
      const owns=actor=>!!actor&&a.subjects.some(id=>cast[id]?.kind==='person'&&(cast[id]?.actor===actor||cast[id]?.cases?.some(c=>c.actor===actor)));
      if(a.verb==='conversation'){
@@ -78,7 +80,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     }));
     const byId=new Map(entities.map(e=>[e.id,e]));
     for(const prior of beatData.rows.filter(b=>!shots.has(b.shot)&&b.kind==='action'&&b.end<=first).sort((a,b)=>a.end-b.end)){
-     for(const action of prior.actions.filter(a=>a.verb==='state'))for(const effect of action.effects){
+     for(const action of prior.actions.filter(a=>a.verb==='state').sort((a,b)=>(a.window?.end_sample??Math.round(prior.end*rate))-(b.window?.end_sample??Math.round(prior.end*rate))))for(const effect of action.effects){
       const entity=byId.get(effect.entity);
       if(!entity||!Object.hasOwn(cast,effect.entity)||cast[effect.entity]?.kind!==beatData.cast[effect.entity]?.kind)continue;
       for(const [name,value] of Object.entries(effect.properties??{})){
@@ -88,9 +90,18 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
        if(!valid)fail('incompatible persistent property '+effect.entity+'/'+name);
        channel.value=value;
       }
+      for(const r of effect.responses??[]){
+       const target=byId.get(r.entity),channel=target?.properties?.[r.property];
+       if(!channel)continue;
+       const value=effect.properties?.[r.driver]*r.factor+r.offset;
+       if(channel.kind!=='number'||!Number.isFinite(value))fail('incompatible persistent causal response '+r.entity+'/'+r.property);
+       channel.value=value;
+      }
      }
     }
-    world=ctx.scene.world(ctx.scene.actions({...worldSpec,entities,version:1,actions:stateActions}).spec);
+    // Prior-group dependencies were resolved on the absolute beat clock by admission.
+    const local=new Set(stateActions.map(a=>a.id));
+    world=ctx.scene.world(ctx.scene.actions({...worldSpec,entities,version:1,actions:stateActions.map(a=>({...a,after:a.after.filter(id=>local.has(id))}))}).spec);
     for(const a of stateActions){const x=world.at(a.start),y=world.at(a.end);if(!a.effects.some(e=>JSON.stringify(x.pose(e.entity))!==JSON.stringify(y.pose(e.entity))||JSON.stringify(x.properties(e.entity))!==JSON.stringify(y.properties(e.entity))))fail('no measured state change '+a.id);}
     events.push(...world.soundEvents(rate));
    }

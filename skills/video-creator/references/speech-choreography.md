@@ -49,3 +49,9 @@ For sharp corners add the actual route corner time as a sampling boundary; when 
 ## Limits
 
 The helpers are deterministic and lightweight, require no model downloads or paid services, and leave existing motion APIs intact. They do not automatically produce realistic human figures, facial expressions, scene art, accurate physical laws, or good film direction. Actual rendering, artistic and narration alignment acceptance require production testing. Use only verified source material and existing safety, rights and review rules.
+
+## P02 measured causal choreography
+
+A state action in plan/beats.json can specify `window:{start_sample,end_sample}` within its resolved beat, and `after:[actionId,...]` for state actions that must finish before it begins. Use measured narration samples, not guessed word timing. Multiple sequential changes can now share one narration beat; existing full-beat state actions remain valid. The action compiler holds previous state in idle intervals. Cross-native dependencies are validated on the same absolute clock; only local dependencies are compiled into each group.
+
+For a numeric relationship that really is affine, an effect writing a numeric property can additionally supply `responses:[{driver,entity,property,factor,offset}]`. The driver names a numeric property in that effect's properties; the target entity must be a named action subject and its target property must be numeric. The dependent value is driver × factor + offset, using the same easing and validated starting state. Independent simultaneous writes to the dependent channel are rejected. Render both actual subject geometries from these evaluated properties, including any annotation or gauge. Do not apply an affine relationship to nonlinear physics or invent constants. Carry resulting physical properties across native groups; do not carry projected coordinates. This is an executable authoring primitive, not semantic/pixel proof or a full causal simulator.
