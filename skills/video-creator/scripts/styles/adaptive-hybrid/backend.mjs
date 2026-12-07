@@ -28,6 +28,18 @@ export function validateGroups(doc,plan){
   }
   return doc.groups;
 }
+// Sample just inside each side of a native cut, never on an ambiguous boundary.
+export function boundaryViews(groups){
+  const rows=[];
+  for(let i=1;i<groups.length;i++){
+    const a=groups[i-1],b=groups[i];
+    if(!Number.isFinite(a.start)||!Number.isFinite(a.end)||!Number.isFinite(b.start)||!Number.isFinite(b.end)||a.end<=a.start||b.end<=b.start||Math.abs(a.end-b.start)>1e-8)fail('invalid boundary clock');
+    const dt=Math.min(.001,(a.end-a.start)/4,(b.end-b.start)/4);
+    rows.push({from:a.style,to:b.style,at:b.start,before:b.start-dt,after:b.start+dt,
+      beforeKey:'hybrid-cut-'+i+'-before',afterKey:'hybrid-cut-'+i+'-after'});
+  }
+  return rows;
+}
 export function groupAt(groups,t){
   if(!Number.isFinite(t)||!groups.length)fail('invalid seek');
   let i=groups.findLastIndex(g=>g.start<=t);
@@ -166,6 +178,9 @@ export async function prepareHybrid(args){
             if(Object.keys(r.composition??{}).some(n=>!named.has(n)))fail('composition keyframe outside its native group');
             for(const s of r.shots)keys.push(['g'+(i+1)+'-coverage-'+s.id,(s.start+s.end)/2]);
           }
+          const cuts=boundaryViews(groups);
+          // Real captured review keys on both sides of every style change.
+          for(const cut of cuts)keys.push([cut.beforeKey,cut.before],[cut.afterKey,cut.after]);
           keys.sort((a,b)=>a[1]-b[1]);if(new Set(keys.map(k=>k[0])).size!==keys.length)fail('duplicate hybrid keyframe name');
           const first=results[0],last=groups.at(-1);
           const soundEvents=mergeSceneSoundEvents(results,groups,a.timeline.audio);
@@ -175,7 +190,7 @@ export async function prepareHybrid(args){
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
             sceneRuntime:{groups:results.map(r=>r.sceneRuntime??null)},
             ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
-            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:soundEvents,presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end};
+            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:soundEvents,presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end,hybridCuts:cuts};
           }catch(error){if(closed)throw error;return abort(error);}
         },
         describe:async()=>{requireReady();return description;},

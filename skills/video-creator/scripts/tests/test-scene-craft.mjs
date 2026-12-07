@@ -232,3 +232,24 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>craft.composeSequence({width:1000,height:1000,views:[{id:'bad',role:'unknown',subject}]}),/invalid composition view/);
  console.log('TP2-C shared world surface patterns and distinct authored framing jobs passed');
 }
+
+// TP2-C.4/C.5: one prop path drives the artwork and actual rig contact.
+{
+ const craft=createSceneCraft();
+ const hand=rig.evaluate(neutral).anchor('right-hand','grip');
+ const path=craft.contactPath({keys:[[0,[hand[0],hand[1],0]],[2,[hand[0]+1,hand[1],0]]]});
+ near(path.at(1).anchor[0],hand[0]+.5);
+ const moving=craft.performance({rig,duration:2,keys:[[0,neutral],[2,neutral]],
+  contacts:[{side:'right',limb:'arm',target:path.target,angle:t=>-25+path.at(t).pose[2],bend:-1,from:0,to:2}]});
+ assert.ok(moving.at(1).contacts[0].targetError<1e-6);
+ assert.deepEqual(path.at(1),path.at(1));
+ assert.throws(()=>path.at(-1),/outside/);
+ const rotated=craft.contactPath({anchor:[2,0],keys:[[0,[0,0,0]],[2,[0,0,180]]]});
+ near(rotated.at(1).anchor[0],0);near(rotated.at(1).anchor[1],2);
+ const keys=[[0,[0,0,1],'linear'],[1,[0,0,1],'linear']];
+ const safe=craft.auditCamera({keys,width:100,height:100,bounds:()=>[20,20,80,80],frame:[.1,.1,.9,.9],fps:10});
+ assert.ok(safe.passed);
+ const excursion=craft.auditCamera({keys,width:100,height:100,bounds:t=>[20+70*Math.sin(Math.PI*t),20,40+70*Math.sin(Math.PI*t),40],frame:[.1,.1,.9,.9],fps:10});
+ assert.ok(!excursion.passed&&excursion.first.some(r=>r.t>0&&r.t<1));
+ console.log('TP2-C moving prop contact and intermediate camera framing audit passed');
+}

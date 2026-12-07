@@ -37,7 +37,7 @@ export function createSceneCraft(){
    return [j,v.slice()];
   });
   const holds=list(contacts,128,'contacts').map(c=>{
-   if(!c||!['left','right'].includes(c.side)||!['arm','leg'].includes(c.limb)||!bounded(c.from,0,duration)||!bounded(c.to,0,duration)||c.to<=c.from||(!point(c.target)&&typeof c.target!=='function')||!finite(c.angle)||![-1,1].includes(c.bend??1))fail('invalid contact interval');
+   if(!c||!['left','right'].includes(c.side)||!['arm','leg'].includes(c.limb)||!bounded(c.from,0,duration)||!bounded(c.to,0,duration)||c.to<=c.from||(!point(c.target)&&typeof c.target!=='function')||(!finite(c.angle)&&typeof c.angle!=='function')||![-1,1].includes(c.bend??1))fail('invalid contact interval');
    const span=c.to-c.from,enter=c.enter??(c.from===0?0:Math.min(.2,span/3)),exit=c.exit??(c.to===duration?0:Math.min(.2,span/3));
    if(!bounded(enter,0,span)||!bounded(exit,0,span)||enter+exit>span||(c.from>0&&enter===0)||(c.to<duration&&exit===0))fail('contact ramps must avoid interior snaps');
    return {...c,target:Array.isArray(c.target)?c.target.slice():c.target,enter,exit,bend:c.bend??1,support:c.support===true};
@@ -74,7 +74,9 @@ export function createSceneCraft(){
     if(w<=0)continue;
     const target=typeof c.target==='function'?c.target(t):c.target;
     if(!point(target))fail('invalid evaluated contact target');
-    const solved=rig.contact(pose,{side:c.side,limb:c.limb,target,angle:c.angle,bend:c.bend,weight:w});
+    const angle=typeof c.angle==='function'?c.angle(t):c.angle;
+    if(!finite(angle))fail('invalid evaluated contact angle');
+    const solved=rig.contact(pose,{side:c.side,limb:c.limb,target,angle,bend:c.bend,weight:w});
     pose=solved.pose;
     results.push({side:c.side,limb:c.limb,weight:w,reachable:solved.reachable,error:solved.error,targetError:solved.targetError,support:c.support&&c.limb==='leg',target:target.slice()});
    }
@@ -380,5 +382,57 @@ export function createSceneCraft(){
    return {id:identifier,role,...result};
   });
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera,composeView,surfacePattern,composeSequence};
+ // Authored moving contact target, shared by rig IK and actual prop artwork.
+ // Position and angle are evaluated on the same absolute clock; no guessed phases.
+ function contactPath({keys,anchor=[0,0]}={}){
+  if(!point(anchor)||!Array.isArray(keys)||keys.length<2||keys.length>128)fail('invalid contact path');
+  const rows=keys.map(k=>{
+   if(!Array.isArray(k)||k.length!==2||!bounded(k[0],0,600)||!Array.isArray(k[1])||k[1].length!==3||!point(k[1].slice(0,2))||!bounded(k[1][2],-7200,7200))fail('invalid contact path key');
+   return [k[0],k[1].slice()];
+  });
+  if(rows.some((k,i)=>i&&k[0]<=rows[i-1][0]))fail('contact path keys must increase');
+  const local=anchor.slice();
+  function at(t){
+   if(!bounded(t,rows[0][0],rows.at(-1)[0]))fail('contact path outside authored interval');
+   const i=rows.findIndex(k=>k[0]>t);
+   const pose=i<0?rows.at(-1)[1].slice():rows[i-1][1].map((x,j)=>mix(x,rows[i][1][j],smooth((t-rows[i-1][0])/(rows[i][0]-rows[i-1][0]))));
+   const a=pose[2]*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+   return {pose,anchor:[pose[0]+local[0]*c-local[1]*s,pose[1]+local[0]*s+local[1]*c]};
+  }
+  return {at,target:t=>at(t).anchor,scope:'authored planar prop motion and rigid anchor; not collision or force simulation'};
+ }
+ // Audit the interpolated native camera trajectory, not just its authored keys.
+ // Native camera accepts linear/smooth; callers retain responsibility for
+ // actual drawing bounds, transition motion and rendered visual inspection.
+ function auditCamera({keys,width,height,bounds,frame=[0,0,1,1],fps=30}={}){
+  if(!bounded(width,1,16384)||!bounded(height,1,16384)||typeof bounds!=='function'||!Number.isInteger(fps)||fps<1||fps>60||
+     !Array.isArray(frame)||frame.length!==4||!frame.every(x=>bounded(x,0,1))||frame[0]>=frame[2]||frame[1]>=frame[3]||
+     !Array.isArray(keys)||keys.length<2||keys.length>128)fail('invalid camera audit');
+  const rows=keys.map(k=>{
+   if(!Array.isArray(k)||k.length<2||k.length>3||!bounded(k[0],0,600)||!Array.isArray(k[1])||k[1].length!==3||
+      !k[1].every(finite)||!bounded(k[1][2],1,4)||!['linear','smooth'].includes(k[2]??'smooth'))fail('invalid camera audit key');
+   const [x,y,z]=k[1],edge=(1-1/z)/2;
+   if(Math.abs(x)>edge+1e-8||Math.abs(y)>edge+1e-8)fail('camera key exposes stage edge');
+   return [k[0],k[1].slice(),k[2]??'smooth'];
+  });
+  if(rows.some((r,i)=>i&&r[0]<=rows[i-1][0]))fail('camera audit keys must increase');
+  const start=rows[0][0],end=rows.at(-1)[0],times=new Set(rows.map(r=>r[0]));
+  for(let i=Math.ceil(start*fps);i/fps<end;i++)times.add(i/fps);
+  let failed=0,maxOverflow=0;const first=[];
+  for(const t of [...times].sort((a,b)=>a-b)){
+   const i=rows.findIndex(r=>r[0]>t);
+   const pose=i<0?rows.at(-1)[1]:rows[i-1][1].map((v,j)=>{
+    const q=(t-rows[i-1][0])/(rows[i][0]-rows[i-1][0]);
+    return mix(v,rows[i][1][j],rows[i][2]==='smooth'?smooth(q):q);
+   });
+   const [x,y,z]=pose,b=bounds(t);
+   if(!Array.isArray(b)||b.length!==4||!b.every(finite)||b[0]>=b[2]||b[1]>=b[3])fail('invalid camera audit bounds');
+   const projected=[.5+(b[0]/width-.5-x)*z,.5+(b[1]/height-.5-y)*z,.5+(b[2]/width-.5-x)*z,.5+(b[3]/height-.5-y)*z];
+   const edge=(1-1/z)/2,overflow=Math.max(0,frame[0]-projected[0],frame[1]-projected[1],projected[2]-frame[2],projected[3]-frame[3],Math.abs(x)-edge,Math.abs(y)-edge);
+   maxOverflow=Math.max(maxOverflow,overflow);
+   if(overflow>1e-8){failed++;if(first.length<12)first.push({t,pose:pose.slice(),projected,overflow});}
+  }
+  return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
+ }
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,followCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }

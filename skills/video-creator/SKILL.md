@@ -83,4 +83,6 @@ After the complete preview and storyboard, follow the pinned policy in [quality 
 
 For bounded paired preview capture and exact-configuration checkpoint transfer, follow [rendering](references/rendering.md#tp2-b4b6--verified-preview-transfer-and-bounded-paired-capture). Never use matching shot names or local diagnostic hashes as proof that changed-source frames can be reused.
 
+Use the existing [scene craft](references/scene-craft.md) moving-contact path and intermediate camera audit where relevant to the actual action; inspect both sides of native style cuts using the generated hybrid boundary keyframes. Do not add motion or style changes merely to exercise these tools.
+
 Before expanding any native group use [prototype-first execution](references/visual-production.md#rc19--prototype-first-execution-and-visible-subject-identity). The seven stages, applicable validators, repair budget and separate owner publication authorization remain unchanged.

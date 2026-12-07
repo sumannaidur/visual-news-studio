@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateGroups,groupAt,mergeSceneSoundEvents,verifyReinstall} from '../styles/adaptive-hybrid/backend.mjs';
+import {validateGroups,groupAt,mergeSceneSoundEvents,verifyReinstall,boundaryViews} from '../styles/adaptive-hybrid/backend.mjs';
 const h='a'.repeat(64), g=(style,id)=>({style,shots:[id],topic:'visual/'+id+'.js',sha256:h});
 const doc={schema:'video-creator.hybrid',version:1,groups:[g('paper-explainer','one'),g('documentary','two'),g('tech-explainer','three')]};
 const plan={style:'adaptive-hybrid',shots:doc.groups.map(g=>({id:g.shots[0],style:g.style}))};
@@ -37,3 +37,14 @@ const installed={shots:[{id:'one',start:0,end:2}],beatCoverage:{rows:[{id:'beat'
 verifyReinstall(installed,JSON.parse(JSON.stringify(installed)));
 for(const key of Object.keys(installed))assert.throws(()=>verifyReinstall(installed,{...installed,[key]:null}),new RegExp('changed '+key));
 console.log('Hybrid contact clock, boundary ordering, mixer budget and reinstall evidence regressions passed.');
+
+const cutGroups=[{style:'paper-explainer',start:0,end:2},{style:'flat-science',start:2,end:2.0004},{style:'paper-explainer',start:2.0004,end:4}];
+const cuts=boundaryViews(cutGroups);
+assert.equal(cuts.length,2);
+for(const [i,cut] of cuts.entries()){
+ assert.equal(groupAt(cutGroups,cut.before),i);
+ assert.equal(groupAt(cutGroups,cut.after),i+1);
+ assert.ok(cut.before<cut.at&&cut.after>cut.at);
+}
+assert.throws(()=>boundaryViews([{start:0,end:1},{start:2,end:3}]),/boundary clock/);
+console.log('TP2-C actual hybrid boundary key times stay inside their native groups');
