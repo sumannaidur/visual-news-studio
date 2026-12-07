@@ -51,6 +51,8 @@ Run doctor.py with actual runtime settings and preferences.py resolve --check. E
 
 ## Current policy and stage authorities
 
+For controlled cross-host qualification, follow [qualification](references/qualification.md). Use `python scripts/qualification.py report <project>` for a read-only integrity inventory; this does not replace canonical QA or independent review. Compare identical explicit inputs separately from autonomous live discovery. Never claim identical host tokens or runtime from matching artifact hashes.
+
 [Reference index](references/reference-index.md) is the reading route: consult the current stage and selected native API, not every historical guide. SKILL.md controls scope and autonomy; the project-pinned executable contract controls technical admission and compatibility. Each stage reference owns its detailed procedure. If a document contradicts the current executable contract, inspect the actual implementation rather than bypassing a validator. Versioned release notes and legacy examples are not live instructions.
 
 For new projects, `project.py init` records installed skill version and actual package hashes in `inputs/skill-provenance.json`. Retain this file, the ledger and final render evidence with referenced source snapshots. Initialization identity does not prove later execution or agent compliance.

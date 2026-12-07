@@ -288,6 +288,30 @@ try:
 except LedgerError:
     refused = True
 check("stale preflight binding refused before stage completion", refused)
+# TP2-A: read-only cross-host qualification inventory.
+qualification = pkg / "scripts" / "qualification.py"
+def qualify(*args):
+    done = subprocess.run([sys.executable, "-I", str(qualification), *map(str, args)],
+                          capture_output=True, text=True, encoding="utf-8")
+    return done.returncode, json.loads(done.stdout) if done.stdout else {}, done.stderr
+Q = run("init", "--root", projects, "--topic", "Parity fixture", "--config", cfg)[1]["created"]["project"]
+R = run("init", "--root", projects, "--topic", "Parity fixture", "--config", cfg)[1]["created"]["project"]
+before_q = state(Q)
+rc, comparison, er = qualify("compare", Q, R)
+check("qualification compares matching inputs without claiming incomplete delivery",
+      rc == 0 and comparison["comparisons"][0]["same_request_and_policy"]
+      and not comparison["all_canonical_complete"] and comparison["reports"][0]["host_tokens"] is None
+      and state(Q) == before_q, err=er)
+run("ensure", Q, "research")
+qo = artifact(Q, "research/result.txt", "original")
+run("complete", Q, "research", "--output", qo, "--evidence", evidence(Q, "parity"))
+qo.write_text("changed", encoding="utf-8")
+before_q = state(Q)
+rc, report, er = qualify("report", Q)
+check("qualification detects changed output without mutating ledger",
+      rc == 0 and report["stages"]["research"]["state"] == "invalidated" and state(Q) == before_q, err=er)
+artifact(R, "inputs/topic.txt", "changed")
+check("qualification refuses changed topic identity", qualify("report", R)[0] == 1)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
