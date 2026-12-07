@@ -148,6 +148,37 @@ def render_metrics(evidence, video):
                 limitation="retained producer evidence; wall time includes checks and encoding, not just frame capture")
 
 
+def frozen_compare(manifest, entries):
+    """Verify frozen bytes before/after decoding each independent output."""
+    from replay_inputs import ROLES, locate
+    if not isinstance(entries,list) or len(entries)!=3 or {r.get("host") for r in entries}!={"claude","codex","antigravity"}:
+        raise LedgerError("one replay entry per host required")
+    roots=[Path(r["project"]).resolve() for r in entries]
+    if len(set(roots))!=3 or any(a.is_relative_to(b) for a in roots for b in roots if a!=b):
+        raise LedgerError("independent replay roots required")
+    tools=runtime()
+    docs=[]
+    for entry,root in zip(entries,roots):
+        frozen=verify(root,manifest)
+        if set(frozen["roles_present"])!=ROLES:
+            raise LedgerError("replay inventory must cover all declared input roles")
+        output=locate(root,entry["video"])
+        if entry["video"] in {x["path"] for x in manifest["files"]}:
+            raise LedgerError("replay output must not be a frozen input")
+        result=media(output)
+        if verify(root,manifest)!=frozen:
+            raise LedgerError("frozen inputs changed during comparison")
+        docs.append(dict(host=entry["host"],media=result,frozen_inputs=frozen))
+    comparisons=[dict(host=d["host"],**compare(docs[0]["media"],d["media"])) for d in docs[1:]]
+    if runtime()!=tools:
+        raise LedgerError("decoder runtime changed")
+    return dict(schema="video-creator.tp2-frozen-comparison",version=1,input_sha256=manifest["input_sha256"],
+                decoder_runtime=tools,runs=docs,comparisons=comparisons,
+                all_decoded_av_equal=all(x["same_decoded_av"] for x in comparisons),
+                replay_execution_verified=False,qualified=False,
+                limitation="Frozen inventory and decoded output equality only; does not prove actual runtime use, independent execution or complete dependency selection.")
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
@@ -158,6 +189,7 @@ def main():
     r.add_argument("--frozen-inputs")
     c=sub.add_parser("compare")
     c.add_argument("videos",nargs="+")
+    f=sub.add_parser("frozen-compare");f.add_argument("manifest");f.add_argument("entries")
     args=ap.parse_args()
     try:
         tools=runtime()
@@ -176,6 +208,9 @@ def main():
                         decoder_runtime=tools, host={"system":platform.system(),"machine":platform.machine()},
                         frozen_inputs=frozen,render_metrics=metrics)
             code=0
+        elif args.command=="frozen-compare":
+            result=frozen_compare(json.loads(Path(args.manifest).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")))
+            code=0 if result["all_decoded_av_equal"] else 1
         else:
             if len(args.videos)<2:
                 raise LedgerError("compare needs at least two videos")

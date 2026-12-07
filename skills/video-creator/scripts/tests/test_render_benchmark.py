@@ -41,4 +41,23 @@ with tempfile.TemporaryDirectory(prefix="vc-benchmark-") as temp:
         pass
     else:
         raise AssertionError("wrong media admitted")
+    from render_benchmark import frozen_compare
+    from replay_inputs import build,ROLES
+    import shutil
+    entries=[]
+    for host,video in zip(("claude","codex","antigravity"),(a,b,a)):
+        project=root/host;project.mkdir()
+        for role in ROLES:(project/(role+".txt")).write_text(role,encoding="utf-8")
+        shutil.copyfile(video,project/"output.mp4")
+        entries.append(dict(host=host,project=str(project),video="output.mp4"))
+    frozen=build(entries[0]["project"],[dict(path=role+".txt",role=role) for role in ROLES])
+    equal=frozen_compare(frozen,entries)
+    assert equal["all_decoded_av_equal"] and not equal["qualified"] and not equal["replay_execution_verified"]
+    shutil.copyfile(c,Path(entries[2]["project"])/"output.mp4")
+    assert not frozen_compare(frozen,entries)["all_decoded_av_equal"]
+    (Path(entries[2]["project"])/"research.txt").write_text("changed",encoding="utf-8")
+    try:frozen_compare(frozen,entries)
+    except LedgerError:pass
+    else:raise AssertionError("changed frozen input admitted")
+    print("PASS TP2-F three-host frozen inventory and decoded parity; no execution attestation")
     print("PASS decoded video and PCM parity, metadata distinction, changed pixels and bound render metrics")

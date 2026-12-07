@@ -371,6 +371,19 @@ try:
 except LedgerError:
     refused = True
 check("replay refuses traversal", refused)
+from qualification import benchmark_contract, benchmark_runs
+contract=dict(schema="video-creator.tp2-benchmark",version=1,topic_sha256="a"*64,skill_files_sha256="b"*64,research_inputs_sha256="c"*64,effective=dict(duration_seconds=60,orientation="vertical",fps=30,locale="en-IN"),policies={"scene_contract":"subject-neutral-v1"})
+check("TP2-F contract fixes common targets and hosts",benchmark_contract(contract)["targets"]["output_tokens_below"]==150000 and len(benchmark_contract(contract)["hosts"])==3)
+try:
+    benchmark_contract({**contract,"effective":{**contract["effective"],"duration_seconds":45}})
+    refused=False
+except LedgerError:refused=True
+check("TP2-F rejects changed benchmark duration",refused)
+try:
+    benchmark_runs(contract,[dict(host="claude",project=str(C))]*3)
+    refused=False
+except LedgerError:refused=True
+check("TP2-F rejects repeated host identities",refused)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
