@@ -107,6 +107,29 @@ def read_profile(path):
     return p
 
 
+def copy_diagnostics(m, audio_credits=()):
+    """Local preflight mirrors the existing uploader contract, not live platform policy."""
+    rows={}
+    for platform,row in m["platforms"].items():
+        description="\n\n".join(x for x in [row["copy"]," ".join(row["hashtags"]),
+            "Sources:\n"+"\n".join(m["sources"]) if m["sources"] else "",m["disclosures"],
+            "Audio credits:\n"+"\n".join(audio_credits)+"\n" if audio_credits else ""] if x)
+        errors=[]
+        if platform in ("youtube","youtube_shorts"):
+            if len(row["title"])>100 or len(description.encode("utf-8"))>5000 or any(x in row["title"]+description for x in "<>"):
+                errors.append("YouTube title/description limit or unsupported characters")
+        rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),
+                        "errors":errors,"scope":"local uploader copy contract" if platform in ("youtube","youtube_shorts") else "local package schema only; verify at upload"}
+    return rows
+
+
+def cover_side(cover):
+    side=cover.get("headline_side","auto")
+    if side not in ("auto","left","right","top","bottom"):
+        raise ValueError("invalid cover headline side")
+    return side
+
+
 def validate_metadata(m, p, source_urls, duration):
     if m.get("schema") != "video-creator.publication-copy" or m.get("version") != 1 or not text(m.get("locale"), 24):
         raise ValueError("invalid publication metadata")
@@ -133,6 +156,7 @@ def validate_metadata(m, p, source_urls, duration):
     when = c.get("time_seconds")
     if not isinstance(when, (int, float)) or isinstance(when, bool) or not math.isfinite(when) or not 0 <= when < duration or not text(c.get("headline"), 100) or not text(c.get("reason"), 500):
         raise ValueError("cover needs an actual video timestamp, headline and reason")
+    cover_side(c)
     return m
 
 
@@ -268,30 +292,32 @@ def recorded_audio_credits(report):
     return credits
 
 
-def make_thumbnail(dest, m, media):
+def make_thumbnail(dest, m, media, *, filename="thumbnail.png", size=None):
     """RC.21: a headline thumbnail from the chosen cover frame, rendered by local Chromium (correct shaping for every
     supported locale). A missing browser or Node does not block the package; the manifest says why it was not made."""
     portrait = media["height"] > media["width"]
-    w, h = (1080, 1920) if portrait else (1280, 720)
+    w, h = size or ((1080, 1920) if portrait else (1280, 720))
     cmd = [shutil.which("node") or "node", str(Path(__file__).resolve().parent / "thumbnail.mjs"), "--frame", str(dest / "cover-frame.png"),
-           "--headline", m["cover"]["headline"], "--out", str(dest / "thumbnail.png"), "--width", str(w), "--height", str(h), "--lang", m["locale"].split("-")[0]]
+           "--headline", m["cover"]["headline"], "--out", str(dest / filename), "--width", str(w), "--height", str(h), "--lang", m["locale"].split("-")[0]]
+    cmd += ["--headline-side",cover_side(m["cover"])]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     except (OSError, subprocess.TimeoutExpired) as e:
-        (dest / "thumbnail.png").unlink(missing_ok=True)
+        (dest / filename).unlink(missing_ok=True)
         return {"status": "not-made", "reason": str(e)[:300]}
-    if r.returncode not in (0, 1) or not (dest / "thumbnail.png").is_file():
-        (dest / "thumbnail.png").unlink(missing_ok=True)
+    if r.returncode not in (0, 1) or not (dest / filename).is_file():
+        (dest / filename).unlink(missing_ok=True)
         return {"status": "not-made", "reason": (r.stderr or r.stdout).strip()[-300:] or "thumbnail renderer failed or produced no file"}
     try:
         info = json.loads(r.stdout.strip().splitlines()[-1])
         if not isinstance(info, dict) or r.returncode != 0 or info.get("fitted") is not True:
             raise ValueError("headline did not fit or thumbnail renderer failed")
     except (ValueError, IndexError) as e:
-        (dest / "thumbnail.png").unlink(missing_ok=True)
+        (dest / filename).unlink(missing_ok=True)
         return {"status": "not-made", "reason": str(e)[:300]}
-    return {"status": "made", "file": "thumbnail.png", "width": w, "height": h,
-            "font_px": info.get("fontPx"), "note": "Check legibility at phone size and that the frame has no burned-in caption under the headline."}
+    return {"status": "made", "file": filename, "width": w, "height": h,
+            "font_px": info.get("fontPx"), "headline_side":info.get("headlineSide"), "panel_overlap":info.get("panelOverlap"),
+            "note": "Inspect actual subject, legibility and existing burned-in captions; layout is not artistic approval."}
 
 
 def publication_targets(root, profile, requested=None):
@@ -364,6 +390,13 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     m = validate_metadata(document(m_path), {"platforms": selected}, urls, media["duration"])
     metadata_sha, profile_sha = digest(m_path), digest(profile) if branding else None
     audio_credits=recorded_audio_credits(report)
+    diagnostics=copy_diagnostics(m,audio_credits)
+    failures=[platform+": "+error for platform,row in diagnostics.items() for error in row["errors"]]
+    if failures:
+        raise ValueError("publication copy preflight: "+"; ".join(failures))
+    locale=ledger.get("config",{}).get("effective",{}).get("locale")
+    if locale and m["locale"]!=locale:
+        raise ValueError("publication metadata locale differs from canonical project")
     # Validate subtitle pins before expensive encoding or creating any output.
     subtitles = []
     for i, name in enumerate(report["deliverables"].get("subtitles", [])):
@@ -405,6 +438,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if not (dest / "cover-frame.png").is_file():
         raise ValueError("cover frame not extracted")
     thumbnail = make_thumbnail(dest, m, media)
+    youtube_thumb=make_thumbnail(dest,m,media,filename="thumbnail-youtube.png",size=(1280,720)) if media["height"]>media["width"] and "youtube" in selected else None
     (dest / "metadata.json").write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if audio_credits:
         (dest / "audio-credits.txt").write_text("\n".join(audio_credits)+"\n",encoding="utf-8")
@@ -425,7 +459,8 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         if audio_credits:
             content += ["", "Audio credits (verify applicable license obligations before uploading):", *audio_credits]
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
-        platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", **({"thumbnail": "thumbnail.png"} if thumbnail.get("file") else {}), "subtitles": [name for _, name in subtitles]}
+        chosen=youtube_thumb if platform=="youtube" and youtube_thumb is not None else thumbnail
+        platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", **({"thumbnail": chosen["file"]} if chosen.get("file") else {}), "subtitles": [name for _, name in subtitles]}
     for path, name in subtitles:
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):
@@ -440,7 +475,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
-    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
+    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, youtube_thumbnail=youtube_thumb, copy_diagnostics=diagnostics, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 

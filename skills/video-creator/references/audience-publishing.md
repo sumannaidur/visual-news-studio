@@ -82,3 +82,9 @@ Thumbnail export is optional but honest: if the native thumbnail renderer fails,
 
 
 Before authoring platform-specific copy, run `python scripts/publish.py targets --project PROJECT` with the same explicit `--platforms` override (if any) that build will use. It reports the resolved local target set from project orientation and the owner profile without generating an export. Build independently verifies actual canonical media and stage validation evidence. This is not platform eligibility verification or a guarantee of caption-free cover placement.
+
+## TP2-E.1–E.3 local copy and cover checks
+
+Publication build checks assembled YouTube/Shorts title and UTF-8 description including sources, disclosures and recorded audio credits against the existing local uploader contract before creating an export. It also checks metadata locale against the canonical project. Other platform limits remain unverified until upload review. This does not generate factual metadata automatically.
+
+Publication thumbnails use a separate headline panel and contained full source frame, preserving image proportions. Optional `cover.headline_side` (`auto`, `left`, `right`, `top`, `bottom`) selects panel placement. Portrait projects targeting ordinary YouTube also attempt a 1280×720 `thumbnail-youtube.png`, independently of the portrait cover. The original video is never cropped. Browser layout evidence records fit and panel overlap; missing browser or failed layout is explicitly not-made. Source frame may contain burned-in captions; choose an appropriate moment and inspect it. No automatic artistic certification or upload.

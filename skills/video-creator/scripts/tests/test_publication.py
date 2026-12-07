@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand
+from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side
 
 
 class StyleTests(unittest.TestCase):
@@ -30,6 +30,17 @@ class StyleTests(unittest.TestCase):
 
 
 class PlatformTests(unittest.TestCase):
+    def test_copy_preflight_and_cover_layout(self):
+        row=dict(title="A"*101,copy="Test",hashtags=["#Test"],keywords=["test"],pinned_comment="Question")
+        m=dict(platforms={"youtube":row},sources=[],disclosures="Fixture")
+        self.assertTrue(copy_diagnostics(m)["youtube"]["errors"])
+        row["title"]="Test"
+        self.assertFalse(copy_diagnostics(m)["youtube"]["errors"])
+        self.assertTrue(copy_diagnostics(m,["é"*2600])["youtube"]["errors"])
+        self.assertEqual(cover_side({}),"auto")
+        with self.assertRaises(ValueError):
+            cover_side({"headline_side":"diagonal"})
+
     def test_recording_credits(self):
         row={"title":"Synthetic recording metadata fixture","creator":"Fixture creator","source_url":"https://example.org/sound","license_url":"https://example.org/license","edits":"trimmed"}
         entry={"license":"fixture license","recording":row}
@@ -171,12 +182,20 @@ class PackageTests(unittest.TestCase):
             self.assertIn(thumb["status"],("made","not-made"))
             if thumb["status"]!="not-made":
                 self.assertTrue((root/"publication/test/thumbnail.png").is_file())
-                self.assertEqual(result["platforms"][next(iter(result["platforms"]))]["thumbnail"],"thumbnail.png")
+                self.assertLess(thumb["panel_overlap"],1)
             else:
                 self.assertTrue(thumb["reason"])
                 self.assertFalse((root/"publication/test/thumbnail.png").exists())
-                self.assertNotIn("thumbnail",result["platforms"][next(iter(result["platforms"]))])
-            print("thumbnail:",thumb["status"])
+                self.assertTrue(thumb["reason"])
+            yt=result["youtube_thumbnail"]
+            if yt["status"]=="made":
+                self.assertEqual(result["platforms"]["youtube"]["thumbnail"],"thumbnail-youtube.png")
+                self.assertEqual((yt["width"],yt["height"]),(1280,720))
+                self.assertLess(yt["panel_overlap"],1)
+            else:
+                self.assertNotIn("thumbnail",result["platforms"]["youtube"])
+            print("thumbnail:",thumb["status"],"youtube landscape:",yt["status"])
+            self.assertFalse(result["copy_diagnostics"]["youtube"]["errors"])
             self.assertTrue((root/"publication/test/youtube.txt").is_file())
             self.assertIn("https://example.org/sound",(root/"publication/test/youtube.txt").read_text(encoding="utf-8"))
             self.assertIn("Fixture creator",(root/"publication/test/audio-credits.txt").read_text(encoding="utf-8"))
