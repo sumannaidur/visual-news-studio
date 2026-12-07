@@ -235,7 +235,8 @@ def connect(path):
       id TEXT PRIMARY KEY, concept TEXT NOT NULL UNIQUE, candidate TEXT NOT NULL,
       status TEXT NOT NULL, priority REAL NOT NULL, added TEXT NOT NULL,
       updated TEXT NOT NULL, project TEXT, project_id TEXT, proof TEXT, reason TEXT);
-    CREATE UNIQUE INDEX IF NOT EXISTS one_active ON topics((1)) WHERE status IN ('reserved','in-production');
+    DROP INDEX IF EXISTS one_active;
+    CREATE INDEX IF NOT EXISTS active_topics ON topics(status,updated,id);
     CREATE UNIQUE INDEX IF NOT EXISTS unique_project ON topics(project) WHERE project IS NOT NULL;
     CREATE TABLE IF NOT EXISTS publications(
       topic_id TEXT NOT NULL REFERENCES topics(id), platform TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
@@ -345,15 +346,29 @@ def load_project(path):
     return root,d,file.read_text(encoding="utf-8")
 
 
-def proof_for(r):
+def verify_linked_project(r):
     if not r["project"]: fail("link actual production project first")
     root,d,q=load_project(r["project"])
     if d["id"]!=r["project_id"] or norm(q)!=norm(json.loads(r["candidate"])["question"]):
         fail("linked project identity changed")
+    return root,d,q
+
+
+def admit_project(db,root,d,exclude=None):
+    # Refuse copied ledgers with the same project ID at a different path.
+    for r in db.execute("SELECT id,project,project_id FROM topics WHERE project_id=? OR project=?",(d["id"],str(root))):
+        if r["id"]!=exclude: fail("project identity already associated with another topic")
+
+
+def proof_for(r):
+    root,d,q=verify_linked_project(r)
     if any(s["state"]!="completed" for s in d["stages"].values()):
         fail("all seven canonical stages must be completed")
     outputs={}
     for s in d["stages"].values():
+        v=s.get("validation") or {}
+        if v.get("evidence") and digest(inside(root,v["evidence"]))!=v.get("evidence_sha256"):
+            fail("stale stage validation evidence")
         for o in s["outputs"]:
             path=inside(root,o["path"])
             if digest(path)!=o["sha256"]: fail("stale output "+o["path"])
@@ -430,7 +445,9 @@ def command(db,a):
         return duplicate(db,explicit_identity(doc(a.file))) or {"accepted":True,"reason":"no local identity or high-overlap match; semantic review still needed"}
     if op=="project-status":
         root,d,q=load_project(a.project)
-        matches=[r for r in db.execute("SELECT * FROM topics WHERE project_id=?",(d["id"],)) if r["project"] and Path(r["project"]).resolve()==root]
+        candidates=list(db.execute("SELECT * FROM topics WHERE project_id=? OR project=?",(d["id"],str(root))))
+        if any(r["project_id"]!=d["id"] or r["project"]!=str(root) for r in candidates): fail("project association conflicts with recorded path or id")
+        matches=candidates
         if len(matches)>1: fail("multiple queue entries for project")
         if matches:
             r=matches[0]
@@ -442,9 +459,8 @@ def command(db,a):
         c=explicit_identity(doc(a.file))
         overlap=duplicate(db,c)
         if overlap: return overlap
-        if db.execute("SELECT 1 FROM topics WHERE status IN ('reserved','in-production')").fetchone():
-            fail("resume or explicitly block the active project before tracking another")
         root,d,q=load_project(a.project)
+        admit_project(db,root,d)
         if norm(q)!=norm(c["question"]) or d.get("scene_contract")!="subject-neutral-v1":
             fail("explicit project must match pinned question and subject-neutral contract")
         c.update(priority=0,origin="explicit-topic; no discovery novelty claim")
@@ -456,9 +472,15 @@ def command(db,a):
         rows=[full(db,r) for r in db.execute("SELECT * FROM topics ORDER BY priority DESC,added,id")]
         return {"accounts":dict(db.execute("SELECT key,value FROM settings")),"next":[full(db,r) for r in ranked(db)],"active":[r for r in rows if r["status"] in ACTIVE],"blocked":[r for r in rows if r["status"]=="blocked"],"created":[r for r in rows if r["status"]=="created"],"published":[r for r in rows if r["status"]=="published"],"stale":[r for r in rows if r["status"]=="queued" and not current_candidate(r["candidate"])]}
     if op in ("next","reserve"):
-        active=db.execute("SELECT * FROM topics WHERE status IN ('reserved','in-production')").fetchone()
-        if active: return {"action":"resume-existing","topic":full(db,active)}
+        active=list(db.execute("SELECT * FROM topics WHERE status IN ('reserved','in-production') ORDER BY updated,id"))
+        independent=getattr(a,"independent",False)
+        requested=getattr(a,"topic_id",None)
+        if requested and not independent: fail("explicit topic selection requires --independent")
+        if active and not independent: return {"action":"resume-existing","topic":full(db,active[0]),"active":[full(db,r) for r in active]}
         items=ranked(db)
+        if requested:
+            items=[r for r in items if r["id"]==requested]
+            if not items: fail("requested topic is not fresh and queued")
         if not items: return {"action":"discover","reason":"no fresh queued candidate under current editorial policy; refresh older candidates or discover new stories"}
         r=items[0]
         if op=="reserve": set_status(db,r,"reserved")
@@ -479,6 +501,8 @@ def command(db,a):
         root,d,q=load_project(a.project)
         if norm(q)!=norm(json.loads(r["candidate"])["question"]): fail("initialize project with exact selected question")
         if d.get("scene_contract")!="subject-neutral-v1": fail("new discovery project requires subject-neutral contract")
+        admit_project(db,root,d,exclude=r["id"])
+        if r["project"] and (r["project"]!=str(root) or r["project_id"]!=d["id"]): fail("reservation already has a different project")
         db.execute("UPDATE topics SET project=?,project_id=? WHERE id=?",(str(root),d["id"],r["id"]))
         set_status(db,r,"in-production")
     elif op=="block":
@@ -487,7 +511,7 @@ def command(db,a):
     elif op=="retry":
         if r["status"]!="blocked": fail("only blocked topic may be retried")
         if r["project"]:
-            load_project(r["project"])
+            verify_linked_project(r)
             set_status(db,r,"in-production")
         else:
             if not current_candidate(json.loads(r["candidate"])): fail("refresh stale or older-policy candidate first")
@@ -545,7 +569,9 @@ def main():
         c=sub.add_parser(op);c.add_argument("file",type=Path)
         if op=="track":c.add_argument("project",type=Path)
         if op=="import-history":c.add_argument("--confirm-owner-report",action="store_true")
-    for op in ("list","next","reserve"):sub.add_parser(op)
+    sub.add_parser("list")
+    for op in ("next","reserve"):
+        c=sub.add_parser(op);c.add_argument("--independent",action="store_true");c.add_argument("--topic-id")
     c=sub.add_parser("project-status");c.add_argument("project",type=Path)
     c=sub.add_parser("export");c.add_argument("--output",type=Path)
     for op in ("refresh","link","block","retry","created","published"):

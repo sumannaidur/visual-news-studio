@@ -95,3 +95,7 @@ The authoritative SQLite memory remains at `%APPDATA%/video-creator/channel/edit
 
 
 Use `python scripts/discovery.py project-status PROJECT` to locate the queue record linked to the exact project ID and resolved folder before marking production created. A same-question record linked to another project is reported separately and must not be silently reassigned or credited with the new video.
+
+## TP2-E.4–E.5 independent production reservations
+
+Default `next`/`reserve` still resumes active work; the response includes all active reservations in deterministic order. For an explicitly separate production, use `reserve --independent --topic-id TOPIC_ID` (or omit the ID to select the highest ranked fresh queued candidate). `next --independent` is read-only. Explicit `track` can associate another distinct project even when older work is active. SQLite removes the obsolete global one-active index while retaining concept and project path uniqueness; command transactions serialize reservations. Project IDs are also checked against existing associations, including copied ledgers; retry revalidates the exact linked question and identity. Existing duplicates are not bypassed, and no active project is silently abandoned or completed. No concurrent rendering is required.

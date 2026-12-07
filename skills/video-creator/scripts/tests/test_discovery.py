@@ -61,6 +61,36 @@ class QueueTests(unittest.TestCase):
         self.cmd("retry",id=r["id"])
         self.assertEqual(self.cmd("next")["topic"]["id"],r["id"])
 
+    def test_independent_reservation_and_project_identity(self):
+        first=candidate()
+        second=candidate()
+        second.update(concept_key="other-fixture",question="Where did the archive disappear?",aliases=[])
+        a,b=self.add(first),self.add(second)
+        self.assertTrue(a["accepted"] and b["accepted"])
+        self.cmd("reserve",independent=True,topic_id=a["id"])
+        self.cmd("reserve",independent=True,topic_id=b["id"])
+        self.assertEqual(len(self.cmd("list")["active"]),2)
+        self.assertEqual(self.cmd("reserve")["action"],"resume-existing")
+        for c,r in [(first,a),(second,b)]:
+            root=self.root/c["concept_key"];root.mkdir()
+            topic=root/"topic.txt";topic.write_text(c["question"],encoding="utf-8")
+            ledger=dict(schema="video-creator.project",version=1,id="same-project",scene_contract="subject-neutral-v1",topic=dict(path="topic.txt",sha256=d.digest(topic)),stages={s:dict(state="pending",outputs=[]) for s in d.STAGES})
+            (root/"project.json").write_text(json.dumps(ledger),encoding="utf-8")
+            if r==a:
+                self.cmd("link",id=r["id"],project=root)
+            else:
+                with self.assertRaisesRegex(ValueError,"already associated"):
+                    self.cmd("link",id=r["id"],project=root)
+                ledger["id"]="second-project"
+                (root/"project.json").write_text(json.dumps(ledger),encoding="utf-8")
+                self.cmd("link",id=r["id"],project=root)
+        self.assertEqual(len(self.cmd("list")["active"]),2)
+        self.cmd("block",id=b["id"],reason="fixture blocker")
+        ledger["id"]="changed-project"
+        (root/"project.json").write_text(json.dumps(ledger),encoding="utf-8")
+        with self.assertRaisesRegex(ValueError,"identity changed"):
+            self.cmd("retry",id=b["id"])
+
     def test_reality_story_priority_and_policy_refresh(self):
         # The numerical ranking is editorial preference, not a quality predictor.
         strong=candidate()

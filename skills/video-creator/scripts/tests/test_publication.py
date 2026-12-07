@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side
+from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side, inspect_package, recover_package
 
 
 class StyleTests(unittest.TestCase):
@@ -231,6 +231,19 @@ class PackageTests(unittest.TestCase):
             bad["platforms"]["youtube"]["hashtags"]=[]
             with self.assertRaisesRegex(ValueError,"hashtags"):
                 validate_metadata(bad,read_profile(profile),set(),1)
+            manifest="publication/test/manifest.json"
+            manifest_sha=digest(root/manifest)
+            self.assertTrue(inspect_package(root,manifest,manifest_sha)["passed"])
+            target=root/"publication/test/youtube.txt"
+            backup=base/"backup-copy.txt";backup.write_bytes(target.read_bytes())
+            target.unlink()
+            self.assertFalse(inspect_package(root,manifest,manifest_sha)["passed"])
+            with self.assertRaises(ValueError):
+                recover_package(root,manifest,manifest_sha,"youtube.txt",source)
+            self.assertTrue(recover_package(root,manifest,manifest_sha,"youtube.txt",backup)["inspection"]["passed"])
+            with self.assertRaises(ValueError):
+                recover_package(root,manifest,manifest_sha,"youtube.txt",backup)
+            self.assertEqual(digest(root/manifest),manifest_sha)
             self.assertFalse(result["publication_ready"])
             self.assertFalse(result["uploaded"])
             with self.assertRaises(ValueError):

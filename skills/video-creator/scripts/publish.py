@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from fractions import Fraction
 
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
@@ -480,9 +481,77 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     return result
 
 
+def package_inventory(root, manifest, expected_manifest_sha):
+    """Inspect an immutable manifest by an independently retained hash."""
+    root=Path(root).resolve()
+    if root.is_relative_to(PACKAGE):
+        raise ValueError("project must be outside skill")
+    path=local(root,manifest)
+    if not path.is_relative_to(root/"publication") or not re.fullmatch(r"[a-f0-9]{64}",expected_manifest_sha or "") or digest(path)!=expected_manifest_sha:
+        raise ValueError("publication manifest identity mismatch")
+    m=document(path)
+    if m.get("schema")!="video-creator.publication-package" or m.get("version")!=1 or m.get("derivative_checks")!="passed":
+        raise ValueError("invalid publication manifest")
+    ledger=document(root/"project.json")
+    if m.get("project")!=ledger.get("id"):
+        raise ValueError("publication project identity mismatch")
+    rows=m.get("files")
+    if not isinstance(rows,list) or not 1<=len(rows)<=256:
+        raise ValueError("invalid publication inventory")
+    inventory={}
+    for row in rows:
+        name=row["file"]
+        if not isinstance(name,str) or Path(name).name!=name or "/" in name or "\\" in name or ":" in name or name in inventory or name=="manifest.json" or not re.fullmatch(r"[a-f0-9]{64}",row["sha256"]) or type(row["bytes"]) is not int or row["bytes"]<1:
+            raise ValueError("invalid publication inventory row")
+        local(path.parent,name)
+        inventory[name]=row
+    required={"metadata.json","cover-frame.png","review-before-upload.md",m["shared_video"]}
+    if m.get("branding_enabled"): required.add("profile.json")
+    if not isinstance(m.get("platforms"),dict) or not m["platforms"] or not set(m["platforms"])<=PLATFORMS:
+        raise ValueError("invalid publication platform mapping")
+    for item in m["platforms"].values():
+        required.update([item["video"],item["copy"],item["cover"],*item["subtitles"]])
+        if item.get("thumbnail"): required.add(item["thumbnail"])
+    if not required<=inventory.keys():
+        raise ValueError("publication inventory incomplete")
+    return path,m,inventory
+
+
+def inspect_package(root,manifest,expected_manifest_sha):
+    path,m,inventory=package_inventory(root,manifest,expected_manifest_sha)
+    rows=[]
+    for name,row in inventory.items():
+        f=local(path.parent,name)
+        state="missing" if not f.exists() else "verified" if f.is_file() and f.stat().st_size==row["bytes"] and digest(f)==row["sha256"] else "changed"
+        rows.append(dict(file=name,state=state,sha256=row["sha256"],bytes=row["bytes"]))
+    return dict(schema="video-creator.publication-inspection",version=1,project=m["project"],manifest_sha256=expected_manifest_sha,
+                passed=all(r["state"]=="verified" for r in rows),files=rows,
+                scope="manifest inventory integrity only; does not revalidate canonical QA or authorize publication")
+
+
+def recover_package(root,manifest,expected_manifest_sha,name,source):
+    path,m,inventory=package_inventory(root,manifest,expected_manifest_sha)
+    if name not in inventory: raise ValueError("artifact not in original publication inventory")
+    row=inventory[name];target=local(path.parent,name);source=Path(source).resolve()
+    if target.exists() or target.is_symlink(): raise ValueError("recovery never overwrites an existing artifact")
+    if not source.is_file() or source.stat().st_size!=row["bytes"] or digest(source)!=row["sha256"]:
+        raise ValueError("backup does not match original publication pin")
+    fd,tmp=tempfile.mkstemp(prefix=".publication-recover-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as out,source.open("rb") as inp:
+            shutil.copyfileobj(inp,out,1024*1024);out.flush();os.fsync(out.fileno())
+        if digest(Path(tmp))!=row["sha256"] or digest(path)!=expected_manifest_sha:
+            raise ValueError("backup or manifest changed during recovery")
+        os.link(tmp,target)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    return dict(restored=True,file=name,sha256=row["sha256"],manifest_changed=False,publication_authorized=False,
+                inspection=inspect_package(root,manifest,expected_manifest_sha))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("profile", "targets", "build"))
+    ap.add_argument("command", choices=("profile", "targets", "build", "inspect", "recover"))
     ap.add_argument("--profile", type=Path, default=profile_path())
     ap.add_argument("--project", type=Path)
     ap.add_argument("--metadata", default="publication-input.json")
@@ -490,6 +559,11 @@ def main():
     ap.add_argument("--out", default="publication/first")
     ap.add_argument("--platforms", nargs="+", choices=sorted(PLATFORMS), help="explicit platform targets; otherwise enabled profile or orientation defaults")
     ap.add_argument("--unbranded", action="store_true", help="omit owner watermark even with enabled profile")
+    ap.add_argument("--manifest")
+    ap.add_argument("--manifest-sha256")
+    ap.add_argument("--artifact")
+    ap.add_argument("--source",type=Path)
+    ap.add_argument("--offline",action="store_true")
     a = ap.parse_args()
     try:
         if a.command == "profile":
@@ -500,7 +574,14 @@ def main():
         else:
             if a.project is None:
                 raise ValueError("--project required")
-            result = publication_targets(a.project, a.profile, a.platforms) if a.command == "targets" else build(a.project, a.profile, a.metadata, a.qa, a.out, a.platforms, a.unbranded)
+            if a.command in ("inspect","recover"):
+                if not a.manifest or not a.manifest_sha256: raise ValueError("original manifest path and independently retained SHA-256 required")
+                if a.command=="recover":
+                    if not a.offline or not a.artifact or not a.source: raise ValueError("recovery requires --offline, --artifact and --source")
+                    result=recover_package(a.project,a.manifest,a.manifest_sha256,a.artifact,a.source)
+                else: result=inspect_package(a.project,a.manifest,a.manifest_sha256)
+            else:
+                result = publication_targets(a.project, a.profile, a.platforms) if a.command == "targets" else build(a.project, a.profile, a.metadata, a.qa, a.out, a.platforms, a.unbranded)
         print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0
     except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
