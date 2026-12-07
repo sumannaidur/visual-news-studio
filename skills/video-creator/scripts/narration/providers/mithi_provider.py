@@ -39,7 +39,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 from timeline import MITHI_EDGE_REVISION, edge_ramp_gains, pcm, validate  # noqa: E402
-from mithi_mapping import MappingError, map_timeline, unmapped  # noqa: E402
+from mithi_mapping import MappingError, map_timeline, unmapped, ownership_plan  # noqa: E402
 
 MANIFEST = json.loads((HERE / "mithi-v2-flash.manifest.json").read_text(encoding="utf-8"))
 MIN_AVAILABLE = 1 << 30  # refuse to load the model with less than 1 GiB available (the guest memory floor used when Mithi was first exercised)
@@ -86,8 +86,7 @@ def load(model):
     return torch, module, sys.modules["mithi_tts.tts"]
 
 
-def synthesize(req, wav, out, stem):
-    project = Path(req["project"]).resolve()
+def prepare_engine(req):
     files = model_files(req["model"], verify=True)
     bad = [f["path"] for f in files if not f["pinned_hash"]]
     if bad:
@@ -99,6 +98,17 @@ def synthesize(req, wav, out, stem):
     torch, runtime, tts = load(req["model"])
     engine = runtime.Mithi(str(req["model"]), device="cpu")
     load_seconds = time.perf_counter() - started
+    return torch, runtime, tts, engine, files, before, load_seconds
+
+
+def synthesize(req, wav, out, stem, prepared=None):
+    project = Path(req["project"]).resolve()
+    torch, runtime, tts, engine, files, before, load_seconds = prepared if prepared is not None else prepare_engine(req)
+    if prepared is not None:
+        before = available()
+        if before is not None and before < MIN_AVAILABLE:
+            raise MemoryError("Less than 1 GiB RAM available; segment refused")
+        load_seconds = 0
     lang, voice, text = req["lang"], req["voice"], req["text"]
     if lang not in runtime.Mithi.LANGS:
         raise ValueError(f"Language {lang!r} is not in the pinned model ({', '.join(runtime.Mithi.LANGS)})")
@@ -108,6 +118,15 @@ def synthesize(req, wav, out, stem):
     if len(pieces) != 1:
         raise ValueError(f"Text splits into {len(pieces)} model pieces; this provider requires one piece per segment (shorten the segment)")
     fe = tts.fe
+    norm, ps = fe.phonemes(text, lang)
+    ids = [0, *[i for i in map(engine.vocab.get, ps) if i is not None], 0]
+    words = fe.words_of(text, norm)
+    tok_word, n_groups = fe.token_words(ids)
+    try:
+        ownership_plan(text, {"model_words": words, "model_word_groups": n_groups})
+    except MappingError as error:
+        write_json(out / f"{stem}.mapping.json", dict(result="rejected", phase="frontend-before-inference", code=error.code, reason=str(error)))
+        raise
     captured, original_decode, original_sample = [], tts.decode, engine.writer.sample
 
     def decode_hook(codes):
@@ -131,10 +150,6 @@ def synthesize(req, wav, out, stem):
     if len(captured) != 2 or not np.isfinite(audio).all() or len(audio) == 0:
         raise ValueError("Expected exactly one decoded piece with a finite waveform")
     dec_ids, dur = captured[0]["dec_ids"], captured[1]["dur"]
-    norm, ps = fe.phonemes(text, lang)
-    ids = [0, *[i for i in map(engine.vocab.get, ps) if i is not None], 0]
-    words = fe.words_of(text, norm)
-    tok_word, n_groups = fe.token_words(ids)
     # Encoder tokens map onto decoded tokens in order; the writer only inserts breath tokens.
     enc_of, j = [], 0
     for token in dec_ids:
@@ -231,10 +246,9 @@ def probe(req):
     print(json.dumps(result))
 
 
-def main():
-    if "--probe" in sys.argv:
-        return probe(json.loads(sys.stdin.read()))
-    req = json.loads(sys.stdin.read())
+def one(req, prepared=None):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", req["id"]):
+        raise ValueError("Invalid segment id")
     project, out = Path(req["project"]).resolve(), (Path(req["project"]) / req["out_dir"]).resolve()
     if not out.is_relative_to(project):
         raise ValueError("Output folder must be inside the project")
@@ -242,15 +256,37 @@ def main():
     wav = out / f"{req['id']}.wav"
     if wav.exists():
         raise FileExistsError(f"{wav} exists; narration is never overwritten or re-timed against an older WAV")
-    raw, timeline, mapping = synthesize(req, wav, out, req["id"])
+    raw, timeline, mapping = synthesize(req, wav, out, req["id"], prepared)
     words = [r for r in timeline["records"] if r["kind"] == "word"]
     phrases = [r for r in timeline["records"] if r["kind"] == "phrase"]
-    print(json.dumps(dict(id=req["id"], wav=wav.relative_to(project).as_posix(), timeline=(out / f"{req['id']}.timeline.json").relative_to(project).as_posix(),
+    return dict(id=req["id"], wav=wav.relative_to(project).as_posix(), timeline=(out / f"{req['id']}.timeline.json").relative_to(project).as_posix(),
                           run_id=raw["run_id"], sha256=raw["audio_sha256"], seconds=raw["duration_seconds"], words=len(words), words_mapped=sum(1 for w in words if w["source"]),
                           phrases=len(phrases), phrases_mapped=sum(1 for r in phrases if r["source"]), word_timing=timeline["timing"]["word_timing"],
                           mapping=mapping["result"], mapping_error=mapping.get("code"),
                           synthesis_seconds=round(raw["synthesis_seconds"], 3), real_time_factor=round(raw["real_time_factor"], 3),
-                          peak_rss_mib=round(raw["peak_rss_bytes"] / 2 ** 20, 1)), ensure_ascii=False))
+                          peak_rss_mib=round(raw["peak_rss_bytes"] / 2 ** 20, 1))
+
+
+def main():
+    req = json.loads(sys.stdin.read())
+    if "--probe" in sys.argv:
+        return probe(req)
+    if "batch" not in req:
+        print(json.dumps(one(req), ensure_ascii=False))
+        return
+    rows = req["batch"]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 8:
+        raise ValueError("Batch needs 1–8 segments")
+    if len({r["id"] for r in rows}) != len(rows) or any(r["model"] != rows[0]["model"] or r["project"] != rows[0]["project"] for r in rows):
+        raise ValueError("Batch requires unique ids and one model/project")
+    prepared = prepare_engine(rows[0])
+    results = []
+    for row in rows:
+        result = one(row, prepared)
+        results.append(result)
+        if not result["word_timing"]:
+            break
+    print(json.dumps(dict(results=results, model_load_seconds=prepared[-1], complete=len(results)==len(rows) and all(r["word_timing"] for r in results)), ensure_ascii=False))
 
 
 if __name__ == "__main__":

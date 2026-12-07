@@ -112,8 +112,8 @@ def assign(text, model_words):
     return plan
 
 
-def map_timeline(text, raw):
-    """Records (phoneme, pause, word, phrase) with sample-exact native_model times, plus per-word evidence."""
+def ownership_plan(text, raw):
+    """Validate lexical ownership before acoustic inference."""
     groups, method = raw["model_word_groups"], "mithi_token_word_ownership"
     plan = assign(text, raw["model_words"])  # letters of every text word verified against the model's own word split
     if groups != len(raw["model_words"]):
@@ -122,11 +122,20 @@ def map_timeline(text, raw):
         if len(plan) != groups or any(len(p[3]) > 1 and not re.search("['’]", p[0]) for p in plan):
             raise MappingError("word-group-mismatch", f"{groups} token groups but {len(raw['model_words'])} model words")
         plan, method = [(label, lo, hi, [i]) for i, (label, lo, hi, _) in enumerate(plan)], "mithi_group_ownership_apostrophe_reconciled"
+    return plan, method
+
+
+def map_timeline(text, raw):
+    """Sample-exact native timing, never estimated."""
+    groups = raw["model_word_groups"]
+    plan, method = ownership_plan(text, raw)
     edges, classes = edges_of(raw), token_classes(raw)
     span = {}
     for k, (kind, w) in enumerate(classes):
         if kind == "phoneme":
             span.setdefault(w, []).append(k)
+    if any(type(w) is not int or not 0 <= w < groups for w in span):
+        raise MappingError("word-group-mismatch", "phoneme owner outside frontend groups")
     for w in range(groups):
         tokens = span.get(w)
         if not tokens:

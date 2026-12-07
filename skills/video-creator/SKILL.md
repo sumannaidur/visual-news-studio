@@ -85,4 +85,6 @@ For bounded paired preview capture and exact-configuration checkpoint transfer, 
 
 Use the existing [scene craft](references/scene-craft.md) moving-contact path and intermediate camera audit where relevant to the actual action; inspect both sides of native style cuts using the generated hybrid boundary keyframes. Do not add motion or style changes merely to exercise these tools.
 
+Use the native narration frontend's early lexical diagnostics to revise only the affected spoken segment; preserve original meaning and measured timings. See [narration](references/narration.md).
+
 Before expanding any native group use [prototype-first execution](references/visual-production.md#rc19--prototype-first-execution-and-visible-subject-identity). The seven stages, applicable validators, repair budget and separate owner publication authorization remain unchanged.

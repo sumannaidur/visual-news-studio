@@ -299,6 +299,15 @@ except ValueError:
 check("wrong text identity is rejected despite matching audio hash",refused)
 write(P1,"narration/segments/"+name+".timeline.json",candidate)
 check("valid unchanged segment remains reusable",segment_ok(P1,name,"IT sector.",selected)==candidate)
+from mithi_mapping import ownership_plan
+check("frontend ownership check uses real contraction fixture", ownership_plan(en["speech_text"], en)[1] == "mithi_group_ownership_apostrophe_reconciled")
+check("frontend ownership matches actual native words", ownership_plan(text, raw)[1] == "mithi_token_word_ownership")
+try:
+    ownership_plan("different text", raw)
+    rejected = False
+except MappingError:
+    rejected = True
+check("frontend mismatches rejected before audio inference", rejected)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "mithi-timing-test-results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
