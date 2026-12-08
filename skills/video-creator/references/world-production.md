@@ -76,6 +76,6 @@ Planets, stars, materials and textures are generated procedurally at install tim
 - Sound does not travel through vacuum; space shots get no diegetic sound.
 - A passing `world-proof` run, reference extent check or mechanism check is diagnostic evidence. It does not show that a film is good; the review packet and an independent reviewer decide that.
 
-## Worked example
+## Historical example (not part of the installed skill)
 
-`references/examples/europa-clipper-world.js` builds NASA's Europa Clipper from published dimensions and films its 3 December 2026 Earth gravity assist: near-Earth space with real coastlines and the true subsolar point, a schematic route, the flyby in the Earth frame and the Sun frame (same hyperbola, model-driven arrows), the Jupiter system and Europa's interior. Use it as an API example, not as artwork to copy; its close-pass shot is known to be too dark (see the release notes).
+For a worked historical API example, see the [RC.29.3 Europa Clipper demonstration](https://github.com/sumannaidur/visual-news-studio/blob/325a9e0fbf74e2de7f9529fd70d40379786c6e53/skills/video-creator/references/examples/europa-clipper-world.js). It illustrates shared world geometry and model-driven flyby motion; the close-pass shot was known to be too dark. Do not copy its subject artwork into a new production. Use the current [native style guide](styles/cinematic-world.md) and the installed native API to build original topic-specific scenes.

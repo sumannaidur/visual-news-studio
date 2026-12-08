@@ -17,9 +17,9 @@ counts = defaultdict(int)
 links = re.compile(r'(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)')
 for rel in files:
     # Production exports, archives, logs and transient caches belong outside the tracked source.
-    if rel.suffix.lower() in {".zip", ".mp4", ".mov", ".log", ".pyc", ".pyo"} or any(
+    if rel.suffix.lower() in {".zip", ".mp4", ".mov", ".log", ".tmp", ".pyc", ".pyo"} or any(
         part in {"__pycache__", ".pytest_cache", "node_modules"} for part in rel.parts
-    ):
+    ) or (len(rel.parts) == 1 and re.fullmatch(r"RC.*-CHANGE-REPORT\.md", rel.name, re.IGNORECASE)):
         errors.append(f"{rel}: generated artifact must not be tracked")
     path = root / rel
     if not path.is_file() or path.is_symlink():

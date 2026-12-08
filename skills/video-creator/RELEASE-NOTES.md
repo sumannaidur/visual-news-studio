@@ -1,5 +1,11 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.29.4-dev — repository hygiene
+
+- Remove the completed, topic-specific Europa Clipper demonstration from the live skill package. Its original source remains available at the pinned RC.29.3 Git revision; the generic Cinematic World authoring guide, API and developer regression fixtures remain.
+- Enforce the existing exclusion of temporary files and root one-off RC change reports in the tracked-file audit. No production runtime, style backend, test fixture or license is removed or changed.
+- This is a development cleanup, not a production or artistic qualification.
+
 ## 3.0.0-rc.29.3-dev — clean production repository and invocation handoff
 
 - Retain the RC.29 architecture, RC.29.1 narration auditions and exact authored pauses, and RC.29.2 local-first undercovered public-interest discovery.
