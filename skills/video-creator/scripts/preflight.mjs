@@ -27,8 +27,7 @@ async function writeAtomic(file, text) { await writeFile(file + '.tmp', text); a
 
 export async function preflight(argv) {
   const started = performance.now();
-  const diagnostic=argv.includes('--diagnostic');
-  const args = parseArgs(argv.filter(x=>x!=='--diagnostic'));
+  const args = parseArgs(argv);
   const timeline = JSON.parse(await readFile(args.timeline, 'utf8'));
   const audioFile = resolve(args.project, timeline?.audio?.path ?? '');
   if (!existsSync(audioFile) || sha(await readFile(audioFile)) !== timeline.audio.sha256) throw Object.assign(new Error('Timeline audio missing or not matching its SHA-256'), {code: 'stale-narration'});
@@ -71,39 +70,6 @@ export async function preflight(argv) {
       const d = {type: f.type, object: f.object, shot, firstFrame: frame, lastFrame: frame, seconds: t, endSeconds: t, frames: 1, evidence: f.evidence};
       defects.push(d); open.set(key, d);
     };
-
-    // A separate, non-admissible diagnostic samples boundaries, camera keys, measured action endpoints and midpoints.
-    // Actual native initialization and declared action geometry checks have already run.
-    if(diagnostic){
-      const indices=new Set([0,total-1]);
-      const add=t=>{if(Number.isFinite(t))indices.add(Math.min(total-1,Math.max(0,Math.round(t*fps))));};
-      for(const s of installed.shots??[]){add(s.start);add(s.end-1/fps);add((s.start+s.end)/2);for(const t of s.cameraTimes??[])add(t);}
-      for(const k of installed.checks?.keyframes??[])add(k[1]);
-      for(const c of installed.cues??[]){add(c.at-.02);add(c.at+.6);}
-      for(const b of production.beats?.rows??[]){
-       if(b.kind!=='action')continue;
-       for(const a of b.actions??[]){
-        const lo=a.window?a.window.start_sample/timeline.audio.sample_rate:b.start,hi=a.window?a.window.end_sample/timeline.audio.sample_rate:b.end;
-        add(lo);add((lo+hi)/2);add(hi);
-       }
-      }
-      if(indices.size>1024)throw Error('diagnostic exceeds 1024 samples; use full preflight');
-      const rows=[];
-      if(typeof session.inspect==='function')for(const i of [...indices].sort((a,b)=>a-b)){
-       const r=await session.inspect(i/fps);rows.push({frame:i,shot:r.shot,findings:r.findings??[]});
-      }
-      const unsupported=STANDARD_BACKEND_CHECKS.filter(n=>!declared.includes(n));
-      const cueFindings=[];
-      for(const c of installed.cues??[]){
-       const before=(await session.seek(c.at-.02)).opacity?.[c.id],after=(await session.seek(c.at+.6)).opacity?.[c.id];
-       if(before===undefined||after===undefined||before>.01||after<.5)cueFindings.push({id:c.id,before:before??null,after:after??null});
-      }
-      const cameraFindings=(plan?.shots??[]).flatMap(s=>(s.camera??[]).filter(m=>!(installed.shots?.find(x=>x.id===s.id)?.cameraTimes??[]).some(t=>Math.abs(t-m.seconds)<=EPS)).map(m=>({shot:s.id,seconds:m.seconds})));
-      const passed=rows.length===indices.size&&!unsupported.length&&!rows.some(r=>r.findings.length)&&!cueFindings.length&&!cameraFindings.length&&(!actionGeometry||actionGeometry.status==='passed');
-      const result={schema:'video-creator.authoring-diagnostic',version:1,status:passed?'sampled-pass':'needs-repair',passed:false,admission:false,sampledPass:passed,expectedFrames:total,sampledFrames:rows.length,unsupported,cueFindings,cameraFindings,findings:rows.filter(r=>r.findings.length),...(actionGeometry?{actionGeometry}:{}),wallSeconds:Math.round((performance.now()-started)/100)/10,limitation:'Sampled native initialization and geometry diagnostic only. Run full preflight before rendering; this is never a preflight admission artifact.'};
-      await mkdir(args.out,{recursive:true});await writeAtomic(join(args.out,'authoring-diagnostic.json'),JSON.stringify(result,null,2)+'\n');
-      return result;
-    }
 
     // 1. Every frame at the output cadence (intermediate frames included), geometry only.
     if (typeof session.inspect === 'function') {
@@ -188,7 +154,6 @@ export async function preflight(argv) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const r = await preflight(process.argv.slice(2));
-    if(r.schema==='video-creator.authoring-diagnostic'){console.log(JSON.stringify(r,null,2));process.exit(r.sampledPass?0:1);}
     console.log(`preflight ${r.status}: ${r.frames.inspected} frames, ${r.defects.length} defect(s), ${Object.values(r.checks).filter(c => c.status === 'unsupported').length} unsupported check(s); ${r.wallSeconds} s`);
     process.exit(r.status === 'passed' ? 0 : r.status === 'incomplete' ? INCOMPLETE : 1);
   } catch (error) {

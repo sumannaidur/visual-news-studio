@@ -137,26 +137,3 @@ export function sameAudit(pinned,fresh){
  const close=(x,y)=>Math.abs(x-y)<=.02;
  return pinned.windows.every((w,i)=>close(w.emptyFraction,fresh.windows[i].emptyFraction))&&close(pinned.sparseShare,fresh.sparseShare);
 }
-
-// FFmpeg framehash operates on full decoded video frames. Keep a strict frame
-// clock and compare actual pixels, not JPEG checkpoint hashes or sampled crops.
-export async function decodedFrameHashes(video,{ffmpeg='ffmpeg',expectedFrames,fps}={}){
- if(!Number.isSafeInteger(expectedFrames)||expectedFrames<1||expectedFrames>36000||!Number.isInteger(fps)||fps<1||fps>60)throw Error('invalid regression frame clock');
- const rows=[];let pending='',err='',header=null,invalid=null;
- await new Promise((resolve,reject)=>{
-  const proc=spawn(ffmpeg,['-nostdin','-v','error','-xerror','-i',video,'-map','0:v:0','-an','-sn','-dn','-c:v','rawvideo','-pix_fmt','rgb24','-threads','1','-f','framehash','-hash','sha256','pipe:1'],{stdio:['ignore','pipe','pipe'],windowsHide:true});
-  function line(s){
-   if(invalid)return;
-   if(s.startsWith('#tb 0:')){header=s.slice(6).trim();return;}
-   if(s.startsWith('#')||!s.trim())return;
-   const a=s.split(',').map(x=>x.trim());
-   if(a.length!==6||a[0]!=='0'||!/^\d+$/.test(a[2])||!/^\d+$/.test(a[3])||!/^\d+$/.test(a[4])||!/^[a-f0-9]{64}$/.test(a[5])||rows.length>=expectedFrames){invalid=Error('invalid decoded framehash row');proc.kill();return;}
-   rows.push({pts:Number(a[2]),duration:Number(a[3]),bytes:Number(a[4]),sha256:a[5]});
-  }
-  proc.stdout.on('data',chunk=>{pending+=chunk.toString('utf8');const lines=pending.split('\n');pending=lines.pop();for(const s of lines)line(s);if(pending.length>4096){invalid=Error('oversized framehash line');proc.kill();}});
-  proc.stderr.on('data',chunk=>{err=(err+chunk).slice(-2000);});
-  proc.on('error',reject);proc.on('close',code=>{if(pending)line(pending);if(invalid)reject(invalid);else if(code!==0)reject(Error('regression decode failed: '+err));else resolve();});
- });
- if(header!=='1/'+fps||rows.length!==expectedFrames||rows.some((r,i)=>r.pts!==i||r.duration!==1||!Number.isSafeInteger(r.bytes)||r.bytes<=0||r.bytes!==rows[0].bytes))throw Error('regression decoded frame clock mismatch');
- return rows.map(r=>r.sha256);
-}

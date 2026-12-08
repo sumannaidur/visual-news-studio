@@ -224,8 +224,7 @@ def quality_record(record, video_sha):
     if record.get("schema")!="video-creator.independent-review-record" or record.get("version")!=1:
         raise LedgerError("invalid independent review record")
     ratings=[record["criteria"][k]["rating"] for k in CRITERIA]
-    canonical=record.get("responsePolicy")=="canonical-response-v1"
-    if any(not (canonical and x is None) and (type(x) is not int or not 1<=x<=5) for x in ratings):
+    if any(type(x) is not int or not 1<=x<=5 for x in ratings):
         raise LedgerError("invalid independent rubric ratings")
     final=record.get("finalReview") or {}
     watched=record.get("watched") or {}
@@ -233,16 +232,15 @@ def quality_record(record, video_sha):
                  (x.get("inspection") or {}).get("visual")=="continuous-video" and
                  (x.get("inspection") or {}).get("audio")=="audio-playback" and
                  len((x.get("inspection") or {}).get("scope","").strip())>=12 for x in (watched,final))
-    assessed=[x for x in ratings if x is not None]
-    score=2*sum(assessed)/len(ratings) if len(assessed)==len(ratings) else None
+    score=2*sum(ratings)/len(ratings)
     material=any(x["severity"] in ("major","blocker") for x in record["defects"])
     semantic=record.get("semanticCoverage") or {}
     eligible=(record.get("evaluationPolicy")=="clean-first-v1" and record.get("status")=="accepted" and
               record.get("verdict")=="accept" and (record.get("reviewer") or {}).get("kind") in ("owner","independent-session","external")
-              and score is not None and complete and final.get("videoSha256")==video_sha and not material and min(ratings)>=3 and
+              and complete and final.get("videoSha256")==video_sha and not material and min(ratings)>=3 and
               semantic.get("complete") is True and type(semantic.get("total")) is int and semantic["total"]>0 and
               semantic.get("reviewed")==semantic["total"])
-    return dict(score=score,ratings=dict(zip(CRITERIA,ratings)),assessed_criteria=len(assessed),assessed_only_score=2*sum(assessed)/len(assessed) if assessed else None,complete_declared_inspection=complete,
+    return dict(score=score,ratings=dict(zip(CRITERIA,ratings)),complete_declared_inspection=complete,
                 eligible=eligible,material_defects=material,reviewer=record.get("reviewer"),
                 scope="declared independent review; no automated perception or identity attestation")
 

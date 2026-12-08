@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview,canonicalAnswers,validateCanonicalRatings,regressionScope} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -184,56 +184,4 @@ await ok('P05 sealed first pass refuses changed responses and incomplete blind e
   assert.throws(()=>validateIntegrityReview(p,{...review,verdict:'accept'},f),/continuous blind playback/);
   assert.throws(()=>validateIntegrityReview(p,{...review,watched:{blindObservations:[{question:1,observation:'Different response'}]}},f),/changed/);
  }finally{await rm(root,{recursive:true,force:true});}
-});
-
-await ok('R04 canonical question IDs never fall back to zero',async()=>{
- const comp={questions:[{question:1},{question:2}],options:[{option:0,line:'zero'},{option:1,line:'one'}]};
- assert.deepEqual(canonicalAnswers(comp,[{question:2,option:0},{question:1,option:1}]),[1,0]);
- assert.deepEqual(canonicalAnswers(comp,[{question:1,option:null},{question:2,option:0}]),[null,0]);
- assert.throws(()=>canonicalAnswers(comp,[{question:1,option:'one'},{question:2,option:0}]),/invalid/);
- assert.throws(()=>canonicalAnswers(comp,[{question:1,option:0},{question:1,option:1}]),/duplicate/);
- assert.throws(()=>canonicalAnswers(comp,[{question:1,option:0}]),/every question/);
- const criteria=Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'fixture'}]));
- const r={criteria,verdict:'revise',watched:{visual:'partial',audio:'unavailable'}};
- assert.throws(()=>validateCanonicalRatings(r),/unlistened/);
- criteria['sound-and-narration'].rating=null;
- assert.throws(()=>validateCanonicalRatings(r),/animation/);
- criteria.animation.rating=null;
- validateCanonicalRatings(r);
- const rubric=rubricSummary(r,true);
- assert.equal(rubric.scoreOutOf10,null);
- assert.equal(rubric.assessedCriteria,10);
- assert.equal(rubric.assessedOnlyScore,8);
- assert.equal(rubric.qualificationCandidate,false);
- assert.throws(()=>validateCanonicalRatings({...r,verdict:'accept'}),/unassessed/);
-});
-
-await ok('R04.2 complete decoded differences invalidate neighbors and retain historical evidence only',async()=>{
- const fps=2,frames=Array.from({length:10},(_,i)=>sha('frame'+i));
- const narration=Array.from({length:5},(_,i)=>({shot:'s'+i,start:i,end:i+1,narration:'statement '+i}));
- const semanticWindows=narration.map((s,i)=>({window:i+1,start:s.start,end:s.end,phrase:i+1,text:s.narration,frames:[i*2,i*2+1,i*2+1]}));
- const p={narration,semanticWindows};
- const history={semanticReview:semanticWindows.map(w=>({window:w.window,status:'explained',frames:[w.frames[0]],observation:'A brass spindle rises above the circular seat in the visible apparatus.',meaning:'The opening allows the trapped vapor to escape.'}))};
- const revised=frames.slice();revised[4]=sha('edited');
- const args={previous:p,current:p,oldFrames:frames,newFrames:revised,oldClean:frames,newClean:frames,history,fps};
- const result=regressionScope(args);
- assert.deepEqual(result.affectedShots,['s1','s2','s3']);
- assert.deepEqual(result.reviewWindows,[2,3,4]);
- assert.deepEqual(result.retained.map(x=>x.window),[1,5]);
- assert.equal(result.changedFrames,1);
- assert.deepEqual(regressionScope({...args,newFrames:frames,newClean:revised}).reviewWindows,[2,3,4]);
- assert.deepEqual(regressionScope({...args,history:{semanticReview:[]}}).reviewWindows,[1,2,3,4,5]);
- assert.throws(()=>regressionScope({...args,newClean:[]}),/complete aligned/);
- // Exercise full-resolution decoded framehash with actual FFmpeg fixture.
- const {decodedFrameHashes}=await import('../lib/frame-audit.mjs');
- const {spawnSync}=await import('node:child_process');
- const dir=await mkdtemp(join(tmpdir(),'vc-regression-'));
- try{
-  const file=join(dir,'sample.mp4');
-  const ff=spawnSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=red:s=64x64:r=2:d=2','-c:v','libx264','-pix_fmt','yuv420p','-threads','1',file],{encoding:'utf8'});
-  assert.equal(ff.status,0,ff.stderr);
-  const decoded=await decodedFrameHashes(file,{fps:2,expectedFrames:4});
-  assert.equal(decoded.length,4);assert.equal(new Set(decoded).size,1);
-  await assert.rejects(decodedFrameHashes(file,{fps:2,expectedFrames:3}),/framehash|clock/);
- }finally{await rm(dir,{recursive:true,force:true});}
 });

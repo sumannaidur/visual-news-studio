@@ -102,18 +102,14 @@ export async function productionInputs({args,timeline,plan,backend}){
  verifyVisualIntent(beats,plan.shots,geometry,Number(args.fps??manifest.config?.effective?.fps??30));
  const {claims,ledger}=await loadResearchClaims(root,pin),statuses=new Map(claims.map(c=>[c.id,c.status]));
  for(const row of beats.rows)for(const id of row.claims)if(!['verified','uncertain','owner-supplied'].includes(statuses.get(id)))fail('unknown or contradicted beat claim '+id);
- const globalKeys=new Set(Object.keys(sources)),revisionLocalKeys=[];
  const groups=backend.name==='adaptive-hybrid'?(await json(relative(root,await realpath(args.topic)))).groups.map(g=>({topic:g.topic,shots:g.shots,assets:g.assets})): [{topic:relative(root,await realpath(args.topic)).split(sep).join('/'),shots:plan.shots.map(s=>s.id),assets:args.options?.assets}];
- for(const key of Object.keys(sources))if(!globalKeys.has(key))revisionLocalKeys.push(key);
  if(!Array.isArray(spec.assemblies)||spec.assemblies.length!==groups.length)fail('one assembly per native group required');
  for(const g of groups){
   const row=spec.assemblies.find(a=>a.topic===g.topic);if(!row)fail('missing assembly '+g.topic);
-  const previousKeys=new Set(Object.keys(sources));
   const assembly=await json(row.manifest),cache=new Map();
   if(!Array.isArray(assembly.assets)||assembly.assets.length>32||!assembly.topic)fail('invalid assembly');
   for(const x of [...assembly.assets,assembly.topic]){const v=await pin(x.path,x.sha256,262144);cache.set(x.path,v.bytes.toString('utf8'))}
   if(assembleSources(assembly,x=>cache.get(x.path)).output!==(await pin(g.topic,undefined,2*1024*1024)).bytes.toString('utf8'))fail('topic not exact assembly of current sources');
-  for(const key of Object.keys(sources))if(!previousKeys.has(key))revisionLocalKeys.push(key);
   const ids=new Set(beats.rows.filter(x=>g.shots.includes(x.shot)).flatMap(x=>x.kind==='hold'?x.hold.subjects:x.actions.flatMap(a=>a.subjects)));
   for(const id of ids){const c=beats.cast[id];if(!assembly.assets.some(a=>a.path===c.module&&a.sha256===c.sha256&&a.export===c.export))fail('cast absent from assembled topic '+id);}
   if(g.assets?.manifest){const a=await json(relative(root,resolve(root,g.assets.manifest)),g.assets.sha256);for(const asset of a.assets??[])for(const id of asset.claimIds??[])if(statuses.get(id)!=='verified')fail('evidence claim is not verified '+id);}
@@ -146,7 +142,7 @@ export async function productionInputs({args,timeline,plan,backend}){
   const script=await json(scriptPin.path,scriptPin.sha256);
   if(Array.isArray(timeline.segments))visual.narrationLinks=narrationClaimLinks(script,timeline,beats.rows,ledger);
  }
- return {sources,beats,claims,visualClaimContext:visual,revisionLocalKeys:backend.name==='adaptive-hybrid'?revisionLocalKeys:[]};
+ return {sources,beats,claims,visualClaimContext:visual};
 }
 export function requireBeatExecution(production,installed){
  if(!production.beats)return;

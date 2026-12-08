@@ -7,8 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import {capturePositions,captureStorageEstimate,importRevisionGroups} from '../render.mjs';
-import {revisionDependencies,reusableRevisionGroups} from '../lib/scene-dependencies.mjs';
+import {capturePositions,captureStorageEstimate} from '../render.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const work=await mkdtemp(join(tmpdir(),'vc-batch-'));
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -152,30 +151,5 @@ try {
   assert.equal(cleanEvidence.performance.encoderThreads,2);assert.ok(cleanEvidence.checkpoint.cleanup.bytes>0);
   assert.deepEqual(await readdir(join(cleanupOut,'frames')),['keep.txt']);
   assert.equal(run(['--encode-threads','0']).status,2);
-  const settings={style:'adaptive-hybrid',fps:5,scale:.5},browser='fixture',a='a'.repeat(64),z='b'.repeat(64),c='c'.repeat(64);
-  const routes=[{style:'paper-explainer',shots:['one'],topic:'/one.js',sha256:a,sharedWorld:false,assets:null},{style:'tech-explainer',shots:['two'],topic:'/two.js',sha256:z,sharedWorld:false,assets:null}];
-  const make=(second=z,global=a)=>revisionDependencies({inputs:{topic:{path:'/hybrid.json',sha256:second},runtime:{path:'/runtime',sha256:global},'backend:one':{path:'/one.js',sha256:a},'backend:two':{path:'/two.js',sha256:second}},settings,browser,groups:routes.map((g,i)=>({...g,start:i,end:i+1,topicSha256:i?second:a})),routes:routes.map((g,i)=>({...g,sha256:i?second:a})),total:10,paired:true});
-  const old=make(),current=make(c);
-  assert.deepEqual(reusableRevisionGroups(old,current).map(g=>g.index),[0]);
-  assert.deepEqual(reusableRevisionGroups(old,make(c,z)),[]);
-  const source=join(work,'revision-source'),dest=join(work,'revision-dest'),cleanSource=join(work,'revision-clean-source'),cleanDest=join(work,'revision-clean-dest');
-  const jpeg=await readFile(frame);
-  for(const [path,kind] of [[source,'captioned'],[cleanSource,'clean']]){
-   await mkdir(path);
-   await writeFile(join(path,'manifest.json'),JSON.stringify({version:1,frames:10,captureKind:kind,revisionDependencies:old}));
-   const rows=[];
-   for(let i=0;i<10;i++){await writeFile(join(path,String(i).padStart(6,'0')+'.jpg'),jpeg);rows.push({i,sha256:sha(jpeg),bytes:jpeg.length,shot:i<5?'one':'two'});}
-   await writeFile(join(path,'frames.jsonl'),rows.map(e=>JSON.stringify(e)+'\n').join(''));
-  }
-  await mkdir(dest);await mkdir(cleanDest);
-  const pair=(source,dest,captureKind)=>({source,dest,manifest:{captureKind,revisionDependencies:current},checkpoint:{valid:new Map(),todo:Array.from({length:10},(_,i)=>i)}});
-  const pairs=[pair(source,dest,'captioned'),pair(cleanSource,cleanDest,'clean')];
-  await writeFile(join(cleanSource,'000002.jpg'),Buffer.from('corrupt'));
-  assert.equal((await importRevisionGroups({pairs,total:10})).imported,0);
-  assert.equal(pairs[0].checkpoint.todo.length,10);
-  await writeFile(join(cleanSource,'000002.jpg'),jpeg);
-  const transferredGroups=await importRevisionGroups({pairs,total:10});
-  assert.deepEqual(transferredGroups.groups,[0]);assert.equal(transferredGroups.imported,5);assert.equal(transferredGroups.cleanImported,5);
-  assert.deepEqual(pairs[0].checkpoint.todo,[5,6,7,8,9]);assert.equal(sha(await readFile(join(dest,'000004.jpg'))),sha(jpeg));
   console.log('PASS bounded batches, unchanged frame hashes, final reuse, focused refresh, source invalidation and option rejection');
 } finally {await rm(work,{recursive:true,force:true});}

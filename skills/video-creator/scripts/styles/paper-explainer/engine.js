@@ -418,7 +418,7 @@
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
     globalThis.paperShots = {duration, shots: summary, captions, cues, checks, renderAt};
     renderAt(range?.start ?? 0);
-    return {duration, shots: summary, captions, cues, checks, phrases, ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(ctx.projectWorldEvidence?{projectWorld:ctx.projectWorldEvidence()}:{}),
+    return {duration, shots: summary, captions, cues, checks, phrases, ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}),
       ...(constructionActions.length?{constructionActions}:{}),
       ...(finalStage ? {stageGeometry: {mode: 'final', unit: 'css-px', ...ctx.stage}} : {}),
       ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
