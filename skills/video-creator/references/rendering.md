@@ -260,3 +260,9 @@ Use `--reuse-from <other-preview-directory>` only for a full-range lower-scale p
 
 ### FFmpeg clock compatibility (TP2-B.7 repair)
 The ordinary audiovisual encoder bounds both streams by the verified frame interval (`-t count/fps`) rather than combining a video-only frame cap with `-shortest`. Narration is padded only within this finite interval. Existing frame-count, duration, full-decode and audio-onset checks remain mandatory; the low-FPS integration fixture additionally checks both stream durations and the known onset independently. The decoded-media benchmark uses `-vsync 0` for FFmpeg 4.4 compatibility.
+
+## P04 exact checkpoint reuse and decoder compatibility
+
+The decoded parity benchmark uses FFmpeg output-stream `-fps_mode passthrough` rather than the removed global `-vsync 0` option; frame timing remains part of the comparison. The fixture checks the actual five-frame decoded sequence.
+
+The existing `--reuse-from <other-output-dir>` now accepts full-resolution checkpoints as well as lower-scale previews. It still requires identical input hashes, settings, browser identity, total frame count, verified bytes and an independent project-local output directory. All existing production preview, preflight and final media checks still apply. No scaling, arbitrary cross-revision reuse or reused artistic approval is authorized. A changed topic, plan, runtime or settings invalidates the checkpoint; local shot hashes alone cannot establish safe reuse. Explicit window refresh avoids reading frames that will be replaced, and checkpoint scans reject oversized, nonregular or incorrectly sized files before reading. Performance gains require actual workload measurement.

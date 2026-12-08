@@ -125,10 +125,10 @@ export function parseArgs(argv) {
   }
   if(args['paired-clean']&&(!(args.scale<1)||!args.captions||!args.preflight||args.backend||['keys-only','validate-only','window','stop-after','clean-frames'].some(k=>args[k]!==undefined)))die('--paired-clean requires packaged full-range lower-scale captioned preview with preflight; no window, keyframe, interruption or cleanup flags');
   if(args['reuse-from']!==undefined){
-    if(args.scale>=1||['keys-only','validate-only','window','refresh-window','clean-frames'].some(k=>args[k]!==undefined))die('--reuse-from requires a full-range lower-scale preview checkpoint, not a diagnostic or cleanup');
+    if(['keys-only','validate-only','window','refresh-window','clean-frames'].some(k=>args[k]!==undefined))die('--reuse-from requires a full-range render checkpoint, not a diagnostic or cleanup');
     args['reuse-from']=at(args['reuse-from']);
     const rel=relative(args.project,args['reuse-from']);
-    if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||args['reuse-from']===args.out)die('--reuse-from must be a different preview directory inside the project');
+    if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||args['reuse-from']===args.out)die('--reuse-from must be a different render directory inside the project');
   }
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
   return args;
@@ -195,11 +195,14 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], ref
   let bytes = 0;
   for (const [i, entry] of log) if ((i < from || i >= to) && i < total && entry) valid.set(i, entry);   // outside the window: kept as logged, verified when encoded
   for (let i = from; i < to; i++) {
-    const data = await readFile(join(dir, frameName(i))).catch(() => null);
-    const entry = log.get(i);
-    if (!data) { stats.missing++; todo.push(i); continue; }
-    if (!entry || entry.sha256 !== hash(data) || !isJpeg(data)) { stats.corrupt++; todo.push(i); continue; }
+    const entry = log.get(i), file=join(dir,frameName(i));
+    const info=await lstat(file).catch(error=>{if(error.code==='ENOENT')return null;throw error});
+    if (!info) { stats.missing++; todo.push(i); continue; }
+    if (!entry || !info.isFile() || info.isSymbolicLink() || !Number.isSafeInteger(entry.bytes) || entry.bytes!==info.size || info.size>64*1024*1024) { stats.corrupt++; todo.push(i); continue; }
+    // Explicit refresh discards this entry without reading bytes that will be replaced.
     if (refresh) { stats.refreshed++; todo.push(i); continue; }
+    const data=await readFile(file);
+    if (entry.sha256 !== hash(data) || !isJpeg(data)) { stats.corrupt++; todo.push(i); continue; }
     valid.set(i, entry); bytes += data.length; stats.reused++;
   }
   const logFile = join(dir, 'frames.jsonl');
@@ -208,12 +211,14 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], ref
   return {stats, valid, todo, averageBytes: stats.reused ? bytes / stats.reused : null};
 }
 
-// Copy exact-configuration verified frames from a separate quiescent preview.
+// Copy exact-configuration verified frames from a separate quiescent render.
  // No hard links: repairs must not mutate another revision. No local shot identity
  // can authorize reuse after arbitrary JS or timing changes.
 export async function importCheckpoint({source,dest,manifest,checkpoint,total}){
   const sourceManifest=JSON.parse(await readFile(join(source,'manifest.json'),'utf8'));
-  if(sourceManifest.configHash!==manifest.configHash||sourceManifest.frames!==total)
+  if(sourceManifest.version!==1||sourceManifest.configHash!==manifest.configHash||sourceManifest.frames!==total||
+     JSON.stringify(sourceManifest.settings)!==JSON.stringify(manifest.settings)||sourceManifest.browser!==manifest.browser||
+     JSON.stringify(Object.fromEntries(Object.entries(sourceManifest.inputs??{}).map(([k,v])=>[k,v.sha256])))!==JSON.stringify(Object.fromEntries(Object.entries(manifest.inputs??{}).map(([k,v])=>[k,v.sha256]))))
     return {imported:0,reason:'configuration-mismatch'};
   const rows=new Map();
   for(const line of (await readFile(join(source,'frames.jsonl'),'utf8')).split('\n')){
@@ -493,7 +498,7 @@ export async function render(argv) {
         const source=await realpath(args['reuse-from']),project=await realpath(args.project),destination=await realpath(args.out);
         const rel=relative(project,source),back=relative(source,destination),forth=relative(destination,source);
         const outside=r=>isAbsolute(r)||r==='..'||r.startsWith('..'+(process.platform==='win32'?'\\':'/'));
-        if(!rel||outside(rel)||!back||!outside(back)||!outside(forth)||source!==args['reuse-from'])die('reuse source must be a distinct canonical project preview directory');
+        if(!rel||outside(rel)||!back||!outside(back)||!outside(forth)||source!==args['reuse-from'])die('reuse source must be a distinct canonical project render directory');
         // Lock the source against cooperative renderers for the entire copy.
         const unlock=await acquireLock(source);
         try{

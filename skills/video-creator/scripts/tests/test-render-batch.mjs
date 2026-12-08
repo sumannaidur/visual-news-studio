@@ -68,6 +68,22 @@ try {
   for(const extra of [['--batch-frames','0'],['--batch-frames','2','--window','0:1'],['--batch-frames','2','--clean-frames']]){
     assert.equal(run(extra).status,2);
   }
+  const deliveryCopy=join(work,'delivery-copy');
+  const reusedDelivery=run(['--out',deliveryCopy,'--reuse-from',out]);
+  assert.equal(reusedDelivery.status,0,reusedDelivery.stderr);
+  const copiedDelivery=JSON.parse(await readFile(join(deliveryCopy,'video-evidence.json'),'utf8'));
+  assert.equal(copiedDelivery.checkpoint.transfer.imported,10);
+  assert.equal(copiedDelivery.checkpoint.rendered,0);
+  assert.equal(copiedDelivery.media.video.width,320);
+  assert.equal(sha(await readFile(join(deliveryCopy,'frames','000000.jpg'))),original);
+  // Bad log length is never admitted, even with correct hash.
+  const logFile=join(deliveryCopy,'frames','frames.jsonl');
+  const logRows=(await readFile(logFile,'utf8')).trim().split('\n').map(JSON.parse);
+  logRows.find(e=>e.i===0).bytes++;
+  await writeFile(logFile,logRows.map(e=>JSON.stringify(e)+'\n').join(''));
+  const repaired=run(['--out',deliveryCopy,'--batch-frames','1']);
+  assert.equal(repaired.status,0,repaired.stderr);
+  assert.equal(JSON.parse(repaired.stdout.trim()).rendered,1);
   // P08.9.5: a preview window can be explicitly refreshed without discarding
   // outside frames; source changes must still invalidate the whole checkpoint.
   const preview=join(work,'preview');

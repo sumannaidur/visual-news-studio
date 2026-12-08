@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(prefix="vc-benchmark-") as temp:
     ff("-i",a,"-map","0","-c","copy","-metadata","title=metadata-only change",b)
     create(c,"blue")
     x,y,z=map(media,(a,b,c))
+    assert x["video"]["frames"]==5 and y["video"]["frames"]==5
     equal=compare(x,y)
     assert not equal["same_container"] and equal["same_decoded_av"],equal
     different=compare(x,z)
