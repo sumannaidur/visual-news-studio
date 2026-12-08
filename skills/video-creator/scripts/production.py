@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import time
 import sys
 import tempfile
 
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from project import (Project, STAGES, LedgerError, load, reconcile, next_stage,
                      sha, skill_provenance, PACKAGE, main as ledger_main)
 from path_budget import assess
+from production_telemetry import import_usage, number
 
 
 def local(root, name):
@@ -222,15 +225,128 @@ def recover(root, name, source):
                     limitation="exact byte restoration only; run normal reconciliation before delivery; no approval restored or granted")
 
 
+# Allowlisted arguments only; no arbitrary executable or shell evaluation.
+VISUAL_VALUES = {"topic", "timeline", "plan", "style", "locale", "font", "width", "height", "fps",
+                 "quality", "crf", "scale", "captions", "action-checks", "chrome",
+                 "options", "encode-threads", "min-free-memory-mib", "min-free-disk-mib"}
+VISUAL_FLAGS = {"no-captions", "paired-clean"}
+
+
+def visual_commands(root, config, out, previous=None):
+    """Construct one current preview run with the identical preflight/render arguments."""
+    if not isinstance(config, dict) or set(config) - VISUAL_VALUES - VISUAL_FLAGS:
+        raise LedgerError("unknown or prohibited preview option")
+    for key in ("topic", "timeline", "plan", "style", "scale", "fps", "width", "height"):
+        if key not in config:
+            raise LedgerError("preview configuration missing " + key)
+    if type(config["scale"]) not in (int, float) or not 0 < config["scale"] < 1:
+        raise LedgerError("preview scale must be below 1")
+    for key in ("topic", "timeline", "plan", "captions", "action-checks"):
+        if key in config and not local(root, config[key]).is_file():
+            raise LedgerError("missing preview input " + key)
+    target = local(root, out)
+    if previous:
+        source = local(root, previous)
+        if not source.is_dir() or source == target or source.is_relative_to(target) or target.is_relative_to(source):
+            raise LedgerError("previous preview must be a distinct existing directory")
+        if config["style"] != "adaptive-hybrid":
+            raise LedgerError("revision reuse is only experimental Adaptive Hybrid")
+    shared = ["--project", str(root)]
+    for key, value in sorted(config.items()):
+        if key in VISUAL_FLAGS:
+            if type(value) is not bool:
+                raise LedgerError("preview flag must be boolean")
+            if value and key != "paired-clean":
+                shared.append("--" + key)
+            continue
+        if key == "options":
+            value = json.dumps(value, separators=(",", ":"))
+        if type(value) not in (str, int, float) or isinstance(value, str) and (not value or value.startswith("--")):
+            raise LedgerError("invalid preview argument " + key)
+        shared.extend(["--" + key, str(value)])
+    pre = ["node", str(PACKAGE / "scripts/preflight.mjs"), *shared, "--out", str(target / "preflight")]
+    render = ["node", str(PACKAGE / "scripts/render.mjs"), *shared, "--out", str(target),
+              "--preflight", str(target / "preflight/preflight.json")]
+    if config.get("paired-clean"):
+        render.append("--paired-clean")
+    if previous:
+        render.extend(["--reuse-from", previous, "--reuse-revision"])
+    return pre, render
+
+
+def preview(root, config_path, out, previous=None):
+    data = read_current(root)
+    package_identity(root, data)
+    stage = next_stage(data, root)
+    if stage.get("stage") != "visual-production" or stage.get("state") != "running":
+        raise LedgerError("preview requires current running visual-production stage; inspect active workers first")
+    cfg = json.loads(local(root, config_path).read_text(encoding="utf-8"))
+    pre, render = visual_commands(root, cfg, out, previous)
+    target = local(root, out)
+    target.mkdir(parents=True, exist_ok=True)
+    # No stage completion, review generation or approval is automated here.
+    timings = []
+    for label, argv in (("preflight", pre), ("render", render)):
+        started = time.monotonic()
+        result = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        timings.append(dict(operation=label, exit_code=result.returncode, wall_seconds=round(time.monotonic()-started, 3)))
+        for stream, content in (("stdout", result.stdout), ("stderr", result.stderr)):
+            (target / (label+"-"+stream+".log")).write_text(content, encoding="utf-8")
+        if result.returncode:
+            raise LedgerError(label+" failed (exit "+str(result.returncode)+"); see "+out+"/"+label+"-stderr.log: "+result.stderr[-1200:])
+    evidence = local(root, out+"/video-evidence.json")
+    ev = json.loads(evidence.read_text(encoding="utf-8"))
+    video = local(root, out+"/video.mp4")
+    if ev.get("failures") != [] or ev.get("window") is not None or ev.get("batch") is not None or ev.get("media", {}).get("sha256") != sha(video):
+        raise LedgerError("preview output is incomplete or changed")
+    return dict(schema="video-creator.preview-operation",version=1,video=out+"/video.mp4",
+                evidence=out+"/video-evidence.json",evidence_sha256=sha(evidence),timings=timings,
+                next="Inspect actual preview, build current independent packet and repair as needed. Stage remains running.")
+
+
+def usage(root, inventory, host, scope, complete, video=None, cost=None):
+    data = read_current(root)
+    package_identity(root, data)
+    rows = json.loads(local(root, inventory).read_text(encoding="utf-8"))
+    # Explicit exports may live outside the project. No search of unrelated
+    # conversations or transcript directories; never copy transcript text.
+    report = import_usage(host, rows, scope, complete)
+    if video is None:
+        return report
+    if cost is not None and number(cost) is None:
+        raise LedgerError("invalid declared external cost")
+    registered = pins(data)
+    if data["stages"]["sound"]["state"] != "completed" or video not in {x["path"] for x in data["stages"]["sound"]["outputs"]} or video not in registered:
+        raise LedgerError("host measurement must bind completed sound output")
+    verified(root, video, registered[video])
+    if report["output_tokens"] != report["measured_subset"]["output_tokens"]:
+        raise LedgerError("missing response identities prevent a host measurement; retain the diagnostic usage report instead")
+    return dict(schema="video-creator.host-measurement",version=1,host=host,project=data["id"],video_sha256=registered[video],
+                output_tokens=report["output_tokens"],active_seconds=None,external_paid_cost=cost,
+                measurement_scope=scope,usage_complete=report["usage_complete"],usage_events=report["usage_events"],
+                transcript_sources=report["sources"],limitation=report["limitation"])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
-    for name in ("next", "handoff", "enter", "delivery", "recover"):
+    for name in ("next", "handoff", "enter", "delivery", "recover", "preview", "usage"):
         parser = sub.add_parser(name)
         parser.add_argument("project")
         if name == "delivery":
             parser.add_argument("--manifest")
             parser.add_argument("--no-package-reason")
+        if name == "preview":
+            parser.add_argument("--config", required=True)
+            parser.add_argument("--out", required=True)
+            parser.add_argument("--previous")
+        if name == "usage":
+            parser.add_argument("--inventory", required=True)
+            parser.add_argument("--host", choices=("claude", "antigravity"), required=True)
+            parser.add_argument("--scope", required=True)
+            parser.add_argument("--declare-complete", action="store_true")
+            parser.add_argument("--video")
+            parser.add_argument("--external-paid-cost", type=float)
         if name == "recover":
             parser.add_argument("--artifact", required=True)
             parser.add_argument("--source", required=True)
@@ -246,6 +362,10 @@ def main():
             result = enter(root)
         elif a.command == "delivery":
             result = delivery(root, a.manifest, a.no_package_reason)
+        elif a.command == "preview":
+            result = preview(root, a.config, a.out, a.previous)
+        elif a.command == "usage":
+            result = usage(root, a.inventory, a.host, a.scope, a.declare_complete, a.video, a.external_paid_cost)
         else:
             result = recover(root, a.artifact, a.source)
         print(json.dumps(result, ensure_ascii=True, indent=2))

@@ -115,3 +115,105 @@ def usage_summary(events):
                                     summed_active_seconds=total(group, 2))
                          for role in roles if (group := [r for r in rows if r[0] == role])},
                 limitation="Externally supplied per-event deltas; not authenticated. Summed active intervals may overlap across sessions and are not wall time.")
+
+
+def transcript_usage(path, host, session, role):
+    """Read explicitly selected JSONL export. Preserve measured deltas only.
+    Claude streaming snapshots share message/request IDs; retain the largest
+    monotonic output count, rejecting incompatible identity/model records.
+    Antigravity planner rows use exported step identity. No estimated usage.
+    """
+    import hashlib
+    if host not in ("claude", "antigravity") or role not in ("producer", "critic", "reviewer", "other") or not isinstance(session, str) or not session.strip():
+        raise ValueError("unsupported transcript host, role or session")
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size > 256 * 1024 * 1024:
+        raise ValueError("transcript missing or exceeds 256 MiB")
+    records, models, missing = {}, {}, 0
+    digest = hashlib.sha256()
+    lines = 0
+    with path.open("rb") as inp:
+        for raw in inp:
+            digest.update(raw)
+            lines += 1
+            if lines > 200000 or len(raw) > 32 * 1024 * 1024:
+                raise ValueError("transcript exceeds bounded reader limits")
+            if not raw.strip():
+                continue
+            row = json.loads(raw)
+            if not isinstance(row, dict):
+                raise ValueError("transcript row is not an object")
+            if host == "claude":
+                if row.get("type") != "assistant":
+                    continue
+                message = row.get("message") or {}
+                mid, req = message.get("id"), row.get("requestId")
+                usage = message.get("usage") or {}
+                model = message.get("model")
+                if not isinstance(mid, str) or not mid or not isinstance(req, str) or not req:
+                    missing += 1
+                    continue
+                event_id = json.dumps([mid, req], separators=(",", ":"))
+                tokens = usage.get("output_tokens")
+            else:
+                if row.get("type") != "PLANNER_RESPONSE":
+                    continue
+                step = row.get("step_index")
+                if type(step) is not int or step < 0:
+                    missing += 1
+                    continue
+                event_id = str(step)
+                tokens = row.get("output_tokens")
+                model = row.get("model")
+            if tokens is not None and (type(tokens) is not int or tokens < 0):
+                raise ValueError("invalid exported token count")
+            if event_id in records:
+                if models[event_id] != model:
+                    raise ValueError("conflicting transcript model identity")
+                prev = records[event_id]
+                if host == "antigravity" and prev != tokens:
+                    raise ValueError("conflicting planner response step")
+                if host == "claude" and prev is not None and tokens is not None and tokens < prev:
+                    raise ValueError("nonmonotonic Claude usage snapshots")
+                if tokens is not None:
+                    records[event_id] = tokens
+            else:
+                records[event_id], models[event_id] = tokens, model
+    events = [dict(session=session, id=event_id, role=role, output_tokens=count, active_seconds=None)
+              for event_id, count in records.items()]
+    return dict(events=events, missing_identity_rows=missing, lines=lines, sha256=digest.hexdigest(),
+                unknown_counts=sum(x["output_tokens"] is None for x in events))
+
+
+def import_usage(host, entries, cutoff_scope, declared_complete=False):
+    """Combine non-overlapping, explicitly selected session exports.
+    Never infer complete host accounting from successful file parsing.
+    """
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 128 or not isinstance(cutoff_scope, str) or len(cutoff_scope.strip()) < 20:
+        raise ValueError("usage needs 1–128 transcript entries and explicit cutoff scope")
+    sessions, hashes, events, sources = set(), set(), [], []
+    for row in entries:
+        session, role = row["session"], row["role"]
+        if session in sessions:
+            raise ValueError("one export per session; do not include mirrored prefixes or overlapping snapshots")
+        sessions.add(session)
+        parsed = transcript_usage(row["path"], host, session, role)
+        if parsed["sha256"] in hashes:
+            raise ValueError("duplicate transcript export bytes")
+        hashes.add(parsed["sha256"])
+        events.extend(parsed["events"])
+        if len(events) > 100000:
+            raise ValueError("usage exceeds 100000 measured events")
+        sources.append(dict(session=session, role=role, **{k:v for k,v in parsed.items() if k != "events"}))
+    summary = usage_summary(events)
+    roles = set(summary["by_role"])
+    complete = (declared_complete is True and summary["output_tokens"] is not None
+                and summary["output_tokens"] > 0 and {"producer", "critic", "reviewer"} <= roles
+                and all(s["missing_identity_rows"] == 0 and s["unknown_counts"] == 0 for s in sources))
+    # Null aggregate if any recognized response lacks identity; the measured
+    # subset is still shown for diagnostics, never supplied as complete usage.
+    output_tokens = summary["output_tokens"] if not any(s["missing_identity_rows"] for s in sources) else None
+    return dict(schema="video-creator.transcript-usage", version=1, host=host,
+                measurement_scope=cutoff_scope, usage_complete=complete,
+                output_tokens=output_tokens, measured_subset=summary, sources=sources,
+                usage_events=events, limitation="Explicit selected exports only; session inventory, cutoff and completeness are declared, not authenticated. No input-token, quota, cost or active-time inference.")

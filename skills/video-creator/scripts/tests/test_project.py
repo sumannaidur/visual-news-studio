@@ -363,6 +363,47 @@ try:
     refused=False
 except ValueError:refused=True
 check("P06 conflicting repeated usage events refused",refused)
+# R05 selected transcript accounting and single-argument preview workflow.
+from production_telemetry import transcript_usage, import_usage
+from production import visual_commands
+def export(name, rows):
+    path=work/name
+    path.write_text("".join(json.dumps(r)+"\n" for r in rows),encoding="utf-8")
+    return str(path)
+def claude_row(mid,req,n):
+    return dict(type="assistant",requestId=req,message=dict(id=mid,model="fixture",usage=dict(output_tokens=n)))
+cp=export("claude-producer.jsonl",[claude_row("a","r",10),claude_row("a","r",30),claude_row("b","s",20)])
+cc=export("claude-critic.jsonl",[claude_row("c","t",11)])
+cr=export("claude-reviewer.jsonl",[claude_row("d","u",12)])
+inventory=[dict(path=path,session=role,role=role) for path,role in [(cp,"producer"),(cc,"critic"),(cr,"reviewer")]]
+scope="All explicitly selected production sessions through completion of delivery."
+report=import_usage("claude",inventory,scope)
+check("R05 Claude measured deltas deduplicated",report["output_tokens"]==73 and not report["usage_complete"])
+check("R05 explicit complete session inventory",import_usage("claude",inventory,scope,True)["usage_complete"])
+check("R05 missing reviewer stays incomplete",not import_usage("claude",inventory[:2],scope,True)["usage_complete"])
+ag=export("ag.jsonl",[dict(type="PLANNER_RESPONSE",step_index=1,model="fixture",output_tokens=20),dict(type="PLANNER_RESPONSE",step_index=1,model="fixture",output_tokens=20),dict(type="PLANNER_RESPONSE",step_index=2,model="fixture",output_tokens=15)])
+check("R05 Antigravity exact step deduplication",usage_summary(transcript_usage(ag,"antigravity","ag","producer")["events"])["output_tokens"]==35)
+bad=export("ag-bad.jsonl",[dict(type="PLANNER_RESPONSE",step_index=1,model="fixture",output_tokens=20),dict(type="PLANNER_RESPONSE",step_index=1,model="fixture",output_tokens=21)])
+try:
+    transcript_usage(bad,"antigravity","ag","producer")
+    refused=False
+except ValueError:refused=True
+check("R05 conflicting planner step rejected",refused)
+try:
+    import_usage("claude",inventory+[dict(path=cp,session="mirror",role="other")],scope,True)
+    refused=False
+except ValueError:refused=True
+check("R05 mirrored transcript refused",refused)
+missing=export("missing.jsonl",[claude_row("a",None,12),claude_row("b","r",10)])
+check("R05 missing identity is not zero",import_usage("claude",[dict(path=missing,session="missing",role="producer")],scope)["output_tokens"] is None)
+visual_cfg=dict(topic="research/result.txt",timeline="research/result.txt",plan="research/result.txt",style="paper-explainer",scale=.5,fps=30,width=1080,height=1920)
+pre,render=visual_commands(Path(C),visual_cfg,"visual/preview")
+check("R05 preview commands share input arguments",pre[2:pre.index("--out")]==render[2:render.index("--out")] and "--preflight" in render)
+try:
+    visual_commands(Path(C),{**visual_cfg,"backend":"custom.mjs"},"visual/preview")
+    refused=False
+except Exception:refused=True
+check("R05 preview refuses substitute backend",refused)
 selection = [{"path":"research/result.txt","role":"research"}]
 frozen = freeze_inputs(C, selection)
 other = work / "portable-replay"
