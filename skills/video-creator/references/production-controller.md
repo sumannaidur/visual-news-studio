@@ -1,4 +1,4 @@
-# Common production controller (TP2-A.2–A.4, first increment)
+# Common production controller
 
 Use the installed `scripts/production.py` from the pinned package. This is a host-neutral command interface over the existing ledger, not an autonomous creative agent or a shell sandbox.
 
@@ -9,7 +9,7 @@ Use the installed `scripts/production.py` from the pinned package. This is a hos
 
 Do not return a custom external MP4 as canonical delivery. Report blocked or incomplete if admission cannot pass. Existing QA remains the authority for media validation; this command verifies retained evidence, not a fresh decode or perceptual review. Host agents can still ignore commands; no claim of sandbox enforcement. The package pin deliberately refuses an upgraded package on an older project; resume with the pinned release or explicit revision. No automatic changes to past ledgers. Run only on a quiescent project for reliable read-only reports.
 
-Remaining TP2-A: persistent controller execution/receipt binding, automatic artifact lifecycle protection, path budgets, telemetry, deterministic replay inputs. No cross-host equality claim until controlled qualification.
+The controller does not itself dispatch a creative host, guarantee worker liveness, or establish cross-host equality. For controlled replay and measurement use the existing qualification guide.
 
-## RC.29 compact stage handoff
+## Compact stage handoff
 Use `python scripts/production.py handoff PROJECT` once per stage transition or resume. It returns the current effective settings, earliest reconciled stage, relevant stage guides and verified upstream artifact paths without dumping full history or evidence. Read the actual selected evidence and conditional native guides when needed. Do not repeatedly retrieve the full ledger or re-run successful upstream work. A running stage still requires worker inspection.

@@ -1,8 +1,8 @@
 # Visual News Studio — Video Creator
 
-A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is reality-based storytelling: interesting real situations, hidden systems, decisions and consequences rather than classroom lessons. Explicit educational requests remain supported. Main is the only development branch.
+A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is overlooked, verified and consequential real stories that deserve wider attention. Bare invocation searches Bengaluru, Karnataka, India and then worldwide, prioritizes current developments, and selects the language and voice for the researched audience. Explicit educational requests remain supported. Main is the only development branch.
 
-**Development version:** 3.0.0-rc.22-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.29.3-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 
@@ -30,6 +30,14 @@ To uninstall, close the host and run the corresponding command:
 ~~~
 
 Uninstall moves the named skill to a recoverable backup; it never deletes project data, models, preferences or runtimes. Restart the host after installation and run doctor.py and preferences.py resolve --check with the actual runtime settings.
+
+## Invoke
+
+Restart the host after installation. In a fresh session, invoke:
+
+`/video-creator`
+
+Resume an active project first; otherwise perform current local-first discovery, check duplicate history, select a story and audience, choose a supported narrator, and autonomously complete research, script, narration, creative plan, visual production, sound, QA and the local publication package. A supplied topic is honored. The optional owner channel profile, models, preferences, queue and projects are outside the skill. Explicit upload approval is separate.
 
 ## Scope and constraints
 

@@ -16,6 +16,11 @@ errors = []
 counts = defaultdict(int)
 links = re.compile(r'(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)')
 for rel in files:
+    # Production exports, archives, logs and transient caches belong outside the tracked source.
+    if rel.suffix.lower() in {".zip", ".mp4", ".mov", ".log", ".pyc", ".pyo"} or any(
+        part in {"__pycache__", ".pytest_cache", "node_modules"} for part in rel.parts
+    ):
+        errors.append(f"{rel}: generated artifact must not be tracked")
     path = root / rel
     if not path.is_file() or path.is_symlink():
         errors.append(f"{rel}: expected ordinary file")

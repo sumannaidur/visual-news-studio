@@ -1,0 +1,13 @@
+# Runtime and development caches
+__pycache__/
+.pytest_cache/
+*.py[cod]
+node_modules/
+
+# Local generated production and audit artifacts; keep source fixtures and licenses
+*.mp4
+*.mov
+*.zip
+*.log
+*.tmp
+/RC*-CHANGE-REPORT.md
