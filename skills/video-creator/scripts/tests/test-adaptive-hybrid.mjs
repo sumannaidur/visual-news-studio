@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateGroups,groupAt,mergeSceneSoundEvents,verifyReinstall,boundaryViews} from '../styles/adaptive-hybrid/backend.mjs';
+import {validateGroups,groupAt,mergeSceneSoundEvents,verifyReinstall,boundaryViews,compileProjectWorld} from '../styles/adaptive-hybrid/backend.mjs';
 const h='a'.repeat(64), g=(style,id)=>({style,shots:[id],topic:'visual/'+id+'.js',sha256:h});
 const doc={schema:'video-creator.hybrid',version:1,groups:[g('paper-explainer','one'),g('documentary','two'),g('tech-explainer','three')]};
 const plan={style:'adaptive-hybrid',shots:doc.groups.map(g=>({id:g.shots[0],style:g.style}))};
@@ -48,3 +48,13 @@ for(const [i,cut] of cuts.entries()){
 }
 assert.throws(()=>boundaryViews([{start:0,end:1},{start:2,end:3}]),/boundary clock/);
 console.log('TP2-C actual hybrid boundary key times stay inside their native groups');
+
+const worldDoc={schema:'video-creator.project-world',version:1,assets:[{export:'rail'}],materials:{steel:{color:'#787878'}},environment:{width:720},world:{entities:[{id:'rail',asset:'rail',pose:[10,10,0,1],properties:{heat:{kind:'number',value:0}}}]}};
+const wp={duration:6,shots:[],cues:{}},wd={production:{beats:{rows:[{kind:'action',start:1,end:3,actions:[{id:'heat',verb:'state',effects:[{entity:'rail',properties:{heat:100}}]}]}]}}};
+const compiled=compileProjectWorld(worldDoc,wp,wd,{audio:{sample_rate:1000}});
+assert.deepEqual(compiled.actions,['heat']);
+assert.deepEqual(compiled.spec.entities[0].properties.heat.keys,[[0,0],[1,0,'hold'],[3,100,'smooth']]);
+assert.throws(()=>compileProjectWorld({...worldDoc,world:{...worldDoc.world,actions:[]}},wp,wd,{audio:{sample_rate:1000}}),/measured state beats/);
+assert.throws(()=>validateGroups({...doc,sharedWorld:{path:'world.json',sha256:h}}),/at least two/);
+assert.equal(validateGroups({...doc,sharedWorld:{path:'world.json',sha256:h},groups:doc.groups.map(x=>({...x,sharedWorld:true}))}).length,3);
+console.log('R01 shared world absolute state and participation checks passed');

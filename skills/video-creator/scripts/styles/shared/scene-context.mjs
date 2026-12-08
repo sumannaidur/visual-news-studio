@@ -16,7 +16,19 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
  const beatData=narrationData?.production?.beats,coverage=[];
  ctx.beatCoverage=()=>({rows:coverage.slice(),scope:'generated state only; no proof of pixels or meaning'});
  const clock={duration:ctx.duration,cue:ctx.cue,shot:ctx.shot,turns};
- ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft});
+ const shared=narrationData?.projectWorld;
+ let sharedRegistry=null,sharedUsed=false;
+ const deepFreeze=v=>{if(v&&typeof v==='object'){for(const x of Object.values(v))deepFreeze(x);Object.freeze(v);}return v;};
+ function projectWorld(){
+  if(!shared)fail('no pinned project world in this native group');
+  if(!sharedRegistry){
+   const world=api.createSceneWorld(shared.spec,clock);
+   sharedRegistry=Object.freeze({world,materials:deepFreeze(shared.materials),environment:deepFreeze(shared.environment),sha256:shared.sha256});
+  }
+  sharedUsed=true;return sharedRegistry;
+ }
+ if(shared)ctx.projectWorldEvidence=()=>({sha256:shared.sha256,used:sharedUsed});
+ ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft,projectWorld});
  if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>{
   const scoped=beatData?.rows.filter(b=>ctx.shots.some(s=>s.id===b.shot))??[];
   // Only the shared world adapter has this drawing contract. Custom native artwork retains existing checks.
@@ -52,7 +64,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
  };
  const ranges={walk:['start','end'],carry:['start','end'],relocate:['start','grasp','lift','arrive','place','end'],'seat-transition':['start','change','end'],conversation:['start','end'],transfer:['reach','grasp','lift','travel','place','release'],reach:['start','contact','release','end']};
  ctx.beats=Object.freeze({
-  compile({cast,params={},worldSpec=null}={}){
+  compile({cast,params={},worldSpec=null,sharedWorld=false}={}){
    if(!beatData||coverage.length||!cast)fail('measured production schedule and project cast required; compile once');
    const shots=new Set(ctx.shots.map(s=>s.id)),rows=beatData.rows.filter(b=>shots.has(b.shot)),stateActions=[],performances=Object.create(null),events=[],pending=[],measurements=[];
    if(!rows.length)fail('no group beats');
@@ -84,7 +96,17 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     pending.push({id:b.id,status:'executed',kind:'action',start:b.start,end:b.end,actions:b.actions.map(a=>a.id)});
    }
    let world=null;
-   if(stateActions.length||worldSpec!==null){
+   if(sharedWorld){
+    if(worldSpec!==null)fail('shared world and local worldSpec are mutually exclusive');
+    world=projectWorld().world;
+    const known=new Set(world.at(0).entities().map(e=>e.id));
+    for(const a of stateActions){
+     if(!shared.actions.includes(a.id)||a.effects.some(e=>!known.has(e.entity)))fail('state action not owned by project world '+a.id);
+     const x=world.at(a.start),y=world.at(a.end);
+     if(!a.effects.some(e=>JSON.stringify(x.pose(e.entity))!==JSON.stringify(y.pose(e.entity))||JSON.stringify(x.properties(e.entity))!==JSON.stringify(y.properties(e.entity))))fail('no measured shared state change '+a.id);
+    }
+    // Shared projected world has no global Foley events; group-local human events remain above.
+   }else if(stateActions.length||worldSpec!==null){
     if(!worldSpec||!Array.isArray(worldSpec.entities))fail('state beats need initial world');
     // A native style group may use a different projected plane. Carry only the
     // last measured values of explicitly declared properties of the same cast

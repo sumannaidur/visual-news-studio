@@ -529,7 +529,7 @@
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
     globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt};
     renderAt(range?.start ?? 0);
-    return {duration, shots: summary, captions, cues, checks, phrases, ...(constructionActions.length?{constructionActions}:{}), ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
+    return {duration, shots: summary, captions, cues, checks, phrases, ...(constructionActions.length?{constructionActions}:{}), ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(ctx.projectWorldEvidence?{projectWorld:ctx.projectWorldEvidence()}:{}), ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
   }
 
   const ENGINE_CSS = `
