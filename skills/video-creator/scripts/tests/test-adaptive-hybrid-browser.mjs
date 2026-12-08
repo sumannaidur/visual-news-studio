@@ -63,5 +63,18 @@ try{
  await assert.rejects(session.install({...options,topicSource:manifest+' '}),/hybrid manifest changed/);
  await assert.rejects(session.install(options),/session closed/);
  await assert.rejects(session.inspect(1),/session closed/);
- console.log('Three native styles on one absolute timeline; failed switches and installation cannot reuse stale sessions: passed');
+ // Bounded native equivalence fixture after a local source revision.
+ await session.close();session=null;
+ const revisedSource=(await readFile(join(project,groups[1].topic),'utf8')).replace(colors[1],'#9b3520');
+ await writeFile(join(project,groups[1].topic),revisedSource);
+ groups[1].sha256=sha(revisedSource);
+ const revised=JSON.stringify({schema:'video-creator.hybrid',version:1,groups,sharedWorld:{path:'world.json',sha256:sha(world)}});
+ await writeFile(topic,revised);
+ const revisedBackend=await prepareHybrid({project,topic,plan:'synthetic.json','no-captions':true});
+ session=await revisedBackend.open({width:540,height:960,locale:'en-IN'});
+ await session.install({...options,topicSource:revised});
+ assert.deepEqual(await capture(1,'shot-0'),a);
+ assert.notDeepEqual(await capture(2,'shot-1'),b);
+ assert.deepEqual(await capture(4,'shot-2'),c);
+ console.log('Three native styles on one absolute timeline; local revision and failed switches: passed');
 }finally{if(session)await session.close();await rm(project,{recursive:true,force:true});}

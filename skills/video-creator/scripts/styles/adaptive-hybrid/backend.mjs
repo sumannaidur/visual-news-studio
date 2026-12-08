@@ -177,6 +177,7 @@ export async function prepareHybrid(args){
   }
   const checks=[...new Set(prepared.flatMap(g=>g.b.preflight.checks))];
   return {...backend,sources:[...new Set(sources)],plans:['video-creator.render-plan/1'],captions:['video-creator.captions/1'],
+    revisionGroups:prepared.map(g=>({style:g.style,shots:g.shots,topic:g.topic,sha256:g.sha256,sharedWorld:g.sharedWorld===true,assets:g.assets?.sha256??null})),
     settings:{deviceScaleFactor:1,hybrid:'absolute-clock-cut-v1'},preflight:{checks},hasFlatScience:prepared.some(g=>g.style==='flat-science'),
     async open(openArgs){
       let active=0,session=await prepared[0].b.open(openArgs),version=session.version,groups=[],installArgs=null,results=[],closed=false,installed=false,ready=false,description=null,projectWorld=null;

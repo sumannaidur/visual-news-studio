@@ -38,7 +38,7 @@ import { CAPTIONS, HIDDEN, loadCaptions } from './lib/captions.mjs';
 import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
-import { sceneDependencies } from './lib/scene-dependencies.mjs';
+import { sceneDependencies, revisionDependencies, reusableRevisionGroups } from './lib/scene-dependencies.mjs';
 import { verifyPreviewReview, requireProductionPreview } from './lib/preview-review.mjs';
 import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
@@ -56,7 +56,7 @@ export async function hashFile(file) {
 const die = (message, code = 'usage') => { throw Object.assign(new Error(message), {usage: code === 'usage', code}); };
 
 export function parseArgs(argv) {
-  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only']);
+  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-revision']);
   const args = {name: 'video.mp4', width: 1080, height: 1920, scale: 1, fps: 30, quality: 95, crf: 18, style: 'paper-explainer'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -66,7 +66,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from'];
+    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'reuse-revision'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -131,6 +131,7 @@ export function parseArgs(argv) {
     const rel=relative(args.project,args['reuse-from']);
     if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||args['reuse-from']===args.out)die('--reuse-from must be a different render directory inside the project');
   }
+  if(args['reuse-revision']&&(!args['reuse-from']||args.style!=='adaptive-hybrid'||args.backend||args.scale>=1||!args.preflight||!args.plan||args['batch-frames']!==undefined||args['stop-after']!==undefined))die('--reuse-revision requires full-range lower-scale packaged Adaptive Hybrid preview, --reuse-from, plan and current preflight');
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
   return args;
 }
@@ -245,6 +246,55 @@ export async function importCheckpoint({source,dest,manifest,checkpoint,total}){
   }
   checkpoint.todo=missing;
   return {imported,invalid,reason:'exact-configuration'};
+}
+
+// A whole native group must be valid in every requested companion before copy.
+export async function importRevisionGroups({pairs,total}){
+ const inventories=[];
+ for(const pair of pairs){
+  try{
+   const m=JSON.parse(await readFile(join(pair.source,'manifest.json'),'utf8'));
+   if(m.version!==1||m.frames!==total||m.captureKind!==pair.manifest.captureKind)return {imported:0,groups:[],reason:'source-manifest-mismatch'};
+   const groups=reusableRevisionGroups(m.revisionDependencies,pair.manifest.revisionDependencies);
+   const rows=new Map();
+   for(const line of (await readFile(join(pair.source,'frames.jsonl'),'utf8')).split('\n')){
+    try{const e=JSON.parse(line);if(Number.isSafeInteger(e.i)&&e.i>=0&&e.i<total)rows.set(e.i,e);}catch{}
+   }
+   inventories.push({pair,groups,rows});
+  }catch{return {imported:0,groups:[],reason:'source-unavailable'};}
+ }
+ const accepted=[],counts=pairs.map(()=>0);let rejected=0;
+ for(const g of inventories[0]?.groups??[]){
+  if(inventories.some(v=>!v.groups.some(x=>x.index===g.index)))continue;
+  let valid=true;
+  for(const {pair,rows} of inventories){
+   for(let i=g.from;i<g.to;i++){
+    const e=rows.get(i),f=join(pair.source,frameName(i));
+    try{
+     const st=await lstat(f);
+     if(!e||!g.shots.includes(e.shot)||!st.isFile()||st.isSymbolicLink()||st.size>64*1024*1024||st.size!==e.bytes)throw Error('invalid frame metadata');
+     const bytes=await readFile(f);if(!isJpeg(bytes)||hash(bytes)!==e.sha256)throw Error('invalid frame bytes');
+    }catch{valid=false;break;}
+   }
+   if(!valid)break;
+  }
+  if(!valid){rejected++;continue;}
+  for(const [n,{pair,rows}] of inventories.entries()){
+   const pending=new Set(pair.checkpoint.todo);
+   for(let i=g.from;i<g.to;i++){
+    if(!pending.has(i))continue;
+    const e=rows.get(i),bytes=await readFile(join(pair.source,frameName(i)));
+    if(!isJpeg(bytes)||bytes.length!==e.bytes||hash(bytes)!==e.sha256)throw Error('revision source changed during locked transfer');
+    const target=join(pair.dest,frameName(i));
+    await writeFile(target+'.tmp',bytes);await rename(target+'.tmp',target);
+    await appendFile(join(pair.dest,'frames.jsonl'),JSON.stringify(e)+'\n');
+    pair.checkpoint.valid.set(i,e);counts[n]++;
+   }
+   pair.checkpoint.todo=pair.checkpoint.todo.filter(i=>!pair.checkpoint.valid.has(i));
+  }
+  accepted.push(g.index);
+ }
+ return {imported:counts[0]??0,cleanImported:counts[1]??0,groups:accepted,rejected,reason:accepted.length?'isolated-native-groups':'no-eligible-complete-groups'};
 }
 
 // Select at most N absolute time positions, not N captioned frames: a clean-only
@@ -490,7 +540,9 @@ export async function render(argv) {
       evidence.frames = total;
       if(paired&&((await session.describe?.())?.presentation!=='full-bleed'||typeof session.captureClean!=='function'))die('paired clean capture requires supported native full-bleed overlay; use separate clean preview','paired-clean-unsupported');
       const configHash = hash(JSON.stringify({inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.sha256])), settings, browser: evidence.browser, total,...(paired?{pairedClean:'same-frame-overlay-v1'}:{})}));
-      const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs};
+      const revision=scale<1&&!args.backend&&args.preflight&&backend.revisionGroups?revisionDependencies({inputs,settings,browser:evidence.browser,groups:evidence.hybridGroups,routes:backend.revisionGroups,localKeys:production.revisionLocalKeys??[],total,paired}):null;
+      const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs,captureKind:'captioned',...(revision?{revisionDependencies:revision}:{})};
+      if(revision)evidence.revisionDependencies=revision;
       const range = args.window ? [Math.round(args.window[0] * fps), Math.min(total, Math.ceil(args.window[1] * fps - 1e-6))] : [0, total];
       if (range[1] <= range[0]) die(`--window ${args.window.join(':')} has no frames inside 0–${seconds} s`);
       if (args.window) evidence.window = {seconds: args.window, frames: range, start: range[0] / fps, duration: (range[1] - range[0]) / fps};
@@ -500,7 +552,7 @@ export async function render(argv) {
       const estimate = checkpoint.averageBytes ?? args.output[0] * args.output[1] * .5;
       const batch = args['batch-frames'];
       if(paired){
-        cleanManifest={...manifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
+        cleanManifest={...manifest,captureKind:'clean',configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
         cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
       }
       if(args['reuse-from']){
@@ -512,8 +564,17 @@ export async function render(argv) {
         const unlock=await acquireLock(source);
         try{
           const srcFrames=join(source,'frames');
-          if(await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
+          if(existsSync(srcFrames)&&await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
+          if(!existsSync(srcFrames)&&!args['reuse-revision'])die('reuse frame directory unavailable');
           await ensureSpace(args.out,Math.ceil((checkpoint.todo.length+(cleanCheckpoint?.todo.length??0))*estimate*1.5+64*2**20));
+          if(args['reuse-revision']){
+            const pairs=[{source:srcFrames,dest:framesDir,manifest,checkpoint}];
+            const srcClean=join(source,'clean-companion','frames');
+            if(paired&&existsSync(srcClean)&&await realpath(srcClean)===srcClean)pairs.push({source:srcClean,dest:cleanFrames,manifest:cleanManifest,checkpoint:cleanCheckpoint});
+            const transfer=!revision?{imported:0,groups:[],reason:'unsupported-isolation'}:paired&&pairs.length!==2?{imported:0,groups:[],reason:'paired-source-unavailable'}:await importRevisionGroups({pairs,total});
+            evidence.checkpoint.revisionTransfer=transfer;evidence.checkpoint.reused+=transfer.imported;
+            if(paired)cleanCheckpoint.stats.reused+=transfer.cleanImported??0;
+          }else{
           evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total});
           evidence.checkpoint.reused+=evidence.checkpoint.transfer.imported;
           if(paired){
@@ -523,6 +584,7 @@ export async function render(argv) {
               evidence.checkpoint.cleanTransfer=await importCheckpoint({source:srcClean,dest:cleanFrames,manifest:cleanManifest,checkpoint:cleanCheckpoint,total});
               cleanCheckpoint.stats.reused+=evidence.checkpoint.cleanTransfer.imported;
             }
+          }
           }
         }finally{await unlock();}
       }
