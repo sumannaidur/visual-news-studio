@@ -30,6 +30,7 @@ import runtimes as launchers  # noqa: E402  (runtime-file discovery, P026.3)
 from narrate import NarrationError, registry, route  # noqa: E402
 from timeline import MITHI_EDGE_REVISION, validate as validate_timeline  # noqa: E402
 from project import pid_alive  # noqa: E402
+from estimate import authored_pauses  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.script", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
@@ -249,6 +250,10 @@ def validate_script(project, data, cfg, script_path):
         unknown = [c for c in refs if c not in known_claims]
         if unknown:
             raise StageError("unknown-claim", f"{where}: unknown or contradicted research claims: {unknown}")
+    try:
+        authored_pauses(segments)
+    except ValueError as error:
+        raise StageError("invalid-script", str(error)) from None
     return script, entry, dict(provider=provider, voice=voice, locale=locale)
 
 
@@ -393,6 +398,10 @@ def run(a):
         raise StageError("script-not-verified", f"{script_rel} must be a verified output of the completed script stage")
     script, entry, r = validate_script(project, data, cfg, script_path)
     speakers = speaker_routes(script, r)
+    try:
+        pauses = authored_pauses(script["segments"], a.gap_ms)
+    except ValueError as error:
+        raise StageError("invalid-script", str(error)) from None
     preflight = speech_preflight(script, speakers, r)
     if not preflight["passed"]:
         raise StageError("speech-preflight", f"author locale-appropriate spoken wording or attach punctuation before synthesis: {preflight['findings'][:8]}")
@@ -452,18 +461,24 @@ def run(a):
                                            words_mapped=sum(1 for w in words if w["source"]), sha256=item["audio"]["sha256"], timeline_sha256=sha(segs_dir / f"{name}.timeline.json"), run_id=item["run_id"]))
             if speakers:
                 report["segments"][-1].update(speaker=seg["speaker"], **selected)
-        # Combine (reused when the same segment set and gap were already combined and still validate).
-        combo = hashlib.sha256(json.dumps([[s["file"], s["sha256"], s["timeline_sha256"]] for s in report["segments"]] + [a.gap_ms]).encode()).hexdigest()[:10]
+        # Pause-only edits reuse the exact same verified speech segments.
+        # Preserve the legacy cache key when no authored pause overrides exist.
+        report["added_pauses_ms"] = pauses
+        gap_identity = pauses if any("pause_after_ms" in seg for seg in script["segments"]) else a.gap_ms
+        combo = hashlib.sha256(json.dumps([[s["file"], s["sha256"], s["timeline_sha256"]] for s in report["segments"]] + [gap_identity]).encode()).hexdigest()[:10]
         out_wav, out_tl = f"narration/narration-{combo}.wav", f"narration/narration-{combo}.timeline.json"
         try:
             combined = json.loads((project / out_tl).read_text(encoding="utf-8")); validate_timeline(combined, project); report["combined_reused"] = True
         except Exception:
-            done = py(HERE / "narrate.py", "combine", "--project", project, "--id", f"narration-{combo}", "--gap-ms", a.gap_ms, "--out-wav", out_wav,
+            done = py(HERE / "narrate.py", "combine", "--project", project, "--id", f"narration-{combo}", "--gap-ms", ",".join(map(str, pauses[:-1])) or "0", "--tail-ms", pauses[-1], "--out-wav", out_wav,
                       "--out-timeline", out_tl, *[f"{s['id']}=narration/segments/{s['file']}.timeline.json" for s in report["segments"]])
             if done.returncode:
                 ledger(project, "fail", "narration", "--reason", f"combining failed: {done.stderr.strip()[-300:]}")
                 raise StageError("combine-failed", done.stderr.strip()[-300:])
             combined = json.loads((project / out_tl).read_text(encoding="utf-8")); validate_timeline(combined, project); report["combined_reused"] = False
+        rate = combined["audio"]["sample_rate"]
+        if [m["gap_after_samples"] for m in combined["segments"]] != [p * rate // 1000 for p in pauses] or any(p * rate % 1000 for p in pauses):
+            raise StageError("combine-failed", "combined timeline does not preserve authored pause samples")
         if speakers:
             report["speaker_turns"] = speaker_turns(script, speakers, combined)
             report["speaker_turn_sample_rate"] = combined["audio"]["sample_rate"]
@@ -532,7 +547,11 @@ def main(argv):
         script, entry, r = validate_script(project, data, cfg, project / a.script)
         speakers = speaker_routes(script, r)
         preflight = speech_preflight(script, speakers, r)
-        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
+        try:
+            pauses = authored_pauses(script["segments"], a.gap_ms)
+        except ValueError as error:
+            raise StageError("invalid-script", str(error)) from None
+        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
     return run(a)
 
 

@@ -5,10 +5,14 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import shutil
+import subprocess
+import wave
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "narration"))
 from stage import validate_script, speaker_routes, speaker_turns, StageError
+from estimate import authored_pauses, estimate
 
 DEFAULT = dict(locale="hi-IN", provider="kokoro-onnx", voice="hf_alpha")
 CFG = dict(locale="hi-IN", narration=dict(provider="kokoro-onnx", voice="hf_alpha"))
@@ -98,6 +102,44 @@ class DialogueTests(unittest.TestCase):
         for seg in [dict(SCRIPT["segments"][0], speaker="missing"), dict(SCRIPT["segments"][0], speaker=None)]:
             with self.assertRaises(StageError):
                 self.validate(dict(SCRIPT, segments=[seg, SCRIPT["segments"][1]]))
+
+    def test_authored_pauses(self):
+        self.assertEqual(authored_pauses(SCRIPT["segments"]),[200,200,0])
+        script=copy.deepcopy(SCRIPT)
+        script["segments"][0]["pause_after_ms"]=80
+        script["segments"][2]["pause_after_ms"]=600
+        self.validate(script)
+        self.assertEqual(authored_pauses(script["segments"]),[80,200,600])
+        rates={"voices":{"fixture":{"chars_per_second":10,"locale":"hi-IN"}}}
+        result=estimate(script["segments"],"fixture",rates=rates,locale="hi-IN")
+        self.assertAlmostEqual(result["added_silence_seconds"],.88)
+        for value in (True,-1,2001,1.5,"500"):
+            bad=copy.deepcopy(script)
+            bad["segments"][0]["pause_after_ms"]=value
+            with self.assertRaises(StageError):
+                self.validate(bad)
+
+    def test_sample_exact_pause_and_single_segment(self):
+        scripts=Path(__file__).resolve().parents[1]
+        fixture=scripts/"tests"/"fixtures"/"narration"
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"narration").mkdir()
+            shutil.copyfile(fixture/"synthetic-hi.wav",root/"narration"/"synthetic-hi.wav")
+            shutil.copyfile(fixture/"synthetic-hi.timeline.json",root/"source.json")
+            for name,spec,gap,expected in [("single",["a=source.json"],"0",[14400]),
+                ("joined",["a=source.json","b=source.json"],"80",[1920,14400])]:
+                result=subprocess.run([sys.executable,"-I",str(scripts/"narration"/"combine_segments.py"),"--project",str(root),
+                    "--id",name,"--gap-ms",gap,"--tail-ms","600","--out-wav",name+".wav","--out-timeline",name+".json",*spec],
+                    capture_output=True,text=True,encoding="utf-8")
+                self.assertEqual(result.returncode,0,result.stderr)
+                item=json.loads((root/(name+".json")).read_text(encoding="utf-8"))
+                self.assertEqual([m["gap_after_samples"] for m in item["segments"]],expected)
+                self.assertTrue(all(item["checks"].values()))
+                with wave.open(str(root/(name+".wav")),"rb") as wav:
+                    self.assertEqual(wav.getnframes(),138000*len(spec)+sum(expected))
+                    wav.setpos(wav.getnframes()-expected[-1])
+                    self.assertEqual(wav.readframes(expected[-1]),bytes(expected[-1]*2))
 
     def test_per_provider_limit(self):
         script = copy.deepcopy(SCRIPT)

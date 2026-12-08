@@ -143,7 +143,7 @@ def benchmark_runs(contract, entries, allow_partial=False):
     if len(set(hosts))!=len(hosts) or not set(hosts)<=set(HOSTS) or len(hosts)<(2 if allow_partial else 3):
         raise LedgerError("distinct supported hosts required; default requires all three")
     roots=[Path(r["project"]).resolve() for r in entries]
-    if len(set(roots))!=3 or any(a.is_relative_to(b) for a in roots for b in roots if a!=b):
+    if len(set(roots))!=len(entries) or any(a.is_relative_to(b) for a in roots for b in roots if a!=b):
         raise LedgerError("independent nonnested project roots required")
     out=[]
     for entry,root in zip(entries,roots):

@@ -134,8 +134,75 @@ def synth(argv, batch=False):
     print(json.dumps(result, ensure_ascii=False))
 
 
+def audition(argv):
+    """Generate comparable original story-line samples sequentially, without judging voice quality."""
+    import argparse
+    import tempfile
+    import hashlib
+    p = argparse.ArgumentParser(prog="narrate.py audition")
+    p.add_argument("--workspace", required=True, help="separate audition workspace outside skill and production")
+    p.add_argument("--locale", required=True)
+    p.add_argument("--text-file", required=True, help="same short story passage for every voice")
+    p.add_argument("--candidate", action="append", required=True, help="provider/voice")
+    p.add_argument("--runtime", action="append", default=[], help="provider=runtime.json")
+    a = p.parse_args(argv)
+    workspace = Path(a.workspace).resolve()
+    if workspace.is_relative_to(HERE.parents[1]) or (workspace/"project.json").exists() or any((parent/"project.json").exists() for parent in workspace.parents):
+        _fail("invalid-audition", "Use a separate workspace outside the skill and production project")
+    if not 1 <= len(a.candidate) <= 4 or len(set(a.candidate)) != len(a.candidate):
+        _fail("invalid-audition", "Select 1–4 distinct compatible voices")
+    selected = []
+    for name in a.candidate:
+        provider, sep, voice = name.partition("/")
+        if not sep:
+            _fail("invalid-audition", "Candidate must be provider/voice")
+        _, loc = route(provider, a.locale, voice)
+        text = read_text(a.text_file, loc)
+        if len(text) > 240:
+            _fail("invalid-audition", "Use one short complete story passage of at most 240 characters")
+        selected.append((provider,voice))
+    runtimes_found = runtimes.discover(sorted({p for p,v in selected}),dict(x.split("=",1) for x in a.runtime))
+    workspace.mkdir(parents=True,exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="audition-",dir=workspace))
+    sample = root/"sample.txt"
+    sample.write_text(text+"\n",encoding="utf-8")
+    rows=[]
+    for i,(provider,voice) in enumerate(selected):
+        sid=f"voice-{i+1}"
+        row=dict(provider=provider,voice=voice,locale=a.locale,status="failed")
+        if provider not in runtimes_found:
+            row["reason"]="Runtime unavailable"
+        else:
+            try:
+                done=subprocess.run([sys.executable,"-I",str(HERE/"narrate.py"),"synth","--project",str(root),
+                    "--provider",provider,"--voice",voice,"--locale",a.locale,"--runtime",str(runtimes_found[provider]),
+                    "--text-file",str(sample),"--id",sid,"--out-dir","samples"],
+                    capture_output=True,text=True,encoding="utf-8",timeout=930)
+                if done.returncode:
+                    row["reason"]=done.stderr.strip()[-600:]
+                else:
+                    tl=root/"samples"/(sid+".timeline.json")
+                    item=json.loads(tl.read_text(encoding="utf-8"))
+                    validate(item,root)
+                    audio=item["audio"]
+                    missing=[r for r in item["records"] if r["kind"] in ("word","phrase") and (r["start"] is None or not r["source"])]
+                    if missing:
+                        row["reason"]="Incomplete timing mapping"
+                    else:
+                        row.update(status="technical-pass",wav=str(root/audio["path"]),timeline=str(tl),
+                                   sha256=audio["sha256"],seconds=audio["sample_count"]/audio["sample_rate"],listening="unreviewed")
+            except (OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired) as error:
+                row["reason"]=str(error)[:600]
+        rows.append(row)
+    report=dict(schema="video-creator.voice-audition",version=1,sample=str(sample),sample_sha256=hashlib.sha256(sample.read_bytes()).hexdigest(),
+                locale=a.locale,candidates=rows,selected_voice=None,limitation="Technical samples only. Listen to actual audio before judging pronunciation, accent, rhythm or naturalness.")
+    (root/"audition.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps(report,ensure_ascii=False,indent=2))
+    return 0 if any(r["status"]=="technical-pass" for r in rows) else 1
+
+
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in {"providers", "synth", "batch", "combine", "validate"}:
+    if len(sys.argv) < 2 or sys.argv[1] not in {"providers", "synth", "batch", "combine", "validate", "audition"}:
         print(__doc__); sys.exit(2)
     command, rest = sys.argv[1], sys.argv[2:]
     try:
@@ -143,6 +210,8 @@ def main():
             for name, entry in registry().items():
                 print(json.dumps({"provider": name, "status": entry["status"], "timing": entry["timing_method"],
                                   "word_timing": entry.get("word_timing", True), "locales": list(entry["locales"])}))
+        elif command == "audition":
+            sys.exit(audition(rest))
         elif command in ("synth","batch"):
             synth(rest,batch=command=="batch")
         else:

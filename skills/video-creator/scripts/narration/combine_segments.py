@@ -60,9 +60,11 @@ def gaps_for(args, count, rate):
     return out
 
 
-def combine(segments, gaps, out_wav, out_timeline, combined_id):
-    if len(segments) < 2:
-        raise ValueError("Need at least two segments")
+def combine(segments, gaps, out_wav, out_timeline, combined_id, tail=0):
+    if not segments or len(gaps) != len(segments)-1:
+        raise ValueError("Need one or more segments and one gap per join")
+    if any(type(x) is not int or x < 0 for x in [*gaps, tail]):
+        raise ValueError("Gaps must be nonnegative whole samples")
     if len({s["id"] for s in segments}) != len(segments):
         raise ValueError("Segment ids must be unique")
     first = segments[0]["item"]
@@ -112,9 +114,14 @@ def combine(segments, gaps, out_wav, out_timeline, combined_id):
                          source_timeline=s["path"].relative_to(ROOT).as_posix(),
                          source_timeline_sha256=sha256(s["path"]), audio=dict(item["audio"]),
                          offset_samples=offset, sample_count=count,
-                         text_offset=text_base, gap_after_samples=gaps[k] if k < len(gaps) else 0))
+                         text_offset=text_base, gap_after_samples=gaps[k] if k < len(gaps) else tail))
         pcm_out += s["frames"]
         offset += count
+    if tail:
+        records.append(dict(kind="pause", label="inserted ending silence", start=offset, end=offset+tail,
+                            source="manual", segment=None))
+        pcm_out += bytes(2*tail)
+        offset += tail
     # Records are grouped per kind in time order across segments (validator requires per-kind order).
     kinds = ["phoneme", "pause", "word", "phrase", "sentence"]
     records.sort(key=lambda r: (kinds.index(r["kind"]), r["start"] if r["start"] is not None else -1))
@@ -126,7 +133,10 @@ def combine(segments, gaps, out_wav, out_timeline, combined_id):
         w.setframerate(rate)
         w.writeframes(bytes(pcm_out))
     status = "unreviewed" if any(m["validation"] != "reviewed" for m in meta) else "reviewed"
-    run_id = "combined-" + hashlib.sha256(json.dumps([[m["id"], m["run_id"], m["audio"]["sha256"]] for m in meta] + [gaps]).encode()).hexdigest()[:24]
+    identity = [[m["id"], m["run_id"], m["audio"]["sha256"]] for m in meta] + [gaps]
+    if tail:
+        identity.append({"tail_samples":tail})
+    run_id = "combined-" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
     timeline = dict(version=1, unit="sample", locale=first["locale"], validation=status, run_id=run_id,
                     combined_id=combined_id,
                     audio=dict(path=out_wav.relative_to(ROOT).as_posix(), sha256=sha256(out_wav), sample_rate=rate,
@@ -177,6 +187,7 @@ def main():
     gap = parser.add_mutually_exclusive_group()
     gap.add_argument("--gap-ms", help="silence between segments in milliseconds (one value or one per boundary)")
     gap.add_argument("--gap-samples", help="silence between segments in samples (one value or one per boundary)")
+    parser.add_argument("--tail-ms", type=int, default=0, help="optional ending silence in milliseconds (0–2000)")
     parser.add_argument("--out-wav", required=True)
     parser.add_argument("--out-timeline", required=True)
     parser.add_argument("--id", required=True, help="identifier for the combined narration")
@@ -186,7 +197,10 @@ def main():
     ROOT = Path(args.project).resolve()
     segments = [load_segment(spec) for spec in args.segments]
     gaps = gaps_for(args, len(segments), segments[0]["rate"])
-    t = combine(segments, gaps, args.out_wav, args.out_timeline, args.id)
+    tail = args.tail_ms * segments[0]["rate"]
+    if not 0 <= args.tail_ms <= 2000 or tail % 1000:
+        raise ValueError("Ending pause must be 0–2000 ms and a whole number of samples")
+    t = combine(segments, gaps, args.out_wav, args.out_timeline, args.id, tail=tail//1000)
     def seconds(sample):
         return None if sample is None else round(sample / t["audio"]["sample_rate"], 3)
     print(json.dumps(dict(audio=t["audio"], run_id=t["run_id"], validation=t["validation"], checks=t["checks"],

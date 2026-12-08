@@ -52,6 +52,7 @@ jobs:
           node tests/test-cinematic-world-browser.mjs
           python -I tests/test_environment_sound.py
           python -I tests/test_mithi_timing.py
+          python -I tests/test_dialogue.py
           python -I tests/test_project.py
           python -I tests/test_plan.py
           node tests/test_source_snapshot.mjs
