@@ -137,3 +137,33 @@ console.log('Scene state, handover, contacts, speech windows, Foley timing and P
  assert.throws(()=>placeholder.scenes['world-demo'].objects[0].draw(2),/no drawable SVG/);
  console.log('P02 shared world adapter checks required subject draw markup.');
 }
+
+{
+ const family={entities:['bench','pot'],background:()=>'<rect fill="#123456" width="720" height="1200"/>'};
+ const config={...cfg,families:{workshop:family},shots:{demo:{family:'workshop',camera:[]}}};
+ const built=paperSceneBuild(ctx,w,config);
+ assert.match(built.scenes['world-demo'].objects[0].draw(2),/#123456/);
+ assert.throws(()=>paperSceneBuild(ctx,w,{...config,shots:{demo:{family:'absent'}}}),/unknown scene family/);
+ assert.throws(()=>paperSceneBuild(ctx,w,{...config,shots:{demo:{family:'workshop',entities:['absent']}}}),/unknown entity absent in shot demo/);
+ assert.throws(()=>paperSceneBuild(ctx,w,{...config,drawers:{bench:cfg.drawers.bench}}),/missing authored asset pot in shot demo/);
+ const broken=paperSceneBuild(ctx,w,{...config,drawers:{...cfg.drawers,pot:()=>{throw Error('bad contour')}}});
+ assert.throws(()=>broken.scenes['world-demo'].objects[0].draw(2),/shot demo entity pot asset pot at 2s: bad contour/);
+ assert.throws(()=>paperSceneBuild(ctx,w,{...config,families:{workshop:{...family,cameraKeys:[]}}}),/invalid scene family/);
+}
+{
+ const {assembleSources}=await import('../lib/assemble-sources.mjs');
+ const {runInNewContext}=await import('node:vm');
+ const hash='a'.repeat(64),manifest={schema:'video-creator.scene-source',version:1,assets:[
+  {export:'combined',path:'combined',sha256:hash,dependsOn:['part']},
+  {export:'part',path:'part',sha256:hash}
+ ],topic:{path:'topic',sha256:hash}};
+ const source={combined:'export function combined(){return part()+1}',part:'export function part(){return 4}',topic:'globalThis.answer=vcSceneAssets.combined();'};
+ const read=s=>source[s.path],result=assembleSources(manifest,read),scope={};
+ runInNewContext(result.output,scope);
+ assert.equal(scope.answer,5);
+ assert.equal(result.output,assembleSources(manifest,read).output);
+ const cycle=structuredClone(manifest);cycle.assets[1].dependsOn=['combined'];
+ assert.throws(()=>assembleSources(cycle,read),/dependency cycle/);
+ const missing=structuredClone(manifest);missing.assets[0].dependsOn=['absent'];
+ assert.throws(()=>assembleSources(missing,read),/invalid factory dependencies/);
+}

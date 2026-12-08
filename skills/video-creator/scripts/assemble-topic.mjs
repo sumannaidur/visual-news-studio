@@ -1,6 +1,6 @@
 // Assemble original self-contained scene factory modules and a native topic script.
 // No execution during assembly, no imports/dependencies in the resulting browser script.
-import {readFileSync,writeFileSync,realpathSync,statSync} from 'node:fs';
+import {readFileSync,writeFileSync,realpathSync,statSync,lstatSync} from 'node:fs';
 import {resolve,relative,isAbsolute,dirname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -9,8 +9,9 @@ import {assembleSources} from './lib/assemble-sources.mjs';
 const fail=m=>{throw Error('scene-source: '+m)};
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const inside=(base,p)=>{const rel=relative(base,p);return rel!==''&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep)};
-const [projectArg,manifestArg,outArg]=process.argv.slice(2);
-if(process.argv.length!==5)fail('Usage: node scripts/assemble-topic.mjs <project> <manifest.json> <new-topic.js> (paths relative to project)');
+const [projectArg,manifestArg,outArg,...flags]=process.argv.slice(2);
+const reuse=flags.length===1&&flags[0]==='--reuse-identical';
+if(!outArg||(flags.length&&!reuse))fail('Usage: node scripts/assemble-topic.mjs <project> <manifest.json> <new-topic.js> [--reuse-identical] (paths relative to project)');
 const project=realpathSync(projectArg),pkg=realpathSync(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
 if(project===pkg||inside(pkg,project))fail('project must be outside the installed skill');
 function local(rel){if(typeof rel!=='string'||!rel||isAbsolute(rel))fail('expected a project-relative source path');const p=realpathSync(resolve(project,rel));if(!inside(project,p)||!statSync(p).isFile())fail('source must be a project-local file');return p}
@@ -23,5 +24,13 @@ new Script(output,{filename:'assembled-topic.js'}); // syntax check only
 if(!outArg||isAbsolute(outArg))fail('output must be project relative');
 const out=resolve(project,outArg),parent=realpathSync(dirname(out));
 if(!inside(project,out)||!(parent===project||inside(project,parent)))fail('output must be inside project');
-writeFileSync(resolve(parent,out.split(sep).at(-1)),output,{encoding:'utf8',flag:'wx'});
-console.log(JSON.stringify({assets:manifest.assets.length,inputs:pins,sha256:sha(output),output:relative(project,out)}));
+const target=resolve(parent,out.split(sep).at(-1));
+let reused=false;
+try{writeFileSync(target,output,{encoding:'utf8',flag:'wx'});}
+catch(error){
+ if(!reuse||error.code!=='EEXIST')throw error;
+ const info=lstatSync(target);
+ if(!info.isFile()||info.isSymbolicLink()||info.size!==Buffer.byteLength(output)||!inside(project,realpathSync(target))||!readFileSync(target).equals(Buffer.from(output)))fail('existing output differs or is not a regular project-local file; choose a new output path');
+ reused=true;
+}
+console.log(JSON.stringify({assets:manifest.assets.length,inputs:pins,sha256:sha(output),output:relative(project,out),reused}));
