@@ -164,7 +164,7 @@ def render_metrics(evidence, video):
                 wall_seconds=seconds, output_frames_per_wall_second=frames/seconds,
                 rendered=number(cp.get("rendered")), reused=number(cp.get("reused")),
                 clean_rendered=number(clean.get("rendered")), clean_reused=number(clean.get("reused")),
-                resources=ev.get("resources"), host_tokens=None, host_active_seconds=None,
+                resources=ev.get("resources"), performance=ev.get("performance"), host_tokens=None, host_active_seconds=None,
                 limitation="retained producer evidence; wall time includes checks and encoding, not just frame capture")
 
 

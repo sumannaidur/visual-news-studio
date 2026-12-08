@@ -66,7 +66,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from'];
+    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -77,6 +77,7 @@ export function parseArgs(argv) {
   if (args['capture-seeks'] !== undefined) num('capture-seeks', v => v === 1 || v === 3);
   num('quality', v => Number.isInteger(v) && v >= 1 && v <= 100);
   num('crf', v => Number.isInteger(v) && v >= 0 && v <= 51);
+  if(args['encode-threads']!==undefined)num('encode-threads',v=>Number.isInteger(v)&&v>=1&&v<=16);
   if (args['stop-after'] !== undefined) num('stop-after', v => Number.isInteger(v) && v >= 1);
   if (args['batch-frames'] !== undefined) {
     num('batch-frames', v => Number.isSafeInteger(v) && v >= 1);
@@ -339,19 +340,26 @@ export async function render(argv) {
     const production=await productionInputs({args,timeline,plan,backend});
     const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
     const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
+    const metrics={schema:'video-creator.render-performance',version:1,seekCalls:0,captureCalls:0,cleanCaptureCalls:0,seekSeconds:0,captureSeconds:0,cleanCaptureSeconds:0,frameWriteSeconds:0,encodeSeconds:0,encoderThreads:args['encode-threads']??null,scope:'renderer process and awaited operations only; no browser process-tree RSS or host tokens'};
+    evidence.performance=metrics;
+    const timed=async(key,call)=>{const start=performance.now();try{return await call()}finally{metrics[key]+=(performance.now()-start)/1000;}};
+    const encodeThreads=args['encode-threads']===undefined?[]:['-threads',String(args['encode-threads'])];
     const framesDir = join(args.out, 'frames');
     const paired=Boolean(args['paired-clean']),cleanDir=join(args.out,'clean-companion'),cleanFrames=join(cleanDir,'frames');
     if(paired&&(!captions?.visible||!captions.cues.length))die('paired clean requires visible native captions; use the ordinary clean preview if captions are disabled');
     let cleanCheckpoint=null,cleanManifest=null;
     const fps = args.fps, scale = args.scale;
-    const guard = args['min-free-memory-mib'] !== undefined || args['min-free-disk-mib'] !== undefined
-      ? createResourceGuard({dir: args.out, minMemoryBytes: (args['min-free-memory-mib'] ?? 1024)*2**20,
-          minDiskBytes: (args['min-free-disk-mib'] ?? 2048)*2**20}) : null;
+    const enforceResources=args['min-free-memory-mib']!==undefined||args['min-free-disk-mib']!==undefined;
+    const guard=createResourceGuard({dir:args.out,minMemoryBytes:enforceResources?(args['min-free-memory-mib']??1024)*2**20:0,
+      minDiskBytes:enforceResources?(args['min-free-disk-mib']??2048)*2**20:0});
+    let lastResourceSample=-Infinity;
     const checkResources = async phase => {
-      if (!guard) return;
+      // Passive telemetry is throttled; explicit safety thresholds still check every frame.
+      if(!enforceResources&&phase==='before-frame'&&performance.now()-lastResourceSample<1000)return;
+      lastResourceSample=performance.now();
       const ok = await guard.check(phase);
       evidence.resources = guard.summary;
-      if (!ok) {
+      if (!ok && enforceResources) {
         const report = {schema: 'video-creator.resource-pause', version: 1, status: 'paused',
           resources: guard.summary, checkpoint: evidence.checkpoint ?? null};
         await writeFile(join(args.out, 'resource-pause.json.tmp'), JSON.stringify(report, null, 2)+'\n');
@@ -407,12 +415,12 @@ export async function render(argv) {
       const seconds = evidence.duration, seek = async t => {
         let state;
         for (let j=0;j<(args['capture-seeks'] ?? 1);j++) {
-          state=await session.seek(t);
+          metrics.seekCalls++;state=await timed('seekSeconds',()=>session.seek(t));
           if (state.outside.length && args['capture-seeks'] === 3) throw new Error('Experimental capture seek bounds: '+state.outside.join(', '));
         }
         return state;
       };
-      const shot = (format = 'png') => session.capture({format, quality: args.quality, scale});
+      const shot = (format = 'png') => {metrics.captureCalls++;return timed('captureSeconds',()=>session.capture({format, quality: args.quality, scale}));};
       evidence.cueChecks = [];
       for (const c of evidence.cues) {
         const before = (await seek(c.at - .02)).opacity[c.id] ?? 0;
@@ -461,7 +469,7 @@ export async function render(argv) {
       let first, firstPng;
       if (known) { first = known; firstPng = repeatPng; await seek(seconds); }
       else { first = await seek(at); firstPng = await shot(); await seek(seconds); await seek(0); }
-      const again = await seek(at), againPng = await shot();
+      const again = await seek(at);let againPng = await shot();
       evidence.repeatability = {seconds: at, sameFrame: hash(firstPng) === hash(againPng), sameLabels: JSON.stringify(first.labels) === JSON.stringify(again.labels)};
       if (!evidence.repeatability.sameLabels) throw new Error('Seek repeatability failed');
       if (!evidence.repeatability.sameFrame) {
@@ -472,6 +480,7 @@ export async function render(argv) {
         if (!(evidence.repeatability.ssim > .999)) throw new Error('Seek repeatability SSIM too low: ' + evidence.repeatability.ssim);
         await rm(a); await rm(b);
       }
+      repeatPng=firstPng=againPng=null;
       if (args['keys-only']) {
         evidence.renderWallSeconds = (performance.now() - elapsed) / 1000;
         await writeFile(join(args.out, selection ? 'selected-keys-evidence.json' : 'keys-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
@@ -532,15 +541,15 @@ export async function render(argv) {
         if(!checkpoint.valid.has(i)){
           jpeg=await shot('jpeg');
           const file=join(framesDir,frameName(i));
-          await writeFile(file+'.tmp',jpeg);await rename(file+'.tmp',file);
+          await timed('frameWriteSeconds',async()=>{await writeFile(file+'.tmp',jpeg);await rename(file+'.tmp',file);});
           const entry={i,sha256:hash(jpeg),bytes:jpeg.length,shot:state.shot,caption:state.captionId,transition:state.transition};
           await appendFile(log,JSON.stringify(entry)+'\n');checkpoint.valid.set(i,entry);evidence.checkpoint.rendered++;
         }
         if(paired&&!cleanCheckpoint.valid.has(i)){
           const original=jpeg??await readFile(join(framesDir,frameName(i)));
-          const clean=await session.captureClean({format:'jpeg',quality:args.quality,scale},original);
+          metrics.cleanCaptureCalls++;const clean=await timed('cleanCaptureSeconds',()=>session.captureClean({format:'jpeg',quality:args.quality,scale},original));
           const file=join(cleanFrames,frameName(i));
-          await writeFile(file+'.tmp',clean);await rename(file+'.tmp',file);
+          await timed('frameWriteSeconds',async()=>{await writeFile(file+'.tmp',clean);await rename(file+'.tmp',file);});
           const entry={i,sha256:hash(clean),bytes:clean.length,shot:state.shot,caption:null,transition:state.transition};
           await appendFile(join(cleanFrames,'frames.jsonl'),JSON.stringify(entry)+'\n');cleanCheckpoint.valid.set(i,entry);cleanRendered++;
         }
@@ -588,11 +597,13 @@ export async function render(argv) {
     // packets and audio have drained (notably FFmpeg 4.4). Do not use -shortest
     // here: padded narration is explicitly bounded by the intended duration.
     const cut = evidence.window ? ['-ss', String(from / fps)] : [], length = ['-t', String(count / fps)];
+    const encodeStart=performance.now();
     run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', String(fps), '-start_number', String(from),
       '-i', join(framesDir, '%06d.jpg'), ...cut, '-i', audioFile, '-map', '0:v', '-map', '1:a',
-      '-vf', 'scale=in_range=pc:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', String(args.crf),
+      '-vf', 'scale=in_range=pc:out_range=tv,format=yuv420p', '-c:v', 'libx264', ...encodeThreads, '-preset', 'medium', '-crf', String(args.crf),
       '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-r', String(fps),
       '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'apad', ...length, '-movflags', '+faststart', partial]);
+    metrics.encodeSeconds+=(performance.now()-encodeStart)/1000;
     await checkResources('after-encode');
     await rename(partial, file);
     const probe = JSON.parse(run('ffprobe', ['-v', 'error', '-count_frames', '-show_entries',
@@ -624,7 +635,9 @@ export async function render(argv) {
       const checked=await openCheckpoint(cleanFrames,cleanManifest,evidence.frames,[0,evidence.frames]);
       if(checked.todo.length)throw Error('paired clean frames incomplete or corrupt');
       const companion=join(cleanDir,'sequence.mp4'),tmp=join(cleanDir,'sequence.partial.mp4');
-      run('ffmpeg',['-v','error','-y','-framerate',String(fps),'-i',join(cleanFrames,'%06d.jpg'),'-map','0:v:0','-an','-sn','-dn','-frames:v',String(count),'-vf','scale=in_range=pc:out_range=tv,format=yuv420p','-c:v','libx264','-preset','veryfast','-crf',String(args.crf),'-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-r',String(fps),'-movflags','+faststart',tmp]);
+      const cleanEncodeStart=performance.now();
+      run('ffmpeg',['-v','error','-y','-framerate',String(fps),'-i',join(cleanFrames,'%06d.jpg'),'-map','0:v:0','-an','-sn','-dn','-frames:v',String(count),'-vf','scale=in_range=pc:out_range=tv,format=yuv420p','-c:v','libx264',...encodeThreads,'-preset','veryfast','-crf',String(args.crf),'-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-r',String(fps),'-movflags','+faststart',tmp]);
+      metrics.encodeSeconds+=(performance.now()-cleanEncodeStart)/1000;
       const cp=JSON.parse(run('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',tmp]));
       const v=cp.streams[0];
       if(cp.streams.length!==1||v?.codec_name!=='h264'||v.pix_fmt!=='yuv420p'||v.width!==args.output[0]||v.height!==args.output[1]||Number(v.nb_read_frames)!==count||v.r_frame_rate!==fps+'/1')throw Error('paired clean media checks failed');
@@ -638,9 +651,21 @@ export async function render(argv) {
       await checkResources('after-clean-encode');
       evidence.renderWallSeconds=(performance.now()-elapsed)/1000;
     }
-    await writeFile(join(args.out, basename(args.name, '.mp4') + '-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
-    if (failures.length) throw new Error('Media checks failed: ' + failures.join(', '));
-    if (args['clean-frames']) await rm(framesDir, {recursive: true});
+    const evidenceFile=join(args.out,basename(args.name,'.mp4')+'-evidence.json');
+    await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
+    if(failures.length)throw new Error('Media checks failed: '+failures.join(', '));
+    if(args['clean-frames']){
+      if(await realpath(framesDir)!==join(await realpath(args.out),'frames'))throw Error('noncanonical checkpoint cleanup directory');
+      const cleanup={files:0,bytes:0};
+      for(const name of await readdir(framesDir)){
+        if(!/^(?:\d{6}\.jpg(?:\.tmp)?|manifest\.json(?:\.tmp)?|frames\.jsonl(?:\.tmp)?)$/.test(name))continue;
+        const path=join(framesDir,name),info=await lstat(path);
+        if(!info.isFile()||info.isSymbolicLink())continue;
+        await rm(path);cleanup.files++;cleanup.bytes+=info.size;
+      }
+      evidence.checkpoint.cleanup=cleanup;
+      await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
+    }
     return evidence;
   } finally { await release(); }
 }

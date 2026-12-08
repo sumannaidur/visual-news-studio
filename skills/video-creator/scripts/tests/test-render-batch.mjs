@@ -57,6 +57,8 @@ try {
   assert.equal(final.status,0,final.stderr+'\n'+(await readFile(join(out,'video-evidence.json'),'utf8').catch(()=>'')));
   const evidence=JSON.parse(await readFile(join(out,'video-evidence.json'),'utf8'));
   assert.equal(evidence.checkpoint.reused,10);assert.equal(evidence.checkpoint.rendered,0);
+  assert.ok(evidence.resources.samples>0 && evidence.resources.peakRendererRssBytes>0);
+  assert.ok(evidence.performance.captureCalls>0 && evidence.performance.encodeSeconds>0);
   assert.deepEqual(evidence.failures,[]);
   assert.equal(Number(evidence.media.video.nb_read_frames),10);
   assert.ok(Math.abs(Number(evidence.media.video.duration)-2)<=.03,JSON.stringify(evidence.media));
@@ -141,5 +143,13 @@ try {
   for(const flags of [['--refresh-window'],['--refresh-window','--window','0:1','--scale','1']]){
     assert.equal(previewRun(flags).status,2);
   }
+  const cleanupOut=join(work,'cleanup');
+  const prepared=run(['--out',cleanupOut,'--batch-frames','10']);assert.equal(prepared.status,0,prepared.stderr);
+  await writeFile(join(cleanupOut,'frames','keep.txt'),'unrelated');
+  const cleaned=run(['--out',cleanupOut,'--clean-frames','--encode-threads','2']);assert.equal(cleaned.status,0,cleaned.stderr);
+  const cleanEvidence=JSON.parse(await readFile(join(cleanupOut,'video-evidence.json'),'utf8'));
+  assert.equal(cleanEvidence.performance.encoderThreads,2);assert.ok(cleanEvidence.checkpoint.cleanup.bytes>0);
+  assert.deepEqual(await readdir(join(cleanupOut,'frames')),['keep.txt']);
+  assert.equal(run(['--encode-threads','0']).status,2);
   console.log('PASS bounded batches, unchanged frame hashes, final reuse, focused refresh, source invalidation and option rejection');
 } finally {await rm(work,{recursive:true,force:true});}

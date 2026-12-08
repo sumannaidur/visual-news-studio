@@ -11,6 +11,8 @@ assert.equal(guard.summary.minObservedMemoryBytes,49);
 assert.equal(guard.summary.minObservedDiskBytes,99);
 assert.equal(await guard.check('unknown'),false);
 assert.equal(guard.summary.pause.reason,'measurement-unavailable');
+assert.ok(guard.summary.peakRendererRssBytes>0);
+assert.equal(guard.summary.measurementFailures,1);
 const live=await resourceSample('.');
 assert.ok(live.availableMemoryBytes>=0 && live.freeDiskBytes>=0);
 console.log('PASS resource guard thresholds, minima, unavailable counters and live sample');
