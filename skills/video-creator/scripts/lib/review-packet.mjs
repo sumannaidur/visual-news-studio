@@ -15,7 +15,7 @@ import {createReadStream} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
-import {auditPreviewFrames} from './frame-audit.mjs';
+import {auditPreviewFrames,decodedFrameHashes} from './frame-audit.mjs';
 import {speechReviewWindows,isGroundedObservation,verifyGroundedNotes} from './preview-review.mjs';
 
 export const INDEPENDENT = 'independent-v1';
@@ -599,4 +599,98 @@ export async function artisticStatus(project, packetSha256 = null) {
     if (packetSha256 && r.packet?.sha256 !== packetSha256) return {status: 'candidate', reason: 'recorded review is for a different packet'};
     return {status: r.status, reviewer: r.reviewer?.kind, verdict: r.verdict}; }
   catch { return {status: 'candidate', reason: 'no independent review recorded'}; }
+}
+
+// R04.2: historical findings are pointers, not new observations. Compare complete
+// decoded captioned and clean frame sequences on the exact measured clock.
+export function regressionScope({previous,current,oldFrames,newFrames,oldClean,newClean,history,fps}){
+ const all=current.semanticWindows??[];
+ if(!Number.isInteger(fps)||fps<1||!Array.isArray(oldFrames)||!Array.isArray(newFrames)||!Array.isArray(oldClean)||!Array.isArray(newClean)||
+ !newFrames.length||[oldFrames,oldClean,newClean].some(x=>x.length!==newFrames.length)||[oldFrames,newFrames,oldClean,newClean].some(a=>a.some(x=>!isSha(x))))fail('regression needs complete aligned decoded frame hashes');
+ const changed=[];
+ for(let i=0;i<newFrames.length;i++)if(oldFrames[i]!==newFrames[i]||oldClean[i]!==newClean[i])changed.push(i);
+ const affected=new Set();
+ const shots=current.narration??[];
+ // Inspect changed shots plus both neighboring shots; timing changes fall back
+ // before this function is called. A frame exactly at the cut belongs to next shot.
+ for(const i of changed){
+  const s=shots.findIndex(x=>x.start<=i/fps&&i/fps<x.end);
+  if(s<0){for(const x of shots)affected.add(x.shot);break;}
+  for(let j=Math.max(0,s-1);j<=Math.min(shots.length-1,s+1);j++)affected.add(shots[j].shot);
+ }
+ const rows=[],retained=[];
+ for(const w of all){
+  const prior=previous.semanticWindows?.find(x=>x.window===w.window);
+  const observed=history.semanticReview?.find(x=>x.window===w.window);
+  const near=shots.some(s=>affected.has(s.shot)&&w.start<s.end&&w.end>s.start);
+  // Require identical entire window and unchanged contextual proposition.
+  // Never inherit partial, missing or unreviewed historical findings.
+  const eligible=!near&&JSON.stringify(prior)===JSON.stringify(w)&&observed?.status==='explained'&&Array.isArray(observed.frames)&&observed.frames.length&&observed.frames.every(i=>w.frames.includes(i));
+  if(eligible){validateSemanticReview({semanticWindows:[w]},{verdict:'revise',semanticReview:[observed]});retained.push({window:w.window,sourceWindow:w.window,observation:observed});}
+  else rows.push(w.window);
+ }
+ return {changedFrames:changed.length,totalFrames:newFrames.length,affectedShots:[...affected],reviewWindows:rows,retained};
+}
+async function regressionPacket(root,path){
+ const pf=await projectFile(root,path),raw=await readFile(pf),p=JSON.parse(raw),dir=dirname(pf);
+ if(p.schema!==PACKET_SCHEMA||p.version!==1||p.responsePolicy!=='canonical-response-v1'||p.evaluationPolicy!=='clean-first-v1'||!p.semanticWindows?.length)fail('regression requires canonical clean-first packets with semantic windows');
+ for(const f of p.files){const abs=await projectFile(root,resolve(dir,f.path));if(!inside(dir,abs)||await hashFile(abs)!==f.sha256)fail('regression packet artifact changed '+f.path);}
+ const ef=await projectFile(root,p.preview.evidence),vf=await projectFile(root,p.preview.video),ev=JSON.parse(await readFile(ef,'utf8'));
+ if(await hashFile(ef)!==p.preview.evidenceSha256||await hashFile(vf)!==p.preview.videoSha256||ev.media?.sha256!==p.preview.videoSha256||ev.failures?.length||ev.window!==undefined||ev.batch!==undefined)fail('regression preview changed or incomplete');
+ await verifyCleanEvidence(root,p,ev);
+ if(!p.preview.storyboard)fail('regression requires pinned storyboard');
+ const sb=await projectFile(root,p.preview.storyboard.path);
+ if(await hashFile(sb)!==p.preview.storyboard.sha256)fail('regression storyboard changed');
+ return {p,ev,pf,sha256:sha(raw),video:vf,clean:await projectFile(root,p.blind.video)};
+}
+export async function buildRegression({project,previousPacket,packetFile,previousReview,out='visual/regression-review'}){
+ const root=await realpath(project),old=await regressionPacket(root,previousPacket),now=await regressionPacket(root,packetFile);
+ if(old.sha256===now.sha256)fail('regression needs distinct packet revisions');
+ const rf=await projectFile(root,previousReview),bytes=await readFile(rf),history=JSON.parse(bytes);
+ const historySha=sha(bytes);
+ if(rel(root,rf)!=='visual/review-records/'+historySha+'.json'||history.schema!=='video-creator.independent-review-record'||history.responsePolicy!=='canonical-response-v1'||history.packet?.sha256!==old.sha256||history.packet?.path!==rel(root,old.pf)||history.preview?.videoSha256!==old.p.preview.videoSha256||history.preview?.evidenceSha256!==old.p.preview.evidenceSha256||!REVIEWER_KINDS.includes(history.reviewer?.kind))fail('regression needs immutable previous independent review record');
+ const original=history.originalResponse,originalFile=await projectFile(root,original?.recordPath);
+ if(original.recordPath!=='visual/review-records/'+original.recordSha256+'.json'||await hashFile(originalFile)!==original.recordSha256)fail('historical reviewer response changed');
+ const response=JSON.parse(await readFile(originalFile,'utf8'));
+ if(response.packet?.sha256!==old.sha256||JSON.stringify(response.semanticReview??[])!==JSON.stringify(history.semanticReview??[])||JSON.stringify(response.defects)!==JSON.stringify(history.defects)||JSON.stringify(response.reviewer)!==JSON.stringify(history.reviewer))fail('historical reviewer response mismatch');
+ validateSemanticReview(old.p,{verdict:'revise',semanticReview:history.semanticReview});
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ // No historical reuse across changed narration, source scope, plan intent, clock
+ // or visual dimensions. These conditions deliberately favor complete review.
+ const compatible=old.ev.frames===now.ev.frames&&old.ev.duration===now.ev.duration&&old.ev.settings?.fps===now.ev.settings?.fps&&same(old.ev.output,now.ev.output)&&same(old.p.narration,now.p.narration)&&same(old.p.plannedDirections,now.p.plannedDirections)&&same(old.p.visualClaimContext,now.p.visualClaimContext)&&same(old.p.semanticWindows,now.p.semanticWindows)&&isSha(old.ev.inputs?.audio?.sha256)&&old.ev.inputs.audio.sha256===now.ev.inputs?.audio?.sha256&&isSha(old.ev.inputs?.plan?.sha256)&&old.ev.inputs.plan.sha256===now.ev.inputs?.plan?.sha256;
+ let scope={changedFrames:null,totalFrames:now.ev.frames,affectedShots:now.p.narration.map(s=>s.shot),reviewWindows:now.p.semanticWindows.map(w=>w.window),retained:[]};
+ if(compatible){
+  const options={expectedFrames:now.ev.frames,fps:now.ev.settings.fps};
+  // Sequential decode keeps memory bounded and avoids four concurrent FFmpeg processes.
+  const oldFrames=await decodedFrameHashes(old.video,options),newFrames=await decodedFrameHashes(now.video,options),oldClean=await decodedFrameHashes(old.clean,options),newClean=await decodedFrameHashes(now.clean,options);
+  scope=regressionScope({previous:old.p,current:now.p,oldFrames,newFrames,oldClean,newClean,history,fps:options.fps});
+ }
+ const doc={schema:'video-creator.regression-review-packet',version:1,status:'repair-inspection-only',admission:false,previous:{packet:rel(root,old.pf),sha256:old.sha256,review:rel(root,rf),reviewSha256:historySha},current:{packet:rel(root,now.pf),sha256:now.sha256},compatible,...scope,previousDefects:history.defects,
+  windows:now.p.semanticWindows.filter(w=>scope.reviewWindows.includes(w.window)),storyboard:now.p.preview.storyboard,
+  clips:now.p.clips.map(c=>({...c,path:rel(root,resolve(dirname(now.pf),c.file))})),
+  limitation:'Historical observations remain historical. Review affected windows and prior defects directly, including transitions. No current blind pass, artistic ratings, acceptance or full-scale capture clearance is created.'};
+ const dir=resolve(root,out);if(!inside(root,dir))fail('regression output must be project-local');
+ await mkdir(dir,{recursive:true});if(!inside(root,await realpath(dir)))fail('regression output escapes project');
+ const encoded=Buffer.from(JSON.stringify(doc,null,2)+'\n'),digest=sha(encoded),file=join(dir,digest+'.json');
+ try{await writeFile(file,encoded,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
+ if(await hashFile(file)!==digest)fail('regression packet archive changed');
+ return {path:rel(root,file),sha256:digest,compatible,changedFrames:scope.changedFrames,totalFrames:scope.totalFrames,reviewWindows:scope.reviewWindows,retainedWindows:scope.retained.map(x=>x.window),admission:false,template:{schema:'video-creator.regression-review-response',version:1,packetSha256:digest,reviewer:{kind:null,name:'',context:''},semanticReview:scope.reviewWindows.map(window=>({window,status:'unreviewed',frames:[],observation:'',meaning:''})),priorDefects:history.defects.map((_,index)=>({index,status:null,observation:''})),newDefects:[]}};
+}
+export async function recordRegression({project,packetFile,reviewFile}){
+ const root=await realpath(project),pf=await projectFile(root,packetFile),raw=await readFile(pf),p=JSON.parse(raw),digest=sha(raw);
+ if(p.schema!=='video-creator.regression-review-packet'||p.version!==1||p.admission!==false||basename(pf)!==digest+'.json')fail('invalid regression packet');
+ // Re-derive scope from exact historical artifacts, not producer-edited lists.
+ const derived=await buildRegression({project:root,previousPacket:p.previous.packet,packetFile:p.current.packet,previousReview:p.previous.review,out:rel(root,dirname(pf))});
+ if(derived.sha256!==digest)fail('regression packet scope changed');
+ const bytes=await readFile(await projectFile(root,reviewFile)),r=JSON.parse(bytes);
+ if(r.schema!=='video-creator.regression-review-response'||r.version!==1||r.packetSha256!==digest||!REVIEWER_KINDS.includes(r.reviewer?.kind)||!r.reviewer.name?.trim()||typeof r.reviewer.context!=='string'||r.reviewer.context.trim().length<12)fail('regression needs independent reviewer declaration');
+ if(!Array.isArray(r.semanticReview)||r.semanticReview.length!==p.reviewWindows.length||!Array.isArray(r.priorDefects)||r.priorDefects.length!==p.previousDefects.length||!Array.isArray(r.newDefects))fail('regression must explicitly cover target windows and prior defects');
+ validateSemanticReview({semanticWindows:p.windows},{verdict:'revise',semanticReview:r.semanticReview});
+ const seen=new Set();
+ for(const x of r.priorDefects){if(!Number.isInteger(x.index)||x.index<0||x.index>=p.previousDefects.length||seen.has(x.index)||!['resolved','unresolved','unassessed'].includes(x.status)||typeof x.observation!=='string'||x.observation.trim().length<12)fail('invalid prior defect disposition');seen.add(x.index);}
+ if(r.newDefects.some(x=>!['minor','major','blocker'].includes(x?.severity)||!x.where||!x.description))fail('invalid new regression defect');
+ const original=await preserveReview(root,bytes);
+ const record={schema:'video-creator.regression-review-record',version:1,status:'repair-inspection-only',admission:false,packet:{path:rel(root,pf),sha256:digest},originalResponse:original,reviewer:r.reviewer,historicalWindows:p.retained.map(x=>x.window),freshWindows:r.semanticReview.filter(x=>x.status!=='unreviewed').map(x=>x.window),semanticReview:r.semanticReview,priorDefects:r.priorDefects,newDefects:r.newDefects,limitation:'Not a current independent artistic review or capture admission record.'};
+ const pin=await preserveReview(root,Buffer.from(JSON.stringify(record,null,2)+'\n'));
+ return {...record,...pin};
 }
