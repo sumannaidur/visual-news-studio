@@ -17,6 +17,8 @@ def candidate():
         sources=[dict(url="https://example.org/report",title="Primary fixture",finding="Test",publisher="A",role="primary",accessed_at=ts),dict(url="https://example.com/report",title="Independent fixture",finding="Test",publisher="B",role="independent",accessed_at=ts)],
         coverage_checks=[dict(platform=p,query=f"fixture {n}",language="en",status="checked",checked_at=ts,observation="Synthetic test only",results=[]) for p in ("web","youtube") for n in (1,2)],
         audience=dict(segment="Test viewers",geography="Test",locale="en-IN",need="Test",rationale="Test",distribution_strategy="Test",signals=[dict(url="https://example.org/question",observation="Synthetic only",accessed_at=ts)],platforms={p:dict(format="vertical",positioning="Test",discovery_terms="Test") for p in ("youtube","instagram")}),
+        geographic_scope="worldwide",event_location="Synthetic fixture location",geography_basis="Synthetic evidence",
+        coverage_status="limited",public_value_reason="Synthetic public-interest fixture",coverage_gap_reason="Synthetic coverage fixture",
         assessment={k:dict(value=4,reason="Fixture only") for k in d.WEIGHTS})
 
 
@@ -94,7 +96,7 @@ class QueueTests(unittest.TestCase):
     def test_reality_story_priority_and_policy_refresh(self):
         # The numerical ranking is editorial preference, not a quality predictor.
         strong=candidate()
-        strong["assessment"]["coverage_gap"]["value"]=1
+        strong["assessment"]["coverage_gap"]["value"]=3
         strong["assessment"]["curiosity"]["value"]=5
         strong["assessment"]["evidence"]["value"]=5
         strong["assessment"]["timeliness"]["value"]=5
@@ -144,6 +146,45 @@ class QueueTests(unittest.TestCase):
         result=self.cmd("export",output=self.root/"topics.csv")
         self.assertEqual(result["rows"],2)
         self.assertIn(upcoming["question"],(self.root/"topics.csv").read_text(encoding="utf-8-sig"))
+
+    def test_local_first_current_order_and_rejections(self):
+        # Current Bengaluru is preferred even over a more recent or higher-scored foreign story.
+        ids={}
+        for i,scope in enumerate(reversed(d.GEOGRAPHIC_ORDER)):
+            c=candidate()
+            c.update(concept_key="scope-"+scope,question="Synthetic story at "+scope,aliases=[],kind="current",
+                     geographic_scope=scope,event_at=(d.now()-timedelta(days=i,minutes=5)).isoformat(),
+                     event_status="occurred",event_date_basis="Synthetic exact time",fresh_development="Synthetic event")
+            c["assessment"]={k:dict(value=5 if i==0 else 4,reason="Fixture") for k in d.WEIGHTS}
+            ids[scope]=self.add(c)["id"]
+        old=candidate()
+        old.update(concept_key="old-local",question="Archived fixture story",aliases=[],geographic_scope="bengaluru")
+        self.add(old)
+        self.assertEqual([r["id"] for r in d.ranked(self.db)][:4],[ids[x] for x in d.GEOGRAPHIC_ORDER])
+        for key,value in [("geographic_scope","asia"),("coverage_status","viral"),("public_value_reason","")]:
+            c=candidate();c[key]=value
+            with self.assertRaises(ValueError): d.validate_candidate(c)
+        for criterion in ("public_value","coverage_gap","evidence","visual_feasibility"):
+            c=candidate();c["assessment"][criterion]["value"]=2
+            with self.assertRaises(ValueError): d.validate_candidate(c)
+
+    def test_discovery_voice_and_language_precedence(self):
+        import preferences
+        saved={"locale":"hi-IN","narration":{"provider":"mithi","voice":"charvi","accent":"saved","tone":"calm"},"duration_seconds":75}
+        effective,source=preferences.resolve(saved,{}, "kn-IN")
+        self.assertEqual(effective["locale"],"kn-IN")
+        self.assertEqual(effective["narration.voice"],"auto")
+        self.assertEqual(effective["narration.provider"],"auto")
+        self.assertIsNone(effective["narration.accent"])
+        self.assertEqual(effective["duration_seconds"],75)
+        self.assertEqual(source["locale"],"editorial-selection")
+        explicit={"locale":"en-IN","narration.provider":"mithi","narration.voice":"anirban"}
+        effective,source=preferences.resolve(saved,explicit,"kn-IN")
+        self.assertEqual(effective["locale"],"en-IN")
+        self.assertEqual(effective["narration.voice"],"anirban")
+        self.assertEqual(source["narration.voice"],"request")
+        self.assertEqual(preferences.resolve(saved,{})[0]["narration.voice"],"charvi")
+        self.assertEqual(saved["locale"],"hi-IN")
 
     def test_reject_unverified_search_and_stale(self):
         c=candidate()

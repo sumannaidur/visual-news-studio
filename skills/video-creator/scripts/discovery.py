@@ -22,8 +22,10 @@ LOCALES = {"en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN"}
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 SEARCH_PLATFORMS = {"web", "youtube", "instagram"}
 STAGES = {"research","script","narration","creative-plan","visual-production","sound","review-delivery"}
-WEIGHTS = {"curiosity": 30, "timeliness": 25, "evidence": 20, "coverage_gap": 15, "visual_feasibility": 10}
-EDITORIAL_POLICY = "timely-reality-v2"
+WEIGHTS = {"curiosity": 15, "timeliness": 15, "evidence": 20, "coverage_gap": 20, "public_value": 20, "visual_feasibility": 10}
+GEOGRAPHIC_ORDER = ("bengaluru", "karnataka", "india", "worldwide")
+COVERAGE_STATUS = ("limited", "undercovered-development")
+EDITORIAL_POLICY = "local-first-public-interest-v3"
 EDITORIAL_TZ = timezone(timedelta(hours=5, minutes=30))
 ACTIVE = ("reserved", "in-production")
 
@@ -117,6 +119,14 @@ def timely_tier(c, clock=None):
     if t>=clock-timedelta(hours=24) and day<=local.date()+timedelta(days=1): return 0
     return 1
 
+def editorial_rank(c):
+    """Current stories first; then event geography, freshness, and stored priority.
+    Geography describes the event or concrete affected community, not narrator locale.
+    """
+    tier = timely_tier(c)
+    return (0 if tier < 2 else 1, GEOGRAPHIC_ORDER.index(c["geographic_scope"]), tier)
+
+
 def validate_candidate(c):
     if not isinstance(c,dict) or c.get("schema")!="video-creator.discovery-candidate" or c.get("version")!=1:
         fail("invalid candidate schema")
@@ -126,6 +136,12 @@ def validate_candidate(c):
         fail("use a stable cross-language ASCII concept key")
     for key in ("question","angle","category","hook","payoff","visual_plan","limitations"):
         note(c.get(key),key)
+    if c.get("geographic_scope") not in GEOGRAPHIC_ORDER:
+        fail("geographic_scope must be bengaluru, karnataka, india or worldwide")
+    for key in ("event_location","geography_basis","public_value_reason","coverage_gap_reason"):
+        note(c.get(key),key)
+    if c.get("coverage_status") not in COVERAGE_STATUS:
+        fail("autonomous stories require limited coverage or a documented undercovered development")
     aliases=c.get("aliases",[])
     if not isinstance(aliases,list) or len(aliases)>20:
         fail("aliases must be a bounded list")
@@ -214,6 +230,9 @@ def validate_candidate(c):
         if not isinstance(row,dict) or type(row.get("value")) is not int or not 0<=row["value"]<=5:
             fail("score must be an integer 0-5")
         note(row.get("reason"),key+" assessment")
+    for key in ("public_value","evidence","coverage_gap","visual_feasibility"):
+        if score[key]["value"] < 3:
+            fail("autonomous discovery requires credible " + key + " (at least 3/5 with actual evidence)")
     c["priority"]=round(sum(score[k]["value"]*w/5 for k,w in WEIGHTS.items()),1)
     c["editorial_policy"]=EDITORIAL_POLICY
     c["expires_at"]=expiry.isoformat(timespec="seconds")
@@ -305,7 +324,7 @@ def add(db,c,history=False):
 
 def current_candidate(c):
     # Older editorial assessments must be refreshed, not silently reweighted.
-    return (c.get("editorial_policy")==EDITORIAL_POLICY and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
+    return (c.get("editorial_policy")==EDITORIAL_POLICY and c.get("geographic_scope") in GEOGRAPHIC_ORDER and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
 
 
 def ranked(db):
@@ -313,7 +332,7 @@ def ranked(db):
     for r in db.execute("SELECT * FROM topics WHERE status='queued' ORDER BY priority DESC, added, id"):
         if current_candidate(json.loads(r["candidate"])):
             rows.append(r)
-    return sorted(rows,key=lambda r: timely_tier(json.loads(r['candidate'])))
+    return sorted(rows,key=lambda r: editorial_rank(json.loads(r['candidate'])))
 
 
 def timestamp_future(v):
@@ -403,7 +422,7 @@ def export_queue(db,path):
     if path.is_relative_to(PACKAGE) or path.suffix.lower()!=".csv":
         fail("export requires an external CSV path")
     path.parent.mkdir(parents=True,exist_ok=True)
-    fields=["id","question","category","kind","event_at","event_status","fresh_development","angle","hook","payoff","priority","status","expires_at","checked_at","locale","source_urls","project","published_urls","reason"]
+    fields=["id","question","category","geographic_scope","event_location","geography_basis","coverage_status","public_value_reason","coverage_gap_reason","kind","event_at","event_status","fresh_development","angle","hook","payoff","priority","status","expires_at","checked_at","locale","source_urls","project","published_urls","reason"]
     def safe(v):
         s=str(v if v is not None else "")
         return "'"+s if s.lstrip().startswith(("=","+","-","@")) else s

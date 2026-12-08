@@ -202,12 +202,20 @@ def save(path, prefs):
             os.remove(tmp)
 
 
-def resolve(saved, request):
+def resolve(saved, request, discovery_locale=None):
     effective, source = {}, {}
     for key, default in flat(DEFAULTS).items():
         effective[key], source[key] = default, "default"
     for key, value in flat(saved).items():
         effective[key], source[key] = value, "saved"
+    if discovery_locale is not None:
+        if discovery_locale not in registries()[0]:
+            raise PrefError("unsupported discovery locale")
+        # Story-specific choices override old defaults without modifying the store.
+        for key, value in {"locale":discovery_locale, "narration.provider":"auto",
+                           "narration.voice":"auto", "narration.accent":None,
+                           "narration.tone":DEFAULTS["narration"]["tone"]}.items():
+            effective[key], source[key] = value, "editorial-selection"
     for key, value in request.items():
         effective[key], source[key] = value, "request"
     return effective, source
@@ -265,7 +273,10 @@ def main(argv):
     ap.add_argument("items", nargs="*")
     ap.add_argument("--store"); ap.add_argument("--json"); ap.add_argument("--check", action="store_true")
     ap.add_argument("--confirm", action="store_true"); ap.add_argument("--runtime", action="append", default=[])
+    ap.add_argument("--discovery-locale", choices=registries()[0], help="story-selected locale for a new autonomous discovery; reset inherited voice defaults for this run only")
     a = ap.parse_args(argv)
+    if a.discovery_locale is not None and a.command!="resolve":
+        raise PrefError("--discovery-locale is only for resolve")
     path = store_path(a.store)
     if a.json and Path(a.json).resolve().is_relative_to(PACKAGE):
         raise PrefError("--json output must be written outside the Skill package")
@@ -306,7 +317,7 @@ def main(argv):
         result = dict(store=str(path), reset=True, backup=str(backup) if backup else None)
     else:  # resolve
         request = parse_pairs(a.items)
-        effective, source = resolve(saved, request)
+        effective, source = resolve(saved, request, a.discovery_locale)
         result = dict(store=str(path), saved_exists=bool(data), effective=nest(effective), source=nest(source),
                       creative_decisions_left_to_agent=[k for k, v in effective.items() if v == "auto"])
         if a.check:

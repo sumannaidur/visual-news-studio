@@ -14,7 +14,7 @@ python scripts/preferences.py resolve [key=value ...] [--check] [--runtime provi
 ```
 
 - **Values:** a value is parsed as JSON when possible (`fps=25`, `music.enabled=false`, `locale=null`), otherwise as text.
-- **Precedence:** **request** (`key=value` on `resolve`) > **saved** > **default**. Request values are never written to the store. `resolve` reports where each value came from.
+- **Precedence:** **request** (`key=value` on `resolve`) > **saved** > **default**. For a new autonomously discovered story, `resolve --discovery-locale <supported locale>` inserts a per-story editorial selection between request and saved: chosen locale, auto provider and voice, no inherited accent and default tone. This does not modify saved preferences, unrelated settings or pinned existing projects. Explicit current request values still win; run again with the final exact provider/voice when selected. `resolve` reports where each value came from.
 - **Exit codes:** `0` ok, `1` invalid or unsupported (the store is never changed on failure), `2` usage.
 
 ## Configuration contract (schema `video-creator.preferences`, version 1)
