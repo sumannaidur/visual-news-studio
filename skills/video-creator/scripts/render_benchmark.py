@@ -7,6 +7,8 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import re
+from functools import lru_cache
 import shutil
 import subprocess
 import sys
@@ -42,13 +44,31 @@ def rational(value):
     return str(Fraction(value))
 
 
+def timing_option(help_text):
+    # Prefer the modern output-stream option, but older distributions only
+    # expose the legacy global option. Never silently allow default resampling.
+    if re.search(r"(?m)^\s*-fps_mode(?:\s|\[|:)", help_text):
+        return ("-fps_mode", "passthrough")
+    if re.search(r"(?m)^\s*-vsync(?:\s|\[|:)", help_text):
+        return ("-vsync", "0")
+    raise LedgerError("FFmpeg exposes no supported passthrough timing option")
+
+
+@lru_cache(maxsize=4)
+def decoder_timing_option(executable):
+    return timing_option(run([executable, "-hide_banner", "-h", "full"]))
+
+
 def decoded_video(path):
     # Framehash includes decoded frame bytes and the presentation clock.
     # No resampling, scale, FPS conversion or synthesized timestamps.
-    raw = run(["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-threads", "1",
+    executable = shutil.which("ffmpeg")
+    if not executable:
+        raise LedgerError("ffmpeg unavailable")
+    raw = run([executable, "-hide_banner", "-v", "error", "-xerror", "-threads", "1",
                "-i", path, "-map", "0:v:0", "-an", "-sn", "-dn",
                "-c:v", "rawvideo", "-pix_fmt", "yuv420p", "-threads", "1",
-               "-fps_mode", "passthrough", "-f", "framehash", "-hash", "sha256", "-"])
+               *decoder_timing_option(executable), "-f", "framehash", "-hash", "sha256", "-"])
     rows, timebase = [], None
     for line in raw.splitlines():
         if line.startswith("#tb 0:"):

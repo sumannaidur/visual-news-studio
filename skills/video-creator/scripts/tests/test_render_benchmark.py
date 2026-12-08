@@ -7,7 +7,16 @@ import tempfile
 
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from render_benchmark import media,compare,render_metrics,LedgerError
+from render_benchmark import media,compare,render_metrics,LedgerError,timing_option
+
+assert timing_option('  -fps_mode[:stream_specifier] mode   set framerate mode\n  -vsync v') == ('-fps_mode','passthrough')
+assert timing_option('  -vsync vsync    video sync method') == ('-vsync','0')
+try:
+    timing_option('no supported options')
+except LedgerError:
+    pass
+else:
+    raise AssertionError('unsupported timing mode admitted')
 
 
 def ff(*args):

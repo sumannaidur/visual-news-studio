@@ -263,6 +263,6 @@ The ordinary audiovisual encoder bounds both streams by the verified frame inter
 
 ## P04 exact checkpoint reuse and decoder compatibility
 
-The decoded parity benchmark uses FFmpeg output-stream `-fps_mode passthrough` rather than the removed global `-vsync 0` option; frame timing remains part of the comparison. The fixture checks the actual five-frame decoded sequence.
+The decoded parity benchmark detects the installed FFmpeg timing options from its full help. It prefers output-stream `-fps_mode passthrough` and uses legacy `-vsync 0` only when the modern option is unavailable. It rejects builds exposing neither; frame timing remains part of the comparison. The fixture checks the actual five-frame decoded sequence.
 
 The existing `--reuse-from <other-output-dir>` now accepts full-resolution checkpoints as well as lower-scale previews. It still requires identical input hashes, settings, browser identity, total frame count, verified bytes and an independent project-local output directory. All existing production preview, preflight and final media checks still apply. No scaling, arbitrary cross-revision reuse or reused artistic approval is authorized. A changed topic, plan, runtime or settings invalidates the checkpoint; local shot hashes alone cannot establish safe reuse. Explicit window refresh avoids reading frames that will be replaced, and checkpoint scans reject oversized, nonregular or incorrectly sized files before reading. Performance gains require actual workload measurement.
