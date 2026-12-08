@@ -1,5 +1,11 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.29.5-dev — Cinematic World render snapshot compatibility
+
+- Accept CommonJS (.cjs) source in the existing bounded, hash-verified render source snapshot. Cinematic World declares its vendored three.js CommonJS file as a render dependency, including inside Adaptive Hybrid. Preflight and keyframes-only diagnostics did not expose the missing extension.
+- Add a regression using both actual Cinematic World vendor inputs, byte-for-byte verification, deterministic snapshot reuse and stale-hash rejection. Existing file bounds, path rules, PNG restrictions and package identity checks remain unchanged.
+- Existing projects pinned to older packages require an explicit revision; do not overwrite their provenance or treat old preflight evidence as valid under changed renderer inputs. This fix does not qualify the full artistic production.
+
 ## 3.0.0-rc.29.4-dev — repository hygiene
 
 - Remove the completed, topic-specific Europa Clipper demonstration from the live skill package. Its original source remains available at the pinned RC.29.3 Git revision; the generic Cinematic World authoring guide, API and developer regression fixtures remain.

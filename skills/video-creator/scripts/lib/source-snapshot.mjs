@@ -5,7 +5,7 @@ import {dirname, extname, join, relative, resolve, sep, isAbsolute} from 'node:p
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const MAX_FILE=4*1024*1024, MAX_PNG=16*1024*1024, MAX_TOTAL=160*1024*1024;
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
-const allowed=new Set(['.js','.mjs','.css','.html','.json','.svg','.txt','.md']);
+const allowed=new Set(['.js','.mjs','.cjs','.css','.html','.json','.svg','.txt','.md']);
 const within=(base,p)=>{const r=relative(base,p);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep);};
 async function ordinary(path, directory=false){
   const st=await lstat(path);

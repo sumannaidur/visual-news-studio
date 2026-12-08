@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {preserveSources} from '../lib/source-snapshot.mjs';
+import {VENDOR} from '../styles/cinematic-world/backend.mjs';
+import {fileURLToPath} from 'node:url';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 async function fixture(t){
  const root=await mkdtemp(join(tmpdir(),'vc-source-'));
@@ -54,4 +56,26 @@ test('pinned project pose-sheet PNG is preserved byte for byte',async t=>{
  const a=await preserveSources(f),doc=JSON.parse(await readFile(join(f.out,a.path),'utf8')),row=doc.inputs.find(x=>x.key==='scene-input-0014');
  assert.equal(row.sha256,hash(data));assert.deepEqual(await readFile(join(f.out,a.path,'..',row.path)),data);assert.deepEqual(await preserveSources(f),a);
  await writeFile(p,'not png');f.inputs['scene-input-0014'].sha256=hash('not png');await assert.rejects(preserveSources(f),/invalid snapshot PNG/);
+});
+
+// A real production backend declares CommonJS source, not just synthetic .js fixtures.
+test('preserves actual Cinematic World vendor sources and refuses a stale pin',async t=>{
+ const f=await fixture(t),packageRoot=fileURLToPath(new URL('../../',import.meta.url));
+ const inputs={};
+ for(const [i,path] of Object.values(VENDOR).entries()){
+  const data=await readFile(path);inputs['backend:'+i+':'+path.split(/[\\/]/).pop()]={path,sha256:hash(data)};
+ }
+ const options={...f,packageRoot,inputs};
+ const result=await preserveSources(options),doc=JSON.parse(await readFile(join(f.out,result.path),'utf8'));
+ assert.equal(doc.inputs.length,2);
+ assert.ok(doc.inputs.some(row=>row.path.endsWith('/three-r170.cjs')));
+ for(const row of doc.inputs){
+  assert.equal(row.scope,'package');
+  assert.equal(row.sha256,inputs[row.key].sha256);
+  assert.deepEqual(await readFile(join(f.out,result.path,'..',row.path)),await readFile(inputs[row.key].path));
+ }
+ assert.deepEqual(await preserveSources(options),result);
+ const key=Object.keys(inputs).find(k=>k.endsWith('.cjs'));
+ inputs[key].sha256='0'.repeat(64);
+ await assert.rejects(preserveSources(options),/hash mismatch/);
 });
