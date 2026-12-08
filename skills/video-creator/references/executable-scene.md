@@ -76,3 +76,19 @@ When a later native group declares the same project cast ID and the same typed w
 
 
 An authored scene-action pose effect may include `waypoints: [{at, pose:[x,y,rotation,scale], easing}]` plus its required final `pose`. Each waypoint resolves to an increasing absolute time strictly inside the action. This supports explicit anticipation, curved staged motion, intermediate contact and follow-through without separate overlapping actions or a canned subject animation. Author anatomy, environment, contact and trajectory deliberately; inspect the actual rendered result. The compiler does not infer physics or generate artwork.
+
+## RC.32 common projected-scene authoring
+
+For authored 2D/2.5D scenes use ctx.author({width:720,sharedWorld:false}) when the shared adapter fits the treatment. Example inside the existing native topic build(ctx):
+
+```js
+return ctx.author({width:720})
+ .subject('valve',{position:{x:360,y:500},properties:{opening:0},draw:({entity})=>drawValve(entity.properties.opening)})
+ .environment(({width,height})=>drawRoom(width,height))
+ .view('opening',{subjects:['valve'],camera:[{x:0,y:0,zoom:1}]})
+ .build();
+```
+
+drawValve and drawRoom are actual project-owned artwork, not built-in factories. Specify one view per resolved camera moment (empty array for no moments); offsets are normalized camera offsets, not subject coordinates. Named subject positions use authored scene units. Numeric, boolean and string properties become typed number/boolean/enum channels. State beats remain in plan/beats.json; action(id,parameters) supplies only measured performance-verb parameters, not new timing. Use sharedWorld:true for R01 participating groups and match declared entity IDs/assets; shared initial state comes from the pinned project world. Advanced native tools remain available; this builder does not implement universal 3D, replace specialist action geometry checks, or generate artistic content.
+
+Before full preflight, run the same preflight command with --diagnostic and a separate --out directory. It installs the actual native topic, checks beat execution, cues, action geometry and sampled frame boundaries/moments. Output authoring-diagnostic.json has admission:false and passed:false even on sampled-pass. It cannot authorize rendering. Full preflight remains mandatory. No extra agent-written report is needed.

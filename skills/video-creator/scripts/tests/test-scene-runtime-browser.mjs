@@ -22,3 +22,21 @@ for(const [backend,name] of [[paper,'paperTopic'],[tech,'techTopic']]){
   console.log(backend.name+' native scene context passed');
  }finally{await session.close();}
 }
+
+for(const [backend,name] of [[paper,'paperTopic'],[tech,'techTopic']]){
+ const session=await backend.open({width:900,height:600,locale:'en-IN'});
+ try{
+  const topicSource=`globalThis.${name}={presentation:{mode:'full-bleed'},stageLayout:'final',shots:[{id:'one',scene:'world-one'}],build(ctx){
+   const b=ctx.author({width:900});
+   try{b.subject('invalid',{position:[1,2],draw:()=>'<circle r="1"/>'});throw Error('missing position rejection');}catch(e){if(!e.message.includes('named position'))throw e;}
+   return b.subject('unit',{position:{x:450,y:300},properties:{active:true},draw:()=>'<circle r="50" fill="#314942"/>'})
+    .environment(()=>'<rect width="900" height="600" fill="#dce1d4"/>')
+    .view('one',{subjects:['unit']}).build();
+  }};`;
+  await session.install({timeline,plan,topicSource,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
+  await session.seek(1);
+  const png=await session.capture({format:'png',scale:1});
+  assert.ok(png.length>100);
+  console.log(backend.name+' R02 named subject and view native capture passed');
+ }finally{await session.close();}
+}

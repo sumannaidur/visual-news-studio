@@ -29,6 +29,69 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
  }
  if(shared)ctx.projectWorldEvidence=()=>({sha256:shared.sha256,used:sharedUsed});
  ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft,projectWorld});
+ // Common projected-scene authoring, compiled into the existing measured state and native adapter.
+ ctx.author=({width=720,sharedWorld=false}={})=>{
+  if(!ctx.plan||!Number.isFinite(width)||width<=0)fail('author requires resolved plan and positive width');
+  const entities=[],drawers=Object.create(null),shots=Object.create(null),cast=Object.create(null),params=Object.create(null);
+  let backdrop=null,front=null,built=false;
+  const pending=()=>{if(built)fail('author builder already compiled');};
+  const name=id=>{if(typeof id!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id))fail('invalid author ID '+id);return id;};
+  const pose=(v={})=>{
+   if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['x','y','rotation','scale'].includes(k)))fail('named position requires x,y,rotation,scale');
+   const {x=0,y=0,rotation=0,scale=1}=v;
+   if(![x,y,rotation,scale].every(Number.isFinite)||scale<=0)fail('invalid named position/rotation/scale');return [x,y,rotation,scale];
+  };
+  const builder={
+   subject(id,{asset=id,position={},properties={},draw,kind='object',actor,prop,cases,parent,anchors,bindings,depth,speaker}={}){
+    pending();name(id);name(asset);if(Object.hasOwn(cast,id)||typeof draw!=='function')fail('duplicate subject or missing artwork '+id);
+    if(!['object','person'].includes(kind))fail('invalid subject kind '+id);
+    if(Object.hasOwn(drawers,asset)&&drawers[asset]!==draw)fail('conflicting asset drawer '+asset);
+    if(!properties||typeof properties!=='object'||Array.isArray(properties))fail('properties must be named scalar values');
+    const typed=Object.fromEntries(Object.entries(properties).map(([key,value])=>{
+     name(key);const type=typeof value,kind=type==='string'?'enum':type;
+     if(!['number','boolean','enum'].includes(kind)||(kind==='number'&&!Number.isFinite(value))||(kind==='enum'&&(!value||value.length>80)))fail('invalid initial property '+id+'/'+key);
+     return [key,{kind,value}];
+    }));
+    entities.push({id,asset,pose:pose(position),properties:typed,...(parent===undefined?{}:{parent}),...(anchors===undefined?{}:{anchors}),...(bindings===undefined?{}:{bindings}),...(depth===undefined?{}:{depth}),...(speaker===undefined?{}:{speaker})});
+    drawers[asset]=draw;cast[id]={kind,...(actor===undefined?{}:{actor}),...(prop===undefined?{}:{prop}),...(cases===undefined?{}:{cases})};return builder;
+   },
+   environment(draw,foreground){pending();if(typeof draw!=='function'||(foreground!==undefined&&typeof foreground!=='function'))fail('environment needs authored draw functions');backdrop=draw;front=foreground;return builder;},
+   view(id,{subjects,camera=[],background,foreground,scene}={}){
+    pending();const shot=ctx.plan.shots.find(s=>s.id===id);
+    if(!shot||Object.hasOwn(shots,id)||!Array.isArray(subjects)||new Set(subjects).size!==subjects.length)fail('invalid or duplicate authored shot '+id);
+    if(!Array.isArray(camera)||camera.length!==(shot.camera??[]).length)fail('one named camera view per planned moment '+id);
+    const keys=camera.map((v,i)=>{
+     if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['x','y','zoom','ease'].includes(k)))fail('named camera view required '+id);
+     const {x=0,y=0,zoom=1,ease='smooth'}=v;
+     if(![x,y,zoom].every(Number.isFinite)||zoom<1||zoom>4||Math.abs(x)>(1-1/zoom)/2+1e-8||Math.abs(y)>(1-1/zoom)/2+1e-8||!['linear','smooth'].includes(ease))fail('invalid camera framing '+id+' moment '+i);
+     return [shot.camera[i].seconds,[x,y,zoom],ease];
+    });
+    if(!keys.length||keys[0][0]>shot.start.seconds+1e-9)keys.unshift([shot.start.seconds,keys[0]?.[1].slice()??[0,0,1],'smooth']);
+    shots[id]={entities:subjects.slice(),cameraKeys:keys,...(background===undefined?{}:{background}),...(foreground===undefined?{}:{foreground}),...(scene===undefined?{}:{scene})};return builder;
+   },
+   action(id,parameters){pending();name(id);if(Object.hasOwn(params,id)||!parameters||typeof parameters!=='object'||Array.isArray(parameters))fail('invalid or duplicate action parameters '+id);params[id]=parameters;return builder;},
+   build(){
+    pending();built=true;if(!backdrop)fail('authored environment missing');
+    const shared=sharedWorld?ctx.scene.projectWorld():null;
+    if(shared){
+     const known=new Map(shared.world.at(0).entities().map(e=>[e.id,e.asset]));
+     for(const e of entities)if(known.get(e.id)!==e.asset)fail('subject does not match shared world '+e.id);
+    }
+    for(const shot of ctx.plan.shots){
+     const v=shots[shot.id];if(!v)fail('missing authored shot '+shot.id);
+     for(const id of v.entities)if(!Object.hasOwn(cast,id))fail('unknown authored subject '+id+' in '+shot.id);
+    }
+    if(!beatData&&Object.keys(params).length)fail('action parameters need measured production beats');
+    if(beatData){
+     const localIds=new Set(ctx.shots.map(s=>s.id));
+     const human=new Set(beatData.rows.filter(b=>localIds.has(b.shot)&&b.kind==='action').flatMap(b=>b.actions.filter(a=>a.verb!=='state').map(a=>a.id)));
+     for(const id of Object.keys(params))if(!human.has(id))fail('unknown or non-performance action parameters '+id);
+    }
+    const world=beatData?ctx.beats.compile({cast,params,...(sharedWorld?{sharedWorld:true}:{worldSpec:{entities}})}).world:shared?.world??ctx.scene.world(ctx.scene.actions({version:1,entities,actions:[]}).spec);
+    return ctx.sceneBuild(world,{width,shots,drawers,background:backdrop,...(front?{foreground:front}:{})});
+   }
+  };return Object.freeze(builder);
+ };
  if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>{
   const scoped=beatData?.rows.filter(b=>ctx.shots.some(s=>s.id===b.shot))??[];
   // Only the shared world adapter has this drawing contract. Custom native artwork retains existing checks.
