@@ -321,6 +321,8 @@ def control(*args):
 C = run("init", "--root", projects, "--topic", "Controller fixture", "--config", cfg)[1]["created"]["project"]
 rc, nav, er = control("next", C)
 check("controller chooses first pending stage", rc == 0 and nav["next"]["stage"] == "research", err=er)
+rc, hand, er = control("handoff", C)
+check("P06 compact handoff exposes only current guides",rc==0 and hand["guides"]==["references/research.md","references/narrative.md"] and not hand["upstream"],err=er)
 check("controller starts only earliest pending stage",
       control("enter", C)[0] == 0 and control("enter", C)[0] == 1
       and state(C)["stages"]["research"]["attempts"] == 1)
@@ -344,7 +346,7 @@ check("controller refuses incomplete nonproduction delivery",
 # TP2-A.5–A.7: path budget, observed intervals and portable frozen inputs.
 from path_budget import assess, units
 from replay_inputs import build as freeze_inputs, verify as verify_inputs
-from production_telemetry import collect
+from production_telemetry import collect, usage_summary
 check("Windows budget counts UTF-16 units and refuses long roots",
       units("a\U0001f600") == 3 and not assess(work / ("x"*150), True)["passed"])
 check("non-Windows budget is advisory", assess(work / ("x"*150), False)["passed"])
@@ -352,6 +354,15 @@ tel = collect(Path(C), state(C))
 check("telemetry retains actual attempt and does not invent host metrics",
       tel["stages"]["research"]["attempts"] == 1 and tel["attempts"][0]["outcome"] == "complete"
       and tel["attempts"][0]["elapsed_seconds"] is not None and tel["host_tokens"] is None)
+usage_event=dict(session="one",id="a",role="producer",output_tokens=100,active_seconds=2)
+usage=usage_summary([usage_event,usage_event,dict(session="two",id="a",role="critic",output_tokens=50,active_seconds=1)])
+check("P06 deduplicates measured usage across sessions",usage["output_tokens"]==150 and usage["duplicate_events"]==1 and usage["by_role"]["critic"]["output_tokens"]==50)
+check("P06 missing token delta stays unknown",usage_summary([{**usage_event,"output_tokens":None}])["output_tokens"] is None)
+try:
+    usage_summary([usage_event,{**usage_event,"output_tokens":99}])
+    refused=False
+except ValueError:refused=True
+check("P06 conflicting repeated usage events refused",refused)
 selection = [{"path":"research/result.txt","role":"research"}]
 frozen = freeze_inputs(C, selection)
 other = work / "portable-replay"
@@ -384,6 +395,11 @@ try:
     refused=False
 except LedgerError:refused=True
 check("TP2-F rejects repeated host identities",refused)
+try:
+    benchmark_runs(contract,[dict(host="claude",project=str(C))]*2,allow_partial=True)
+    refused=False
+except LedgerError:refused=True
+check("P06 partial mode still refuses repeated hosts",refused)
 from qualification import gate,performance_summary,quality_record,acceptance_summary,CRITERIA
 check("TP2-F missing metrics remain missing",gate(None)=="missing" and performance_summary(tel)["retained_render_seconds"] is None)
 inspection=dict(visual="continuous-playback",audio="listened",inspection=dict(visual="continuous-video",audio="audio-playback",scope="Full fixture playback and listening"))

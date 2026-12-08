@@ -80,6 +80,36 @@ def navigation(root):
                 limitation="navigation does not establish worker liveness or creative acceptance")
 
 
+STAGE_GUIDES = {
+    "research": ("research.md", "narrative.md"),
+    "script": ("narrative.md", "research.md"),
+    "narration": ("narration.md", "captions.md"),
+    "creative-plan": ("creative-direction.md", "scene-first.md"),
+    "visual-production": ("visual-production.md", "rendering.md"),
+    "sound": ("sound-design.md",),
+    "review-delivery": ("quality-review.md", "audience-publishing.md"),
+}
+
+
+def handoff(root):
+    """Compact reconciled stage context; paths are an index, not a substitute for inspection."""
+    data = read_current(root)
+    package_identity(root, data)
+    nxt = next_stage(data, root)
+    name = nxt["stage"]
+    upstream = []
+    for stage in nxt.get("reuse", []):
+        row = data["stages"][stage]
+        validation = row.get("validation") or {}
+        upstream.append(dict(stage=stage, outputs=[o["path"] for o in row["outputs"]],
+                             evidence=validation.get("evidence")))
+    return dict(schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
+                effective=data["config"]["effective"], topic=data["topic"]["path"],
+                guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
+                upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,
+                limitation="Index of verified upstream artifacts and current stage only; inspect relevant original evidence and running workers; no creative approval or automatic repair.")
+
+
 def enter(root):
     nav = navigation(root)
     if not nav["path_budget"]["passed"]:
@@ -195,7 +225,7 @@ def recover(root, name, source):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
-    for name in ("next", "enter", "delivery", "recover"):
+    for name in ("next", "handoff", "enter", "delivery", "recover"):
         parser = sub.add_parser(name)
         parser.add_argument("project")
         if name == "delivery":
@@ -210,6 +240,8 @@ def main():
     try:
         if a.command == "next":
             result = navigation(root)
+        elif a.command == "handoff":
+            result = handoff(root)
         elif a.command == "enter":
             result = enter(root)
         elif a.command == "delivery":

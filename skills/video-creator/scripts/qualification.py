@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from project import STAGES, load, reconcile, sha, digest, LedgerError
-from production_telemetry import collect
+from production_telemetry import collect, usage_summary
 
 
 def content_integrity(root, data):
@@ -133,12 +133,15 @@ def benchmark_contract(doc):
                 scope="controlled autonomous run contract; actual duration, native dimensions, quality and resource evidence require qualification")
 
 
-def benchmark_runs(contract, entries):
+def benchmark_runs(contract, entries, allow_partial=False):
     from replay_inputs import verify
     from render_benchmark import media
     contract=benchmark_contract(contract)
-    if not isinstance(entries,list) or len(entries)!=3 or {r.get("host") for r in entries}!=set(HOSTS):
-        raise LedgerError("exactly one entry per Claude, Codex and Antigravity required")
+    if not isinstance(entries,list) or not all(isinstance(r,dict) for r in entries):
+        raise LedgerError("invalid benchmark entries")
+    hosts=[r.get("host") for r in entries]
+    if len(set(hosts))!=len(hosts) or not set(hosts)<=set(HOSTS) or len(hosts)<(2 if allow_partial else 3):
+        raise LedgerError("distinct supported hosts required; default requires all three")
     roots=[Path(r["project"]).resolve() for r in entries]
     if len(set(roots))!=3 or any(a.is_relative_to(b) for a in roots for b in roots if a!=b):
         raise LedgerError("independent nonnested project roots required")
@@ -181,10 +184,10 @@ def benchmark_runs(contract, entries):
         out.append(dict(host=entry["host"],project=r["project"],input_differences=differences,
                         canonical_complete=r["canonical_complete"],media=measured,report=r,
                         host_tokens=None,host_active_seconds=None,quality=None))
-    if len({r["project"] for r in out})!=3:
+    if len({r["project"] for r in out})!=len(out):
         raise LedgerError("independent project IDs required")
     return dict(schema="video-creator.tp2-autonomous-comparison",version=1,contract_sha256=digest(contract),runs=out,
-                all_inputs_match=all(not x["input_differences"] for x in out),
+                missing_hosts=sorted(set(HOSTS)-set(hosts)), all_inputs_match=all(not x["input_differences"] for x in out),
                 all_canonical_complete=all(x["canonical_complete"] for x in out),
                 qualified=False,limitation="Read-only evidence inventory. Host labels are supplied, not attested; quality, native rendering, cost, token and time acceptance remain unqualified.")
 
@@ -210,6 +213,8 @@ def performance_summary(telemetry):
                 stage_attempts=sum(s["attempts"] for s in telemetry["stages"].values()),
                 recorded_failed_attempts=sum(s["failures"] for s in telemetry["stages"].values()),
                 minimum_observed_free_memory_bytes=min((r["resources"]["minObservedMemoryBytes"] for r in renders if isinstance(r.get("resources"),dict) and type(r["resources"].get("minObservedMemoryBytes")) is int),default=None),
+                peak_renderer_rss_bytes=max((r["resources"]["peakRendererRssBytes"] for r in renders if isinstance(r.get("resources"),dict) and type(r["resources"].get("peakRendererRssBytes")) is int),default=None),
+                capture_seconds=sum(r["performance"]["captureSeconds"] for r in renders) if renders and all(isinstance(r.get("performance"),dict) and type(r["performance"].get("captureSeconds")) in (int,float) for r in renders) else None,
                 peak_process_memory_bytes=None,
                 scope="retained complete renders only; excludes lost history; free system memory is not process RSS")
 
@@ -256,7 +261,15 @@ def host_evidence(root,entry,video_sha,project):
     if not isinstance(d.get("measurement_scope"),str) or len(d["measurement_scope"].strip())<20:
         raise LedgerError("host measurement scope required")
     if sha(f)!=spec["sha256"]:raise LedgerError("host evidence changed")
-    return {k:d.get(k) for k in ("output_tokens","active_seconds","external_paid_cost","measurement_scope")} | {"sha256":spec["sha256"],"provenance":"declared external host export; not authenticated"}
+    usage=None
+    if "usage_events" in d:
+        usage=usage_summary(d["usage_events"])
+        if d.get("output_tokens")!=usage["output_tokens"]:
+            raise LedgerError("host output tokens disagree with deduplicated event deltas")
+    complete=d.get("usage_complete") is True
+    if complete and (not usage or usage["output_tokens"] is None or usage["output_tokens"]<=0):
+        raise LedgerError("complete usage requires measured positive output token deltas")
+    return {k:d.get(k) for k in ("output_tokens","active_seconds","external_paid_cost","measurement_scope")} | {"sha256":spec["sha256"],"usage":usage,"usage_complete":complete,"provenance":"declared external host export; not authenticated"}
 
 
 def acceptance_summary(rows,replay_equal):
@@ -271,12 +284,12 @@ def acceptance_summary(rows,replay_equal):
                 limitation="Evidence targets only; owner must confirm actual independent execution, runtime equivalence, source accuracy, native-language listening and performance comparison. No automatic release or approval.")
 
 
-def final_assessment(contract,entries,replay_manifest=None,replay_entries=None):
+def final_assessment(contract,entries,replay_manifest=None,replay_entries=None,allow_partial=False):
     from production import delivery
     from publish import inspect_package
     from render_benchmark import frozen_compare
     from fractions import Fraction
-    base=benchmark_runs(contract,entries)
+    base=benchmark_runs(contract,entries,allow_partial=allow_partial)
     rows=[]
     for entry,r in zip(entries,base["runs"]):
         root=Path(entry["project"]).resolve()
@@ -308,10 +321,18 @@ def final_assessment(contract,entries,replay_manifest=None,replay_entries=None):
             if pin:
                 f=root/review
                 if sha(f)!=pin:raise LedgerError("independent review changed")
-                quality=quality_record(json.loads(f.read_text(encoding="utf-8")),expected)
+                rec=json.loads(f.read_text(encoding="utf-8"))
+                quality=quality_record(rec,expected)
+                if q["policies"].get("review_integrity_policy")=="sealed-first-pass-v1":
+                    from qa import artistic_review
+                    qa_doc=json.loads((root/ledger["stages"]["review-delivery"]["validation"]["evidence"]).read_text(encoding="utf-8"))
+                    video_path=qa_doc["deliverables"]["video"]
+                    native_rows=[row for row in q["telemetry"]["retained_renders"] if row["complete"] and row["scale"]==1]
+                    verified=any(artistic_review(root,row["path"],video_path).get("status")=="accepted" for row in native_rows)
+                    quality["eligible"]=quality["eligible"] and verified
             checks["quality"]=gate(None if quality is None else quality["eligible"] and quality["score"]>=8)
             host=host_evidence(root,entry,expected,r["project"])
-            checks["tokens"]=gate(None if not host or host["output_tokens"] is None else host["output_tokens"]<150000)
+            checks["tokens"]=gate(None if not host or not host["usage_complete"] or host["output_tokens"] is None else host["output_tokens"]<150000)
             checks["paid_cost"]=gate(None if not host or host["external_paid_cost"] is None else host["external_paid_cost"]==0)
             checks["active_time"]=gate(None if not host or host["active_seconds"] is None else host["active_seconds"]>0)
             checks["retained_render_time"]=gate(None if perf["retained_render_seconds"] is None else perf["retained_render_seconds"]>0)
@@ -330,7 +351,10 @@ def final_assessment(contract,entries,replay_manifest=None,replay_entries=None):
     if replay_manifest:
         replay=frozen_compare(json.loads(Path(replay_manifest).read_text(encoding="utf-8-sig")),json.loads(Path(replay_entries).read_text(encoding="utf-8-sig")))
     summary=acceptance_summary(rows,None if replay is None else replay["all_decoded_av_equal"])
-    return dict(schema="video-creator.tp2-final-assessment",version=1,contract_sha256=base["contract_sha256"],runs=rows,
+    if base["missing_hosts"]:
+        summary["checks"]["host_coverage"]="missing"
+        if summary["status"]!="failed":summary["status"]="incomplete"
+    return dict(schema="video-creator.tp2-final-assessment",version=1,contract_sha256=base["contract_sha256"],runs=rows,missing_hosts=base["missing_hosts"],
                 replay=None if replay is None else {k:replay[k] for k in ("input_sha256","all_decoded_av_equal","replay_execution_verified")},
                 **summary)
 
@@ -341,8 +365,8 @@ def main():
     sub.add_parser("report").add_argument("project")
     sub.add_parser("compare").add_argument("projects", nargs="+")
     sub.add_parser("contract").add_argument("document")
-    b=sub.add_parser("benchmark");b.add_argument("contract");b.add_argument("entries")
-    a=sub.add_parser("assess");a.add_argument("contract");a.add_argument("entries");a.add_argument("--replay-manifest");a.add_argument("--replay-entries")
+    b=sub.add_parser("benchmark");b.add_argument("contract");b.add_argument("entries");b.add_argument("--allow-partial",action="store_true")
+    a=sub.add_parser("assess");a.add_argument("contract");a.add_argument("entries");a.add_argument("--replay-manifest");a.add_argument("--replay-entries");a.add_argument("--allow-partial",action="store_true")
     args = ap.parse_args()
     try:
         if args.command == "compare" and len(args.projects) < 2:
@@ -350,9 +374,9 @@ def main():
         if args.command=="contract":
             result=benchmark_contract(json.loads(Path(args.document).read_text(encoding="utf-8-sig")))
         elif args.command=="assess":
-            result=final_assessment(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")),args.replay_manifest,args.replay_entries)
+            result=final_assessment(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")),args.replay_manifest,args.replay_entries,allow_partial=args.allow_partial)
         elif args.command=="benchmark":
-            result=benchmark_runs(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")))
+            result=benchmark_runs(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")),allow_partial=args.allow_partial)
         else:
             result = report(args.project) if args.command == "report" else compare(args.projects)
         print(json.dumps(result, ensure_ascii=True, indent=2))
