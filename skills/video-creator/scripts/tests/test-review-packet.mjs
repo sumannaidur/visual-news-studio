@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -161,4 +161,27 @@ await ok('TP2-C semantic window evidence and common rubric',async()=>{
  assert.equal(rubricSummary({...review,watched:{visual:'partial',audio:'unavailable'}}).qualificationCandidate,false);
  assert.equal(rubricSummary({...review,defects:[{severity:'major'}]}).qualificationCandidate,false);
  console.log('TP2-C semantic evidence coverage and common rating conversion passed');
+});
+
+await ok('P05 sealed first pass refuses changed responses and incomplete blind evidence',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'vc-first-pass-'));
+ try{
+  await mkdir(join(root,'packet','blind'),{recursive:true});
+  const img=Buffer.from('fixture image bytes'),video=Buffer.from('fixture video bytes');
+  await writeFile(join(root,'packet','blind','image.png'),img);
+  await writeFile(join(root,'packet','blind','sequence.mp4'),video);
+  const p={integrityPolicy:'sealed-first-pass-v1',blind:{questions:[{question:1,frame:'blind/image.png'}]},files:[{path:'blind/image.png',role:'blind-frame',sha256:sha(img)},{path:'blind/sequence.mp4',role:'blind-sequence',sha256:sha(video)}]};
+  const raw=JSON.stringify(p);await writeFile(join(root,'packet','packet.json'),raw);
+  const f={schema:'video-creator.blind-first-pass',version:1,packetSha256:sha(raw),reviewer:{kind:'owner',name:'reader'},method:'sampled-frames',contextSeen:false,story:'A brass valve lifts from a circular seat.',observations:[{question:1,sha256:sha(img),observation:'A narrow brass spindle rises above a circular seat.'}]};
+  const seal=async v=>{await writeFile(join(root,'first.json'),JSON.stringify(v));return sealFirstPass({project:root,packetFile:'packet/packet.json',firstPassFile:'first.json'});};
+  const pin=await seal(f);assert.equal(pin.packetSha256,sha(raw));
+  assert.equal((await seal(f)).sha256,pin.sha256);
+  await assert.rejects(seal({...f,story:'A steel wheel turns inside a rectangular housing.'}),/already sealed/);
+  assert.throws(()=>validateFirstPass(p,{...f,contextSeen:true}),/blind inspection/);
+  assert.throws(()=>validateFirstPass(p,{...f,observations:[]}),/every anonymous/);
+  const review={verdict:'revise',reviewer:f.reviewer,watched:{blindObservations:f.observations}};
+  validateIntegrityReview(p,review,f);
+  assert.throws(()=>validateIntegrityReview(p,{...review,verdict:'accept'},f),/continuous blind playback/);
+  assert.throws(()=>validateIntegrityReview(p,{...review,watched:{blindObservations:[{question:1,observation:'Different response'}]}},f),/changed/);
+ }finally{await rm(root,{recursive:true,force:true});}
 });

@@ -80,6 +80,29 @@ def artistic_review(project, render_evidence, final_video=None):
                     artifact = (Path(project) / row[key]).resolve()
                     if not artifact.is_relative_to(Path(project).resolve()) or sha(artifact) != row[key + "Sha256"]:
                         raise ValueError("review source changed")
+            if manifest.get("review_integrity_policy") == "sealed-first-pass-v1":
+                if p.get("integrityPolicy") != "sealed-first-pass-v1" or rec.get("integrityPolicy") != "sealed-first-pass-v1":
+                    raise ValueError("sealed first pass required")
+                first = rec["firstPass"]
+                expected = "visual/first-pass/" + packet + ".json"
+                fp = (Path(project) / expected).resolve()
+                if first["path"] != expected or not fp.is_relative_to(Path(project).resolve()) or sha(fp) != first["sha256"]:
+                    raise ValueError("first pass changed")
+                f = json.loads(fp.read_text(encoding="utf-8"))
+                if f["packetSha256"] != packet or f["method"] != "continuous-video" or f["contextSeen"] is not False or f["reviewer"]["name"] != rec["reviewer"]["name"] or f["reviewer"]["kind"] != rec["reviewer"]["kind"]:
+                    raise ValueError("first pass inconsistent")
+                if [(o["question"], o["observation"]) for o in f["observations"]] != [(o["question"], o["observation"]) for o in rec["watched"]["blindObservations"]]:
+                    raise ValueError("first pass observations changed")
+                semantic = rec["semanticReview"]
+                windows = p["semanticWindows"]
+                if not windows or len(semantic) != len(windows) or {o["window"] for o in semantic} != {w["window"] for w in windows} or any(o["status"] != "explained" for o in semantic):
+                    raise ValueError("semantic coverage incomplete")
+                ratings = [v["rating"] for v in rec["criteria"].values()]
+                if len(ratings) != 12 or any(type(v) is not int or not 3 <= v <= 5 for v in ratings) or sum(ratings) / len(ratings) < 4:
+                    raise ValueError("artistic rubric target not met")
+                comp = rec["comprehension"]
+                if comp["total"] != len(p["blind"]["questions"]) or not comp["total"] or not .8 <= comp["correct"] / comp["total"] <= 1:
+                    raise ValueError("comprehension target not met")
             final = rec["finalReview"]
             if manifest.get("inspection_method_policy") == "explicit-v1":
                 for observed in (rec["watched"], final):

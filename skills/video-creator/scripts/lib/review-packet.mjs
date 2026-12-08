@@ -16,7 +16,7 @@ import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {auditPreviewFrames} from './frame-audit.mjs';
-import {speechReviewWindows,isGroundedObservation} from './preview-review.mjs';
+import {speechReviewWindows,isGroundedObservation,verifyGroundedNotes} from './preview-review.mjs';
 
 export const INDEPENDENT = 'independent-v1';
 export const PACKET_SCHEMA = 'video-creator.review-packet', REVIEW_SCHEMA = 'video-creator.independent-review';
@@ -144,6 +144,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
   const cleanFirst=manifest.review_evidence_policy==='clean-first-v1';
+  const sealed=cleanFirst&&manifest.review_integrity_policy==='sealed-first-pass-v1';
   let clean=null;
   if(cleanFirst){
     if(!cleanEvidence&&!cleanVideo){if(ev.cleanCapture){cleanEvidence=ev.cleanCapture.evidence;cleanVideo=ev.cleanCapture.video;}else if(ev.settings?.captions==='off'){cleanEvidence=evidence;cleanVideo=video;}}
@@ -219,6 +220,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
     diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
+    ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
   await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
   await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
@@ -231,7 +233,7 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   const file = name => folder ? folder+'/'+name : name;
   return {
     status:'review-required-for-artistic-acceptance',
-    firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.'}:null,
+    firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
     contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview and clips, compare against original request and planned directions, return observed defects and limitations. No answer key or producer verdict.',...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
@@ -278,6 +280,58 @@ async function verifyCleanEvidence(root,p,ev){
  validateCleanPreview(ev,JSON.parse(await readFile(ce,'utf8')),p.blind.videoSha256,p.blind.evidenceSha256);
 }
 // Structured declaration, not proof that a reviewer actually perceived media.
+// Preserve an actual first-pass response before contextual review. This is local
+// evidence sequencing, not a trusted timestamp, access-control boundary or identity proof.
+export function validateFirstPass(p,f){
+ if(f?.schema!=='video-creator.blind-first-pass'||f.version!==1||!REVIEWER_KINDS.includes(f.reviewer?.kind)||
+    typeof f.reviewer.name!=='string'||!f.reviewer.name.trim()||!isSha(f.packetSha256)||
+    !['continuous-video','sampled-frames','partial-video'].includes(f.method)||
+    f.contextSeen!==false||typeof f.story!=='string'||!isGroundedObservation(f.story))fail('first pass needs declared blind inspection and original observations');
+ if(!Array.isArray(f.observations)||f.observations.length!==p.blind.questions.length)fail('first pass must cover every anonymous image');
+ const seen=new Set();
+ for(const o of f.observations){
+  const item=p.blind.questions.find(q=>q.question===o.question);
+  if(!item||seen.has(o.question)||!p.files.some(x=>x.path===item.frame&&x.sha256===o.sha256&&x.role==='blind-frame')||!isGroundedObservation(o.observation))fail('first pass observation must bind actual anonymous image');
+  seen.add(o.question);
+ }
+ verifyGroundedNotes(f.observations.map(o=>({text:o.observation,context:'',where:'blind image '+o.question,sample:true})));
+ return f;
+}
+export async function sealFirstPass({project,packetFile,firstPassFile}){
+ const root=await realpath(project),pf=await projectFile(root,packetFile),raw=await readFile(pf),p=JSON.parse(raw);
+ if(p.integrityPolicy!=='sealed-first-pass-v1'||!p.blind)fail('packet does not use sealed first pass');
+ const f=JSON.parse(await readFile(await projectFile(root,firstPassFile),'utf8'));
+ if(f.packetSha256!==sha(raw))fail('first pass packet mismatch');
+ validateFirstPass(p,f);
+ for(const item of p.files.filter(x=>x.role==='blind-frame'||x.role==='blind-sequence')){
+  const path=await projectFile(root,resolve(dirname(pf),item.path));
+  if(!inside(dirname(pf),path)||await hashFile(path)!==item.sha256)fail('blind artifact changed');
+ }
+ const bytes=Buffer.from(JSON.stringify(f,null,2)+'\n');
+ const target='visual/first-pass/'+sha(raw)+'.json',abs=resolve(root,target);
+ await mkdir(dirname(abs),{recursive:true});
+ if(!inside(root,await realpath(dirname(abs))))fail('first pass folder escapes project');
+ try{await writeFile(abs,bytes,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
+ if(await hashFile(await projectFile(root,target))!==sha(bytes))fail('first pass already sealed; rebuild packet for a new independent attempt');
+ return {path:target,sha256:sha(bytes),packetSha256:sha(raw),scope:'local preserved declaration; no identity or access-order attestation'};
+}
+export function validateIntegrityReview(p,r,first){
+ validateFirstPass(p,first);
+ if(first.reviewer.kind!==r.reviewer.kind||first.reviewer.name!==r.reviewer.name)fail('first pass reviewer mismatch');
+ if(JSON.stringify(first.observations.map(o=>[o.question,o.observation]))!==JSON.stringify(r.watched.blindObservations.map(o=>[o.question,o.observation])))fail('first pass observations were changed');
+ if(r.verdict!=='accept')return;
+ if(first.method!=='continuous-video')fail('accept requires continuous blind playback');
+ if(!p.semanticWindows?.length)fail('accept requires measured semantic storyboard windows');
+ const entries=[
+  ...r.watched.observations.map(o=>({text:o.observation,context:'',where:o.file,sample:true})),
+  ...r.shotReview.flatMap((o,i)=>['subjectEnvironment','meaning','compositionContinuity'].map(key=>({text:o[key],context:p.narration[i].narration??'',where:o.shot+' '+key,sample:true}))),
+  ...r.actionReview.map(o=>({text:o.observation,context:'',where:o.label,sample:true})),
+  ...r.semanticReview.map(o=>({text:o.observation,context:p.semanticWindows.find(w=>w.window===o.window)?.text??'',where:'semantic '+o.window,sample:true}))
+ ];
+ verifyGroundedNotes(entries);
+ if(p.diagnostics?.staticActions?.length)fail('static required action prevents acceptance');
+ if(rubricSummary(r).scoreOutOf10<8)fail('accept requires rubric target 8/10');
+}
 export function validateInspectionMethods(r){
  const visual={'continuous-playback':'continuous-video','partial':'sampled-frames','unavailable':'unavailable'};
  const audio={'listened':'audio-playback','partial':'partial-listening','unavailable':'unavailable'};
@@ -437,6 +491,18 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     if(inspectionManifest.inspection_method_policy==='explicit-v1')validateInspectionMethods(r);
     validateArtisticAcceptance(p,r);
     validateSemanticReview(p,r);
+    if(inspectionManifest.review_integrity_policy==='sealed-first-pass-v1'&&p.integrityPolicy!=='sealed-first-pass-v1')fail('sealed first pass packet required');
+    if(p.integrityPolicy==='sealed-first-pass-v1'){
+      if(r.firstPass){
+        const path='visual/first-pass/'+sha(praw)+'.json';
+        if(r.firstPass.path!==path)fail('first pass path mismatch');
+        const bytes=await readFile(await projectFile(root,path));
+        if(sha(bytes)!==r.firstPass.sha256)fail('sealed first pass changed');
+        const first=JSON.parse(bytes);
+        if(first.packetSha256!==sha(praw))fail('first pass packet mismatch');
+        validateIntegrityReview(p,r,first);
+      }else if(r.verdict==='accept')fail('accept requires sealed first pass');
+    }
     if(r.verdict==='accept'){
       const final=await projectFile(root,r.finalReview.video);
       if(await hashFile(final)!==r.finalReview.videoSha256)fail('final mixed video changed');
@@ -448,8 +514,10 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
   const answers = r.comprehension?.answers;
   if (key.length && (!Array.isArray(answers) || answers.length !== key.length)) fail('comprehension answers must cover every question');
   const correct = key.filter((k, i) => answers[i] === k).length;
+  if(p.integrityPolicy==='sealed-first-pass-v1'&&r.verdict==='accept'&&(!key.length||correct/key.length<.8))fail('accept requires at least 80% comprehension matches');
   const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
     ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
+    ...(p.integrityPolicy?{integrityPolicy:p.integrityPolicy,firstPass:r.firstPass??null}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
     criteria: r.criteria, defects: r.defects, ...(p.semanticWindows?{semanticReview:r.semanticReview??[],semanticCoverage:validateSemanticReview(p,r),rubric:rubricSummary(r)}:{}), ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
