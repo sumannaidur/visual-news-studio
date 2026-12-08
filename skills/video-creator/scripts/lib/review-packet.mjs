@@ -99,16 +99,18 @@ export const ARTISTIC_RUBRIC=Object.freeze({
   'sound-and-narration':'Natural intelligible narration and appropriate, balanced sound'
  },target:8,maxSpread:.5
 });
-export function rubricSummary(r){
+export function rubricSummary(r,canonical=false){
  const ratings=CRITERIA.map(c=>r.criteria?.[c]?.rating);
- if(ratings.some(x=>!Number.isInteger(x)||x<1||x>5))fail('invalid rubric ratings');
- const score=ratings.reduce((a,b)=>a+b,0)*2/ratings.length;
+ if(ratings.some(x=>!(canonical&&x===null)&&(!Number.isInteger(x)||x<1||x>5)))fail('invalid rubric ratings');
+ const assessed=ratings.filter(x=>x!==null), allRated=assessed.length===ratings.length;
+ const score=allRated?assessed.reduce((a,b)=>a+b,0)*2/ratings.length:null;
  const complete=r.watched?.visual==='continuous-playback'&&r.watched?.audio==='listened'&&
   r.finalReview?.visual==='continuous-playback'&&r.finalReview?.audio==='listened';
  const material=(r.defects??[]).some(d=>['major','blocker'].includes(d.severity));
- return {version:1,scoreOutOf10:Math.round(score*1000)/1000,lowestRating:Math.min(...ratings),
-  targetMet:score>=ARTISTIC_RUBRIC.target,completeDeclaredInspection:complete,
-  qualificationCandidate:complete&&!material&&Math.min(...ratings)>=3&&score>=ARTISTIC_RUBRIC.target&&r.verdict==='accept',
+ return {version:1,scoreOutOf10:score===null?null:Math.round(score*1000)/1000,lowestRating:allRated?Math.min(...ratings):null,
+  ...(canonical?{assessedCriteria:assessed.length,totalCriteria:ratings.length,assessedOnlyScore:assessed.length?Math.round(2000*assessed.reduce((a,b)=>a+b,0)/assessed.length)/1000:null}:{}),
+  targetMet:score===null?null:score>=ARTISTIC_RUBRIC.target,completeDeclaredInspection:complete,
+  qualificationCandidate:allRated&&complete&&!material&&Math.min(...ratings)>=3&&score>=ARTISTIC_RUBRIC.target&&r.verdict==='accept',
   limitation:'Equal-weight conversion of declared human/independent ratings; not automated perception or proof of reviewer independence'};
 }
 export function validateSemanticReview(p,r){
@@ -221,6 +223,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
+    ...(manifest.review_response_policy==='canonical-response-v1'?{responsePolicy:'canonical-response-v1'}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
   await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
   await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
@@ -228,11 +231,53 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
 }
 
 // Read-only dispatch instructions, not reviewer invocation or a review verdict.
+// Canonical IDs and blank fields only: never generate a reviewer's judgments.
+export function canonicalAnswers(comp,answers){
+ if(!Array.isArray(comp?.questions)||!Array.isArray(comp?.options)||!Array.isArray(answers))fail('canonical comprehension questions, options and answers required');
+ const ids=new Set(comp.questions.map(q=>q.question)),options=new Set(comp.options.map(o=>o.option)),seen=new Map();
+ if(ids.size!==comp.questions.length||options.size!==comp.options.length||[...ids,...options].some(x=>!Number.isSafeInteger(x)))fail('invalid comprehension IDs');
+ for(const a of answers){
+  if(!a||!ids.has(a.question)||seen.has(a.question)||!(a.option===null||options.has(a.option)))fail('invalid, duplicate or unknown comprehension question/option');
+  seen.set(a.question,a.option);
+ }
+ if(seen.size!==ids.size)fail('comprehension must explicitly cover every question; use null for unassessed');
+ return comp.questions.map(q=>seen.get(q.question));
+}
+export function validateCanonicalRatings(r){
+ for(const c of CRITERIA){
+  const a=r.criteria?.[c];
+  if(!a||typeof a.notes!=='string'||!a.notes.trim()||!(a.rating===null||Number.isInteger(a.rating)&&a.rating>=1&&a.rating<=5))fail('criterion '+c+' needs rating 1–5 or null and notes');
+  if(r.verdict==='accept'&&a.rating===null)fail('accept cannot contain unassessed criteria');
+ }
+ const audio=r.watched?.audio==='listened'&&r.finalReview?.audio==='listened';
+ if(!audio&&r.criteria['sound-and-narration'].rating!==null)fail('unlistened audio must have null rating');
+ if(r.watched?.visual==='unavailable'&&CRITERIA.some(c=>c!=='sound-and-narration'&&r.criteria[c].rating!==null))fail('unavailable visual inspection must have null visual ratings');
+ if(r.watched?.visual!=='continuous-playback'&&r.criteria.animation.rating!==null)fail('animation without continuous playback must have null rating');
+}
+export async function responseTemplate({project,packetFile,phase}){
+ const root=await realpath(project),pf=await projectFile(root,packetFile),raw=await readFile(pf),p=JSON.parse(raw);
+ if(p.responsePolicy!=='canonical-response-v1')fail('canonical response packet required');
+ const reviewer={kind:null,name:'',context:''};
+ if(phase==='blind')return {schema:'video-creator.blind-first-pass',version:1,packetSha256:sha(raw),reviewer:{kind:null,name:''},method:null,contextSeen:null,story:'',observations:p.blind.questions.map(q=>({question:q.question,sha256:p.files.find(f=>f.path===q.frame&&f.role==='blind-frame').sha256,observation:''}))};
+ if(phase!=='contextual')fail('phase must be blind or contextual');
+ const cf=p.files.find(f=>f.role==='comprehension'),cp=await projectFile(root,resolve(dirname(pf),cf.path));
+ if(!inside(dirname(pf),cp)||await hashFile(cp)!==cf.sha256)fail('comprehension artifact changed');
+ const comp=JSON.parse(await readFile(cp,'utf8'));
+ const frameRow=m=>({frame:m.file,sha256:p.files.find(f=>f.path===m.file).sha256});
+ return {schema:REVIEW_SCHEMA,version:1,packet:{sha256:sha(raw)},reviewer,verdict:null,firstPass:null,
+  criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:null,notes:''}])),defects:[],
+  watched:{visual:null,audio:null,inspection:{visual:null,audio:null,scope:''},visualStory:'',audioNotes:'',blindObservations:p.blind.questions.map(q=>({question:q.question,observation:''})),observations:p.clips.map(c=>({file:c.file,sha256:p.files.find(f=>f.path===c.file).sha256,observation:''}))},
+  comprehension:{answers:comp.questions.map(q=>({question:q.question,option:null}))},
+  shotReview:p.narration.map(s=>({shot:s.shot,...frameRow(p.moments.find(m=>m.kind==='shot'&&m.label===s.shot)),status:null,subjectEnvironment:'',meaning:'',compositionContinuity:''})),
+  actionReview:p.moments.filter(m=>m.kind==='mechanism').map(m=>({label:m.label,...frameRow(m),status:null,observation:''})),
+  semanticReview:(p.semanticWindows??[]).map(w=>({window:w.window,status:'unreviewed',frames:[],observation:'',meaning:''})),finalReview:null};
+}
 export function reviewHandoff(p, packetPath, {compact=false}={}) {
   const folder = packetPath.replace(/\\/g, '/').split('/').slice(0,-1).join('/');
   const file = name => folder ? folder+'/'+name : name;
   return {
     status:'review-required-for-artistic-acceptance',
+    ...(p.responsePolicy?{responseTemplates:'Generate reviewer-owned blank JSON using review-packet.mjs template --project P --packet PACKET --phase blind|contextual. Send only the blind template before contextual access. Null is unassessed; never guess or convert answers.'}:{}),
     firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
     contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview and clips, compare against original request and planned directions, return observed defects and limitations. No answer key or producer verdict.',...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'},
@@ -251,6 +296,7 @@ function reviewSheet(p) {
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)), '',
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
     ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
+    ...(p.responsePolicy?['Use canonical response templates. Answer with {question,option}; option is an integer ID or null, never a text-to-index guess. Unassessed criteria use null with explanation. Unlistened audio and animation without continuous playback must not receive numeric ratings.']:[]),
     '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => '- '+c+(p.artisticRubric?': '+p.artisticRubric.criteria[c]:'')), '',
     ...(p.artisticRubric?['Rating anchors: '+Object.entries(p.artisticRubric.scale).map(([k,v])=>k+' = '+v).join('; ')+'.','Qualification target 8/10, not a replacement for existing acceptance or human approval.']:[]),
     '## Technical diagnostics (measured, not artistic)', '', p.diagnostics ? `- Unchanged action beats: ${p.diagnostics.staticActions.join(', ') || 'none'}\n- Advisory composition findings: ${p.diagnostics.advisories.length} (sparse frames can be deliberate)` : '- none recorded', '',
@@ -472,12 +518,15 @@ export function validateArtisticAcceptance(p,r){
 }
 export async function recordReview({project, packetFile, reviewFile, out = 'visual/independent-review.json'}) {
   const root = await realpath(project), pf = await projectFile(root, packetFile), praw = await readFile(pf), p = JSON.parse(praw.toString('utf8')), dir = dirname(pf);
-  const r = JSON.parse(await readFile(await projectFile(root, reviewFile), 'utf8'));
+  const reviewBytes=await readFile(await projectFile(root,reviewFile));
+  const r=JSON.parse(reviewBytes.toString('utf8'));
+  const canonical=p.responsePolicy==='canonical-response-v1';
   if (r?.schema !== REVIEW_SCHEMA || r.version !== 1) fail('review must use schema ' + REVIEW_SCHEMA);
   if (r.packet?.sha256 !== sha(praw)) fail('review is not for this packet (packet.sha256 mismatch)');
   if (!REVIEWER_KINDS.includes(r.reviewer?.kind)) fail('reviewer.kind must be one of ' + REVIEWER_KINDS.join(', ') + ' (the producing session cannot review its own film)');
   if (typeof r.reviewer.name !== 'string' || !r.reviewer.name.trim() || typeof r.reviewer.context !== 'string' || r.reviewer.context.trim().length < 12) fail('reviewer needs a name and a context describing how the review was done');
-  for (const c of CRITERIA) { const a = r.criteria?.[c]; if (!a || !Number.isInteger(a.rating) || a.rating < 1 || a.rating > 5 || typeof a.notes !== 'string' || !a.notes.trim()) fail('criterion ' + c + ' needs an integer rating 1–5 and notes'); }
+  if(canonical)validateCanonicalRatings(r);
+  else for (const c of CRITERIA) { const a = r.criteria?.[c]; if (!a || !Number.isInteger(a.rating) || a.rating < 1 || a.rating > 5 || typeof a.notes !== 'string' || !a.notes.trim()) fail('criterion ' + c + ' needs an integer rating 1–5 and notes'); }
   if (!Array.isArray(r.defects) || r.defects.some(d => !['blocker', 'major', 'minor'].includes(d?.severity) || !d.where || !d.description)) fail('defects must list where, severity (blocker/major/minor) and description');
   if (!['accept', 'revise'].includes(r.verdict)) fail('verdict must be accept or revise');
   if (r.verdict === 'accept' && (r.defects.some(d => d.severity === 'blocker') || CRITERIA.some(c => r.criteria[c].rating < 3))) fail('accept is inconsistent with a blocker defect or a criterion rated below 3');
@@ -491,6 +540,7 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     if(inspectionManifest.inspection_method_policy==='explicit-v1')validateInspectionMethods(r);
     validateArtisticAcceptance(p,r);
     validateSemanticReview(p,r);
+    if(inspectionManifest.review_response_policy==='canonical-response-v1'&&!canonical)fail('canonical response packet required');
     if(inspectionManifest.review_integrity_policy==='sealed-first-pass-v1'&&p.integrityPolicy!=='sealed-first-pass-v1')fail('sealed first pass packet required');
     if(p.integrityPolicy==='sealed-first-pass-v1'){
       if(r.firstPass){
@@ -511,15 +561,25 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     }
   }
   const keyFile = p.files.find(f => f.role === 'answer-key'), key = keyFile ? JSON.parse(await readFile(join(dir, keyFile.path), 'utf8')).key : [];
-  const answers = r.comprehension?.answers;
+  let answers = r.comprehension?.answers;
+  if(canonical){
+    const cf=p.files.find(f=>f.role==='comprehension');
+    if(!cf)fail('missing comprehension artifact');
+    const cp=await projectFile(root,resolve(dir,cf.path));
+    if(!inside(dir,cp)||await hashFile(cp)!==cf.sha256)fail('comprehension artifact changed');
+    answers=canonicalAnswers(JSON.parse(await readFile(cp,'utf8')),answers);
+    if(r.verdict==='accept'&&answers.includes(null))fail('accept requires assessed comprehension answers');
+  }
   if (key.length && (!Array.isArray(answers) || answers.length !== key.length)) fail('comprehension answers must cover every question');
   const correct = key.filter((k, i) => answers[i] === k).length;
   if(p.integrityPolicy==='sealed-first-pass-v1'&&r.verdict==='accept'&&(!key.length||correct/key.length<.8))fail('accept requires at least 80% comprehension matches');
+  const response=canonical?await preserveReview(root,reviewBytes):null;
   const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
     ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
     ...(p.integrityPolicy?{integrityPolicy:p.integrityPolicy,firstPass:r.firstPass??null}:{}),
+    ...(canonical?{responsePolicy:p.responsePolicy,originalResponse:response}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
-    criteria: r.criteria, defects: r.defects, ...(p.semanticWindows?{semanticReview:r.semanticReview??[],semanticCoverage:validateSemanticReview(p,r),rubric:rubricSummary(r)}:{}), ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
+    criteria: r.criteria, defects: r.defects, ...(p.semanticWindows?{semanticReview:r.semanticReview??[],semanticCoverage:validateSemanticReview(p,r),rubric:rubricSummary(r,canonical)}:{}), ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length,...(canonical?{assessed:answers.filter(a=>a!==null).length,answers:r.comprehension.answers}:{})} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
   const of = resolve(root, out); if (!inside(root, of)) fail('record must be inside the project');
   const encoded=Buffer.from(JSON.stringify(record,null,2)+'\n');

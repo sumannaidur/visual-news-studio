@@ -13,7 +13,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {buildPacket, recordReview, artisticStatus, reviewHandoff, sealFirstPass} from './lib/review-packet.mjs';
+import {buildPacket, recordReview, artisticStatus, reviewHandoff, sealFirstPass, responseTemplate} from './lib/review-packet.mjs';
 
 export async function main(argv) {
   const [cmd, ...rest] = argv, a = {};
@@ -24,11 +24,12 @@ export async function main(argv) {
     return {packet: path, status: packet.status, frames: packet.moments.length, clips: packet.clips.length, heroViews: packet.heroViews.length, references: packet.references.length,
       staticActions: packet.diagnostics?.staticActions ?? null, advisories: packet.diagnostics?.advisories.length ?? null,
       next: 'Initiate authorized independent review as part of autonomous production; no separate owner request is needed. If unavailable, keep candidate and report the actual limitation.', handoff: reviewHandoff(packet, path,{compact:a.compact==='true'})}; }
+  if(cmd==='template'){if(!a.packet||!a.phase)throw Object.assign(new Error('template needs --packet and --phase'),{usage:true});return responseTemplate({project:a.project,packetFile:a.packet,phase:a.phase});}
   if(cmd==='seal-first-pass'){if(!a.packet||!a.review)throw Object.assign(new Error('seal-first-pass needs --packet and --review'),{usage:true});return sealFirstPass({project:a.project,packetFile:a.packet,firstPassFile:a.review});}
   if (cmd === 'record') { if (!a.packet || !a.review) throw Object.assign(new Error('record needs --packet and --review'), {usage: true});
     const r = await recordReview({project: a.project, packetFile: a.packet, reviewFile: a.review}); return {status: r.status, reviewer: r.reviewer.kind, comprehension: r.comprehension, defects: r.defects.length, ...(r.rubric?{rubric:r.rubric,semanticCoverage:r.semanticCoverage}:{})}; }
   if (cmd === 'status') { const sha = a.packet ? createHash('sha256').update(await readFile(resolve(a.project, a.packet))).digest('hex') : null; return artisticStatus(a.project, sha); }
-  throw Object.assign(new Error('command must be build, seal-first-pass, record or status'), {usage: true});
+  throw Object.assign(new Error('command must be build, template, seal-first-pass, record or status'), {usage: true});
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { console.log(JSON.stringify(await main(process.argv.slice(2)), null, 2)); }

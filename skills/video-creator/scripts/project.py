@@ -305,6 +305,7 @@ def cmd_init(a):
             data["review_evidence_policy"] = "clean-first-v1"
             data["inspection_method_policy"] = "explicit-v1"
             data["review_integrity_policy"] = "sealed-first-pass-v1"
+            data["review_response_policy"] = "canonical-response-v1"
             data["preview_admission_policy"] = "review-before-capture-v1"
         else:
             data["review_grounding"] = "frame-audit-v1"

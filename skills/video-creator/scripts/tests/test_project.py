@@ -407,6 +407,9 @@ record=dict(schema="video-creator.independent-review-record",version=1,evaluatio
 qr=quality_record(record,"a"*64)
 check("TP2-F recomputes twelve-criterion score",qr["score"]==8 and qr["eligible"])
 check("TP2-F refuses stale final review",not quality_record(record,"b"*64)["eligible"])
+partial={**record,"responsePolicy":"canonical-response-v1","criteria":{**record["criteria"],"sound-and-narration":{"rating":None}},"verdict":"revise"}
+pr=quality_record(partial,"a"*64)
+check("R04 missing perception is not a numeric overall score",pr["score"] is None and pr["assessed_criteria"]==11 and not pr["eligible"])
 rows=[dict(host=h,quality=qr,checks={"canonical":"passed"}) for h in ("claude","codex","antigravity")]
 check("TP2-F missing replay blocks evidence target status",acceptance_summary(rows,None)["status"]=="incomplete")
 check("TP2-F matching evidence does not grant qualification",acceptance_summary(rows,True)["status"]=="evidence-targets-met" and not acceptance_summary(rows,True)["qualified"])

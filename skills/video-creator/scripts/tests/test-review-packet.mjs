@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview,canonicalAnswers,validateCanonicalRatings} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -184,4 +184,26 @@ await ok('P05 sealed first pass refuses changed responses and incomplete blind e
   assert.throws(()=>validateIntegrityReview(p,{...review,verdict:'accept'},f),/continuous blind playback/);
   assert.throws(()=>validateIntegrityReview(p,{...review,watched:{blindObservations:[{question:1,observation:'Different response'}]}},f),/changed/);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+await ok('R04 canonical question IDs never fall back to zero',async()=>{
+ const comp={questions:[{question:1},{question:2}],options:[{option:0,line:'zero'},{option:1,line:'one'}]};
+ assert.deepEqual(canonicalAnswers(comp,[{question:2,option:0},{question:1,option:1}]),[1,0]);
+ assert.deepEqual(canonicalAnswers(comp,[{question:1,option:null},{question:2,option:0}]),[null,0]);
+ assert.throws(()=>canonicalAnswers(comp,[{question:1,option:'one'},{question:2,option:0}]),/invalid/);
+ assert.throws(()=>canonicalAnswers(comp,[{question:1,option:0},{question:1,option:1}]),/duplicate/);
+ assert.throws(()=>canonicalAnswers(comp,[{question:1,option:0}]),/every question/);
+ const criteria=Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'fixture'}]));
+ const r={criteria,verdict:'revise',watched:{visual:'partial',audio:'unavailable'}};
+ assert.throws(()=>validateCanonicalRatings(r),/unlistened/);
+ criteria['sound-and-narration'].rating=null;
+ assert.throws(()=>validateCanonicalRatings(r),/animation/);
+ criteria.animation.rating=null;
+ validateCanonicalRatings(r);
+ const rubric=rubricSummary(r,true);
+ assert.equal(rubric.scoreOutOf10,null);
+ assert.equal(rubric.assessedCriteria,10);
+ assert.equal(rubric.assessedOnlyScore,8);
+ assert.equal(rubric.qualificationCandidate,false);
+ assert.throws(()=>validateCanonicalRatings({...r,verdict:'accept'}),/unassessed/);
 });
