@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.16-dev
+  version: 3.0.0-rc.30.17-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -80,3 +80,7 @@ Use exact-configuration checkpoint reuse, bounded windows/batches and resource g
 After canonical delivery follow [retention](references/retention.md) and `production.py finish` with actual manifest. Owner-authorized generated-frame cleanup requires actual writer inactivity, review/dependency release and all three existing confirmation flags. Never delete unfinished/unaccepted candidates, unknown files, original assets, required evidence, final exports or other projects. Report cleanup blocker separately. Return actual upload video and YouTube Studio details prominently.
 
 Qualification is release evaluation, not routine repeated production. Use [qualification](references/qualification.md), including `qualification.py film PROJECT --manifest publication/first/manifest.json --shorts` for a finished Short or distinct controlled cross-host/replay procedures when requested. Reuse QA/review. Passing a technical check is not owner acceptance, artistic qualification or proof of reduced credits; use actual host usage/resource evidence, report unavailable metrics as unknown.
+
+### Optional localized preview reuse (O08)
+
+For an already appropriate Adaptive Hybrid story using independently installed Paper/Tech SVG groups, [localized preview reuse](references/rendering.md#o08-isolated-group-preview-reuse) can avoid recapturing exact unchanged group interiors across artwork revisions. Use --local-reuse on the baseline and corrected ordinary lower-scale preview, retaining actual checkpoint files, and --reuse-from on the correction. It requires current plan/preflight/prototype as before. This optional mode performs fresh comparison work; prefer ordinary capture when reuse is unlikely. Do not choose styles merely to enable it. Shared native topics, unsupported media, paired clean, batch and final delivery retain the ordinary exact-configuration rules.

@@ -309,6 +309,8 @@ def preview_arguments(root,data,a):
     else:
         operation_input(root,a.captions)
         args+=["--captions",a.captions]
+    if getattr(a,"local_reuse",False) and (a.style!="adaptive-hybrid" or a.paired_clean or a.batch_frames is not None):
+        raise LedgerError("local reuse requires ordinary full-range Adaptive Hybrid preview, not paired or batch capture")
     if a.paired_clean and (a.clean or not captioned):
         raise LedgerError("paired clean requires captioned preview")
     if a.options:
@@ -360,6 +362,8 @@ def capture_preview(root,a):
     render=["node",scripts/"render.mjs",*args,"--preflight",str(pf)]
     if a.paired_clean:
         render+=["--paired-clean"]
+    if getattr(a,"local_reuse",False):
+        render+=["--local-reuse"]
     if a.reuse_from:
         operation_output(root,a.reuse_from,("visual","renders"))
         render+=["--reuse-from",a.reuse_from]
@@ -665,7 +669,7 @@ def main():
     capture.add_argument("project");capture.add_argument("--topic",required=True);capture.add_argument("--style",required=True)
     capture.add_argument("--out",required=True);capture.add_argument("--plan",default="plan/resolved-plan.json")
     capture.add_argument("--captions",default="captions/captions.json");capture.add_argument("--options")
-    capture.add_argument("--preflight");capture.add_argument("--action-checks");capture.add_argument("--reuse-from")
+    capture.add_argument("--preflight");capture.add_argument("--action-checks");capture.add_argument("--reuse-from");capture.add_argument("--local-reuse",action="store_true")
     capture.add_argument("--scale",type=float,default=.5);capture.add_argument("--quality",type=int,default=95)
     capture.add_argument("--crf",type=int,default=18);capture.add_argument("--font");capture.add_argument("--chrome")
     capture.add_argument("--encode-threads",type=int);capture.add_argument("--capture-seeks",type=int)

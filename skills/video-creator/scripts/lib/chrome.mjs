@@ -216,6 +216,39 @@ export function seekRenderHost(evaluate, shotGlobal, t) {
       })()`);
 }
 
+// O08: conservative browser snapshot of the current self-contained SVG/HTML
+// scene. This is not a generic DOM equivalence or arbitrary-JS proof. Exclude
+// media, active animations, external references and unsupported browser state.
+export async function selfContainedVisualState(evaluate){
+ return evaluate(`(() => {
+  if(document.fonts.status!=='loaded'||document.getAnimations().length||
+     document.querySelector('canvas,video,audio,img,iframe,object,embed,image,foreignObject,animate,animateMotion,animateTransform,set,input,textarea,select')||
+     [...document.querySelectorAll('*')].some(e=>e.shadowRoot))return null;
+  const staticFiles=new Set(['paper.css','story.css','tech.css','view.js'].map(x=>new URL(x,location.href).href));
+  if(performance.getEntriesByType('resource').some(e=>!staticFiles.has(e.name)))return null;
+  for(const e of document.querySelectorAll('[href],[src],[xlink\\\\:href]')){
+   for(const key of ['href','src','xlink:href']){
+    const v=e.getAttribute(key);if(v===null)continue;
+    if(v.startsWith('#'))continue;
+    if((e.localName==='link'||e.localName==='script')&&staticFiles.has(new URL(v,location.href).href))continue;
+    return null;
+   }
+  }
+  let css;
+  try{css=[...document.styleSheets].map(s=>{
+    let rules;
+    try{rules=[...s.cssRules].map(r=>r.cssText).join('\\n');}
+    catch(error){if(!staticFiles.has(s.href))throw error;rules='pinned-external:'+s.href;}
+    return {rules,href:s.href,disabled:s.disabled,media:s.media.mediaText};
+  });}catch{return null;}
+  const html=document.documentElement.outerHTML;
+  const content=html+'\\n'+css.map(s=>s.rules).join('\\n');
+  if(content.length>2*1024*1024||/\\burl\\(\\s*['"]?(?!#)[^)'"]+/i.test(content.replace(/url\\(\\s*['"]?#[^)]*\\)/gi,''))||
+     /@import\\b|@font-face\\b/i.test(content))return null;
+  return JSON.stringify({html,css,platform:navigator.platform,viewport:[innerWidth,innerHeight,devicePixelRatio],focus:document.activeElement?.tagName});
+ })()`);
+}
+
 // Same-state clean evidence: hide only the native full-bleed caption overlay.
 // Never reflow the stage or hide authored labels. Restore opacity after capture.
 export async function captureWithoutCaption(evaluate,capture,original=null){

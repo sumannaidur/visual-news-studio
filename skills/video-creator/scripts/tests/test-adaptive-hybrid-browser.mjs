@@ -1,10 +1,12 @@
 // Native smoke test: three actual backends on a shared clock. Synthetic shapes only.
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {prepareHybrid} from '../styles/adaptive-hybrid/backend.mjs';
+import {localGroupScope,localReuseRanges} from '../lib/scene-dependencies.mjs';
+import {importCheckpoint} from '../render.mjs';
 const project=await mkdtemp(join(tmpdir(),'vc-hybrid-'));
 const sha=s=>createHash('sha256').update(s).digest('hex');
 let session;
@@ -58,5 +60,57 @@ try{
  await assert.rejects(session.install({...options,topicSource:manifest+' '}),/hybrid manifest changed/);
  await assert.rejects(session.install(options),/session closed/);
  await assert.rejects(session.inspect(1),/session closed/);
+ // O08 real browser checkpoint transfer. Only the independently installed
+ // first group remains eligible when the middle native topic changes.
+ const settings={style:'adaptive-hybrid',width:540,height:960,scale:.5,fps:5,quality:95};
+ const total=30,from=join(project,'old-frames'),dest=join(project,'new-frames');
+ await mkdir(from);await mkdir(dest);
+ const spec={format:'jpeg',quality:95,scale:.5};
+ async function scopeFor(b,installed,topicText){
+   const inputs={topic:{path:topic,sha256:sha(topicText)}};
+   for(const [i,path] of b.sources.entries())inputs['backend:'+i]={path,sha256:sha(await readFile(path))};
+   return {version:1,configHash:sha(topicText),settings,browser:session.version,frames:total,inputs,
+     localReuse:localGroupScope({inputs,settings,browser:session.version,plan,groups:installed.hybridGroups,topicPaths:b.localTopicPaths,
+       execution:{timeline,captions:options.captions,presentation:options.presentation},platform:process.platform+':'+process.arch,project})};
+ }
+ session=await backend.open({width:540,height:960,locale:'en-IN'});
+ const initial=await session.install(options),old=await scopeFor(backend,initial,manifest),rows=[];
+ for(let i=0;i<10;i++){
+   const s=await session.seek(i/settings.fps),state=await session.visualState(),jpeg=await session.capture(spec);
+   assert.equal(typeof state,'string','self-contained fixture must expose a state');
+   assert.equal(await session.visualState(),state,'capturing must not alter SVG state');
+   await writeFile(join(from,String(i).padStart(6,'0')+'.jpg'),jpeg);
+   rows.push({i,sha256:sha(jpeg),bytes:jpeg.length,shot:s.shot,caption:s.captionId,transition:s.transition,visualStateSha256:sha(state)});
+ }
+ await session.seek(2);const oldMiddle=await session.capture({format:'png',scale:1});
+ await writeFile(join(from,'manifest.json'),JSON.stringify(old));
+ await writeFile(join(from,'frames.jsonl'),rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
+ await session.close();
+ const middle=join(project,groups[1].topic),changedText=(await readFile(middle,'utf8')).replace(colors[1],'#bb5533');
+ await writeFile(middle,changedText);
+ const changedGroups=groups.map((g,i)=>i===1?{...g,sha256:sha(changedText)}:g);
+ const changedManifest=JSON.stringify({schema:'video-creator.hybrid',version:1,groups:changedGroups});
+ await writeFile(topic,changedManifest);
+ const newer=await prepareHybrid({project,topic,plan:'synthetic.json','no-captions':true});
+ session=await newer.open({width:540,height:960,locale:'en-IN'});
+ const currentInstall=await session.install({...options,topicSource:changedManifest}),current=await scopeFor(newer,currentInstall,changedManifest);
+ assert.deepEqual(localReuseRanges(old.localReuse,current.localReuse,5,total),[{group:0,from:2,to:8,probes:[2,4,7]}]);
+ const checkpoint={todo:Array.from({length:total},(_,i)=>i),valid:new Map()};
+ const verify=async(i,e)=>{
+   const s=await session.seek(i/settings.fps),state=await session.visualState();
+   return typeof state==='string'&&sha(state)===e.visualStateSha256&&s.shot===e.shot&&s.captionId===e.caption&&s.transition===e.transition&&s.outside.length===0;
+ };
+ const report=await importCheckpoint({source:from,dest,manifest:current,checkpoint,total,
+   local:{verify,probe:async(i,e,bytes)=>await verify(i,e)&&sha(await session.capture(spec))===sha(bytes)}});
+ assert.equal(report.imported,6,JSON.stringify(report));assert.deepEqual(report.groups,[0]);
+ assert.deepEqual([...checkpoint.valid.keys()],[2,3,4,5,6,7]);
+ for(const i of checkpoint.valid.keys()){
+   await session.seek(i/settings.fps);
+   assert.deepEqual(await session.capture(spec),await readFile(join(dest,String(i).padStart(6,'0')+'.jpg')),'copied JPEG must equal fresh actual capture');
+ }
+ assert.equal(await session.seek(2).then(s=>s.shot),'shot-1');
+ assert.notDeepEqual(await session.capture({format:'png',scale:1}),oldMiddle,'changed group must contain fresh artwork');
+ await session.close();
+ console.log('O08 actual isolated group transfer and fresh byte comparison passed');
  console.log('Three native styles on one absolute timeline; failed switches and installation cannot reuse stale sessions: passed');
 }finally{if(session)await session.close();await rm(project,{recursive:true,force:true});}

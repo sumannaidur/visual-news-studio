@@ -103,7 +103,7 @@ export async function prepareHybrid(args){
     prepared.push({...g,b,topic,assets});
   }
   const checks=[...new Set(prepared.flatMap(g=>g.b.preflight.checks))];
-  return {...backend,sources:[...new Set(sources)],plans:['video-creator.render-plan/1'],captions:['video-creator.captions/1'],
+  return {...backend,sources:[...new Set(sources)],localTopicPaths:prepared.map(g=>g.topic),plans:['video-creator.render-plan/1'],captions:['video-creator.captions/1'],
     settings:{deviceScaleFactor:1,hybrid:'absolute-clock-cut-v1'},preflight:{checks},hasFlatScience:prepared.some(g=>g.style==='flat-science'),
     async open(openArgs){
       let active=0,session=await prepared[0].b.open(openArgs),version=session.version,groups=[],installArgs=null,results=[],closed=false,installed=false,ready=false,description=null;
@@ -200,6 +200,7 @@ export async function prepareHybrid(args){
         async measureAction(t,ids){const s=await route(t);if(typeof s.measureAction!=='function')fail('action measurement only on Flat Science');return s.measureAction(t,ids);},
         async inspectDom(w,h){return requireReady().inspectDom(w,h);},
         async inspectComposition(spec){return requireReady().inspectComposition(spec);},
+        async visualState(){const s=requireReady();return ['paper-explainer','tech-explainer'].includes(groups[active].style)&&typeof s.visualState==='function'?s.visualState():null;},
         async capture(spec){return requireReady().capture(spec);},
         async captureClean(spec,original=null){const s=requireReady();if(typeof s.captureClean!=='function')fail('native group does not support paired clean capture');return s.captureClean(spec,original);}
       };

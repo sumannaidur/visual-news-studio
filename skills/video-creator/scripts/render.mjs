@@ -38,7 +38,7 @@ import { CAPTIONS, HIDDEN, loadCaptions } from './lib/captions.mjs';
 import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
-import { sceneDependencies } from './lib/scene-dependencies.mjs';
+import { sceneDependencies, localGroupScope, localReuseRanges } from './lib/scene-dependencies.mjs';
 import { verifyPreviewReview, requireProductionPreview, verifyPrototype } from './lib/preview-review.mjs';
 import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
@@ -56,7 +56,7 @@ export async function hashFile(file) {
 const die = (message, code = 'usage') => { throw Object.assign(new Error(message), {usage: code === 'usage', code}); };
 
 export function parseArgs(argv) {
-  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only']);
+  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only', 'local-reuse']);
   const args = {name: 'video.mp4', width: 1080, height: 1920, scale: 1, fps: 30, quality: 95, crf: 18, style: 'paper-explainer'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -66,7 +66,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'isolated-shot', 'prototype-beats'];
+    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'isolated-shot', 'prototype-beats', 'local-reuse'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -125,6 +125,9 @@ export function parseArgs(argv) {
     if (!args.plan || !['flat-science','adaptive-hybrid'].includes(args.style) || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
   }
   if(args['paired-clean']&&(!(args.scale<1)||!args.captions||!args.preflight||args.backend||['keys-only','validate-only','window','stop-after','clean-frames'].some(k=>args[k]!==undefined)))die('--paired-clean requires packaged full-range lower-scale captioned preview with preflight; no window, keyframe, interruption or cleanup flags');
+  if(args['local-reuse']&&(!(args.scale<1)||args.style!=='adaptive-hybrid'||args.backend||!args.plan||!args.preflight||
+     ['window','keys-only','validate-only','paired-clean','batch-frames','stop-after','clean-frames','isolated-shot'].some(k=>args[k]!==undefined)))
+    die('--local-reuse requires ordinary complete lower-scale Adaptive Hybrid capture with current plan/preflight; no paired, batch, diagnostic or final capture');
   if(args['reuse-from']!==undefined){
     if(['keys-only','validate-only','window','refresh-window','clean-frames'].some(k=>args[k]!==undefined))die('--reuse-from requires a full-range render checkpoint, not a diagnostic or cleanup');
     args['reuse-from']=at(args['reuse-from']);
@@ -225,35 +228,64 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], ref
   return {stats, valid, todo, averageBytes: stats.reused ? bytes / stats.reused : null};
 }
 
-// Copy exact-configuration verified frames from a separate quiescent render.
- // No hard links: repairs must not mutate another revision. No local shot identity
- // can authorize reuse after arbitrary JS or timing changes.
-export async function importCheckpoint({source,dest,manifest,checkpoint,total,positions=null,beforeCopy=async()=>{}}){
+// Copy verified frames from a separate quiescent render. Default is exact
+// configuration only. The opt-in isolated group path additionally verifies
+// actual current raster probes, per-frame state, and the complete runtime scope.
+export async function importCheckpoint({source,dest,manifest,checkpoint,total,positions=null,beforeCopy=async()=>{},local=null}){
   const sourceManifest=JSON.parse(await readFile(join(source,'manifest.json'),'utf8'));
-  if(sourceManifest.version!==1||sourceManifest.configHash!==manifest.configHash||sourceManifest.frames!==total||
-     JSON.stringify(sourceManifest.settings)!==JSON.stringify(manifest.settings)||sourceManifest.browser!==manifest.browser||
-     JSON.stringify(Object.fromEntries(Object.entries(sourceManifest.inputs??{}).map(([k,v])=>[k,v.sha256])))!==JSON.stringify(Object.fromEntries(Object.entries(manifest.inputs??{}).map(([k,v])=>[k,v.sha256]))))
+  if(sourceManifest.version!==1||sourceManifest.frames!==total||
+     JSON.stringify(sourceManifest.settings)!==JSON.stringify(manifest.settings)||sourceManifest.browser!==manifest.browser)
     return {imported:0,reason:'configuration-mismatch'};
+  const exact=sourceManifest.configHash===manifest.configHash&&
+     JSON.stringify(Object.fromEntries(Object.entries(sourceManifest.inputs??{}).map(([k,v])=>[k,v.sha256])))===JSON.stringify(Object.fromEntries(Object.entries(manifest.inputs??{}).map(([k,v])=>[k,v.sha256])));
+  let ranges=[];
+  if(!exact){
+    if(!local||manifest.settings.style!=='adaptive-hybrid'||!(manifest.settings.scale>0&&manifest.settings.scale<1)||
+       typeof local.probe!=='function'||typeof local.verify!=='function')return {imported:0,reason:'configuration-mismatch'};
+    ranges=localReuseRanges(sourceManifest.localReuse,manifest.localReuse,manifest.settings.fps,total);
+    if(!ranges.length)return {imported:0,reason:'local-dependency-mismatch'};
+  }
   const rows=new Map();
   for(const line of (await readFile(join(source,'frames.jsonl'),'utf8')).split('\n')){
     try{const e=JSON.parse(line);if(Number.isInteger(e.i)&&e.i>=0&&e.i<total)rows.set(e.i,e);}catch{}
   }
-  let imported=0,invalid=0,bytesCopied=0;
+  let imported=0,invalid=0,bytesCopied=0,probeRejected=0,stateRejected=0;
   const missing=[];
   const allowed=positions===null?null:new Set(positions);
-  for(const i of checkpoint.todo){
-    if(allowed&&!allowed.has(i)){missing.push(i);continue;}
-    const e=rows.get(i);
-    if(!e){missing.push(i);continue;}
-    const f=join(source,frameName(i));
-    let bytes;
+  const sourceFrame=async i=>{
+    const e=rows.get(i);if(!e)return null;
     try{
-      const info=await lstat(f);
-      if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024*1024)throw Error('unsafe frame');
-      bytes=await readFile(f);
-    }catch{invalid++;missing.push(i);continue;}
-    if(!isJpeg(bytes)||e.sha256!==hash(bytes)||e.bytes!==bytes.length){invalid++;missing.push(i);continue;}
+      const f=join(source,frameName(i)),info=await lstat(f);
+      if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024*1024)return null;
+      const bytes=await readFile(f);
+      return isJpeg(bytes)&&e.sha256===hash(bytes)&&e.bytes===bytes.length?{e,bytes}:null;
+    }catch{return null;}
+  };
+  if(!exact){
+    const approved=[];
+    for(const r of ranges){
+      if(!checkpoint.todo.some(i=>i>=r.from&&i<r.to))continue;
+      let passed=true;
+      for(const i of r.probes){
+        const frame=await sourceFrame(i);
+        if(!frame||!(/^[a-f0-9]{64}$/.test(frame.e.visualStateSha256??''))){passed=false;break;}
+        await beforeCopy();
+        if(!await local.probe(i,frame.e,frame.bytes)){passed=false;break;}
+      }
+      if(passed)approved.push(r);else probeRejected++;
+    }
+    ranges=approved;
+  }
+  for(const i of checkpoint.todo){
+    if(allowed&&!allowed.has(i)||!exact&&!ranges.some(r=>i>=r.from&&i<r.to)){missing.push(i);continue;}
+    if(!rows.has(i)){missing.push(i);continue;}
+    const frame=await sourceFrame(i);
+    if(!frame){invalid++;missing.push(i);continue;}
+    const {e,bytes}=frame;
     await beforeCopy();
+    if(!exact&&(!/^[a-f0-9]{64}$/.test(e.visualStateSha256??'')||!await local.verify(i,e))){
+      stateRejected++;missing.push(i);continue;
+    }
     const target=join(dest,frameName(i));
     await writeFile(target+'.tmp',bytes);await rename(target+'.tmp',target);
     bytesCopied+=bytes.length;
@@ -261,7 +293,7 @@ export async function importCheckpoint({source,dest,manifest,checkpoint,total,po
     checkpoint.valid.set(i,e);imported++;
   }
   checkpoint.todo=missing;
-  return {imported,invalid,bytesCopied,reason:'exact-configuration'};
+  return {imported,invalid,bytesCopied,reason:exact?'exact-configuration':'isolated-group-current-state',...(!exact?{probeRejected,stateRejected,groups:ranges.map(r=>r.group)}:{})};
 }
 
 // Select at most N absolute time positions, not N captioned frames: a clean-only
@@ -423,7 +455,8 @@ export async function render(argv) {
         if (args['action-checks'] && (pre.checks?.['action-geometry']?.status !== 'passed' || pre.actionGeometry?.status !== 'passed' || !(pre.actionGeometry.samples > 0) || !pre.actionGeometry.checks?.length || pre.actionGeometry.checks.some(c => c.status !== 'passed'))) die('Action geometry evidence is missing or failed; rerun preflight with --action-checks', 'action-checks-failed');
         evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
-      Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
+      const installData={timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})};
+      Object.assign(evidence, await session.install(installData));
       if(plan) evidence.sceneDependencies=sceneDependencies({inputs,settings,browser:session.version,plan,hybridGroups:evidence.hybridGroups});
       requireBeatExecution(production,evidence);
       if(production.visualClaimContext) evidence.visualClaimContext=production.visualClaimContext;
@@ -539,12 +572,34 @@ export async function render(argv) {
       evidence.frames = total;
       if(paired&&((await session.describe?.())?.presentation!=='full-bleed'||typeof session.captureClean!=='function'))die('paired clean capture requires supported native full-bleed overlay; use separate clean preview','paired-clean-unsupported');
       const configHash = hash(JSON.stringify({inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.sha256])), settings, browser: evidence.browser, total,...(paired?{pairedClean:'same-frame-overlay-v1'}:{})}));
-      const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs};
+      const localScope=args['local-reuse']&&typeof session.visualState==='function'?localGroupScope({inputs,settings,browser:evidence.browser,plan,
+        groups:evidence.hybridGroups,topicPaths:backend.localTopicPaths,
+        execution:{timeline:installData.timeline,narrationData:installData.narrationData??null,captions:installData.captions??null,
+          presentation:installData.presentation??null,claims:production.visualClaimContext??null},
+        platform:process.platform+':'+process.arch,project:args.project}):null;
+      const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs,...(localScope?{localReuse:localScope}:{})};
+      if(args['local-reuse']){metrics.localStateChecks=0;metrics.localStateSeconds=0;}
+      const visualStateHash=async()=>{
+        metrics.localStateChecks++;
+        const v=await timed('localStateSeconds',()=>session.visualState());
+        return typeof v==='string'?hash(v):null;
+      };
+      const localCheck=localScope?{
+        verify:async(i,e)=>{
+          const s=await seek(i/fps);
+          if(s.outside.length)throw Error('Frame '+i+' bounds: '+s.outside.join(', '));
+          return s.shot===e.shot&&s.captionId===e.caption&&s.transition===e.transition&&await visualStateHash()===e.visualStateSha256;
+        },
+        probe:async(i,e,bytes)=>{
+          if(!await localCheck.verify(i,e))return false;
+          return hash(await shot('jpeg'))===hash(bytes)&&await visualStateHash()===e.visualStateSha256;
+        }
+      }:null;
       const range = args.window ? [Math.round(args.window[0] * fps), Math.min(total, Math.ceil(args.window[1] * fps - 1e-6))] : [0, total];
       if (range[1] <= range[0]) die(`--window ${args.window.join(':')} has no frames inside 0–${seconds} s`);
       if (args.window) evidence.window = {seconds: args.window, frames: range, start: range[0] / fps, duration: (range[1] - range[0]) / fps};
       const checkpoint = await openCheckpoint(framesDir, manifest, total, range, Boolean(args['refresh-window']));
-      evidence.checkpoint = {...checkpoint.stats, configHash, rendered: 0};
+      evidence.checkpoint = {...checkpoint.stats, configHash, rendered: 0,...(args['local-reuse']?{localReuse:{scope:localScope?'isolated-group-current-state-v1':'unavailable',eligibleGroups:localScope?.groups.filter(g=>g.eligible).length??0}}:{})};
       // No sample capture for the estimate: an extra capture changes raster history (P013.1 regression lesson).
       const estimate = checkpoint.averageBytes ?? args.output[0] * args.output[1] * .5;
       const batch = args['batch-frames'];
@@ -580,7 +635,7 @@ export async function render(argv) {
           if(await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
           await ensureSpace(args.out,captureStorageEstimate({todo:selected,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate}));
           const beforeCopy=()=>checkResources('before-frame');
-          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total,positions:selected,beforeCopy});
+          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total,positions:selected,beforeCopy,local:localCheck});
           if(autoReuse)evidence.checkpoint.transfer.source='current-prototype';
           evidence.checkpoint.reused+=evidence.checkpoint.transfer.imported;
           if(paired){
@@ -611,10 +666,12 @@ export async function render(argv) {
         if (state.outside.length) throw new Error(`Frame ${i} bounds: ${state.outside.join(', ')}`);
         let jpeg=null;
         if(!checkpoint.valid.has(i)){
+          const beforeState=localScope?await visualStateHash():null;
           jpeg=await shot('jpeg');
           const file=join(framesDir,frameName(i));
           await timed('frameWriteSeconds',async()=>{await writeFile(file+'.tmp',jpeg);await rename(file+'.tmp',file);});
-          const entry={i,sha256:hash(jpeg),bytes:jpeg.length,shot:state.shot,caption:state.captionId,transition:state.transition};
+          const visualStateSha256=beforeState&&await visualStateHash()===beforeState?beforeState:null;
+          const entry={i,sha256:hash(jpeg),bytes:jpeg.length,shot:state.shot,caption:state.captionId,transition:state.transition,...(visualStateSha256?{visualStateSha256}:{})};
           await appendFile(log,JSON.stringify(entry)+'\n');checkpoint.valid.set(i,entry);evidence.checkpoint.rendered++;
         }
         if(paired&&!cleanCheckpoint.valid.has(i)){

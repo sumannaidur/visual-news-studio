@@ -82,3 +82,7 @@ After the story and actual measured narration are ready, use plan.py review-requ
 ## O07 defect-focused repair handoff
 
 After building the corrected complete preview packet, use [repair-scope](quality-review.md#o07-defect-focused-provisional-repair-review) against the latest immutable provisional record when the same reviewer can return a targeted repair response. Do not repeat the initial blind quiz on eligible provisional repairs. Use current actual media, explicit adoption of only verified unchanged observations, fresh global assessment and evidence-bound prior defect closure. The recorder re-derives eligibility; the existing full capture and final review gates remain authoritative. If comparison fails or no reuse is safe, use ordinary current review. No automatic review invocation, no acceptance and no fixed review or credit quota.
+
+## O08 localized optional preview capture
+
+For a suitable already-chosen Adaptive Hybrid film, capture-preview accepts --local-reuse on ordinary full-range lower-scale previews; use --reuse-from OLD_PREVIEW on a corrected revision. The renderer derives and verifies the actual isolated group scope; no manually supplied dependency hash grants reuse. Current authored source, prototype and preflight still apply. Paired-clean, batch and other styles use existing exact-configuration capture. Do not change artistic routing just to use this option. See [rendering](rendering.md#o08-isolated-group-preview-reuse).

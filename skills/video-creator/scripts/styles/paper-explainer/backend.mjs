@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findChrome, openRenderHost, seekRenderHost, captureWithoutCaption } from '../../lib/chrome.mjs';
+import { findChrome, openRenderHost, seekRenderHost, captureWithoutCaption, selfContainedVisualState } from '../../lib/chrome.mjs';
 import { inspectComposition } from '../../lib/composition.mjs';
 import { inspectDom } from '../../lib/prerender.mjs';
 import {sceneRuntimeSources,loadSceneRuntime} from '../shared/scene-runtime.mjs';
@@ -40,6 +40,7 @@ export const backend = {
     })).data,'base64');
     return {
       captureClean:(spec,original=null)=>captureWithoutCaption(evaluate,()=>capture(spec),original),
+      visualState:()=>selfContainedVisualState(evaluate),
       version: page.version,
       close: page.close,
       async install({timeline, topicSource, topicOptions, plan, captions, presentation, narrationData}) {

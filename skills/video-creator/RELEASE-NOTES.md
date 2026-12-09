@@ -1,5 +1,11 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.17-dev — O08 conservative localized preview reuse
+
+- Add optional --local-reuse for ordinary lower-scale Adaptive Hybrid previews with current plan/preflight. Record group-scoped dependencies and per-frame self-contained SVG/HTML scene state before/after capture; no changed global narration, plan, captions, runtime, platform, clock or group topology exception.
+- Across revisions only exact unchanged Paper/Tech groups in separate native browser installations are eligible. Keep two frames on either side of every group boundary fresh, require three current byte-identical JPEG probes per eligible group and current state/metadata and source byte verification for every imported position. Changed, unsupported or uncertain states capture normally. Never use a diagnostic shot identity alone to authorize reuse. No final, custom backend, paired-clean, batch or shared-topic cross-revision reuse.
+- Keep ordinary exact checkpoint transfer, current full-source prototype, current preflight, source snapshots, bounds, complete encode and review admission unchanged. No automatic style switching or required cache generation. Local scope is opt-in, with additional CPU/browser comparison overhead, and requires a compatible baseline. Test actual browser transfer against fresh captures and rejection of global/scene/decoder-state mismatches. Production savings remain unmeasured.
+
 ## 3.0.0-rc.30.16-dev — O07 compact provisional repair review
 
 - Remove duplicated planned directions and object lists from generated REVIEW.md; the complete exact packet remains authoritative.
