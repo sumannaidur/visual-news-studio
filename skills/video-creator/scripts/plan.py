@@ -425,6 +425,15 @@ def load_inputs(project, plan_rel):
 
 
 def ledger(project, *args):
+    if args[:2] == ("complete", "creative-plan"):
+        from project import main as ledger_main
+        from operation_log import operation
+        argv = [args[0], str(project), *map(str, args[1:])]
+        with operation(project, "ledger:complete:creative-plan", argv):
+            try:
+                return ledger_main(argv, completion_authority="creative-plan")
+            except LedgerError as error:
+                raise PlanError("ledger-refused", str(error)) from None
     done = subprocess.run([sys.executable, "-I", str(SCRIPTS / "project.py"), args[0], str(project), *map(str, args[1:])],
                           capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -645,9 +654,16 @@ def main(argv):
 
 if __name__ == "__main__":
     try:
-        result, code = main(sys.argv[1:])
-        print(json.dumps(result, ensure_ascii=True, indent=2))
-        sys.exit(code)
+        from operation_log import operation, cli_root
+        from contextlib import nullcontext
+        argv = sys.argv[1:]
+        root = cli_root(argv)
+        with operation(root, "plan:" + argv[0], argv) if root else nullcontext():
+            result, code = main(argv)
+            print(json.dumps(result, ensure_ascii=True, indent=2))
+            if code:
+                sys.exit(code)
+        sys.exit(0)
     except (PlanError, LedgerError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

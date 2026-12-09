@@ -77,7 +77,9 @@ def collect(root, data):
                                     complete=ev.get("failures")==[] and bool(ev.get("media")) and not ev.get("window") and not ev.get("batch")))
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
+    from operation_log import collect_operations
     return dict(schema="video-creator.production-telemetry", version=1, stages=stages,
+                local_operations=collect_operations(root),
                 attempts=events, retained_renders=renders, host_tokens=None, host_active_seconds=None,
                 limitation="Ledger elapsed intervals include idle and interruption time. Only current pinned render evidence is counted; historical retries, host tokens, active time and costs require host telemetry.")
 

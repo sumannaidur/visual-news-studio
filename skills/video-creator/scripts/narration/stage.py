@@ -31,7 +31,7 @@ import runtimes as launchers  # noqa: E402  (runtime-file discovery, P026.3)
 from narrate import NarrationError, registry, route  # noqa: E402
 from timeline import MITHI_EDGE_REVISION, validate as validate_timeline  # noqa: E402
 from project import pid_alive  # noqa: E402
-from estimate import authored_pauses  # noqa: E402
+from estimate import authored_pauses, estimate  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.script", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
@@ -55,6 +55,15 @@ def py(*args):
 
 
 def ledger(project, *args):
+    if args[:2] == ("complete", "narration"):
+        from project import main as ledger_main, LedgerError
+        from operation_log import operation
+        argv = [args[0], str(project), *map(str, args[1:])]
+        with operation(project, "ledger:complete:narration", argv):
+            try:
+                return ledger_main(argv, completion_authority="narration")
+            except LedgerError as error:
+                raise StageError("ledger-refused", str(error)) from None
     done = py(SCRIPTS / "project.py", *args[:1], project, *args[1:])
     if done.returncode:
         raise StageError("ledger-refused", done.stderr.strip())
@@ -326,6 +335,24 @@ def speech_preflight(script, routes, default):
     return dict(scope="Mithi lexical admission only; not pronunciation or timing verification",
                 passed=not findings, total=len(findings), findings=findings[:80],
                 omitted=max(0, len(findings)-80))
+
+
+def duration_preflight(script, speakers, default, pauses, target):
+    """Measured per-voice estimates only; unknown rates remain unknown."""
+    estimates, unknown = [], []
+    for seg in script["segments"]:
+        selected = speakers[seg["speaker"]] if speakers else default
+        voice = selected["provider"] + "/" + selected["voice"]
+        try:
+            row = estimate([dict(seg, pause_after_ms=0)], voice, 0, locale=selected["locale"])
+            estimates.append({"id": seg["id"], "voice": voice, "seconds": row["estimated_seconds"],
+                              "confidence": row["rate"]["confidence"], "heldout_error": row["rate"]["heldout_segment_error"]})
+        except (LookupError, ValueError):
+            unknown.append({"id": seg["id"], "voice": voice})
+    total = round(sum(x["seconds"] for x in estimates) + sum(pauses) / 1000, 2) if not unknown else None
+    return {"segments": estimates, "unmeasured": unknown, "estimated_seconds": total,
+            "target_seconds": target, "deviation": round(total / target - 1, 3) if total is not None and target else None,
+            "scope": "Advisory estimate before synthesis; actual measured duration decides. Author spoken numbers, symbols and punctuation explicitly; never guess expansions."}
 
 
 def mapping_failure_detail(project, name):
@@ -616,15 +643,22 @@ def main(argv):
             pauses = authored_pauses(script["segments"], a.gap_ms)
         except ValueError as error:
             raise StageError("invalid-script", str(error)) from None
-        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
+        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, duration_preflight=duration_preflight(script, speakers, r, pauses, cfg.get("duration_seconds")), **r), (0 if preflight["passed"] else 1)
     return run(a)
 
 
 if __name__ == "__main__":
     try:
-        result, code = main(sys.argv[1:])
-        print(json.dumps(result, ensure_ascii=True, indent=2))
-        sys.exit(code)
+        from operation_log import operation, cli_root
+        from contextlib import nullcontext
+        argv = sys.argv[1:]
+        root = cli_root(argv)
+        with operation(root, "narration:" + argv[0], argv) if root else nullcontext():
+            result, code = main(argv)
+            print(json.dumps(result, ensure_ascii=True, indent=2))
+            if code:
+                sys.exit(code)
+        sys.exit(0)
     except StageError as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

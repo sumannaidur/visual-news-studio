@@ -1,0 +1,458 @@
+"""First-pass authoring controller. All creative content remains project-authored.
+
+Contract prints draft shapes and real upstream identifiers, not valid evidence.
+Prepare fills only explicit, mechanically derivable pins and timing boundaries.
+Check is diagnostic; canonical stage owners still decide admission.
+"""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from project import LedgerError, atomic_write, main as ledger, sha
+from production import (read_current, package_identity, local, run_operation,
+                        operation_project, operation_output)
+from operation_log import operation
+
+DIRECTIONS = ("action", "environment", "composition", "viewpoint", "lighting",
+              "performance", "sound", "continuity", "technique")
+ROLES = ["hook", "context", "mechanism", "contrast", "example", "transition", "resolution"]
+HOLD_TYPES = ["establishing", "evidence-read", "data-compare", "continuity", "explanation"]
+VERBS = ["walk", "carry", "relocate", "transfer", "conversation", "reach", "seat-transition", "state"]
+DEFAULTS = {"research": "research/claims.json", "script": "script/script.json",
+            "creative-plan": "plan/creative-plan.json", "visual-production": "plan/beats.json"}
+ROUTES = {
+    "research": "authoring.py complete-research PROJECT",
+    "script": "authoring.py complete-script PROJECT (after actual editorial inspection)",
+    "narration": "narration/stage.py run PROJECT",
+    "creative-plan": "plan.py review-request PROJECT --prepare; actual independent challenge; plan.py resolve PROJECT --review-note plan/creative-decisions.md",
+    "visual-production": "authoring.py assemble / prototype; existing pose, full-source prototype, preflight, preview and review routes",
+    "sound": "existing sound design, actual mix and ledger completion",
+    "review-delivery": "qa.py report --complete; production.py package / delivery",
+}
+
+
+def read(root, rel):
+    return json.loads(local(root, rel).read_text(encoding="utf-8-sig"))
+
+
+def registered(root, data, stage, suffix):
+    row = data["stages"][stage]
+    matches = [x for x in row["outputs"] if x["path"].endswith(suffix)]
+    if row["state"] != "completed" or len(matches) != 1:
+        raise LedgerError("need exactly one verified " + stage + " output ending " + suffix)
+    pin = matches[0]
+    if sha(local(root, pin["path"])) != pin["sha256"]:
+        raise LedgerError("upstream output changed: " + pin["path"])
+    return pin
+
+
+def current_timeline(root, data):
+    pin = registered(root, data, "narration", ".timeline.json")
+    return {"timeline": pin["path"], "sha256": pin["sha256"]}, read(root, pin["path"])
+
+
+def current_plan(root, data):
+    pin = registered(root, data, "creative-plan", "resolved-plan.json")
+    return pin["path"], read(root, pin["path"])
+
+
+def contract(root, data, stage):
+    cfg = data["config"]["effective"]
+    result = {"stage": stage, "completion": ROUTES.get(stage),
+              "scope": "Draft structures only; null means author a real value. Never use placeholders or draft diagnostics as evidence."}
+    if stage == "research":
+        result.update(draft={"schema": "video-creator.claims", "version": 1, "claims": [],
+                             "visual_grounding": {"mode": None, "subject": None, "limits": None}},
+                      claim={"id": None, "text": None, "status": None,
+                             "sources": [], "context": {"kind": None, "support": None,
+                             "qualifications": None, "quantities": [], "relationships": []}},
+                      source={"url": None, "title": None, "accessed": None, "excerpt": None,
+                              "snapshot": {"kind": "text", "path": None}},
+                      quantity={k: None for k in ("metric", "population", "period", "unit", "denominator", "value", "source_value", "source_index")},
+                      relationship={"kind": None, "quantities": [], "interpretation": None},
+                      enums={"status": ["verified", "uncertain", "owner-supplied", "contradicted"],
+                             "grounding": ["reconstruction", "illustrative", "evidence-led", "abstract"],
+                             "relationship": ["independent", "contrast", "trend", "difference", "ratio", "percent-change"]},
+                      source_rule="Acquire the exact article and retain actual source text before writing claims. Do not save a producer summary as the source excerpt.")
+    elif stage == "script":
+        claims = read(root, registered(root, data, "research", "research/claims.json")["path"])
+        result.update(draft={"schema": "video-creator.script", "version": 1, "locale": cfg["locale"],
+                             "target_seconds": cfg["duration_seconds"], "segments": []},
+                      segment={"id": None, "role": None, "text": None, "claims": []},
+                      roles=ROLES, claim_ids=[c["id"] for c in claims["claims"] if c["status"] != "contradicted"],
+                      narration=cfg["narration"], required_note="script/story-role-map.md")
+    elif stage in ("creative-plan", "visual-production"):
+        ref, timeline = current_timeline(root, data)
+        result["clock"] = {"narration": ref, "audio": {k: timeline["audio"][k] for k in ("sample_rate", "sample_count")},
+                           "segments": [{"id": s["id"], "start_sample": s["offset_samples"],
+                                         "end_sample": s["offset_samples"] + s["sample_count"]} for s in timeline["segments"]],
+                           "phrases": [{"index": i, "segment": p["segment"], "label": p["label"], "start_sample": p["start"], "end_sample": p["end"]}
+                                       for i, p in enumerate(r for r in timeline["records"] if r["kind"] == "phrase")]}
+        if stage == "creative-plan":
+            result.update(draft={"schema": "video-creator.creative-plan", "version": 1, "cinematic": True,
+                                 "narration": ref, "style": None, "style_reason": None,
+                                 "style_review": {"mode": None, "reason": None}, "story": [], "guardrails": [],
+                                 "assets": [], "motifs": [], "shots": []},
+                          shot={"id": None, "purpose": None, "style_options": [], "style_reason": None,
+                                "direction": {**{k: None for k in DIRECTIONS}, "assets": [],
+                                              "grounding": {"mode": None, "references": [], "limits": None}},
+                                "visual_intent": {"mode": None, "subject": None, "reason": None},
+                                "objects": [], "cues": [], "camera": []},
+                          asset={"id": None, "kind": None, "description": None},
+                          object={"id": None, "asset": None}, anchor_example={"segment": "ACTUAL_SEGMENT_ID", "at": None},
+                          native_styles=[k for k in read_registry() if k != "3d-explainer"])
+        else:
+            plan_rel, plan = current_plan(root, data)
+            result.update(draft={"schema": "video-creator.beats", "version": 1, "cast": {}, "beats": [], "assemblies": []},
+                          hold={"id": None, "shot": None, "span": {"shot_bounds": True}, "kind": "hold", "claims": [],
+                                "hold": {"type": None, "subjects": [], "reason": None}},
+                          action={"id": None, "shot": None, "span": {}, "kind": "action", "claims": [],
+                                  "actions": [{"id": None, "verb": None, "subjects": []}]},
+                          cast={"kind": None, "module": None, "export": None, "sheet": None, "inspection": None},
+                          assembly={"schema": "video-creator.scene-source", "version": 1, "assets": [],
+                                    "topic": {"path": None}},
+                          assembly_asset={"path": None, "export": None, "dependsOn": []},
+                          hold_types=HOLD_TYPES, verbs=VERBS, resolved_plan=plan_rel,
+                          shots=[{"id": s["id"], "start_sample": s["start"]["sample"], "end_sample": s["end"]["sample"],
+                                  "style": s.get("style", plan["style"]), "objects": s.get("objects", [])} for s in plan["shots"]],
+                          instruction="Use the selected native API before authoring. For isolated proof, author one actual shot, its cast and beats; compile and render before expanding the film.")
+    return result
+
+
+def read_registry():
+    return {k: v for k, v in json.loads((SCRIPTS / "styles/registry.json").read_text(encoding="utf-8")).items()
+            if not k.startswith("_")}
+
+
+def pin(root, row, key, prefix):
+    name = row.get(key)
+    if not isinstance(name, str) or not name.startswith(prefix):
+        raise LedgerError("expected an explicit source path under " + prefix)
+    path = local(root, name)
+    value = sha(path)
+    if row.get("sha256") not in (None, "", value):
+        raise LedgerError("stale authored pin: " + name + "; inspect the changed source before explicitly removing its old pin")
+    row["sha256"] = value
+
+
+def prepare_document(root, data, stage, doc):
+    if not isinstance(doc, dict):
+        raise LedgerError("draft must be a JSON object")
+    if stage == "research":
+        for c in doc.get("claims", []):
+            for s in c.get("sources", []):
+                snap = s.get("snapshot")
+                if not isinstance(snap, dict):
+                    raise LedgerError("author the retained source path before preparing pins")
+                pin(root, snap, "path", "research/snapshots/")
+    elif stage == "creative-plan":
+        ref, _ = current_timeline(root, data)
+        existing = doc.get("narration") or {}
+        if not isinstance(existing, dict) or any(existing.get(k) not in (None, "", v) for k, v in ref.items()):
+            raise LedgerError("draft refers to another narration; inspect/re-author against the current timeline")
+        doc["narration"] = ref
+    elif stage == "visual-production":
+        _, plan = current_plan(root, data)
+        shots = {s["id"]: s for s in plan["shots"]}
+        for c in doc.get("cast", {}).values():
+            pin(root, c, "module", "visual/cast/")
+        for b in doc.get("beats", []):
+            if b.get("span") == {"shot_bounds": True}:
+                s = shots.get(b.get("shot"))
+                if not s:
+                    raise LedgerError("unknown shot in shot_bounds span")
+                b["span"] = {"start_sample": s["start"]["sample"], "end_sample": s["end"]["sample"]}
+    return doc
+
+
+def shape_errors(stage, doc):
+    """Collect independent missing fields before invoking the deeper existing validators."""
+    errors = []
+    def add(where, message):
+        errors.append({"path": where, "message": message})
+    def req(obj, keys, where):
+        if not isinstance(obj, dict):
+            add(where, "must be an object")
+            return False
+        for k in keys:
+            if k not in obj or obj[k] is None or obj[k] == "":
+                add(where + "." + k, "required authored field")
+        return True
+    def rows(obj, key, where, nonempty=True):
+        value = obj.get(key) if isinstance(obj, dict) else None
+        if not isinstance(value, list) or (nonempty and not value):
+            add(where + "." + key, "must be " + ("a non-empty" if nonempty else "an") + " array")
+            return []
+        return value
+    if not req(doc, ("schema", "version"), "$"):
+        return errors
+    if stage == "research":
+        req(doc.get("visual_grounding"), ("mode", "subject", "limits"), "$.visual_grounding")
+        for i, c in enumerate(rows(doc, "claims", "$")):
+            w = "$.claims[" + str(i) + "]"
+            if not req(c, ("id", "text", "status", "sources"), w):
+                continue
+            for j, s in enumerate(rows(c, "sources", w, c.get("status") == "verified")):
+                u = w + ".sources[" + str(j) + "]"
+                if req(s, ("url", "title", "accessed", "excerpt", "snapshot"), u):
+                    req(s.get("snapshot"), ("kind", "path", "sha256"), u + ".snapshot")
+            if c.get("status") == "verified":
+                ctx = c.get("context")
+                if req(ctx, ("kind", "support", "qualifications", "quantities", "relationships"), w + ".context"):
+                    for j, q in enumerate(rows(ctx, "quantities", w + ".context", False)):
+                        req(q, ("metric", "population", "period", "unit", "denominator", "value", "source_value", "source_index"), w + ".context.quantities[" + str(j) + "]")
+                    for j, rel in enumerate(rows(ctx, "relationships", w + ".context", False)):
+                        req(rel, ("kind", "quantities", "interpretation"), w + ".context.relationships[" + str(j) + "]")
+    elif stage == "script":
+        req(doc, ("locale",), "$")
+        for i, s in enumerate(rows(doc, "segments", "$")):
+            req(s, ("id", "role", "text"), "$.segments[" + str(i) + "]")
+    elif stage == "creative-plan":
+        req(doc, ("narration", "style", "style_reason", "style_review", "guardrails", "cinematic"), "$")
+        req(doc.get("narration"), ("timeline", "sha256"), "$.narration")
+        req(doc.get("style_review"), ("mode", "reason"), "$.style_review")
+        for i, s in enumerate(rows(doc, "shots", "$")):
+            w = "$.shots[" + str(i) + "]"
+            if not req(s, ("id", "purpose", "style_options", "style_reason", "objects", "direction", "visual_intent"), w):
+                continue
+            if i:
+                req(s, ("start",), w)
+            for j, option in enumerate(rows(s, "style_options", w)):
+                req(option, ("style", "reason"), w + ".style_options[" + str(j) + "]")
+            for j, obj in enumerate(rows(s, "objects", w)):
+                req(obj, ("id",), w + ".objects[" + str(j) + "]")
+            d = s.get("direction")
+            if req(d, DIRECTIONS + ("assets", "grounding"), w + ".direction"):
+                req(d.get("grounding"), ("mode", "references", "limits"), w + ".direction.grounding")
+            v = s.get("visual_intent")
+            if req(v, ("mode", "subject", "reason"), w + ".visual_intent"):
+                req(v, ("before", "change", "after") if v.get("mode") == "action" else ("hold_reason",), w + ".visual_intent")
+        for i, a in enumerate(rows(doc, "assets", "$")):
+            req(a, ("id", "kind", "description"), "$.assets[" + str(i) + "]")
+    elif stage == "visual-production":
+        cast = doc.get("cast")
+        if not isinstance(cast, dict):
+            add("$.cast", "must be an object")
+        else:
+            for k, c in cast.items():
+                req(c, ("kind", "module", "export", "sha256"), "$.cast." + k)
+        for i, b in enumerate(rows(doc, "beats", "$")):
+            w = "$.beats[" + str(i) + "]"
+            if not req(b, ("id", "shot", "span", "kind", "claims"), w):
+                continue
+            span = b.get("span")
+            if isinstance(span, dict) and "phrase_index" not in span:
+                req(span, ("start_sample", "end_sample"), w + ".span")
+            if b.get("kind") == "hold":
+                h = b.get("hold")
+                if req(h, ("type", "subjects"), w + ".hold"):
+                    if h.get("type") not in HOLD_TYPES:
+                        add(w + ".hold.type", "use one of " + ", ".join(HOLD_TYPES))
+                    rows(h, "subjects", w + ".hold")
+            elif b.get("kind") == "action":
+                for j, a in enumerate(rows(b, "actions", w)):
+                    u = w + ".actions[" + str(j) + "]"
+                    if req(a, ("id", "verb", "subjects"), u):
+                        rows(a, "subjects", u)
+                        if a.get("verb") == "state":
+                            rows(a, "effects", u)
+            else:
+                add(w + ".kind", "use action or hold")
+    return errors
+
+
+def canonical_check(root, stage, rel, shot=None):
+    if stage == "research":
+        if rel != DEFAULTS[stage]:
+            raise LedgerError("canonical research uses research/claims.json")
+        cmd = ["node", SCRIPTS / "lib/claim-contract.mjs", root]
+    elif stage == "script":
+        cmd = [sys.executable, "-I", SCRIPTS / "narration/stage.py", "validate", root, "--script", rel]
+    elif stage == "creative-plan":
+        cmd = [sys.executable, "-I", SCRIPTS / "plan.py", "validate", root, "--plan", rel]
+    else:
+        cmd = ["node", SCRIPTS / "authoring-check.mjs", root, rel]
+        if shot:
+            cmd.append(shot)
+    return json.loads(run_operation(root, "authoring check " + stage, cmd))
+
+
+def ensure_draft(data, stage):
+    if data["stages"][stage]["state"] == "completed":
+        raise LedgerError("completed stage is pinned; use the existing explicit revision route before changing it")
+
+
+def complete(root, data, stage):
+    ensure_draft(data, stage)
+    rel = DEFAULTS[stage]
+    doc = read(root, rel)
+    errors = shape_errors(stage, doc)
+    if errors:
+        raise LedgerError(json.dumps(errors, ensure_ascii=False))
+    report = canonical_check(root, stage, rel)
+    if stage == "research":
+        note = local(root, "research/sources.md")
+        if not note.is_file() or not note.read_text(encoding="utf-8-sig").strip():
+            raise LedgerError("write the actual source review note research/sources.md")
+        outputs = [x["path"] for x in report["pins"]] + ["research/sources.md"]
+        evidence = []
+    else:
+        note = local(root, "script/story-role-map.md")
+        if not note.is_file() or not note.read_text(encoding="utf-8-sig").strip():
+            raise LedgerError("write and inspect the actual script/story-role-map.md before completion")
+        context = json.loads(run_operation(root, "script claim context",
+                             [sys.executable, "-I", SCRIPTS / "narration/stage.py", "claim-context", root, "--script", rel]))
+        if context["script_sha256"] != sha(local(root, rel)):
+            raise LedgerError("script changed during validation")
+        ev = local(root, "script/script-evidence.json")
+        atomic_write(ev, {"passed": True, "validation": report, "claim_context": context,
+                          "scope": "Technical script validation and retained source context; not editorial approval."})
+        outputs = [rel, "script/story-role-map.md"]
+        evidence = ["--evidence", str(ev)]
+    ledger(["ensure", str(root), stage])
+    args = ["complete", str(root), stage]
+    for name in dict.fromkeys(outputs):
+        args += ["--output", str(local(root, name))]
+    return ledger(args + evidence, completion_authority=stage)
+
+
+def assemble(root, data, a):
+    ensure_draft(data, "visual-production")
+    manifest = read(root, a.manifest)
+    for entry in manifest["assets"]:
+        pin(root, entry, "path", "visual/cast/")
+    pin(root, manifest["topic"], "path", "visual/")
+    atomic_write(local(root, a.manifest), manifest)
+    beats = prepare_document(root, data, "visual-production", read(root, a.beats))
+    topic = local(root, a.topic)
+    topic.parent.mkdir(parents=True, exist_ok=True)
+    run_operation(root, "assemble native source", ["node", SCRIPTS / "assemble-topic.mjs", root, a.manifest, a.topic, "--reuse-identical"])
+    run_operation(root, "native entry " + a.style, ["node", SCRIPTS / "native-api.mjs", a.style, "--entry", "--check", topic])
+    entries = beats.setdefault("assemblies", [])
+    row = {"topic": a.topic, "manifest": a.manifest}
+    old = [x for x in entries if x.get("topic") == a.topic]
+    if old and old != [row]:
+        raise LedgerError("conflicting assembly entry; explicitly revise the authored draft")
+    if not old:
+        entries.append(row)
+    atomic_write(local(root, a.beats), beats)
+    return {"topic": a.topic, "sha256": sha(topic), "assembly": row,
+            "status": "assembled-not-rendered", "next": "Inspect an actual isolated scene; no artwork or artistic verdict was generated."}
+
+
+def prototype(root, data, a):
+    operation_project(root, "visual-production")
+    plan_rel, plan = current_plan(root, data)
+    shot = next((s for s in plan["shots"] if s["id"] == a.shot), None)
+    if not shot:
+        raise LedgerError("unknown resolved shot")
+    style = shot.get("style", plan["style"])
+    cfg = data["config"]["effective"]
+    ref, _ = current_timeline(root, data)
+    from qa import HEIGHT
+    w, h = HEIGHT[cfg["orientation"]](cfg["resolution"])
+    if not 0 < a.scale < 1 or any(x * a.scale % 2 for x in (w, h)):
+        raise LedgerError("prototype scale must produce even whole pixels below native resolution")
+    if not all(x.startswith("visual/prototypes/") for x in (a.topic, a.beats, a.out)):
+        raise LedgerError("isolated topic, beats and output belong under visual/prototypes/")
+    topic = local(root, a.topic)
+    out = operation_output(root, a.out, ("visual",))
+    if (out / "video.mp4").exists() or (out / "video-evidence.json").exists():
+        raise LedgerError("existing diagnostic; inspect it or choose a fresh output after source repair")
+    canonical_check(root, "visual-production", a.beats, a.shot)
+    run_operation(root, "native entry " + style, ["node", SCRIPTS / "native-api.mjs", style, "--entry", "--check", topic])
+    cmd = ["node", SCRIPTS / "render.mjs", "--project", root, "--topic", a.topic,
+           "--timeline", ref["timeline"], "--plan", plan_rel, "--style", style,
+           "--isolated-shot", a.shot, "--prototype-beats", a.beats, "--window", a.window,
+           "--out", a.out, "--width", str(w), "--height", str(h), "--fps", str(cfg["fps"]),
+           "--scale", str(a.scale), "--locale", cfg["locale"]]
+    if cfg["captions"]["enabled"] and cfg["captions"]["burn_in"]:
+        local(root, a.captions)
+        cmd += ["--captions", a.captions]
+    else:
+        cmd += ["--no-captions"]
+    if a.options:
+        options = read(root, a.options)
+        if not isinstance(options, dict):
+            raise LedgerError("native options must be an object")
+        cmd += ["--options", json.dumps(options, ensure_ascii=True, separators=(",", ":"))]
+    for flag in ("font", "chrome", "min_free_memory_mib", "min_free_disk_mib"):
+        value = getattr(a, flag)
+        if value is not None:
+            cmd += ["--" + flag.replace("_", "-"), str(value)]
+    run_operation(root, "isolated actual scene capture", cmd)
+    video = out / "video.mp4"
+    evidence = out / "video-evidence.json"
+    ev = json.loads(evidence.read_text(encoding="utf-8"))
+    if ev.get("failures") != [] or ev.get("media", {}).get("sha256") != sha(video):
+        raise LedgerError("isolated render lacks successful matching encoded media evidence")
+    return {"status": "captured-not-reviewed", "video": video.relative_to(root).as_posix(),
+            "evidence": evidence.relative_to(root).as_posix(), "shot": a.shot,
+            "next": "Inspect the actual entry/change/result and correct defects before expanding original artwork; full-film gates remain mandatory."}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="command", required=True)
+    for cmd in ("contract", "prepare", "check"):
+        q = sub.add_parser(cmd)
+        q.add_argument("project")
+        q.add_argument("stage", choices=tuple(ROUTES) if cmd == "contract" else tuple(DEFAULTS))
+        if cmd != "contract":
+            q.add_argument("--file")
+        if cmd == "check":
+            q.add_argument("--shot")
+    for cmd in ("complete-research", "complete-script"):
+        sub.add_parser(cmd).add_argument("project")
+    q = sub.add_parser("assemble")
+    q.add_argument("project")
+    for k in ("manifest", "topic", "beats", "style"):
+        q.add_argument("--" + k, required=True)
+    q = sub.add_parser("prototype")
+    q.add_argument("project")
+    for k in ("topic", "beats", "shot", "window", "out"):
+        q.add_argument("--" + k, required=True)
+    q.add_argument("--scale", type=float, default=.5)
+    q.add_argument("--captions", default="captions/captions.json")
+    for k in ("options", "font", "chrome", "min-free-memory-mib", "min-free-disk-mib"):
+        q.add_argument("--" + k)
+    a = ap.parse_args(argv)
+    root = Path(a.project).resolve()
+    try:
+        with operation(root, "authoring:" + a.command, sys.argv[1:] if argv is None else argv):
+            data = read_current(root)
+            package_identity(root, data)
+            if a.command == "contract":
+                result = contract(root, data, a.stage)
+            elif a.command in ("prepare", "check"):
+                rel = a.file or DEFAULTS[a.stage]
+                doc = read(root, rel)
+                if a.command == "prepare":
+                    ensure_draft(data, a.stage)
+                    updated = prepare_document(root, data, a.stage, doc)
+                    atomic_write(local(root, rel), updated)
+                    result = {"file": rel, "status": "mechanical-fields-prepared", "findings": shape_errors(a.stage, updated)}
+                else:
+                    findings = shape_errors(a.stage, doc)
+                    if findings:
+                        raise LedgerError(json.dumps(findings, ensure_ascii=False))
+                    result = canonical_check(root, a.stage, rel, a.shot)
+            elif a.command.startswith("complete-"):
+                result = complete(root, data, a.command.removeprefix("complete-"))
+            elif a.command == "assemble":
+                result = assemble(root, data, a)
+            else:
+                result = prototype(root, data, a)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (LedgerError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print("[authoring] " + str(e), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

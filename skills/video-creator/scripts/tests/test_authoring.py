@@ -1,0 +1,60 @@
+"""Regression checks for deterministic authoring; fixtures are synthetic and never production art."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from authoring import pin, shape_errors, prepare_document
+from operation_log import operation, collect_operations
+from project import LedgerError
+
+
+class FirstPass(unittest.TestCase):
+    def test_aggregate(self):
+        findings = shape_errors("creative-plan", {"schema": "video-creator.creative-plan", "version": 1,
+                                "shots": [{"id": "one"}, {"id": "two"}]})
+        paths = {x["path"] for x in findings}
+        self.assertIn("$.style_reason", paths)
+        self.assertIn("$.shots[0].direction", paths)
+        self.assertIn("$.shots[1].start", paths)
+
+    def test_hold_errors(self):
+        findings = shape_errors("visual-production", {"schema": "video-creator.beats", "version": 1,
+                               "cast": {}, "beats": [{"id": "a", "shot": "one", "span": {"start_sample": 0, "end_sample": 12},
+                                                      "kind": "hold", "claims": [], "hold": {"subjects": ["thing"]}}]})
+        self.assertIn("$.beats[0].hold.type", {x["path"] for x in findings})
+
+    def test_pin_no_silent_repin(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            p = root / "research/snapshots/source.txt"
+            p.parent.mkdir(parents=True)
+            p.write_text("original source", encoding="utf-8")
+            row = {"path": "research/snapshots/source.txt"}
+            pin(root, row, "path", "research/snapshots/")
+            self.assertEqual(len(row["sha256"]), 64)
+            p.write_text("changed", encoding="utf-8")
+            with self.assertRaises(LedgerError):
+                pin(root, row, "path", "research/snapshots/")
+            with self.assertRaises(LedgerError):
+                pin(root, {"path": "research/snapshots/../../outside"}, "path", "research/snapshots/")
+
+    def test_failed_operations_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            (root / "project.json").write_text("{}", encoding="utf-8")
+            for _ in range(2):
+                with self.assertRaises(ValueError):
+                    with operation(root, "check", ["same"]):
+                        raise ValueError("failure")
+            with operation(root, "check", ["new"]):
+                pass
+            result = collect_operations(root)
+            self.assertEqual((result["attempts"], result["failures"], result["repeated"]), (3, 2, 1))
+            self.assertNotIn("same", (root / "telemetry/operations.jsonl").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -162,6 +162,17 @@ export function checkTopic(api,source,file='topic.js'){
  return problems.filter(p=>{const k=p.file+p.line+p.name;if(seen.has(k))return false;seen.add(k);return true;});
 }
 
+export function checkTopicEntry(api,source,file='topic.js'){
+ const problems=[];
+ try{new vm.Script(source,{filename:file});}
+ catch(e){problems.push({file,line:1,name:'topic syntax',reason:e.message});return problems;}
+ const code=source.replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|[^:\\])\/\/.*$/gm,'$1');
+ const name=api.topicGlobal;
+ const entry=new RegExp('(?:globalThis|window)\\s*(?:\\.\\s*'+name+'\\b|\\[\\s*[\\x27\\x22]'+name+'[\\x27\\x22]\\s*\\])\\s*=(?!=)');
+ if(!entry.test(code))problems.push({file,line:1,name:'globalThis.'+name,reason:'assembled native entry must assign the installed topic global; a descriptor/export is not a native topic'});
+ return problems;
+}
+
 function card(api){
  const lines=[`# Native API — ${api.style}`,'',`Topic global: globalThis.${api.topicGlobal}`,'',`ctx: ${api.ctx.join(', ')}`,''];
  const walk=(name,d,indent)=>{
@@ -181,8 +192,8 @@ function card(api){
 export async function main(argv){
  if(argv[0]==='--shared'&&argv.length===1){console.log(JSON.stringify(authoringContract,null,2));return 0;}
  if(argv[0]==='--probe'&&argv.length===2){const result=checkAuthoring(JSON.parse(await readFile(argv[1],'utf8')));console.log(JSON.stringify(result,null,2));return result.passed?0:1;}
- const style=argv[0],checks=[];let json=false,focus=null;
- for(let i=1;i<argv.length;i++){if(argv[i]==='--json')json=true;else if(argv[i]==='--focus'&&argv[i+1])focus=argv[++i];else if(argv[i]==='--check'&&argv[i+1])checks.push(argv[++i]);else throw Object.assign(new Error('unknown argument '+argv[i]),{usage:true});}
+ const style=argv[0],checks=[];let json=false,focus=null,entry=false;
+ for(let i=1;i<argv.length;i++){if(argv[i]==='--json')json=true;else if(argv[i]==='--entry')entry=true;else if(argv[i]==='--focus'&&argv[i+1])focus=argv[++i];else if(argv[i]==='--check'&&argv[i+1])checks.push(argv[++i]);else throw Object.assign(new Error('unknown argument '+argv[i]),{usage:true});}
  if(!style)throw Object.assign(new Error('usage: native-api.mjs <style> [--json] [--focus path] [--check topic.js ...]'),{usage:true});
  const api=await loadApi(style);
  if(focus!==null){
@@ -194,7 +205,7 @@ export async function main(argv){
  }
  if(!checks.length){console.log(json?JSON.stringify(api,null,2):card(api));return 0;}
  const problems=[];
- for(const f of checks)problems.push(...checkTopic(api,await readFile(f,'utf8'),f));
+ for(const f of checks){const source=await readFile(f,'utf8');problems.push(...checkTopic(api,source,f));if(entry)problems.push(...checkTopicEntry(api,source,f));}
  if(json)console.log(JSON.stringify({style,checked:checks,problems},null,2));
  else if(!problems.length)console.log(`native API check passed for ${checks.length} file(s) against ${style} (static names only; still run preflight).`);
  else for(const p of problems)console.log(`${p.file}:${p.line} ${p.name}: ${p.reason}${p.suggestions?.length?` (did you mean ${p.suggestions.join(', ')}?)`:''}`);

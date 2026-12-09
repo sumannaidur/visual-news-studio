@@ -9,13 +9,20 @@ export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=
  const fail=m=>{throw Error('claims: '+m)},norm=s=>s.normalize('NFC').replace(/\s+/gu,' ').trim();
  if(doc?.schema!=='video-creator.claims'||doc.version!==1||!Array.isArray(doc.claims)||doc.claims.length>256)fail('invalid ledger');
  const seen=new Set();
- return doc.claims.map(c=>{
+ const reports=[],failures=[];
+ for(const [index,c] of doc.claims.entries())try{
   if(!c||typeof c.id!=='string'||!(/^[a-z][a-z0-9-]{0,63}$/).test(c.id)||seen.has(c.id)||typeof c.text!=='string'||!c.text.trim()||!['verified','uncertain','owner-supplied','contradicted'].includes(c.status)||!Array.isArray(c.sources)||c.sources.length>16)fail('invalid claim');
   seen.add(c.id);
   for(const s of c.sources){
    // Conservative heuristic, not a source credibility judgement.
    const u=typeof s.url==='string'&&s.url.match(/^https?:\/\/([a-z0-9.-]+)(?::\d+)?(\/[^?#\s]*)?(?:\?([^#\s]*))?(?:#[^\s]*)?$/i);
    if(!u||!u[2]||u[2]==='/'||/(?:^|\/)(?:search|results|tag|category)(?:\/|$)/i.test(u[2])||/(?:^|&)(?:q|query|search)=/i.test(u[3]??''))fail('generic or invalid source URL');
+   const host=u[1].toLowerCase(),page=u[2].replace(/\/$/,'');
+   // Reject known section/landing routes observed in the failed RC.30.19 trial.
+   // Specific article URLs on the same hosts remain admissible; this is not online authentication.
+   if((/(^|\.)pib\.gov\.in$/.test(host)&&/\/PressReleasePage\.aspx$/i.test(page)&&!/(?:^|&)PRID=\d+(?:&|$)/i.test(u[3]??''))||
+      (/(^|\.)indianexpress\.com$/.test(host)&&/^\/section(?:\/[^/]+)*$/i.test(page))||
+      (/(^|\.)ddnews\.gov\.in$/.test(host)&&/^\/(?:[a-z]{2}\/)?(?:national|international|india|news)$/i.test(page)))fail('generic source landing page; retain the exact article URL');
    if(typeof s.title!=='string'||!s.title.trim()||typeof s.accessed!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s.accessed)||typeof s.excerpt!=='string'||!s.excerpt.trim()||s.excerpt.length>500||s.snapshot?.kind!=='text'||typeof s.snapshot.path!=='string'||!s.snapshot.path.startsWith('research/snapshots/')||!(/^[a-f0-9]{64}$/).test(s.snapshot.sha256??''))fail('accessed excerpt and snapshot required');
    // Conservative context safeguard, not a sentence parser or entailment test.
    // Short complete statements and numeric/table evidence remain possible.
@@ -27,8 +34,10 @@ export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=
   if(c.status==='verified'&&!c.sources.length)fail('verified claim has no source');
   const context=(contextRequired||comparisonRequired)&&c.status==='verified'?verifyContext(c,fail,norm,comparisonRequired):null;
   const event=verifyEvent(c,fail);
-  return {id:c.id,status:c.status,matchingSources:c.sources.length,...(context?{context}:{}),...(event?{event}:{})};
- });
+  reports.push({id:c.id,status:c.status,matchingSources:c.sources.length,...(context?{context}:{}),...(event?{event}:{})});
+ }catch(error){failures.push('claim['+index+'] '+error.message);}
+ if(failures.length)fail(failures.join(' | '));
+ return reports;
 }
 
 // Structured source-context declarations are checked for internal consistency,

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from project import (Project, STAGES, LedgerError, load, reconcile, next_stage,
                      sha, skill_provenance, PACKAGE, main as ledger_main)
 from path_budget import assess
+from operation_log import operation
 
 
 def local(root, name):
@@ -113,6 +114,7 @@ def stage_handoff(root, data):
                 effective=data["config"]["effective"], topic=data["topic"]["path"],
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
                 upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,
+                authoring_contract=("python scripts/authoring.py contract PROJECT " + name) if name else None,
                 limitation="Index of verified upstream artifacts and current stage only; inspect relevant original evidence and running workers; no creative approval or automatic repair.")
 
 
@@ -264,12 +266,13 @@ def operation_output(root,name,parents):
 
 def run_operation(root,label,command):
     # No shell interpolation, retries, paid service or arbitrary executable supplied by the caller.
-    done=subprocess.run([str(x) for x in command],cwd=root,capture_output=True,text=True,
-                        encoding="utf-8",errors="replace")
-    if done.returncode:
-        detail=(done.stderr.strip() or done.stdout.strip())[-3000:]
-        raise LedgerError(f"{label} stopped (exit {done.returncode}): {detail}")
-    return done.stdout
+    with operation(root, "controller:" + label, command):
+        done=subprocess.run([str(x) for x in command],cwd=root,capture_output=True,text=True,
+                            encoding="utf-8",errors="replace")
+        if done.returncode:
+            detail=(done.stderr.strip() or done.stdout.strip())[-12000:]
+            raise LedgerError(f"{label} stopped (exit {done.returncode}): {detail}")
+        return done.stdout
 
 
 def preview_arguments(root,data,a):

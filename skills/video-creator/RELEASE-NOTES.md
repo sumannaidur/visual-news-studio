@@ -1,5 +1,15 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.20-dev — First-pass authoring controller (F01–F08)
+
+- Add stage draft structures, aggregate missing-field diagnostics and the actual pinned narration/shot index, with mechanical source/timeline/cast pin preparation and exact whole-shot sample boundaries. No generated claims, creative choices, artwork or review verdicts.
+- Route canonical research and script completion through the existing source and narration validators. New strict projects require the owning script, narration and creative-plan completion routes. Retain old pinned policies and independent creative challenge.
+- Reject the known generic article landing URLs from the failed RC.30.19 trial; aggregate independent claim failures. Offline excerpt matching remains traceability only, not source authentication or entailment.
+- Integrate per-route measured voice-duration estimates into script validation; pronunciation findings remain explicit and advisory, actual synthesis and segment reuse unchanged.
+- Assemble project-authored source using exact pins, check the installed native topic entry and expose an isolated native render controller. Exact sample boundaries and distinct typed-hold diagnostics avoid misleading timing/hold failures. No extra finished-art template or replacement of whole-film gates.
+- Retain compact instrumented local command outcomes and exact-command repeat counts separately from ledger attempts and measured host usage. No token/credit estimates, no automatic external collection.
+- Add focused regression checks. Actual complete production, artistic quality, source authenticity and credit savings require the controlled follow-up trial.
+
 ## 3.0.0-rc.30.19-dev — O10 measured quality and efficiency comparison
 
 - Add optional read-only same-host cross-release optimization comparison. Verify each distinct project and release, registered common frozen research, effective request/policies and declared comparable model, runtime, machine and review conditions. Incomplete/unmatched projects remain descriptive, not evidence of quality-preserving savings.
