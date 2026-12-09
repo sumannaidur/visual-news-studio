@@ -47,6 +47,9 @@ with tempfile.TemporaryDirectory() as d:
     assert reject.returncode==1 and "short contextless excerpt" in reject.stderr,reject.stderr
     assert json.loads((p/"project.json").read_text())["stages"]["research"]["state"]=="running"
     source["excerpt"]="The object’s weight is measured in newtons."
+    # Isolate the existing source-integrity checks from the new grounding gate.
+    doc["visual_grounding"]=dict(mode="abstract",subject="Weight as a measured physical quantity",
+        limits="Explain the measurement unit without depicting a specific object or location.")
     save()
     reject=complete(ledger,notes)
     assert reject.returncode==1 and "must pin current file" in reject.stderr,reject.stderr
@@ -62,6 +65,15 @@ with tempfile.TemporaryDirectory() as d:
     reject=complete(ledger,notes,snap)
     assert reject.returncode==1 and "needs context" in reject.stderr,reject.stderr
     doc["claims"][0]["context"]=context
+    save()
+    # Valid abstract topics need no invented reference photographs.
+    abstract=subprocess.run(["node",str(SCRIPT.parent/"lib/claim-contract.mjs"),str(p)],
+        capture_output=True,text=True,encoding="utf-8",timeout=60)
+    assert abstract.returncode==0,abstract.stderr
+    summary=json.loads(abstract.stdout)["visualGrounding"]
+    assert summary["mode"]=="abstract" and summary["references"]==[]
+    # Independently exercise the new missing-declaration refusal.
+    doc.pop("visual_grounding")
     save()
     reject=complete(ledger,notes,snap)
     assert reject.returncode==1 and "requires visual_grounding" in reject.stderr,reject.stderr

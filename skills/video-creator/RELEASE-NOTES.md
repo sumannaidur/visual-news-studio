@@ -1,5 +1,10 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.0.1-dev — P02 regression fixture correction
+
+- Supply a valid abstract visual grounding declaration for the existing independent source-integrity regression cases. Test missing grounding separately, and check that an abstract treatment can pass offline source admission without fabricated images.
+- Preserve every source, context, reconstruction, reference integrity and shot binding refusal test; production validation is unchanged. Resolves the assertion-order failure in CI run 48241771572. Full CI revalidation remains required.
+
 ## 3.0.0-rc.30.0-dev — P02 reference-grounded world construction admission
 
 - New subject-neutral productions pin reference-grounding-v1. Existing research claim ledgers declare the visual treatment, subject and limits; reconstructions require at least one retained, hash-pinned direct reference. Illustrative, evidence-led and abstract alternatives remain available without fabricated images.
