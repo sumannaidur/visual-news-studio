@@ -1,5 +1,11 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.9-dev — India-first discovery preference
+
+- Search India nationwide first, then worldwide, across subject categories. Remove city/state priority and any preference based on the owner's location. Indian stories compete within one geographic tier by existing freshness and editorial score; Bengaluru and Karnataka remain valid descriptive scope labels, not privileged tiers.
+- Stamp refreshed or newly admitted candidates with india-first-public-interest-v4. Older queued assessments require fresh research before reservation; active, blocked, created and published records remain intact. Preserve explicit topics/geography, current-before-evergreen rules, source/coverage requirements and language selection from the actual audience.
+- Regression coverage compares nationwide, Karnataka, Bengaluru and worldwide candidates, freshness and score within the equal Indian tier, and older-policy refresh. No renderer, production gate or qualification target changed. New CI and real-film qualification remain pending.
+
 ## 3.0.0-rc.30.8-dev — P10 single-film qualification entrypoint (production evidence pending)
 
 - Add a read-only `qualification.py film PROJECT --manifest publication/first/manifest.json --shorts` assessment. Reuse current package identity, ledger, delivery admission, exact canonical media decoding, native render evidence, prototype pins and independent review. It reports explicit passed, failed and missing evidence without requiring the three-host benchmark.

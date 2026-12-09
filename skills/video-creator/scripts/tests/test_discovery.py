@@ -147,20 +147,28 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(result["rows"],2)
         self.assertIn(upcoming["question"],(self.root/"topics.csv").read_text(encoding="utf-8-sig"))
 
-    def test_local_first_current_order_and_rejections(self):
-        # Current Bengaluru is preferred even over a more recent or higher-scored foreign story.
+    def test_india_first_current_order_and_rejections(self):
+        # Every Indian region has equal geographic rank; freshness then score
+        # decide within India. A stronger worldwide current story is second tier.
         ids={}
-        for i,scope in enumerate(reversed(d.GEOGRAPHIC_ORDER)):
+        for scope,days,score in (("worldwide",0,5),("bengaluru",2,5),("karnataka",0,3),("india",0,4)):
             c=candidate()
             c.update(concept_key="scope-"+scope,question="Synthetic story at "+scope,aliases=[],kind="current",
-                     geographic_scope=scope,event_at=(d.now()-timedelta(days=i,minutes=5)).isoformat(),
+                     geographic_scope=scope,event_at=(d.now()-timedelta(days=days,minutes=5)).isoformat(),
                      event_status="occurred",event_date_basis="Synthetic exact time",fresh_development="Synthetic event")
-            c["assessment"]={k:dict(value=5 if i==0 else 4,reason="Fixture") for k in d.WEIGHTS}
+            c["assessment"]={k:dict(value=score,reason="Fixture") for k in d.WEIGHTS}
             ids[scope]=self.add(c)["id"]
         old=candidate()
         old.update(concept_key="old-local",question="Archived fixture story",aliases=[],geographic_scope="bengaluru")
         self.add(old)
-        self.assertEqual([r["id"] for r in d.ranked(self.db)][:4],[ids[x] for x in d.GEOGRAPHIC_ORDER])
+        self.assertEqual([r["id"] for r in d.ranked(self.db)][:4],[ids[x] for x in ("india","karnataka","bengaluru","worldwide")])
+        # Identical freshness and score must not favor a particular city/state.
+        current=json.loads(d.row(self.db,ids["india"])["candidate"])
+        self.assertEqual(len({d.editorial_rank({**current,"geographic_scope":s}) for s in ("bengaluru","karnataka","india")}),1)
+        current["editorial_policy"]="local-first-public-interest-v3"
+        self.db.execute("UPDATE topics SET candidate=? WHERE id=?",(json.dumps(current),ids["india"]))
+        self.assertIn(ids["india"],[r["id"] for r in self.cmd("list")["stale"]])
+        self.assertEqual(self.cmd("next")["topic"]["id"],ids["karnataka"])
         for key,value in [("geographic_scope","asia"),("coverage_status","viral"),("public_value_reason","")]:
             c=candidate();c[key]=value
             with self.assertRaises(ValueError): d.validate_candidate(c)

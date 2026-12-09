@@ -23,9 +23,11 @@ PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x"
 SEARCH_PLATFORMS = {"web", "youtube", "instagram"}
 STAGES = {"research","script","narration","creative-plan","visual-production","sound","review-delivery"}
 WEIGHTS = {"curiosity": 15, "timeliness": 15, "evidence": 20, "coverage_gap": 20, "public_value": 20, "visual_feasibility": 10}
-GEOGRAPHIC_ORDER = ("bengaluru", "karnataka", "india", "worldwide")
+# Preserve the existing scope vocabulary for stored records. Ranking is
+# national, not the specificity of the location label.
+GEOGRAPHIC_RANK = {"bengaluru": 0, "karnataka": 0, "india": 0, "worldwide": 1}
 COVERAGE_STATUS = ("limited", "undercovered-development")
-EDITORIAL_POLICY = "local-first-public-interest-v3"
+EDITORIAL_POLICY = "india-first-public-interest-v4"
 EDITORIAL_TZ = timezone(timedelta(hours=5, minutes=30))
 ACTIVE = ("reserved", "in-production")
 
@@ -124,7 +126,7 @@ def editorial_rank(c):
     Geography describes the event or concrete affected community, not narrator locale.
     """
     tier = timely_tier(c)
-    return (0 if tier < 2 else 1, GEOGRAPHIC_ORDER.index(c["geographic_scope"]), tier)
+    return (0 if tier < 2 else 1, GEOGRAPHIC_RANK[c["geographic_scope"]], tier)
 
 
 def validate_candidate(c):
@@ -136,7 +138,7 @@ def validate_candidate(c):
         fail("use a stable cross-language ASCII concept key")
     for key in ("question","angle","category","hook","payoff","visual_plan","limitations"):
         note(c.get(key),key)
-    if c.get("geographic_scope") not in GEOGRAPHIC_ORDER:
+    if c.get("geographic_scope") not in GEOGRAPHIC_RANK:
         fail("geographic_scope must be bengaluru, karnataka, india or worldwide")
     for key in ("event_location","geography_basis","public_value_reason","coverage_gap_reason"):
         note(c.get(key),key)
@@ -324,7 +326,7 @@ def add(db,c,history=False):
 
 def current_candidate(c):
     # Older editorial assessments must be refreshed, not silently reweighted.
-    return (c.get("editorial_policy")==EDITORIAL_POLICY and c.get("geographic_scope") in GEOGRAPHIC_ORDER and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
+    return (c.get("editorial_policy")==EDITORIAL_POLICY and c.get("geographic_scope") in GEOGRAPHIC_RANK and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
 
 
 def ranked(db):
