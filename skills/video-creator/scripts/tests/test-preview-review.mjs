@@ -4,7 +4,7 @@ import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview,verifySceneObservations,verifyStoryboardClock,isConcreteObservation} from '../lib/preview-review.mjs';
+import {verifyPrototype,verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview,verifySceneObservations,verifyStoryboardClock,isConcreteObservation} from '../lib/preview-review.mjs';
 import {hashFile,preflightBinding,parseArgs} from '../render.mjs';
 const editorialShots=[{id:'one',start:0,end:2},{id:'two',start:2,end:4}];
 const editorial={version:1,status:'passed',opening:{status:'passed',samples:[{seconds:0,observation:'Synthetic observation of opening subject'},{seconds:1.8,observation:'Synthetic observation of opening change'}],audienceQuestion:'Synthetic audience question',stakes:'Synthetic opening stakes',visualRead:'Synthetic focal subject hierarchy',spokenHook:'Synthetic narration timing description'},shots:editorialShots.map(s=>({id:s.id,status:'passed',subject:'Synthetic principal subject',composition:'Synthetic readable composition',progression:'Synthetic change and comparison',accuracy:'Synthetic claim and caveat comparison'})),payoff:{status:'passed',seconds:3.5,observation:'Synthetic answer to opening question'}};
@@ -173,3 +173,45 @@ try{
  await requireProductionPreview({project,scale:1});
  console.log('Preview review contract and production routing: 23 legacy checks plus 18 Visual News checks passed');
 }finally{await rm(project,{recursive:true,force:true});}
+
+{
+ const project=await mkdtemp(join(tmpdir(),'vc-prototype-'));
+ try{
+  await mkdir(join(project,'visual','prototype'),{recursive:true});
+  const clip='visual/prototype/video.mp4',ef='visual/prototype/video-evidence.json',rf='visual/prototype-review.json';
+  // Synthetic bytes only: tests evidence binding and refusal, not decoding or quality.
+  await writeFile(join(project,clip),'synthetic clip fixture');
+  const videoSha=await hashFile(join(project,clip)),pin='a'.repeat(64);
+  const settings={style:'paper-explainer',width:1080,height:1920,fps:30,scale:1,quality:90,captions:'artifact'};
+  const inputs={topic:{sha256:pin},plan:{sha256:pin},captions:{sha256:pin},'captions-loader':{sha256:pin}};
+  const plan={source:{sha256:pin},shots:[{id:'one',start:{seconds:0},end:{seconds:4}}]};
+  const production={beats:{rows:[{id:'action',shot:'one',kind:'action',start:.5,end:2.5}]}};
+  const ev={settings:{...settings,scale:.5},inputs,plan:plan.source,frames:120,output:[540,960],
+   window:{frames:[0,90],start:0,duration:3},shotsSeen:['one'],failures:[],
+   media:{sha256:videoSha,decodeErrors:null,video:{codec_name:'h264',width:540,height:960,nb_read_frames:'90'}}};
+  await writeFile(join(project,ef),JSON.stringify(ev));
+  const r={schema:'video-creator.prototype-review',version:1,verdict:'proceed',reviewer:'producer-critique',
+   selectionReason:'Most demanding interaction between the lever and the support.',shot:'one',beat:'action',
+   evidence:{path:ef,sha256:await hashFile(join(project,ef))},video:{path:clip,sha256:videoSha},defects:[],
+   samples:[{frame:0,observation:'The copper lever rests against a pale stop.'},{frame:45,observation:'The lever turns around the dark pin.'},{frame:89,observation:'The opposite end reaches the lower support.'}],
+   observations:{subject:'The copper lever has a visible pivot.',environment:'A rectangular base supports the dark pin.',actionOrEvidence:'The moving end travels toward the lower stop.',composition:'The support and moving end remain inside the shot.'}};
+  const save=doc=>writeFile(join(project,rf),JSON.stringify(doc));
+  const opts={project,manifest:{prototype_policy:'window-first-v1'},args:{},plan,production,inputs,settings,hashFile};
+  await assert.rejects(()=>verifyPrototype(opts),/missing or linked prototype/);
+  assert.equal(await verifyPrototype({...opts,args:{window:[0,3]}}),null);
+  await save(r);
+  assert.equal((await verifyPrototype(opts)).status,'declared-prototype-proceed');
+  assert.equal((await verifyPrototype({...opts,settings:{...settings,scale:.5}})).shot,'one');
+  const clean={...inputs};delete clean.captions;delete clean['captions-loader'];
+  assert.equal((await verifyPrototype({...opts,settings:{...settings,captions:'off'},inputs:clean})).shot,'one');
+  await assert.rejects(()=>verifyPrototype({...opts,inputs:{...inputs,topic:{sha256:'b'.repeat(64)}}}),/source, plan or configuration changed/);
+  for(const [change,pattern] of [
+   [{verdict:'revise'},/material defects/],[{defects:[{severity:'major',description:'The lever misses the actual support.'}]},/material defects/],
+   [{beat:'wrong'},/representative measured action/],[{samples:r.samples.slice(0,1)},/sampled observations/],
+   [{observations:{...r.observations,subject:'looks good'}},/concrete subject/],
+   [{video:{...r.video,sha256:'b'.repeat(64)}},/stale prototype/]
+  ]){await save({...r,...change});await assert.rejects(()=>verifyPrototype(opts),pattern);}
+  await save(r);await writeFile(join(project,clip),'changed clip');await assert.rejects(()=>verifyPrototype(opts),/stale prototype/);
+  console.log('P08 bounded prototype binding, stale source and unresolved defect refusal passed.');
+ }finally{await rm(project,{recursive:true,force:true});}
+}

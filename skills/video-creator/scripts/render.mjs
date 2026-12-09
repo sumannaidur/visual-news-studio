@@ -39,7 +39,7 @@ import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
 import { sceneDependencies } from './lib/scene-dependencies.mjs';
-import { verifyPreviewReview, requireProductionPreview } from './lib/preview-review.mjs';
+import { verifyPreviewReview, requireProductionPreview, verifyPrototype } from './lib/preview-review.mjs';
 import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
 import {loadNarrationData,narrationDataSource} from './lib/narration-data.mjs';
@@ -340,6 +340,9 @@ export async function render(argv) {
     const production=await productionInputs({args,timeline,plan,backend});
     const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
     const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
+    const manifest=await readFile(resolve(args.project,'project.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
+    const prototype=await verifyPrototype({project:args.project,manifest,args,plan,production,inputs,settings,hashFile});
+    if(prototype)evidence.prototypeReview=prototype;
     const metrics={schema:'video-creator.render-performance',version:1,seekCalls:0,captureCalls:0,cleanCaptureCalls:0,seekSeconds:0,captureSeconds:0,cleanCaptureSeconds:0,frameWriteSeconds:0,encodeSeconds:0,encoderThreads:args['encode-threads']??null,scope:'renderer process and awaited operations only; no browser process-tree RSS or host tokens'};
     evidence.performance=metrics;
     const timed=async(key,call)=>{const start=performance.now();try{return await call()}finally{metrics[key]+=(performance.now()-start)/1000;}};

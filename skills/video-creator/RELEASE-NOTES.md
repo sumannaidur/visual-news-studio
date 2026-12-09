@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.6-dev — P08 bounded prototype-first checkpoint
+
+- Pin window-first-v1 for new subject-neutral projects; revisions retain their historical policy. Before complete preview or full-scale capture, require a compact declared critique of a current lower-scale window clip, using the existing diagnostic render, source/configuration fingerprints and exact media/evidence hashes.
+- Check selected planned shot, measured action coverage (whole action when it fits within 12 seconds), early/intermediate/late absolute frame observations, specific subject/environment/action/composition observations and absence of unresolved material defects. For static evidence-led scenes, select the hardest readable evidence instead of inventing motion. Separate caption-off companion capture may reuse the captioned prototype; not the reverse.
+- Keep keyframe/window/validation diagnostics available without this checkpoint. No mandatory extra independent critic or production stage; producer critique is not artistic acceptance. Existing complete-preview and final independent review remain in force.
+- Source changes invalidate the checkpoint conservatively, including expansion of other scene modules: re-render only the bounded window. Full renderer installation still requires all planned shots; this is a gate before complete sequence capture, not an enforcement of the order in which artwork is authored. A passing record is declared observation and byte/clock integrity, not proof of actual viewing or visual quality.
+- Regression tests exercise missing/stale prototype, current source and settings, selected action, missing observations, unresolved material defects, and clean companion compatibility. CI and realistic full production qualification remain pending. No new dependencies, render passes beyond the existing bounded diagnostic, or paid services.
+
 ## 3.0.0-rc.30.5-dev — P07 shared caption layout
 
 - Consolidate native Paper/Tech caption DOM construction and shaped-text inspection into the existing shared presentation runtime. Inherited native styles use the same checks; preserve whole tokens, measured emphasis offsets, exact artifact whitespace and Unicode text, and unchanged subtitle files.

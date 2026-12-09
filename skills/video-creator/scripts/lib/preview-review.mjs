@@ -275,6 +275,76 @@ export async function verifyInitializationBinding(project,manifest){
   if(manifest.topic?.path!=='inputs/topic.txt'||!sha(manifest.topic.sha256))fail('missing pinned production topic');
   await readPinned(manifest.topic.path,manifest.topic.sha256);
 }
+// P08: early, bounded, actual-media checkpoint. Not an independent artistic
+// acceptance or proof that someone inspected the clip. The current renderer
+// still installs all declared shots; this gate precedes complete frame capture.
+export async function verifyPrototype({project,manifest,args,plan,production,inputs,settings,hashFile}){
+  const policy=manifest.prototype_policy;
+  if(policy===undefined)return null;
+  if(policy!=='window-first-v1')fail('unknown prototype policy');
+  if(args.window||args['keys-only']||args['validate-only'])return null;
+  const root=await realpath(project);
+  const file=async p=>{
+    if(typeof p!=='string'||!p||p.includes('\\')||p.split('/').some(s=>!s||s==='.'||s==='..')||isAbsolute(p))fail('prototype needs project-relative artifact paths');
+    const target=resolve(root,p),q=relative(root,target);
+    if(!q||isAbsolute(q)||q==='..'||q.startsWith('..'+sep))fail('prototype artifact outside project');
+    try{if(await realpath(target)!==target||!(await stat(target)).isFile())fail('prototype artifact linked or not a file');}
+    catch(e){fail('missing or linked prototype artifact '+p);}
+    return target;
+  };
+  const path='visual/prototype-review.json',rf=await file(path),bytes=await readFile(rf);
+  const r=JSON.parse(bytes.toString('utf8'));
+  if(r?.schema!=='video-creator.prototype-review'||r.version!==1||r.verdict!=='proceed'||
+     !['producer-critique','independent-critique'].includes(r.reviewer)||!concrete(r.selectionReason)||
+     !Array.isArray(r.defects)||r.defects.some(d=>d?.severity!=='minor'||!concrete(d.description)))
+    fail('prototype requires specific inspected findings and no unresolved material defects');
+  if(!sha(r.evidence?.sha256)||!sha(r.video?.sha256)||r.evidence.path===r.video.path)fail('missing prototype media pins');
+  const ef=await file(r.evidence.path),vf=await file(r.video.path),raw=await readFile(ef);
+  if(createHash('sha256').update(raw).digest('hex')!==r.evidence.sha256||await hashFile(vf)!==r.video.sha256)
+    fail('stale prototype evidence or video');
+  const ev=JSON.parse(raw.toString('utf8')),w=ev.window,fps=settings.fps,span=w?.frames;
+  if(!(ev.settings?.scale>0&&ev.settings.scale<1)||ev.media?.sha256!==r.video.sha256||
+     !Array.isArray(ev.failures)||ev.failures.length||ev.media.decodeErrors!==null||
+     ev.media.video?.codec_name!=='h264'||!Array.isArray(span)||span.length!==2||
+     !span.every(Number.isSafeInteger)||span[0]<0||span[1]<=span[0]||
+     !Number.isFinite(fps)||fps<=0||!Number.isSafeInteger(ev.frames)||span[1]>ev.frames||
+     span[1]-span[0]!==Number(ev.media.video.nb_read_frames)||
+     Math.abs(w.start-span[0]/fps)>1e-8||Math.abs(w.duration-(span[1]-span[0])/fps)>1e-8||
+     !Number.isFinite(w.start)||!Number.isFinite(w.duration)||w.duration<=0||w.duration>12+1/fps||
+     ev.media.video.width!==ev.output?.[0]||ev.media.video.height!==ev.output?.[1]||
+     !Array.isArray(ev.shotsSeen)||!ev.shotsSeen.includes(r.shot))fail('prototype requires a decoded lower-scale rendered window of at most 12 seconds');
+  // Normalized configuration equality; separate clean-only companion may
+  // omit caption inputs, but a clean prototype cannot authorize a captioned film.
+  const clean=settings.captions==='off'&&ev.settings.captions==='artifact';
+  const normSettings=s=>({...s,scale:null,quality:null,...(clean?{captions:'off'}:{})});
+  const pins=o=>Object.fromEntries(Object.entries(o??{}).filter(([k])=>!clean||!['captions','captions-loader'].includes(k)).map(([k,v])=>[k,v.sha256]));
+  if(!isDeepStrictEqual(normSettings(settings),normSettings(ev.settings))||!isDeepStrictEqual(pins(inputs),pins(ev.inputs))||
+     ev.plan?.sha256!==plan?.source?.sha256)fail('prototype source, plan or configuration changed; inspect a current bounded window');
+  const shot=plan.shots.find(s=>s.id===r.shot),start=w.start,end=start+w.duration;
+  if(!shot||!(Math.min(end,shot.end.seconds)>Math.max(start,shot.start.seconds)))fail('prototype window must contain selected planned shot');
+  const actions=(production.beats?.rows??[]).filter(b=>b.kind==='action');
+  if(actions.length){
+    const b=actions.find(b=>b.id===r.beat&&b.shot===r.shot);
+    if(!b||Math.min(end,b.end)-Math.max(start,b.start)<Math.min(b.end-b.start,Math.min(2,12))-1/fps-1e-8)
+      fail('prototype must exercise a representative measured action beat in the selected shot');
+    if(b.end-b.start<=12&& (start>b.start+1/fps||end<b.end-1/fps))fail('prototype must cover the selected measured action from before to result');
+  }else if(r.beat!==null)fail('static prototype must use beat:null');
+  // Each observation describes decoded media at an absolute frame time.
+  // Require early/intermediate/late actual samples, or every frame for a
+  // genuinely shorter clip. No synthetic observations or automatic scores.
+  const n=span[1]-span[0],count=Math.min(3,n),samples=r.samples;
+  if(!Array.isArray(samples)||samples.length!==count||!uniqueNotes(samples.map(s=>s?.observation))||
+    samples.some((s,i)=>!Number.isSafeInteger(s?.frame)||s.frame<span[0]||s.frame>=span[1]||!concrete(s.observation)||
+      (i&&s.frame<=samples[i-1].frame)))fail('prototype requires distinct concrete sampled observations on the actual window frame clock');
+  if(samples[0].frame>span[0]+Math.floor(n/4)||samples.at(-1).frame<span[1]-1-Math.floor(n/4)||
+     count===3&&(samples[1].frame<span[0]+Math.floor(n/4)||samples[1].frame>span[1]-1-Math.floor(n/4)))
+    fail('prototype samples must cover early, intermediate and late window states');
+  if(!['subject','environment','actionOrEvidence','composition'].every(k=>concrete(r.observations?.[k]))||
+    !uniqueNotes(Object.values(r.observations)))fail('prototype requires separate concrete subject, environment, action/evidence and composition observations');
+  return {policy,status:'declared-prototype-proceed',shot:r.shot,beat:r.beat,window:w,record:{path,sha256:createHash('sha256').update(bytes).digest('hex')},evidence:r.evidence,video:r.video,
+    limitation:'Current bounded media and declared critique only; not independent acceptance, proof of viewing or whole-film quality.'};
+}
+
 // Production intent is persisted at project initialization; legacy projects and
 // window/keyframe/validation diagnostics keep their old behavior.
 export async function requireProductionPreview(args){

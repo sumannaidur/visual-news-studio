@@ -128,3 +128,37 @@ For each important real subject, retain in the existing cast/creative evidence t
 At the representative prototype and complete preview, review the actual opening state and every essential before/change/result state. Record what visible quantity, relationship or state changes and what makes the claimed cause understandable. Motion along a path, a pulse, a scale tween or a cue becoming visible does not alone demonstrate a cause, force, energy transfer, decision or result. If relevant, show changing reference-relative geometry, comparison markers or a readable measured relationship with explicit schematic limits. Avoid empty or contextless holds, including between the last cue and the final frame; inspect the entire ending. Static evidence is legitimate when it conveys the current proposition. No mandatory motion quota or invented detail.
 
 Use the existing project-local review fields; no new schema. A scaffold script may enumerate hashes, sample locations and null/unreviewed fields only. It must never generate pass statuses, verdicts, observations, source interpretations or hold reasons. Write each judgment after inspection of the corresponding rendered artifact; name a concrete visible feature and its observed relation/change/defect, not a scene name and timestamp with a generic state label. If evidence is insufficient, record unreviewed and keep a review candidate. Do not search for alternate phrasing that gets the same fabricated review past the checker.
+
+
+## P08 bounded prototype checkpoint
+
+New projects pinned to prototype_policy: window-first-v1 must retain a current bounded prototype before any full-sequence render (preview or full scale). Use the existing --window render with the same production topic, resolved plan, intended dimensions, FPS, locale, font, actual caption mode and other inputs, at a lower output scale. Select the hardest meaningful action or visual evidence using the approved plan. Prefer roughly 5–8 seconds if that contains the needed physical states, and at most 12 seconds (one frame rounding tolerance). If any measured action beat exists, select a representative action beat and its shot; cover its whole interval when it fits within 12 seconds, or a meaningful changing portion of a longer beat. A static film without action beats uses beat:null; demonstrate the readable evidence and its visual relationships. Use a distinct diagnostic directory. For instance, append `--window 12:19 --scale 0.5 --out visual/prototype` to the current native render command, replacing its existing output and scale flags and omitting full-range-only flags. These times are examples, not fixed scene timing. Do not use --window-frames-only for this checkpoint. A full preview preflight remains required separately. All native planned shots must install in the current runtime; the bounded render only captures the selected interval. The source author should still build and inspect the hardest composition before expanding wherever practical.
+
+Actually inspect the encoded clip and its relevant reference images at the intended aspect; review subject identity, functional surroundings, contact, movement or meaningful evidence, camera, lighting and caption clearance. Repair the source, not the record, when material defects exist. Reuse a separate critic if available, or perform a distinct producer critique. Do not claim independent artistic acceptance from producer critique. Store the compact checkpoint at visual/prototype-review.json using the actual returned render evidence and video. This is the existing visual-production checkpoint, not a new production stage or an additional mandatory review dispatch.
+
+```json
+{
+ "schema":"video-creator.prototype-review","version":1,
+ "verdict":"proceed","reviewer":"producer-critique",
+ "selectionReason":"Describe the hardest relationship in the actual approved film.",
+ "shot":"actual-shot-id","beat":"actual-action-beat-id",
+ "evidence":{"path":"visual/prototype/video-evidence.json","sha256":"actual evidence SHA-256"},
+ "video":{"path":"visual/prototype/video.mp4","sha256":"actual video SHA-256"},
+ "samples":[
+   {"frame":360,"observation":"Actual early decoded visual observation"},
+   {"frame":465,"observation":"Actual intermediate decoded visual observation"},
+   {"frame":569,"observation":"Actual late decoded visual observation"}
+ ],
+ "observations":{
+   "subject":"Actual visible subject construction and appearance",
+   "environment":"Actual visible surroundings or evidence context",
+   "actionOrEvidence":"Actual visible causal change or readable relationship",
+   "composition":"Actual viewpoint, lighting, scale and caption clearance"
+ },
+ "defects":[]
+}
+```
+
+Example structure only: replace every illustrative value with actual evidence; the example observations are not findings. Frame numbers are absolute production frame indices, not clip-relative indices. Obtain the absolute range from evidence.window.frames (end exclusive); sample early, middle and late (for fewer than three frames, inspect every frame). Record distinct concrete observations and remaining minor defects as {severity:"minor",description:"specific observed defect"}. For material defects record revise instead of proceed and repair before capture; no unresolved major or blocker can clear the gate. When actual inspection is impossible, report a blocker rather than invent a record.
+
+The verifier matches actual clip and render-evidence bytes, window frame clock, measured shot/beat, current input hashes, configuration (excluding output scale/JPEG quality), and the specific declared critique. Caption-off companion capture may reuse a captioned prototype with otherwise identical inputs. A clean prototype cannot clear a captioned production. A changed source, even an unrelated scene module, requires renewed bounded inspection because arbitrary shared state is not isolated. Reuse the current checkpoint without another render if its input/configuration pins match. Retain the small review record and referenced MP4/evidence until dependent reviews and delivery are finished. The renderer does not automatically judge visual quality or verify the truth of observation prose. Complete independent preview/final review, preflight, QA and publication remain separate.
