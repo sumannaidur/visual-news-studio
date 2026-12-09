@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.5-dev — P07 shared caption layout
+
+- Consolidate native Paper/Tech caption DOM construction and shaped-text inspection into the existing shared presentation runtime. Inherited native styles use the same checks; preserve whole tokens, measured emphasis offsets, exact artifact whitespace and Unicode text, and unchanged subtitle files.
+- Full-bleed topics can request bounded cue-stable font fitting, with minScale from .8 to 1 (default .85). Try a bounded list of actual browser-measured sizes; refuse unresolved overflow through existing preflight findings, never truncate or invent speech timing. Existing fixed layout remains the default for compatibility, and framed style appearance is retained.
+- Check active empty captions in both cores, keep text verification independent of layout caching, bound caches, and report overlapping opening hook/caption. Retain existing safe-area, protected-region and label checks. No automatic subject recognition or automatic moving caption placement.
+- Extend real Chromium shared-presentation tests for exact Kannada, Hindi, Telugu, Tamil and English text, stable rebuilding, a real shrink boundary and an impossible unbreakable cue. Existing typography and subtitle tests remain. Synthetic text checks are not native-reader or real narration qualification.
+- No new dependencies, renderer, AI reviewer or stage. P08–P10 remain separate; CI and real video quality remain pending.
+
 ## 3.0.0-rc.30.4-dev — P06 cinematic composition and lighting
 
 - Add actual perspective multi-placement framing with authored azimuth/elevation moves and asymmetric normalized screen rectangles. The solver uses current world-space bounding-box corners and their depths, not a generic zoom. Expose framingAt for current projected bounds and depth clipping diagnostics. Repair repeated scene-state application by camera/shadow queries so view masks and onFrame state are retained; update camera matrices before projecting.

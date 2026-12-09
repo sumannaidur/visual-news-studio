@@ -29,6 +29,85 @@
   // Whitespace-separated tokens with their character offsets (the caption contract's text is split, never changed).
   const tokens = text => { const out = []; let i = 0; for (const part of text.split(/(\s+)/)) { if (part) out.push({text: part, from: i, to: i + part.length, space: /^\s+$/.test(part)}); i += part.length; } return out; };
 
+  // Shared exact-text caption DOM, used by both native cores and full bleed.
+  // Keep UTF-16 offsets for measured word emphasis; never split inside tokens.
+  function makeLine(text){
+    const line=document.createElement('span');line.className='ct';
+    line.replaceChildren(...tokens(text).map(tk=>{
+      if(tk.space)return document.createTextNode(tk.text);
+      const span=document.createElement('span');span.className='cw';span.textContent=tk.text;
+      span.dataset.from=tk.from;span.dataset.to=tk.to;return span;
+    }));
+    return line;
+  }
+  function drawCaption(footer,current){
+    const id=String(current?.id??'');
+    if(footer.dataset.cid!==id||!footer.querySelector('.ct')){
+      footer.dataset.cid=id;footer.replaceChildren(makeLine(current?.text??''));
+    }
+  }
+  // Shared shaped-text measurement. Cache geometry by actual layout inputs,
+  // not by cue ID alone, and check expected text outside the cache.
+  const layoutCache=new Map();
+  const rounded=r=>({x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height)});
+  function measureCaption(footer,max){
+    const cs=getComputedStyle(footer),fb=footer.getBoundingClientRect(),lineEl=footer.querySelector('.ct'),lc=lineEl?getComputedStyle(lineEl):cs;
+    const key=JSON.stringify([footer.textContent,footer.lang,document.documentElement.lang,
+      [fb.width,fb.height,footer.offsetWidth,footer.offsetHeight],cs.font,cs.lineHeight,cs.padding,cs.borderWidth,cs.textAlign,cs.whiteSpace,
+      lc.font,lc.lineHeight,lc.padding,lc.textWrap,lc.letterSpacing,lc.wordSpacing,lc.whiteSpace,lc.direction,lc.writingMode,
+      [...footer.querySelectorAll('.cw')].slice(0,1).map(w=>{const s=getComputedStyle(w);return [s.font,s.padding,s.margin,s.letterSpacing,s.whiteSpace];}),max,document.fonts?.status]);
+    // Positions are measured relative to the card; reuse across cue positions.
+    const old=layoutCache.get(key);if(old)return old;
+    const k=fb.width/Math.max(1,footer.offsetWidth),lh=(parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.5)*k;
+    const inner={left:fb.left+(parseFloat(cs.borderLeftWidth)+parseFloat(cs.paddingLeft))*k-2,
+      right:fb.right-(parseFloat(cs.borderRightWidth)+parseFloat(cs.paddingRight))*k+2,
+      top:fb.top+parseFloat(cs.borderTopWidth)*k-2,bottom:fb.bottom-parseFloat(cs.borderBottomWidth)*k+2};
+    const tops=[],line=y=>{let i=tops.findIndex(t=>Math.abs(t-y)<lh/2);if(i<0){tops.push(y);i=tops.length-1}return i;};
+    const m={problems:[],lines:0},seg=new Intl.Segmenter(footer.lang||document.documentElement.lang||undefined,{granularity:'grapheme'});
+    const walker=document.createTreeWalker(footer,NodeFilter.SHOW_TEXT);
+    for(let node=walker.nextNode();node;node=walker.nextNode())for(const g of seg.segment(node.data)){
+      if(!g.segment.trim())continue;
+      const range=document.createRange();range.setStart(node,g.index);range.setEnd(node,g.index+g.segment.length);
+      const rs=[...range.getClientRects()].filter(r=>r.width>0);
+      if(!rs.length)continue; // standalone format characters need not have ink or width
+      if(new Set(rs.map(r=>line(r.top))).size>1)m.problems.push({reason:'grapheme split across lines',grapheme:g.segment});
+      if(rs.some(r=>r.left<inner.left||r.right>inner.right||r.top<inner.top||r.bottom>inner.bottom))m.problems.push({reason:'text outside the caption card',grapheme:g.segment});
+    }
+    for(const w of footer.querySelectorAll('.cw'))if(new Set([...w.getClientRects()].filter(r=>r.width>0).map(r=>line(r.top))).size>1)m.problems.push({reason:'word broken across lines',word:w.textContent});
+    m.lines=tops.length;if(max&&m.lines>max)m.problems.push({reason:'more lines than allowed',lines:m.lines,maxLines:max});
+    if(layoutCache.size>=256)layoutCache.delete(layoutCache.keys().next().value);
+    layoutCache.set(key,m);return m;
+  }
+  function inspectCaption({footer,current,shown,add,safe,inside,rect}){
+    if(shown(footer)&&!inside(footer.getBoundingClientRect(),safe))add('safe-area','caption',{box:rect(footer.getBoundingClientRect()),safe:rect(safe)});
+    if(current&&document.documentElement.dataset.captions!=='off'&&!footer.textContent.trim())
+      add('caption-layout','caption '+current.id,{reason:'a caption is active but the card shows no text',text:current.text});
+    if(!shown(footer)||!footer.textContent.trim())return;
+    const max=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--caption-max-lines'))||null;
+    const m=measureCaption(footer,max),problems=m.problems.slice();
+    // Legacy phrase captions may normalize whitespace; artifact DOM must be exact.
+    const norm=s=>s.replace(/\s+/g,' ').trim();
+    if(current&&(document.documentElement.dataset.captions==='artifact'?current.text!==footer.textContent:norm(current.text)!==norm(footer.textContent)))
+      problems.unshift({reason:'rendered text differs from the caption text'});
+    for(const p of problems.slice(0,3))add('caption-layout','caption '+(footer.dataset.cid||'legacy'),{...p,lines:m.lines,text:footer.textContent});
+    if(footer.dataset.layoutFit==='failed')add('caption-layout','caption '+footer.dataset.cid,{reason:'caption cannot fit at the configured minimum font scale; regroup measured cues or revise composition'});
+  }
+  // Try a short bounded list of metric sizes on the actual shaped DOM. Do
+  // not shrink indefinitely or silently accept overflow. Once chosen, the
+  // size is fixed for this cue even during word emphasis or shot transitions.
+  function fitCaption(footer,minScale){
+    footer.style.removeProperty('--cap-size');
+    const base=parseFloat(getComputedStyle(footer).fontSize);
+    const max=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--caption-max-lines'))||2;
+    const scales=[1,.95,.90,.85,.80].filter(s=>s>=minScale);
+    if(scales.at(-1)!==minScale)scales.push(minScale);
+    for(const scale of scales){
+      if(scale!==1)footer.style.setProperty('--cap-size',(base*scale).toFixed(2)+'px');
+      if(!measureCaption(footer,max).problems.length){footer.dataset.layoutFit='passed';return;}
+    }
+    footer.dataset.layoutFit='failed';
+  }
+
   const BASE_CSS = `
     html[data-presentation="full-bleed"], html[data-presentation="full-bleed"] body { overflow:hidden }
     html[data-presentation="full-bleed"] .story-frame { padding:0; min-height:0; height:100vh; box-sizing:border-box; position:relative }
@@ -71,7 +150,8 @@
     if (spec?.theme !== undefined && (spec.theme !== 'visual-news' || spec.mode !== 'full-bleed')) fail('theme visual-news requires full-bleed; unknown theme refused');
     if (spec === undefined || spec === null || spec?.mode === 'framed') return null;
     if (typeof spec !== 'object' || !MODES.includes(spec.mode)) fail(`mode must be one of ${MODES}`);
-    const cap = {position: 'lower', emphasis: 'word', ...(spec.captions ?? {})};
+    const cap = {position: 'lower', emphasis: 'word', layout:'fixed', minScale:.85, ...(spec.captions ?? {})};
+    if(!['fixed','fit'].includes(cap.layout)||!isNum(cap.minScale)||cap.minScale<.8||cap.minScale>1)fail('caption layout must be fixed or fit, minScale 0.8–1');
     if (!POSITIONS.includes(cap.position)) fail(`captions.position must be one of ${POSITIONS}`);
     if (!EMPHASIS.includes(cap.emphasis)) fail(`captions.emphasis must be one of ${EMPHASIS}`);
     const positions = {};
@@ -130,10 +210,11 @@
 
     const emphasisCues = captions.filter(c => Array.isArray(c.words) && c.words.length).length;
     let built = null, shown = null;
+    const fitted=new Map();
     const ctl = {
       mode: 'full-bleed',
       summary: {mode: 'full-bleed', ...(spec.theme ? {theme:spec.theme} : {}), captionPosition: cap.position, shotPositions: positions, emphasis: cap.emphasis,
-        emphasisCues, captionCues: captions.length,
+        emphasisCues, captionCues: captions.length, captionLayout:cap.layout,
         hook: hook ? {text: hook.text, until: hook.until, key: [...hookEl.querySelectorAll('.vc-hook-key')].map(x => x.textContent).join(' ') || null} : null},
       // Text-safe area and the top of the lower caption band, in stage percent (for topic layout: ctx.safe).
       safe() {
@@ -156,13 +237,18 @@
             footer.dataset.position = positions[home.id] ?? cap.position;
             if (home.accent) footer.style.setProperty('--accent', home.accent); else footer.style.removeProperty('--accent');
           }
-          const line = document.createElement('span'); line.className = 'ct';
-          line.replaceChildren(...(current ? tokens(current.text) : []).map(tk => {
-            if (tk.space) return document.createTextNode(' ');
-            const span = document.createElement('span'); span.className = 'cw'; span.textContent = tk.text;
-            span.dataset.from = tk.from; span.dataset.to = tk.to; return span;
-          }));
-          footer.replaceChildren(line);
+          footer.replaceChildren(makeLine(current?.text??''));
+          footer.style.removeProperty('--cap-size');delete footer.dataset.layoutFit;
+          if(current&&cap.layout==='fit'){
+            const key=JSON.stringify([id,current.text,innerWidth,innerHeight,footer.lang,getComputedStyle(footer).font,document.fonts?.status]);
+            const previous=fitted.get(key);
+            if(previous){if(previous.size)footer.style.setProperty('--cap-size',previous.size);footer.dataset.layoutFit=previous.status;}
+            else{
+              fitCaption(footer,cap.minScale);
+              if(fitted.size>=256)fitted.delete(fitted.keys().next().value);
+              fitted.set(key,{size:footer.style.getPropertyValue('--cap-size'),status:footer.dataset.layoutFit});
+            }
+          }
           shown = null;
         }
         footer.style.opacity = current ? '1' : '0';
@@ -206,6 +292,8 @@
         if (line && visible(footer) && Number(line.style.opacity) > .5) {
           const r = box(line);
           if (!transition) for (const l of labels) if (hit(r, l.r)) add('caption-layout', 'caption ' + footer.dataset.cid, {reason: 'caption overlaps a visible label', label: l.id});
+          if(!transition&&hookEl&&visible(hookEl)&&hit(r,box(hookEl.firstElementChild)))
+            add('caption-layout','caption '+footer.dataset.cid,{reason:'caption overlaps opening hook'});
           const seen = globalThis.__vcCaptionBoxes ??= new Map(), k = footer.dataset.cid + '|' + innerWidth + 'x' + innerHeight, was = seen.get(k);
           if (!was) seen.set(k, rect(r));
           else if (['x', 'y', 'w', 'h'].some(p => Math.abs(was[p] - rect(r)[p]) > 1)) add('caption-layout', 'caption ' + footer.dataset.cid, {reason: 'caption box moved or resized within its cue', first: was, now: rect(r)});
@@ -216,5 +304,5 @@
     return ctl;
   }
 
-  globalThis.vcPresentation = {install, active: null, MODES, POSITIONS};
+  globalThis.vcPresentation = {install, drawCaption, inspectCaption, active: null, MODES, POSITIONS};
 })();

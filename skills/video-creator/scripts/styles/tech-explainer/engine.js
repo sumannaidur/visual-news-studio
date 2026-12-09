@@ -520,18 +520,8 @@
       const enter = current ? ease.out(clamp((t - current.start) / .18)) : 0;
       const presState = pres ? pres.render(t, current) : null;
       if (pres) { /* full-bleed captions and hook are drawn by the presentation module */ }
-      else if (captionContract) { // whole words never break: each whitespace-separated token is one unbreakable span (compounds like अलग-अलग stay intact)
-        const want = String(current?.id ?? '');
-        if (caption.dataset.cid !== want) {
-          caption.dataset.cid = want;
-          // One inline container: the caption card is a grid, so loose spans would each become a grid row.
-          const line = document.createElement('span'); line.className = 'ct';
-          caption.replaceChildren(line);
-          line.replaceChildren(...(current?.text ?? '').split(/(\s+)/).filter(Boolean).map(tok => {
-            if (/^\s+$/.test(tok)) return document.createTextNode(' ');
-            const span = document.createElement('span'); span.className = 'cw'; span.textContent = tok; return span;
-          }));
-        }
+      else if (captionContract) {
+        globalThis.vcPresentation.drawCaption(caption,current);
       } else if (caption.textContent !== (current?.text ?? '')) caption.textContent = current?.text ?? '';
       if (!pres) {
         caption.style.opacity = String(current ? (current.id === 1 ? enter : Math.max(.35, enter)) : 0);

@@ -97,41 +97,8 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
         const fb=document.documentElement.dataset.presentation==='full-bleed', textBox=fb?safe:stage;
         if(!fb&&!inside(stage,safe)) add('safe-area','stage',{box:rect(stage),safe:rect(safe)});
         const footer=document.querySelector('footer');
-        if(shown(footer)&&!inside(box(footer),safe)) add('safe-area','caption',{box:rect(box(footer)),safe:rect(safe)});
-        // Caption layout from the browser's own shaping and font metrics: line count, text inside the card, whole graphemes
-        // and whole words per line. Measured once per caption text/width/font and cached.
-        const active=techShots.captions.find(c=>${t}>=c.start&&${t}<c.end);
-        if(active&&document.documentElement.dataset.captions!=='off'&&!footer.textContent.trim()) add('caption-layout','caption '+active.id,{reason:'a caption is active but the card shows no text',text:active.text});
-        if(shown(footer)&&footer.textContent.trim()) {
-          const cs=getComputedStyle(footer), max=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--caption-max-lines'))||null;
-          const cache=globalThis.__vcCaptionLayout??=new Map(), key=[footer.textContent,footer.clientWidth,cs.font,max].join('|');
-          let m=cache.get(key);
-          if(!m) {
-            const fb=box(footer), k=fb.width/footer.offsetWidth, lh=(parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.5)*k;
-            const inner={left:fb.left+(parseFloat(cs.borderLeftWidth)+parseFloat(cs.paddingLeft))*k-2, right:fb.right-(parseFloat(cs.borderRightWidth)+parseFloat(cs.paddingRight))*k+2,
-              top:fb.top+parseFloat(cs.borderTopWidth)*k-2, bottom:fb.bottom-parseFloat(cs.borderBottomWidth)*k+2};
-            const tops=[], line=y=>{let i=tops.findIndex(t=>Math.abs(t-y)<lh/2); if(i<0){tops.push(y); i=tops.length-1} return i};
-            const seg=new Intl.Segmenter(footer.lang||document.documentElement.lang||undefined,{granularity:'grapheme'});
-            m={problems:[]};
-            const walker=document.createTreeWalker(footer,NodeFilter.SHOW_TEXT);
-            for(let node=walker.nextNode(); node; node=walker.nextNode()) for(const g of seg.segment(node.data)) {
-              if(!g.segment.trim()) continue;
-              const range=document.createRange(); range.setStart(node,g.index); range.setEnd(node,g.index+g.segment.length);
-              const rs=[...range.getClientRects()].filter(r=>r.width>0);
-              if(!rs.length) continue;
-              const ls=new Set(rs.map(r=>line(r.top)));
-              if(ls.size>1) m.problems.push({reason:'grapheme split across lines',grapheme:g.segment});
-              if(rs.some(r=>r.left<inner.left||r.right>inner.right||r.top<inner.top||r.bottom>inner.bottom)) m.problems.push({reason:'text outside the caption card',grapheme:g.segment,box:rect(rs[0]),card:rect(fb)});
-            }
-            for(const w of footer.querySelectorAll('.cw')) if(new Set([...w.getClientRects()].filter(r=>r.width>0).map(r=>line(r.top))).size>1) m.problems.push({reason:'word broken across lines',word:w.textContent});
-            m.lines=tops.length;
-            if(max&&m.lines>max) m.problems.push({reason:'more lines than allowed',lines:m.lines,maxLines:max});
-            const strip=s=>[...s].filter(ch=>ch.trim()!=='').join(''), cur=techShots.captions.find(c=>String(c.id)===footer.dataset.cid);
-            if(cur&&strip(cur.text)!==strip(footer.textContent)) m.problems.push({reason:'rendered text differs from the caption text'});
-            cache.set(key,m);
-          }
-          for(const p of m.problems.slice(0,3)) add('caption-layout','caption '+(footer.dataset.cid||'legacy'),{...p,lines:m.lines,text:footer.textContent});
-        }
+        const current=techShots.captions.find(c=>${t}>=c.start&&${t}<c.end)??null;
+        globalThis.vcPresentation.inspectCaption({footer,current,shown,add,safe,inside,rect});
         const title=box(document.querySelector('h1'));
         if(title.width||title.height) add('visibility-requirement','headline',{reason:'hidden headline is visible'});
         for(const el of document.querySelectorAll('[data-text]:not([hidden])')) {

@@ -1,6 +1,6 @@
 # Captions and subtitles
 
-Captions come from the **verified narration timeline**, never from the script and never from estimated times. The caption timing contract is the same for every locale, narration provider and visual style. Each style draws captions in its own way.
+Captions come from the **verified narration timeline**, never from the script and never from estimated times. The caption timing contract is the same for every locale, narration provider and visual style. The native shot cores share exact-text caption construction and layout inspection; each style retains its visual treatment.
 
 ## Build
 
@@ -75,3 +75,21 @@ Before preview, actually read every cue in order, inspect the exact current time
 ## Not proven by these checks
 
 Technical validity is not language quality. Native-reader review of wording, line breaks, readability and reading speed stays a human gate for every locale. The tests use synthetic typography timelines in kn, hi, te, ta and en-IN; they do **not** show that narration exists or sounds natural in those languages. Fonts are system fonts (Nirmala UI, Segoe UI on the test machine) and are still under licensing review.
+
+
+## P07 shared caption layout
+
+Both native shot cores now use the same shared presentation runtime for exact caption DOM and browser-shaped layout checks, including the styles that inherit the Tech shot core. Full-bleed style treatments still control fonts, colors, backgrounds and emphasis; framed captions retain their existing treatment. The caption artifact, word offsets, measured times and subtitle files remain unchanged. Artifact text is compared exactly rather than deleting all whitespace; legacy phrase text uses whitespace normalization. Preserve graphemes and whole whitespace-separated words.
+
+For full-bleed topics choose the band according to actual shot composition and optionally enable bounded font fitting:
+
+```js
+presentation: {
+  mode: 'full-bleed',
+  captions: {position:'lower', emphasis:'word', layout:'fit', minScale:.85}
+}
+```
+
+This is an optional treatment; layout defaults to fixed for backward compatibility. minScale is between .8 and 1 relative to the style's actual computed base font size. The runtime measures actual browser-shaped text, tries a small bounded sequence of font sizes and retains the largest passing sampled size. It does not split words, alter caption timing, change caption text or change the style's chosen position. The chosen size is stable during that cue, including word emphasis and rebuilding at shot boundaries. Use fit only if the resulting text remains comfortably readable at actual phone size. The configured scale limit is not a universal legibility guarantee. If no size fits, existing caption-layout preflight reports a failure; rebuild supported caption grouping or revise the shot, do not force a smaller font or manually edit caption artifacts.
+
+The existing upper/middle/lower positions remain authored choices. A cue retains the position of its starting shot. Compare protected subject regions using existing composition checks; do not place captions over faces, essential diagrams or physical contact points. Full-bleed preflight checks hook/caption overlap as well as label overlap, safe-area and cue box stability. These checks use geometry and font metrics, not semantic recognition or a universal Shorts UI-safe rectangle. Use actual decoded preview and native-reader judgment for readability. Keep the platform upload subtitle files and final visual inspection unchanged. No additional review round.
