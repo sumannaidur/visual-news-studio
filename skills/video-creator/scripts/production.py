@@ -596,6 +596,8 @@ def finish(root, manifest=None, no_package_reason=None, authorized=False, offlin
     location=None
     try:
         snapshot=inv.inventory(root)
+        duplicate_summary=inv.duplicate_report(snapshot,limit=1)
+        result["storage_before_cleanup"]={k:duplicate_summary[k] for k in ("duplicate_groups","duplicate_logical_bytes","inventory_issues","excluded_paths","cleanup_authorized")}
         if snapshot["issues"] or snapshot["excluded"]:
             raise ValueError("inventory issues or exclusions; preserve all files")
         release=checkpoint_release(root,admission,snapshot)

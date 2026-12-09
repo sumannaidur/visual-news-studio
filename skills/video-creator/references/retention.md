@@ -71,3 +71,10 @@ After delivery admission, use `python scripts/production.py finish PROJECT --man
 
 
 Keep visual/prototype-review.json and its referenced diagnostic MP4 and render evidence while window-first-v1 capture or review depends on them. Do not purge them just because the window was a diagnostic. Existing authorized checkpoint cleanup rules still apply; this change does not add automatic deletion of prototype evidence.
+
+
+## O09 exact duplicate diagnostics
+
+Run python -I scripts/artifact_inventory.py PROJECT --duplicates when investigating storage, not at every production transition. This uses the existing read-only exact inventory, groups equal SHA-256 and size, and reports logical duplicate bytes beyond one copy per group. It lists known referenced paths and notes excluded/ambiguous files; it does not establish that two paths have equivalent provenance or downstream roles. Physical disk use and actual reclaimed bytes are different. Never delete or replace a file solely from this report. For future audio manifests use [demand-driven audio preparation](sound-design.md#o09-demand-driven-audio-preparation) to reference existing sources without copying.
+
+The existing production finish route reports a compact pre-cleanup duplicate summary from its already required inventory. The authorized cleanup scope remains only eligible journal-pinned renderer frames after accepted delivery and explicit writer/dependency-release assertions. Unknown files, scores, narration, source snapshots, current review evidence and all unaccepted candidates remain preserved. No new deletion permission or retroactive deduplication.

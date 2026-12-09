@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.18-dev — O09 demand-driven audio and storage
+
+- Add optional mixer-compatible audio-demand preparation from explicit authored asset selections. Generate only named sources with individually requested sustained durations; preserve native one-shot durations and existing synthesis quality. Reuse project-local exact recipe WAVs and original authored score plans; refer to verified existing asset manifests without copying their WAVs or losing recording provenance.
+- Verify safe project-local paths, immutable recipe/source/audio pins, PCM format and duration, conflict-free provenance, and fresh manifest destinations. No automatic environment or sound selection, no cross-project cache, no overwrite or deletion of prior assets.
+- Add read-only duplicate inventory using existing exact project inventory and report duplicate logical bytes separately from actual reclaimed bytes. Existing authorized checkpoint cleanup unchanged; finish reports the duplicate summary from its existing pre-cleanup inventory. Equal bytes do not authorize removal.
+- Retain actual action-foley, mixer, rights, listening, native render and final acceptance requirements. Actual credit and storage savings for a full production remain unmeasured.
+
 ## 3.0.0-rc.30.17-dev — O08 conservative localized preview reuse
 
 - Add optional --local-reuse for ordinary lower-scale Adaptive Hybrid previews with current plan/preflight. Record group-scoped dependencies and per-frame self-contained SVG/HTML scene state before/after capture; no changed global narration, plan, captions, runtime, platform, clock or group topology exception.
