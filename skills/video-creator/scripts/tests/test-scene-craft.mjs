@@ -353,7 +353,7 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
   {...spec,profile:[[0,0],[1,0],[.5,.2],[1,1],[0,1]]},
   {...spec,stations:[{y:1},{y:1}]},
   {...spec,stations:[{y:0},{y:1,scale:0}]},
-  {...spec,stations:Array.from({length:32},(_,y)=>({y})),profile:Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]}
+  {...spec,stations:Array.from({length:32},(_,y)=>({y})),profile:Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)])}
  ])assert.throws(()=>C.profileSolid(bad),/profile/);
  assert.throws(()=>C.rigidPlacement({axis:[0,0,0]}),/rigid/);
  const A=globalThis.paperKit.art;
