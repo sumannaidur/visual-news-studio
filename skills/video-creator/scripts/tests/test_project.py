@@ -456,6 +456,27 @@ check("TP2-F missing replay blocks evidence target status",acceptance_summary(ro
 check("TP2-F matching evidence does not grant qualification",acceptance_summary(rows,True)["status"]=="evidence-targets-met" and not acceptance_summary(rows,True)["qualified"])
 rows[2]["quality"]={**qr,"score":9}
 check("TP2-F excessive quality spread fails",acceptance_summary(rows,True)["status"]=="failed")
+# P10: pure classifier and a real incomplete project, never a fabricated acceptance.
+from qualification import FILM_POLICIES, film_policy_check, film_media_checks, film_status
+check("P10 current policy inventory and absent policy remain distinct",
+      all(v=="passed" for v in film_policy_check(FILM_POLICIES).values())
+      and film_policy_check({})["prototype_policy"]=="missing")
+check("P10 status never clears missing evidence",
+      film_status({"quality":"missing"})=="incomplete" and film_status({"quality":"failed","other":"missing"})=="failed")
+sample_media=dict(video_properties=dict(width=1080,height=1920),video_timing=dict(duration_ts="60"),video=dict(frames=1800))
+sample_native=dict(settings=dict(scale=1,width=1080,height=1920,fps=30),output=[1080,1920],failures=[],media={"fixture":True})
+sample_effective=dict(orientation="vertical",fps=30)
+check("P10 native portrait clock and dimensions classifiers",
+      all(v=="passed" for v in film_media_checks(sample_media,sample_effective,sample_native,True).values()))
+check("P10 lower-scale and window renders do not qualify",
+      film_media_checks(sample_media,sample_effective,{**sample_native,"settings":{**sample_native["settings"],"scale":.5}},True)["native_render"]=="failed"
+      and film_media_checks(sample_media,sample_effective,{**sample_native,"window":{}},True)["native_render"]=="failed")
+check("P10 overlong Shorts and wrong clock rejected",
+      film_media_checks({**sample_media,"video_timing":{"duration_ts":"181"}},sample_effective,sample_native,True)["shorts_format"]=="failed"
+      and film_media_checks({**sample_media,"video":{"frames":1200}},sample_effective,sample_native,True)["fps"]=="failed")
+code,partial,err=qualify("film",C,"--shorts")
+check("P10 actual incomplete project refuses qualification",code==1 and partial.get("qualified") is False
+      and partial["checks"]["canonical"]=="missing" and partial["checks"]["quality"]=="missing",err=err)
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

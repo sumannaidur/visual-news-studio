@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.8-dev — P10 single-film qualification entrypoint (production evidence pending)
+
+- Add a read-only `qualification.py film PROJECT --manifest publication/first/manifest.json --shorts` assessment. Reuse current package identity, ledger, delivery admission, exact canonical media decoding, native render evidence, prototype pins and independent review. It reports explicit passed, failed and missing evidence without requiring the three-host benchmark.
+- Check the current P01–P08 policies, actual native-scale dimensions and clock, full declared independent playback/listening, semantic coverage, rubric target >=8/10, no material defects, publication inventory and Shorts upload details. For Shorts require portrait 1080×1920, duration at most 180 seconds (frame rounding tolerance), and the existing short-form review context. No new artistic rating or review stage.
+- Optional expected commit comparison checks retained package origin, not execution attestation. Missing host measurement, cleanup execution and owner artistic acceptance are not inferred. Keep existing cross-host assessment separate.
+- Regression coverage checks policy and status classification, media constraints, and incomplete projects. CI only qualifies the software checks. No actual realistic film has been produced or accepted under this release; P10 remains open until a fresh full production is inspected and listened to by the owner and independent reviewer. No stable release or automatic upload.
+
 ## 3.0.0-rc.30.7-dev — P09 bounded checkpoint transfer and compact dispatch
 
 - Bound both imported and newly captured frames by the same requested absolute-position batch limit, including paired primary/clean checkpoints. A corrupt selected source frame is recaptured within the same batch, not in addition to it. Limit storage estimates to the selected positions and apply cooperative resource checks before each imported frame write. Report handled positions, imported count and transferred bytes.

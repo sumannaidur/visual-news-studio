@@ -359,10 +359,127 @@ def final_assessment(contract,entries,replay_manifest=None,replay_entries=None,a
                 **summary)
 
 
+# P10 is a one-film assessment, distinct from the three-host benchmark.
+# Do not automatically approve a film, change the ledger or dispatch reviewers.
+FILM_POLICIES={
+    "initialization_policy":"checked-config-v1",
+    "production_policy":"preview-review-v3",
+    "scene_contract":"subject-neutral-v1",
+    "visual_grounding_policy":"reference-grounding-v1",
+    "state_artwork_policy":"state-artwork-v1",
+    "plan_implementation_policy":"planned-artwork-v1",
+    "prototype_policy":"window-first-v1",
+    "review_policy":"independent-v1",
+    "review_evidence_policy":"clean-first-v1",
+    "review_integrity_policy":"sealed-first-pass-v1",
+    "inspection_method_policy":"explicit-v1",
+    "preview_admission_policy":"review-before-capture-v1",
+}
+
+
+def film_policy_check(policies):
+    return {k:gate(policies.get(k)==v if k in policies else None) for k,v in FILM_POLICIES.items()}
+
+
+def film_media_checks(media,effective,native,shorts=False):
+    from fractions import Fraction
+    dims={"vertical":(1080,1920),"horizontal":(1920,1080),"square":(1080,1080)}.get(effective.get("orientation"))
+    fps=effective.get("fps")
+    props=media["video_properties"]
+    duration=media["video_timing"]["duration_ts"]
+    seconds=float(Fraction(duration)) if duration is not None else None
+    settings=native.get("settings") or {}
+    return dict(dimensions=gate(dims is not None and (props["width"],props["height"])==dims),
+                native_render=gate(dims is not None and native.get("failures")==[] and bool(native.get("media"))
+                    and "window" not in native and "batch" not in native and settings.get("scale")==1
+                    and (settings.get("width"),settings.get("height"))==dims and tuple(native.get("output",[]))==dims
+                    and settings.get("fps")==fps),
+                fps=gate(None if not seconds or not fps else abs(media["video"]["frames"]/seconds-fps)<.05),
+                duration=gate(None if seconds is None else seconds>0),
+                **({"shorts_format":gate(dims==(1080,1920) and seconds is not None and 0<seconds<=180+1/(fps or 30))}
+                    if shorts else {}))
+
+
+def film_status(checks):
+    return "failed" if "failed" in checks.values() else "incomplete" if "missing" in checks.values() else "evidence-targets-met"
+
+
+def assess_film(project,manifest=None,shorts=False,expected_commit=None):
+    from production import delivery,package_identity,read_current,local,pins,verified
+    from qa import artistic_review
+    from render_benchmark import media as decode_media
+    root=Path(project).resolve()
+    before=sha(root/"project.json")
+    ledger=read_current(root)
+    package_identity(root,ledger)
+    q=report(root)
+    checks=film_policy_check(q["policies"])
+    checks["canonical"]=gate(True if q["canonical_complete"] else None)
+    if expected_commit is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}",expected_commit):
+            raise LedgerError("expected commit must be a full lowercase SHA")
+        checks["expected_commit"]=gate(None if not q["origin_commit"] else q["origin_commit"]==expected_commit)
+    media=quality=admission=None
+    missing=("dimensions","native_render","fps","duration","prototype","quality","publication")
+    checks.update({k:"missing" for k in missing})
+    if shorts:
+        checks.update(shorts_format="missing",shorts_review_context="missing",shorts_upload_details="missing")
+    if q["canonical_complete"] and manifest:
+        admission=delivery(root,manifest=manifest)
+        registered=pins(ledger)
+        validation=ledger["stages"]["review-delivery"]["validation"]
+        qa_doc=json.loads(verified(root,validation["evidence"],admission["qa_sha256"]).read_text(encoding="utf-8"))
+        name=qa_doc["technical"]["checks"]["artifact:render-evidence"]["detail"]
+        native=json.loads(verified(root,name,registered[name]).read_text(encoding="utf-8"))
+        video=verified(root,admission["canonical_video"],admission["video_sha256"])
+        media=decode_media(video)
+        if media["container_sha256"]!=admission["video_sha256"]:
+            raise LedgerError("decoded video differs from canonical delivery pin")
+        checks.update(film_media_checks(media,q["effective"],native,shorts))
+        prototype=native.get("prototypeReview") or {}
+        if prototype:
+            if prototype.get("policy")=="window-first-v1" and prototype.get("status")=="declared-prototype-proceed":
+                for k in ("record","evidence","video"):
+                    row=prototype[k]
+                    verified(root,row["path"],row["sha256"])
+                checks["prototype"]="passed"
+            else:checks["prototype"]="failed"
+        review="visual/independent-review.json"
+        pin=q["stages"]["review-delivery"]["outputs"].get(review)
+        if pin:
+            rec=json.loads(verified(root,review,pin).read_text(encoding="utf-8"))
+            quality=quality_record(rec,admission["video_sha256"])
+            current=artistic_review(root,name,admission["canonical_video"])
+            checks["quality"]=gate(quality["eligible"] and quality["score"]>=8 and current.get("status")=="accepted")
+        pack=json.loads(verified(root,manifest,admission["package"]["sha256"]).read_text(encoding="utf-8"))
+        checks["publication"]="passed"
+        if shorts:
+            row=pack["platforms"].get("youtube_shorts")
+            checks["shorts_upload_details"]=gate(bool(row and row.get("upload_details") and row.get("cover") and row.get("video")))
+            rp=native.get("reviewPacket") or {}
+            if rp.get("packetPath") and rp.get("packetSha256"):
+                packet=json.loads(verified(root,rp["packetPath"],rp["packetSha256"]).read_text(encoding="utf-8"))
+                checks["shorts_review_context"]=gate(packet.get("shortFormReview") is True)
+        # Read-only checks at end: reject changes during the assessment.
+        verified(root,manifest,admission["package"]["sha256"])
+        verified(root,admission["canonical_video"],admission["video_sha256"])
+    if sha(root/"project.json")!=before:
+        raise LedgerError("project changed during film assessment")
+    return dict(schema="video-creator.single-film-assessment",version=1,project=q["project"],
+                origin_commit=q["origin_commit"],skill_files_sha256=q["skill_files_sha256"],
+                status=film_status(checks),checks=checks,quality=quality,media=media,
+                delivery=admission,performance=performance_summary(q["telemetry"]),
+                host_tokens=None,host_active_seconds=None,external_paid_cost=None,
+                cleanup_execution_verified=None,owner_acceptance_verified=False,
+                qualified=False,publication_authorized=False,
+                limitation="Current single-film evidence only. Owner must watch and listen, confirm actual appearance, source accuracy, resource usage and authorized cleanup. No automatic approval or cross-host qualification.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("report").add_argument("project")
+    f=sub.add_parser("film");f.add_argument("project");f.add_argument("--manifest");f.add_argument("--shorts",action="store_true");f.add_argument("--expected-commit")
     sub.add_parser("compare").add_argument("projects", nargs="+")
     sub.add_parser("contract").add_argument("document")
     b=sub.add_parser("benchmark");b.add_argument("contract");b.add_argument("entries");b.add_argument("--allow-partial",action="store_true")
@@ -371,7 +488,9 @@ def main():
     try:
         if args.command == "compare" and len(args.projects) < 2:
             ap.error("compare requires at least two projects")
-        if args.command=="contract":
+        if args.command=="film":
+            result=assess_film(args.project,args.manifest,args.shorts,args.expected_commit)
+        elif args.command=="contract":
             result=benchmark_contract(json.loads(Path(args.document).read_text(encoding="utf-8-sig")))
         elif args.command=="assess":
             result=final_assessment(json.loads(Path(args.contract).read_text(encoding="utf-8-sig")),json.loads(Path(args.entries).read_text(encoding="utf-8-sig")),args.replay_manifest,args.replay_entries,allow_partial=args.allow_partial)
@@ -383,7 +502,7 @@ def main():
     except (LedgerError, OSError, ValueError, KeyError, TypeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    return 1 if args.command=="assess" and result["status"]!="evidence-targets-met" else 0
+    return 1 if args.command in ("assess","film") and result["status"]!="evidence-targets-met" else 0
 
 
 if __name__ == "__main__":
