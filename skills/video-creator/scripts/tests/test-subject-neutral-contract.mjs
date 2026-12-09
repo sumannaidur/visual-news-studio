@@ -309,7 +309,7 @@ assert.equal(laterPlan.duration,4);
 assert.deepEqual(Object.keys(laterPlan.cues),['later']);
 assert.equal(fullScopePlan.shots.length,2);
 checkCueUse(laterPlan,['later']);
-assert.throws(()=>checkCueUse(laterPlan,['earlier']),/unknown/);
+assert.throws(()=>checkCueUse(laterPlan,['earlier']),{code:'unknown-cue',message:/not in the resolved plan: earlier/});
 assert.throws(()=>isolatePrototypePlan(fullScopePlan,'later',[1.99,3],30),/inside selected shot/);
 assert.throws(()=>isolatePrototypePlan(fullScopePlan,'absent',[2,3],30),/unknown shot/);
 const laterClock={audio:{sample_rate:1000,sample_count:4000},records:[]};
