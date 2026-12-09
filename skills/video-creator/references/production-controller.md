@@ -70,3 +70,7 @@ python scripts/production.py package PROJECT --metadata publication-input.json -
 Uses the current registered QA path, actual authored metadata, existing profile or explicit --profile and selected --platforms (and --unbranded only if appropriate). Calls the existing publisher then canonical delivery admission. An existing package is not rebuilt; use production.py delivery with its manifest. Inspect exported video/cover/copy and upload details as before. The command does not perform final perceptual review, approve publication, upload, or authorize cleanup. Use finish only under existing retention safeguards.
 
 These are compound technical operations, not a creative autopilot. Stage completion and all artistic/technical gates remain in their existing authorities. No new required report file.
+
+## O04 early creative boundary
+
+Before capture-preview, use the [isolated native prototype route](visual-production.md#o04-isolated-native-scene-prototype) to inspect the hardest actual scene without constructing unrelated scenes. It is a separate authored diagnostic, not a complete preview or approval. Expand the design only after meaningful visual inspection; keep the existing complete-source prototype and capture-preview admission. The controller does not generate artwork or invent a critique.

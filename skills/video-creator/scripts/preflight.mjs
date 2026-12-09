@@ -28,6 +28,7 @@ async function writeAtomic(file, text) { await writeFile(file + '.tmp', text); a
 export async function preflight(argv) {
   const started = performance.now();
   const args = parseArgs(argv);
+  if(args['isolated-shot'])throw Error('isolated prototype geometry is inspected during its diagnostic capture; complete production preflight requires the complete native topic');
   const timeline = JSON.parse(await readFile(args.timeline, 'utf8'));
   const audioFile = resolve(args.project, timeline?.audio?.path ?? '');
   if (!existsSync(audioFile) || sha(await readFile(audioFile)) !== timeline.audio.sha256) throw Object.assign(new Error('Timeline audio missing or not matching its SHA-256'), {code: 'stale-narration'});

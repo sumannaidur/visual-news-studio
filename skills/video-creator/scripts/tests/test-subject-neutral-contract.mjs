@@ -288,3 +288,73 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
  }
  console.log('P04 compiled state artwork responds per channel, including causal receivers; unbound or discarded artwork is refused.');
 }
+
+
+// O04: selected absolute shot can be authored before unrelated artwork exists.
+import {isolatePrototypePlan,checkCueUse} from '../lib/resolved-plan.mjs';
+import {validateTiming} from '../lib/prerender.mjs';
+const fullScopePlan={duration:4,shots:[
+ {id:'first',start:{sample:0,seconds:0},end:{sample:2000,seconds:2}},
+ {id:'later',start:{sample:2000,seconds:2},end:{sample:4000,seconds:4}}],
+ cues:{earlier:{shot:'first'},later:{shot:'later'}}};
+const laterPlan=isolatePrototypePlan(fullScopePlan,'later',[2,4],30);
+assert.deepEqual(laterPlan.shots.map(s=>s.id),['later']);
+assert.equal(laterPlan.duration,4);
+assert.deepEqual(Object.keys(laterPlan.cues),['later']);
+assert.equal(fullScopePlan.shots.length,2);
+checkCueUse(laterPlan,['later']);
+assert.throws(()=>checkCueUse(laterPlan,['earlier']),/unknown/);
+assert.throws(()=>isolatePrototypePlan(fullScopePlan,'later',[1.99,3],30),/inside selected shot/);
+assert.throws(()=>isolatePrototypePlan(fullScopePlan,'absent',[2,3],30),/unknown shot/);
+const laterClock={audio:{sample_rate:1000,sample_count:4000},records:[]};
+const laterHold={...hold,shot:'later',span:{start_sample:2000,end_sample:4000}};
+const laterSpec={...spec,beats:[laterHold]};
+const scoped=resolveBeats(laterSpec,laterClock,laterPlan.shots,{start:2000,end:4000});
+assert.equal(scoped.rows[0].start,2);assert.equal(scoped.rows[0].end,4);
+assert.throws(()=>resolveBeats(laterSpec,laterClock,laterPlan.shots),/gaps or overlaps/);
+assert.throws(()=>resolveBeats({...laterSpec,cast:{}},laterClock,laterPlan.shots,{start:2000,end:4000}),/typed hold/);
+assert.throws(()=>resolveBeats({...laterSpec,beats:[{...laterHold,span:{start_sample:2000,end_sample:3900}}]},laterClock,laterPlan.shots,{start:2000,end:4000}),/cover isolated shot/);
+const partial={duration:4,shots:[{id:'later',start:2,end:4}]};
+assert.equal(validateTiming(partial,{start:2,end:4}).length,0);
+assert.equal(validateTiming(partial).length,1);
+console.log('O04 isolated shot clock, missing cast and complete-film separation passed');
+
+
+// Real selected-source admission, without unrelated artwork or any pose sheets.
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname} from 'node:path';
+import {createHash} from 'node:crypto';
+import {productionInputs} from '../lib/production-contract.mjs';
+{
+ const project=await mkdtemp(join(tmpdir(),'vc-isolated-admission-'));
+ const digest=s=>createHash('sha256').update(s).digest('hex');
+ const put=async(name,value)=>{const f=join(project,name);await mkdir(dirname(f),{recursive:true});await writeFile(f,typeof value==='string'?value:JSON.stringify(value));return f;};
+ try{
+  await put('project.json',{scene_contract:'subject-neutral-v1',production_policy:'preview-review-v3'});
+  await put('research/claims.json',{schema:'video-creator.claims',version:1,claims:[]});
+  const module='visual/cast/unit.js',src='export function unit(){return 7}',topic='visual/prototypes/later/topic.js',
+    rawTopic='visual/prototypes/later/topic.src.js',body='globalThis.example=vcSceneAssets.unit()';
+  await put(module,src);await put(rawTopic,body);
+  const assembly={schema:'video-creator.scene-source',version:1,assets:[{path:module,export:'unit',sha256:digest(src)}],topic:{path:rawTopic,sha256:digest(body)}};
+  const manifest='visual/prototypes/later/assembly.json';
+  await put(manifest,assembly);
+  const assembled=assembleSources(assembly,name=>name===module?src:body).output;
+  const topicPath=await put(topic,assembled);
+  const beatPath=await put('visual/prototypes/later/beats.json',{...laterSpec,cast:{unit:{kind:'object',module,export:'unit',sha256:digest(src)}},assemblies:[{topic,manifest}]});
+  const plan={...laterPlan,shots:[{...laterPlan.shots[0],visual_intent:{mode:'continuity',subject:'The visible specimen on a support',reason:'Show the retained specimen at this interval',hold_reason:'The specimen is static for the explanation'}}]};
+  // Existing typed hold validation requires an interval-specific rationale.
+  const beatDoc={...laterSpec,cast:{unit:{kind:'object',module,export:'unit',sha256:digest(src)}},assemblies:[{topic,manifest}],
+    beats:[{...laterHold,hold:{...laterHold.hold,reason:'Read the stable specimen during explanation'}}]};
+  await put('visual/prototypes/later/beats.json',beatDoc);
+  const args={project,topic:topicPath,'prototype-beats':beatPath,isolatedScope:{shot:'later',startSample:2000,endSample:4000}};
+  const load=()=>productionInputs({args,timeline:laterClock,plan,backend:{name:'paper-explainer'}});
+  const admitted=await load();
+  assert.equal(admitted.beats.rows[0].start,2);
+  assert.ok(Object.values(admitted.sources).some(x=>x.path===join(project,module)));
+  assert.ok(!Object.values(admitted.sources).some(x=>x.path.includes('pose-sheets')));
+  await put(module,src+' // changed');
+  await assert.rejects(load,/stale hash/);
+ }finally{await rm(project,{recursive:true,force:true});}
+}
+console.log('O04 selected assembly admission without other scenes or pose files, stale source refusal passed');

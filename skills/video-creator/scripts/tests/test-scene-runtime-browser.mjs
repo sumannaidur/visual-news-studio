@@ -22,3 +22,36 @@ for(const [backend,name] of [[paper,'paperTopic'],[tech,'techTopic']]){
   console.log(backend.name+' native scene context passed');
  }finally{await session.close();}
 }
+
+
+// Actual native installation of only a later scene, not dummy scenes for the rest of the film.
+import {isolatePrototypePlan} from '../lib/resolved-plan.mjs';
+import {resolveBeats} from '../lib/beat-contract.mjs';
+import {requireBeatExecution} from '../lib/production-contract.mjs';
+const laterClock={audio:{sample_rate:1000,sample_count:4000},records:[
+ {kind:'phrase',start:0,end:2000,label:'Earlier narration',source:'manual'},
+ {kind:'phrase',start:2000,end:4000,label:'Later narration',source:'manual'}]};
+const fullPlan={schema:'video-creator.render-plan',version:1,duration:4,sample_rate:1000,sample_count:4000,
+ shots:[{id:'earlier',start:{sample:0,seconds:0},end:{sample:2000,seconds:2},cues:[],camera:[]},
+ {id:'later',start:{sample:2000,seconds:2},end:{sample:4000,seconds:4},cues:[],camera:[]}],cues:{}};
+const laterPlan=isolatePrototypePlan(fullPlan,'later',[2,4],30);
+const beats=resolveBeats({schema:'video-creator.beats',version:1,
+ cast:{unit:{kind:'object',module:'visual/cast/unit.js',export:'unit',sha256:'a'.repeat(64)}},
+ beats:[{id:'hold',shot:'later',span:{phrase_index:1},kind:'hold',claims:[],hold:{type:'explanation',subjects:['unit']}}]},
+ laterClock,laterPlan.shots,{start:2000,end:4000});
+for(const [backend,name,art] of [[paper,'paperTopic','paperShotArt'],[tech,'techTopic','techShotArt']]){
+ const session=await backend.open({width:540,height:960,locale:'en-IN'});
+ try{
+  const topicSource='globalThis.'+name+'={presentation:{mode:"full-bleed"},shots:[{id:"later",scene:"world"}],symbols(){return globalThis.'+art+'.sym("unit-art","0 0 100 100",\'<rect width="100" height="100" fill="#426782"/>\');},build(ctx){ctx.beats.compile({cast:{unit:{kind:"object"}}});return {scenes:{world:{objects:[ctx.P("unit","unit-art",50,42,30,2,{flat:true})]}}};}};';
+  const installed=await session.install({timeline:laterClock,plan:laterPlan,topicSource,narrationData:{production:{beats}},
+    captions:{schema:'video-creator.captions',version:1,visible:true,locale:'en-IN',max_lines:2,cues:[{id:'late',start:2,end:4,text:'Later narration'}]}});
+  requireBeatExecution({beats},installed);
+  assert.equal(installed.duration,4);
+  assert.deepEqual(installed.shots.map(s=>[s.id,s.start,s.end]),[['later',2,4]]);
+  const state=await session.seek(3);
+  assert.equal(state.shot,'later');assert.equal(state.captionId,1);
+  const png=await session.capture({format:'png',scale:.5});assert.ok(png.length>100);
+  assert.equal((await session.inspect(3)).shot,'later');
+ }finally{await session.close();}
+}
+console.log('O04 real Paper and Tech isolated later-shot install and capture passed');

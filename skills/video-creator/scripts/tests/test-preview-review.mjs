@@ -211,6 +211,10 @@ try{
    [{observations:{...r.observations,subject:'looks good'}},/concrete subject/],
    [{video:{...r.video,sha256:'b'.repeat(64)}},/stale prototype/]
   ]){await save({...r,...change});await assert.rejects(()=>verifyPrototype(opts),pattern);}
+  await writeFile(join(project,ef),JSON.stringify({...ev,isolatedPrototype:{shot:'one'}}));
+  await save({...r,evidence:{path:ef,sha256:await hashFile(join(project,ef))}});
+  await assert.rejects(()=>verifyPrototype(opts),/isolated art-development prototype/);
+  await writeFile(join(project,ef),JSON.stringify(ev));
   await save(r);await writeFile(join(project,clip),'changed clip');await assert.rejects(()=>verifyPrototype(opts),/stale prototype/);
   console.log('P08 bounded prototype binding, stale source and unresolved defect refusal passed.');
  }finally{await rm(project,{recursive:true,force:true});}

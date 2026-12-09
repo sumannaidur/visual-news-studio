@@ -16,7 +16,7 @@ export function inspectDom(width, height) {
 
 const finite = v => typeof v === 'number' && Number.isFinite(v);
 
-export function validateTiming(evidence) {
+export function validateTiming(evidence,range=null) {
   const f = [], d = evidence.duration, eps = 1e-6;
   if (!finite(d) || d <= 0) return [{check: 'timing', reason: `narration duration ${d} is not positive`}];
   for (const c of evidence.cues ?? []) if (!finite(c.at) || c.at < 0 || c.at > d + eps) f.push({check: 'unresolved-cue', id: c.id, reason: `cue ${c.cue ?? ''} for ${c.id} at ${c.at} is outside 0–${d} s`});
@@ -32,8 +32,8 @@ export function validateTiming(evidence) {
     else if (!(tr.from >= s.start - eps && tr.to <= next.end + eps && tr.from <= tr.at && tr.at <= tr.to))
       f.push({check: 'transition', id: s.id, reason: `transition ${tr.type} ${tr.from}–${tr.to} does not fit between ${s.id} (${s.start}) and ${next.id} (${next.end})`});
   });
-  if (shots.length && (Math.abs(shots[0].start) > 1e-3 || Math.abs(shots.at(-1).end - d) > .05))
-    f.push({check: 'shot-time', reason: `shots cover ${shots[0].start}–${shots.at(-1).end}, narration is 0–${d} s`});
+  if (shots.length && (Math.abs(shots[0].start-(range?.start??0)) > 1e-3 || Math.abs(shots.at(-1).end - (range?.end??d)) > .05))
+    f.push({check: 'shot-time', reason: range ? `shots cover ${shots[0].start}–${shots.at(-1).end}, expected ${range.start}–${range.end} s` : `shots cover ${shots[0].start}–${shots.at(-1).end}, narration is 0–${d} s`});
   return f;
 }
 

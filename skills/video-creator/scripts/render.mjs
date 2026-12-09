@@ -33,7 +33,7 @@ import { existsSync, createReadStream } from 'node:fs';
 import { appendFile, mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile, realpath, lstat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mjs';
+import { RENDER_PLAN, checkCueUse, loadRenderPlan, isolatePrototypePlan } from './lib/resolved-plan.mjs';
 import { CAPTIONS, HIDDEN, loadCaptions } from './lib/captions.mjs';
 import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
@@ -66,7 +66,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from'];
+    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'isolated-shot', 'prototype-beats'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -132,6 +132,19 @@ export function parseArgs(argv) {
     if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||args['reuse-from']===args.out)die('--reuse-from must be a different render directory inside the project');
   }
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
+  if(args['isolated-shot']!==undefined||args['prototype-beats']!==undefined){
+    if(!/^[a-z][a-z0-9-]{0,63}$/.test(args['isolated-shot']??'')||!args['prototype-beats']||
+       !args.plan||!args.window||!(args.scale<1)||args.window[1]-args.window[0]>12+1e-8||
+       args.backend||['adaptive-hybrid','3d-explainer'].includes(args.style)||
+       ['preflight','action-checks','preview-review','review-packet','review-unavailable','keys-only','validate-only',
+        'clean-frames','paired-clean','batch-frames','stop-after','window-frames-only','reuse-from','refresh-window'].some(k=>args[k]!==undefined))
+      die('isolated prototype requires a native style, --plan, --isolated-shot, --prototype-beats and lower-scale encoded --window of at most 12 seconds; no delivery, batch or reuse flags');
+    if(!args.captions&&!args['no-captions'])die('isolated prototype needs explicit caption mode');
+    const prefix=resolve(args.project,'visual','prototypes');
+    const under=p=>{const q=relative(prefix,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+(process.platform==='win32'?'\\':'/'))};
+    if(!under(args.out)||!under(at(args['prototype-beats']))||!under(args.topic))die('isolated prototype topic, beats and output must live below visual/prototypes/');
+    args['prototype-beats']=at(args['prototype-beats']);
+  }
   return args;
 }
 
@@ -310,6 +323,7 @@ export async function configuration({args, backend, audioFile, presentation = nu
   if (args['capture-seeks'] === 3 && (backend.name !== 'paper-explainer' || args.backend)) die('Triple seek is experimental and restricted to the packaged Paper Explainer backend');
   const settings = {style: backend.name, width: args.width, height: args.height, scale: args.scale, fps: args.fps, quality: args.quality,
     ...(args['capture-seeks'] === 3 ? {captureSeeks: 3} : {}),
+    ...(args.isolatedScope?{isolatedPrototype:args.isolatedScope}:{}),
     options: args.options ?? null, locale: args.locale ?? null, font: args.font ?? null, ...backend.settings,
     ...(args.captions ? {captions: 'artifact'} : args['no-captions'] ? {captions: 'off'} : {}), ...(presentation ? {presentation} : {})};
   return {inputs, settings};
@@ -332,7 +346,25 @@ export async function render(argv) {
   if (await hashFile(audioFile) !== timeline.audio.sha256) die('Audio does not match the timeline SHA-256');
   const {backend, file: backendFile} = await loadBackend(args);
   // A resolved creative plan is validated (ledger, plan and narration hashes) before anything is rendered.
-  const plan = args.plan ? await loadRenderPlan({planFile: args.plan, project: args.project, timelineFile: args.timeline, timeline}) : null;
+  let plan = args.plan ? await loadRenderPlan({planFile: args.plan, project: args.project, timelineFile: args.timeline, timeline}) : null;
+  if(args['isolated-shot']){
+    const manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));
+    if(manifest.scene_contract!=='subject-neutral-v1'||manifest.production_policy!=='preview-review-v3'||
+       manifest.stages?.['visual-production']?.state!=='running')die('isolated prototype needs an entered current subject-neutral visual-production stage');
+    const resolved=JSON.parse(await readFile(args.plan,'utf8'));
+    const selected=plan.shots.find(s=>s.id===args['isolated-shot']);
+    if((resolved.style==='adaptive-hybrid'?selected?.style:resolved.style)!==args.style)die('isolated style must match selected resolved shot');
+    const root=await realpath(args.project),prefix=join(root,'visual','prototypes');
+    for(const f of [args.topic,args['prototype-beats']])if(await realpath(f)!==f)die('isolated input must be a canonical project file');
+    for(let p=args.out;p!==root;p=dirname(p)){
+      if(existsSync(p)&&await realpath(p)!==p)die('isolated output must not traverse links');
+      if(dirname(p)===p)die('isolated output outside project');
+    }
+    if(await realpath(prefix)!==prefix)die('isolated prototype root must be canonical');
+    if(existsSync(join(args.out,args.name))||existsSync(join(args.out,basename(args.name,'.mp4')+'-evidence.json')))die('retain prior prototype; choose a fresh output');
+    plan=isolatePrototypePlan(plan,args['isolated-shot'],args.window,args.fps);
+    args.isolatedScope={shot:args['isolated-shot'],startSample:plan.shots[0].start.sample,endSample:plan.shots[0].end.sample};
+  }
   if (backend.name === 'adaptive-hybrid' && !args['keys-only'] && !args['validate-only'] && backend.hasFlatScience && !args['action-checks']) die('hybrid Flat Science requires --action-checks', 'action-checks-required');
   if (plan && !backend.plans?.includes(RENDER_PLAN)) die(`Backend ${backend.name} does not declare support for ${RENDER_PLAN}`, 'plan-unsupported');
   const captions = await captionsFor({args, backend, timeline});
@@ -343,7 +375,8 @@ export async function render(argv) {
     const narration=await loadNarrationData({args,timeline});
     const production=await productionInputs({args,timeline,plan,backend});
     const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
-    const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
+    const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: [],
+      ...(args.isolatedScope?{isolatedPrototype:{...args.isolatedScope,status:'captured-not-reviewed',limitation:'One planned scene only; no whole-film admission, pose inspection, transition coverage or final acceptance.'}}:{})};
     const manifest=await readFile(resolve(args.project,'project.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
     const prototype=await verifyPrototype({project:args.project,manifest,args,plan,production,inputs,settings,hashFile});
     if(prototype)evidence.prototypeReview=prototype;
@@ -416,7 +449,14 @@ export async function render(argv) {
           for (const f of await session.inspectDom(args.width, args.height)) { const k = f.check + ':' + (f.id ?? ''); if (!seen.has(k)) seen.set(k, {...f, shots: []}); seen.get(k).shots.push(s.id); }
         }
         return [...seen.values()]; };
-      const findings = [...validatePaths({project: args.project, timeline}), ...validateTiming(evidence),
+      if(args.isolatedScope){
+        const {start,end}=plan.hybridRange,mid=(start+end)/2;
+        evidence.checks={...evidence.checks,keyframes:evidence.checks.keyframes.filter(([,t])=>t>=start&&t<=end),
+          repeatAt:evidence.checks.repeatAt>=start&&evidence.checks.repeatAt<=end?evidence.checks.repeatAt:mid};
+        if(!evidence.checks.keyframes.length)evidence.checks.keyframes=[['prototype-midpoint',mid]];
+        if(evidence.composition)evidence.composition=Object.fromEntries(Object.entries(evidence.composition).filter(([id])=>evidence.checks.keyframes.some(([k])=>k===id)));
+      }
+      const findings = [...validatePaths({project: args.project, timeline}), ...validateTiming(evidence,args.isolatedScope?plan.hybridRange:null),
         ...(session.inspectDom ? await domFindings() : [{check: 'dom', status: 'unsupported', reason: 'backend does not expose inspectDom'}])];
       evidence.validation = {status: findings.some(f => f.status !== 'unsupported') ? 'failed' : findings.length ? 'unsupported' : 'passed', findings};
       if (evidence.validation.status === 'failed') die('Pre-render validation failed: ' + findings.filter(f => f.status !== 'unsupported').map(f => `[${f.check}] ${f.reason}`).join('; '), 'validation');
@@ -562,6 +602,11 @@ export async function render(argv) {
         await checkResources('before-frame');
         if (args['stop-after'] !== undefined && evidence.checkpoint.rendered >= args['stop-after'])
           throw Object.assign(new Error(`Stopped after ${evidence.checkpoint.rendered} new frames (simulated interruption)`), {code: INTERRUPTED});
+        if(args.isolatedScope){
+          if(!session.inspect)die('isolated prototype requires native geometry inspection');
+          const checked=await session.inspect(i/fps);
+          if(checked.shot!==args.isolatedScope.shot||checked.findings?.length)die('isolated prototype geometry at frame '+i+': '+JSON.stringify(checked.findings??[]),'prototype-geometry');
+        }
         const state = await seek(i / fps);
         if (state.outside.length) throw new Error(`Frame ${i} bounds: ${state.outside.join(', ')}`);
         let jpeg=null;

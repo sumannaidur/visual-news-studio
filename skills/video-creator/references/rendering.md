@@ -290,3 +290,7 @@ Continue to use compact stage handoff, scoped native API inspection, existing re
 ## O03 compound preview capture
 
 For the usual current subject-neutral full preview use [capture-preview](production-controller.md#compound-production-operations-o03). It calls the same lint/preflight/render implementations with pinned native settings; it does not bypass the prototype, resource guard, complete sequence checks or change final quality. Use original commands for bounded prototype, keyframes, specialized diagnostics and final capture. A current passed preflight may be supplied only subject to normal renderer binding checks.
+
+## O04 isolated diagnostic capture
+
+See [isolated native scene prototype](visual-production.md#o04-isolated-native-scene-prototype). The --isolated-shot and --prototype-beats options are restricted to an encoded lower-scale native window within one verified shot and separate visual/prototypes/ paths. The actual timeline remains global. Only selected source assembly and cast are needed; complete pose and full-sequence preflight/review admission are unchanged. Scoped settings prevent exact checkpoint reuse with the full film, and isolated evidence is refused by the current full-source prototype gate. No isolated preflight CLI or full-scale render.

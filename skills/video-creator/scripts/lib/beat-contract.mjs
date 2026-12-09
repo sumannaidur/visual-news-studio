@@ -1,10 +1,12 @@
 // Measured sample clock and explicit semantic actions. Geometry and meaning remain project authored.
-export function resolveBeats(spec,timeline,shots){
+export function resolveBeats(spec,timeline,shots,scope=null){
  const fail=m=>{throw Error('beats: '+m)},id=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(v);
  const {sample_rate:rate,sample_count:count}=timeline.audio,cast=spec?.cast;
  if(!Number.isSafeInteger(rate)||rate<=0||!Number.isSafeInteger(count)||count<=0||spec?.schema!=='video-creator.beats'||spec.version!==1||!Array.isArray(spec.beats)||!spec.beats.length||spec.beats.length>512||!cast||typeof cast!=='object'||Array.isArray(cast)||Object.keys(cast).length>32)fail('invalid schedule');
  for(const [k,c] of Object.entries(cast))if(!id(k)||!['person','object','environment'].includes(c?.kind)||typeof c.module!=='string'||!c.module.startsWith('visual/cast/')||typeof c.export!=='string'||!(/^[a-f0-9]{64}$/).test(c.sha256??''))fail('invalid cast '+k);
- const phrases=timeline.records.filter(r=>r.kind==='phrase'),seen=new Set(),actions=new Set();let cursor=0;
+ if(scope&&(!Number.isSafeInteger(scope.start)||!Number.isSafeInteger(scope.end)||scope.start<0||scope.end<=scope.start||scope.end>count||
+    shots.length!==1||shots[0].start.seconds!==scope.start/rate||shots[0].end.seconds!==scope.end/rate))fail('invalid isolated beat scope');
+ const phrases=timeline.records.filter(r=>r.kind==='phrase'),seen=new Set(),actions=new Set();let cursor=scope?.start??0;
  const rows=spec.beats.map(row=>{
   if(!row||!id(row.id)||seen.has(row.id)||!id(row.shot))fail('invalid beat');seen.add(row.id);
   const span=row.span??{};
@@ -36,7 +38,7 @@ export function resolveBeats(spec,timeline,shots){
   }else if(row.kind!=='hold'||!['establishing','evidence-read','data-compare','continuity','explanation'].includes(row.hold?.type)||!subjects(row.hold.subjects))fail('typed hold needs subjects');
   cursor=z;return {...row,start:a/rate,end:z/rate,phraseIndex:p?span.phrase_index:null};
  });
- if(cursor!==count)fail('beats do not cover narration');
+ if(cursor!==(scope?.end??count))fail(scope?'beats do not cover isolated shot':'beats do not cover narration');
  const stateWindows=new Map();
  for(const row of rows)for(const x of row.actions??[])if(x.verb==='state')stateWindows.set(x.id,{start:x.window?x.window.start_sample/rate:row.start,end:x.window?x.window.end_sample/rate:row.end,shot:row.shot,after:x.after??[]});
  // Cross-group dependencies are checked on the common narration clock before native compilation.

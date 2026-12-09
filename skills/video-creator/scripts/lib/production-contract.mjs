@@ -97,7 +97,10 @@ export async function productionInputs({args,timeline,plan,backend}){
   return {bytes,sha256,path:f};
  }
  const json=async(p,expected)=>JSON.parse((await pin(p,expected)).bytes);
- const spec=await json('plan/beats.json'),beats=resolveBeats(spec,timeline,plan.shots);
+ const isolated=args.isolatedScope??null;
+ if(isolated&&(!plan.hybridRange||plan.shots.length!==1||plan.shots[0].id!==isolated.shot))fail('invalid isolated prototype scope');
+ const spec=await json(isolated?relative(root,args['prototype-beats']).split(sep).join('/'):'plan/beats.json'),
+       beats=resolveBeats(spec,timeline,plan.shots,isolated?{start:isolated.startSample,end:isolated.endSample}:null);
  if(manifest.state_artwork_policy!==undefined){
   if(manifest.state_artwork_policy!=='state-artwork-v1')fail('unsupported state artwork policy');
   beats.stateBindingPolicy=manifest.state_artwork_policy;
@@ -124,7 +127,11 @@ export async function productionInputs({args,timeline,plan,backend}){
  }
  for(const [id,c] of Object.entries(beats.cast)){
   const source=await pin(c.module,c.sha256,262144);
-  if(!inside(resolve(root,'visual/cast'),source.path)||typeof c.sheet!=='string'||!c.sheet.startsWith('visual/pose-sheets/'))fail('cast or sheet path '+id);
+  if(!inside(resolve(root,'visual/cast'),source.path))fail('cast path '+id);
+  // Early visual diagnostics need actual authored cast and state binding, not a completed pose package.
+  // Ordinary window, preflight and full-film admission still require every existing pose check.
+  if(isolated)continue;
+  if(typeof c.sheet!=='string'||!c.sheet.startsWith('visual/pose-sheets/'))fail('cast or sheet path '+id);
   const ev=await json(c.sheet),dir=dirname(c.sheet);
   if(ev.schema!=='video-creator.pose-sheet-evidence'||ev.version!==1||ev.status!=='captured-not-reviewed'||ev.kind!==c.kind||ev.source?.path!==c.module||ev.source?.export!==c.export||ev.source?.sha256!==c.sha256||!Array.isArray(ev.frames)||!ev.frames.length||ev.frames.length>12||!Array.isArray(ev.missing))fail('missing/stale pose cases '+id);
   if(manifest.pose_case_policy==='action-relevant-v1'){
@@ -146,7 +153,7 @@ export async function productionInputs({args,timeline,plan,backend}){
  // These are supported candidate names, not a host readiness probe; actual admission still uses the installed backend.
  visual.styleRoutes=visualStyleRoutes(beats,plan.shots,{available:styles,selected:backend.name==='adaptive-hybrid'?'adaptive-hybrid':backend.name});
  const scriptPin=manifest.stages?.script?.outputs?.find(o=>o.path==='script/script.json');
- if(scriptPin&&manifest.stages.script.state==='completed'){
+ if(!isolated&&scriptPin&&manifest.stages.script.state==='completed'){
   const script=await json(scriptPin.path,scriptPin.sha256);
   if(Array.isArray(timeline.segments))visual.narrationLinks=narrationClaimLinks(script,timeline,beats.rows,ledger);
  }

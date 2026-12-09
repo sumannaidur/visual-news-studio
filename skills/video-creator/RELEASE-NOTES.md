@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.13-dev — O04 isolated native scene prototype
+
+- Add explicitly scoped render.mjs --isolated-shot / --prototype-beats route for early native visual development on one verified resolved shot, with original measured narration, cues, frame positions, selected cast, authored source assembly and existing state/artwork bindings. Select a native group style for a hybrid story; no need to construct its other groups. Require entered visual production and a lower-scale encoded window inside that shot.
+- Use actual browser geometry inspection for each captured frame and ordinary native cue/repeatability/media checks. Skip complete cast pose admission only on this separate diagnostic route; keep ordinary full-source window, pose, preflight, review, final render and QA requirements. Distinct scoped settings/evidence prevent frame reuse or satisfying window-first-v1 with isolated artwork.
+- Early scene-specific beats and assembly need no unrelated artwork; retain the actual original reusable cast components and author the full schedule once expanding. Cross-shot dependencies must be represented by honest initial states for the diagnostic; the complete production must validate actual continuity. No new mandatory review record or paid dependency.
+- Tests cover scope, clock, missing cast, cue and timing boundaries, native single-shot install on a later part of the narration and rejection as full-source prototype evidence. Actual credit savings and whole-film artistic quality remain unverified.
+
 ## 3.0.0-rc.30.12-dev — O03 deterministic production operations
 
 - Add controller capture-preview for current subject-neutral visual production: derive verified narration/plan paths and native dimensions, locale and FPS from existing pinned outputs/settings; run native lint, existing preflight and renderer, including explicit paired-clean, separate clean and bounded batch/reuse options. Reuse supplied preflight only through the renderer's current binding checks. Stop on failure; do not regenerate an existing encoded preview automatically.

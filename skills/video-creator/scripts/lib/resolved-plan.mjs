@@ -102,6 +102,21 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
     source: {path: rel(planFile), sha256: planHash, timeline_sha256: timelineHash, timing_status: r.timing_status}};
 }
 
+// Scope only an already verified full plan. Retain the real narration clock;
+// never retime the selected shot or manufacture a shortened production ledger.
+export function isolatePrototypePlan(plan,id,window,fps){
+ const shot=plan.shots.find(s=>s.id===id);
+ if(!shot||!Array.isArray(window)||window.length!==2||!window.every(Number.isFinite)||
+    !Number.isInteger(fps)||fps<=0)fail('prototype-scope','unknown shot or invalid prototype window');
+ const from=Math.round(window[0]*fps),to=Math.min(Math.ceil(plan.duration*fps),Math.ceil(window[1]*fps-1e-6));
+ const start=shot.start.seconds,end=shot.end.seconds;
+ if(window[0]<start-1e-8||window[1]>end+1e-8||from/fps<start-1e-8||
+    (to-1)/fps>=end-1e-8||to<=from||(to-from)/fps>12+1/fps)
+   fail('prototype-scope','prototype window frame positions must stay inside selected shot (use frame-aligned bounds)');
+ const cues=Object.fromEntries(Object.entries(plan.cues).filter(([,c])=>c.shot===id));
+ return {...plan,shots:[shot],cues,hybridRange:{start,end}};
+}
+
 // After a backend installed the topic: every addressable cue must have been consumed, and nothing unknown referenced.
 export function checkCueUse(plan, used) {
   const known = new Set(Object.keys(plan.cues)), seen = new Set(used ?? []);
