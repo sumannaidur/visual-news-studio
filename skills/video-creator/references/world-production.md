@@ -128,3 +128,33 @@ set.bindState('machine-placement', {
 Each property maps to one unique transform axis of the placed object or a uniquely named descendant with mesh geometry. Omit part to address the placed root. Supported channels: position.x/y/z, rotation.x/y/z (degrees converted to radians), scale.x/y/z (strictly positive). Optional finite factor and offset express units/sign and origin; do not reuse one property as a fake independent driver. Mapping is applied after normal per-object updates at absolute t; keep other updates from competing for those transforms. The checked view must contain the placement, not hide it or override it with a view.onFrame update. Do not mix the same state entity with an independent 2D bound overlay. Multiple named parts on one entity can use separate numeric properties. For a 3D movement author physical axes as numeric state properties instead of relying on an ambiguous planar pose. Geometry creation and subject identity remain separate from state binding.
 
 The counterfactual probe reads actual transform values after writing and restores them, and the same assignments drive live frames. It does not establish pixel visibility, physically valid motion, contact, actual hinge construction, or optical realism. Use existing world mechanisms and independent evidence where appropriate and inspect actual rendered movement. Do not use opacity/reveals to substitute for demolition, deformation, locomotion or other real actions.
+
+
+## P06 perspective framing and scene lighting
+
+Use the existing world, shared subject identity and actual object placement IDs. The new optional camera is:
+
+```js
+cam.fit({
+  subjects: ['actor-placement','workbench'],
+  frame: [.08,.08,.92,.78],
+  az: [25,40], el: 16, fov: 35, padding: 1.04
+})
+```
+
+The example names and rectangle are illustrative. Choose actual required subject and context IDs; do not fit the entire town to explain one object. The solver encloses the current world-space AABB corners of up to 16 placements at the actual perspective depth. frame is [left,top,right,bottom] normalized 0–1 in the output camera, including any intended clearance; the camera is solved for the actual aspect. az/el are world angles in degrees, optionally [from,to] with the existing eased shot clock; elevation stays between -89 and 89 degrees. fov is 10–100 degrees, padding 1–2. The fit uses bounded local world coordinates (absolute values up to 100,000 units); use existing cam.frame/compose/path for astronomical distances or intentional crops. For exact close-ups, film the named relevant part as an authored subject/placement or use the existing camera methods. A fit keeps all selected bounds in the frame, but may shrink the principal object if the context is too large. Compose a different shot instead of accepting a tiny hero.
+
+Use world.framingAt(viewId, placementIds, seconds, aspect) at measured action moments to inspect actual projected normalized bounds, depth clipping and placement visibility; compare the subject's extent and negative space. It is a bounding-box proxy, not occlusion or visible-pixel measurement. world.cameraAt, world.project and framingAt prepare the same view state as rendering; keep authored onFrame callbacks deterministic and do not call these view queries recursively from onFrame. Prefer named state bindings for narrated action.
+
+For localized lighting, optionally pass practicals in world.set options:
+
+```js
+practicals: [
+  {id:'work-light', position:[-2,3,3], color:'#ffc894',
+   intensity:30, distance:12}
+]
+```
+
+Each set permits up to four unique Three PointLight sources with finite positions, six-digit colors, nonnegative intensity (max 10,000) and positive distance (max 10,000 scene units); inverse-square decay. Author placement and color from the actual environment and separately construct the visible light fixture if needed. These are illustrative illumination settings, not measured photometry; do not claim exact real-world lighting. Existing environment sun, hemisphere/ambient fill and reflection maps remain. No extra shadow maps for the practicals. Use shadowSubjects:['actor-placement','workbench','floor-patch'] on a view to fit the main directional shadow map around the union of named placement bounds. Do not combine shadowSubject and shadowSubjects. Keep the chosen region local, since the same 2048×2048 map covers it; spanning an entire city reduces shadow detail. Use existing per-view exposure to preserve highlights/shadows; no automatic exposure or fake lens blur. Real shadows require actual casting and receiving meshes.
+
+Use connected viewpoints motivated by the narrative and actual action. Establishing views need recognizable surroundings; action/detail views need readable contact, change and result. Inspect portrait/landscape outputs and use caption-aware rectangles as appropriate. A technical camera fit or light source is not an artistic acceptance test.

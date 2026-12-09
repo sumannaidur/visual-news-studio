@@ -405,17 +405,19 @@ export function createSceneCraft(){
  }
  // Compose a single native 2D view around authored subject and context bounds.
  // Uses the existing pan/zoom solver; no automatic camera direction or new viewpoint.
- function composeView({width,height,subject,context=[],focus=null,frame=[.06,.06,.94,.86],aim=null,zoom=3,limit=.4,minSubjectHeight=0}={}){
+ function composeView({width,height,subject,context=[],focus=null,frame=[.06,.06,.94,.86],aim=null,zoom=3,limit=.4,minSubjectHeight=0,minSubjectWidth=0,minSubjectArea=0,requireFocal=false}={}){
   const rect=b=>Array.isArray(b)&&b.length===4&&b.every(v=>bounded(v,-1e8,1e8))&&b[0]<b[2]&&b[1]<b[3];
-  if(!rect(subject)||!Array.isArray(context)||context.length>16||!context.every(rect)||!bounded(minSubjectHeight,0,1))fail('invalid composition bounds');
+  if(!rect(subject)||!Array.isArray(context)||context.length>16||!context.every(rect)||![minSubjectHeight,minSubjectWidth,minSubjectArea].every(v=>bounded(v,0,1))||typeof requireFocal!=='boolean')fail('invalid composition bounds');
   const all=[subject,...context],bounds=[Math.min(...all.map(b=>b[0])),Math.min(...all.map(b=>b[1])),Math.max(...all.map(b=>b[2])),Math.max(...all.map(b=>b[3]))];
   const centre=focus??[(subject[0]+subject[2])/2,(subject[1]+subject[3])/2];
   const [,pose]=followCamera({start:0,end:1,focus:()=>centre,bounds:()=>bounds,width,height,zoom,limit,frame,aim,samples:2})[0];
   const [cx,cy,z]=pose;
   const map=b=>[.5+(b[0]/width-.5-cx)*z,.5+(b[1]/height-.5-cy)*z,.5+(b[2]/width-.5-cx)*z,.5+(b[3]/height-.5-cy)*z];
   const projectedSubject=map(subject),projectedContext=context.map(map);
-  const subjectHeight=projectedSubject[3]-projectedSubject[1];
-  return {pose,subject:projectedSubject,context:projectedContext,subjectHeight,meetsRequestedHeight:subjectHeight+1e-9>=minSubjectHeight,scope:'authored stage-plane bounds only; not visible-pixel or perspective proof'};
+  const subjectHeight=projectedSubject[3]-projectedSubject[1],subjectWidth=projectedSubject[2]-projectedSubject[0],subjectArea=subjectWidth*subjectHeight;
+  const meetsRequestedHeight=subjectHeight+1e-9>=minSubjectHeight,meetsRequestedWidth=subjectWidth+1e-9>=minSubjectWidth,meetsRequestedArea=subjectArea+1e-9>=minSubjectArea;
+  if(requireFocal&&!(meetsRequestedHeight&&meetsRequestedWidth&&meetsRequestedArea))fail('composition cannot meet authored focal size with required context');
+  return {pose,subject:projectedSubject,context:projectedContext,subjectHeight,subjectWidth,subjectArea,meetsRequestedHeight,meetsRequestedWidth,meetsRequestedArea,scope:'authored stage-plane bounds only; not visible-pixel or perspective proof'};
  }
  // Generate project-authored planar details in shared world coordinates.
  // Useful for architectural seams, rails, material marks, structural bays.

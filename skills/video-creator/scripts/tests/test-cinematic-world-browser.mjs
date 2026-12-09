@@ -43,7 +43,8 @@ try {
         g.add(frame);
         return g;
       },{units:'m',references:[{title:'synthetic geometry fixture',facts:'authored panel dimensions'}]});
-      const set=w.set('site',{env:W.env.studio({})});set.place('sample',{id:'sample'});
+      const set=w.set('site',{env:W.env.studio({}),practicals:[{id:'lamp',position:[-2,3,3],color:'#ffc894',intensity:30,distance:12}]});set.place('sample',{id:'sample'});
+      if(set.practicals.get('lamp').intensity!==30||set.practicals.get('lamp').castShadow)throw Error('incorrect practical light');
       // Synthetic absolute state for this browser fixture; actual production uses
       // the compiled measured beat world via ctx.compiledBeatWorld().
       const state={at:t=>({properties:()=>({angle:t*10})})};
@@ -54,8 +55,17 @@ try {
       set.apply(0);
       if(Math.abs(set.get('sample').rotation.y)>1e-9)throw Error('spatial binding seek was not deterministic');
       set.add('paving',C.strip({from:[-4,3],to:[4,3],width:3,depth:.15,material:C.surface({kind:'asphalt',color:'#686967'})}));
-      w.view('front',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:35,el:16}),shadowSubject:'sample'});
+      const frame=[.08,.08,.92,.82];
+      set.add('hidden-part',part.box(1,1,1,mat.paint('#ff0000'),[0,1,0]));
+      w.view('front',{set:'site',camera:cam.fit({subjects:['sample','paving'],frame,az:[25,40],el:16}),shadowSubjects:['sample','paving'],hide:['hidden-part']});
       w.view('high',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:70,el:28}),shadowSubject:'sample'});
+      for(const t of [0,.5,1]){
+        for(const r of w.framingAt('front',['sample','paving'],t,9/16)){
+          if(!r.visible||r.depthClipped||r.bounds[0]<frame[0]-1e-6||r.bounds[1]<frame[1]-1e-6||r.bounds[2]>frame[2]+1e-6||r.bounds[3]>frame[3]+1e-6)throw Error('perspective framing missed '+r.id);
+        }
+        if(set.get('hidden-part').visible)throw Error('camera query restored hidden object');
+      }
+      set.apply(0);
       if(!w.plannedArtwork('front','sample')||w.plannedArtwork('front','nonexistent'))throw Error('incorrect planned artwork membership');
       const signature=w.stateArtwork('front','sample',state);
       if(!signature||signature(state.at(1))[0]===signature(state.at(0))[0])throw Error('spatial state artwork did not respond');
@@ -71,6 +81,9 @@ try {
   ok('constructed subject retains shared geometry across connected views',()=>{
     assert.equal(constructed.frames.length,2);
     assert.equal(constructed.world.facts.identity.sample.sharedGeometry,true);
+    assert.equal(constructed.world.facts.views[0].camera,'fit');
+    assert.deepEqual(constructed.world.facts.views[0].shadowSubjects,['sample','paving']);
+    assert.deepEqual(constructed.world.facts.sets[0].practicals,['lamp']);
   });
   const bad = join(out, 'bad-anchor.js');
   await writeFile(bad, (await readFile(join(S, 'tests/fixtures/world-mini.js'), 'utf8')).replace("W.film(world, {labels: {}})", "W.film(world, {labels: {tag: {view: 'front', text: 'x', anchor: {at: 'not-in-set'}}}})"));

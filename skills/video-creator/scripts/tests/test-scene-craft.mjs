@@ -310,3 +310,15 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>C.openingPanel({id:'bad',origin:[0,0,0],size:[6,3,.2],opening:[5,0,2,2],color:'#b9b2a6'}),/outside panel/);
  console.log('P03 projected panels preserve actual apertures and oriented geometry.');
 }
+
+{
+ const craft=createSceneCraft(),opts={width:1000,height:1000,subject:[400,400,600,600],frame:[.1,.1,.9,.9],zoom:2,minSubjectWidth:.35,minSubjectHeight:.35,minSubjectArea:.12,requireFocal:true};
+ const view=craft.composeView(opts);
+ assert.ok(view.meetsRequestedWidth&&view.meetsRequestedHeight&&view.meetsRequestedArea);
+ assert.ok(Math.abs(view.subjectArea-view.subjectWidth*view.subjectHeight)<1e-9);
+ assert.throws(()=>craft.composeView({...opts,minSubjectWidth:.7}),/cannot meet authored focal size/);
+ const advisory=craft.composeView({...opts,minSubjectWidth:.7,requireFocal:false});
+ assert.equal(advisory.meetsRequestedWidth,false);
+ assert.throws(()=>craft.composeView({...opts,minSubjectArea:2}),/invalid composition bounds/);
+ console.log('P06 authored focal width, height and area objectives passed.');
+}

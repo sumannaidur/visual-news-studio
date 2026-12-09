@@ -84,4 +84,20 @@ ok('native API describes reusable construction members',()=>{
  const r=spawnSync(process.execPath,[join(S,'native-api.mjs'),'cinematic-world'],{encoding:'utf8'});
  assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/construct/);assert.match(r.stdout,/openingPanel/);
 });
+ok('perspective fit preserves asymmetric composition at multiple aspect ratios and angles',()=>{
+ const points=[[-3,0,-1],[3,0,-1],[-3,3,-1],[3,3,-1],[-3,0,1],[3,0,1],[-3,3,1],[3,3,1]];
+ const frame=[.12,.09,.87,.68];
+ for(const aspect of [9/16,16/9,1])for(const az of [0,40,90]){
+  const sol=W.cam.fitBounds(points,{aspect,az,el:18,frame});
+  const camera=new T.PerspectiveCamera(sol.fov,aspect,.00001,1e6);
+  camera.position.copy(sol.pos);camera.up.copy(sol.up);camera.lookAt(sol.target);camera.updateMatrixWorld(true);
+  for(const v of points){
+   const p=new T.Vector3(...v).project(camera),x=p.x*.5+.5,y=.5-p.y*.5;
+   assert.ok(x>=frame[0]-1e-8&&x<=frame[2]+1e-8&&y>=frame[1]-1e-8&&y<=frame[3]+1e-8,JSON.stringify({aspect,az,x,y}));
+  }
+ }
+ assert.throws(()=>W.cam.fit({subjects:['one','one']}),/invalid multi-object/);
+ assert.throws(()=>W.cam.fitBounds(points,{aspect:0}),/invalid perspective/);
+ assert.throws(()=>W.cam.fit({subjects:['one'],frame:[.5,.5,.5,.6]}),/invalid multi-object/);
+});
 console.log(`${passed} passed, 0 failed, 0 skipped`);

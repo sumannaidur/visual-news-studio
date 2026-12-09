@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.4-dev — P06 cinematic composition and lighting
+
+- Add actual perspective multi-placement framing with authored azimuth/elevation moves and asymmetric normalized screen rectangles. The solver uses current world-space bounding-box corners and their depths, not a generic zoom. Expose framingAt for current projected bounds and depth clipping diagnostics. Repair repeated scene-state application by camera/shadow queries so view masks and onFrame state are retained; update camera matrices before projecting.
+- Add up to four authored local point lights per set with explicit positions, colors, intensities and finite distances; the existing main light remains the only shadow-map source. Allow a view to cover multiple named placements with that existing shadow map. No auto-generated fixtures, shadow simulation for point lights, external assets or extra rendering passes.
+- Extend existing 2D composeView/composeSequence with authored minimum focal width and area, alongside height, and opt-in refusal when the requested composition leaves the focal subject too small. Existing camera and composition calls remain compatible.
+- Test projection against actual Three perspective cameras at portrait, landscape and square aspects and multiple angles; extend actual CPU-WebGL construction fixture with multi-object moving framing, local practical lighting, shadow region and hidden-object regression. Test 2D focal-size objectives and explicit refusal.
+- No new dependencies, reviewers or stages. Geometry fits are bounds proxies, not occlusion, exposure metering, accurate materials or artistic quality. The new fit helper is for bounded local geometry; use existing astronomical camera paths for very large world coordinates. P07–P10 remain separate, CI and real video qualification remain pending.
+
 ## 3.0.0-rc.30.3-dev — P05 plan-to-render implementation traceability
 
 - Pin planned-artwork-v1 for new subject-neutral projects and retain historical revision policy. Use the existing planned object IDs and asset links; require meaningful named objects per shot and an exact mapping of direction.assets to object assets. Preserve asset descriptions and object IDs in the resolved render contract.

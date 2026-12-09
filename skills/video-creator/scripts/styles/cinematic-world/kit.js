@@ -585,8 +585,41 @@
   const SIZE = {'extreme-close': 1.6, close: .85, medium: .5, 'medium-wide': .32, wide: .18, establishing: .07};
   const ANGLE = {front: [0, 6], 'three-quarter': [38, 14], side: [90, 4], rear: [180, 8], high: [30, 42], low: [25, -24], overhead: [0, 88], below: [0, -80]};
   const shotSize = s => typeof s === 'number' ? s : SIZE[s] ?? fail('unknown shot size ' + s);
+  // Fit the corners of authored world-space bounds into an asymmetric screen
+  // rectangle. Solve perspective inequalities at actual depth, not an
+  // orthographic bounding sphere or a fixed zoom. Rectangle uses top-left 0..1.
+  function fitBounds(points,{az=0,el=8,fov=35,frame=[.06,.06,.94,.86],aspect,padding=1.04}={}){
+    const T=TH(),valid=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
+    if(!Array.isArray(points)||points.length<2||points.length>128||!points.every(p=>vecOK(p,3))||
+       !valid(az,-36000,36000)||!valid(el,-89,89)||!valid(fov,10,100)||!valid(aspect,.2,5)||!valid(padding,1,2)||
+       !Array.isArray(frame)||frame.length!==4||!frame.every(v=>valid(v,0,1))||frame[2]-frame[0]<.05||frame[3]-frame[1]<.05)
+      fail('invalid perspective fit bounds or framing rectangle');
+    const vectors=points.map(p=>new T.Vector3(...p)),box=new T.Box3().setFromPoints(vectors),center=box.getCenter(new T.Vector3());
+    const dir=new T.Vector3(Math.sin(az*D2R)*Math.cos(el*D2R),Math.sin(el*D2R),Math.cos(az*D2R)*Math.cos(el*D2R));
+    const right=new T.Vector3().crossVectors(dir.clone().negate(),new T.Vector3(0,1,0)).normalize(),up=new T.Vector3().crossVectors(dir,right).normalize();
+    const L=frame[0]*2-1,R=frame[2]*2-1,B=1-frame[3]*2,A=1-frame[1]*2,cx=(L+R)/2,cy=(B+A)/2;
+    const vy=Math.tan(fov*D2R/2),hx=vy*aspect;
+    let d=1e-4;
+    for(const q0 of vectors){
+      const q=q0.clone().sub(center),x=q.dot(right),y=q.dot(up),z=q.dot(dir);
+      d=Math.max(d,z+1e-4,(-x-L*hx*z)/((cx-L)*hx),(x+R*hx*z)/((R-cx)*hx),
+         (-y-B*vy*z)/((cy-B)*vy),(y+A*vy*z)/((A-cy)*vy));
+    }
+    d*=padding;
+    const target=center.clone().addScaledVector(right,-cx*d*hx).addScaledVector(up,-cy*d*vy);
+    return {pos:target.clone().addScaledVector(dir,d),target,up,fov,dist:d};
+  }
   const cam = {
-    SIZE, ANGLE,
+    SIZE, ANGLE,fitBounds,
+    // Actual geometry-aware framing of up to 16 placements. An authored
+    // angle pair gives a smooth move while keeping the selected bounds inside.
+    fit: ({subjects,frame=[.06,.06,.94,.86],az=0,el=8,fov=35,padding=1.04}={})=>{
+      const angle=(a,min,max)=>Number.isFinite(a)&&a>=min&&a<=max||Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(v)&&v>=min&&v<=max);
+      if(!Array.isArray(subjects)||!subjects.length||subjects.length>16||subjects.some(s=>typeof s!=='string'||!s)||new Set(subjects).size!==subjects.length||
+         !angle(az,-36000,36000)||!angle(el,-89,89)||!Number.isFinite(fov)||fov<10||fov>100||!Number.isFinite(padding)||padding<1||padding>2||
+         !Array.isArray(frame)||frame.length!==4||!frame.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||frame[2]-frame[0]<.05||frame[3]-frame[1]<.05)fail('invalid multi-object camera fit');
+      return {kind:'fit',subjects:subjects.slice(),frame:frame.slice(),az,el,fov,padding};
+    },
     // Static framing of a subject. offset: [x, y] shifts the subject on screen (fractions of half-frame), e.g. [0, .25] lowers it.
     frame: ({subject, size = 'medium', angle, az = 0, el = 8, fov = 35, offset = [0, 0], roll = 0, around} = {}) => ({kind: 'frame', subject, size, az: angle ? ANGLE[angle][0] : az, el: angle ? ANGLE[angle][1] : el, fov, offset, roll, around}),
     // Moves across the shot: any of az, el, size, offset, fov as [from, to] (eased).
@@ -668,9 +701,20 @@
         if (!meta.references?.length) s.warnings = ['no reference sources recorded for this subject'];
         subjects.set(id, s); return s;
       },
-      set(id, {units = 'm', env: e = env.space(), scale = 1} = {}) {
+      set(id, {units = 'm', env: e = env.space(), scale = 1, practicals = []} = {}) {
         if (sets.has(id)) return sets.get(id);
-        const scene = new T.Scene(), s = {id, units, env: e, scene, objects: new Map(), anim: []};
+        if(!Array.isArray(practicals)||practicals.length>4||new Set(practicals.map(l=>l?.id)).size!==practicals.length||
+           practicals.some(l=>!l||typeof l.id!=='string'||!l.id||!vecOK(l.position,3)||typeof l.color!=='string'||!/^#[0-9a-f]{6}$/i.test(l.color)||
+             !Number.isFinite(l.intensity)||l.intensity<0||l.intensity>10000||!Number.isFinite(l.distance)||l.distance<=0||l.distance>10000))
+          fail('invalid practical lights: at most four authored point sources');
+        const scene = new T.Scene(), s = {id, units, env: e, scene, objects: new Map(), anim: [], practicals: new Map()};
+        // These authored local point sources add illumination, not extra shadow
+        // maps. Model the actual fixture separately; no automatic prop is added.
+        for(const spec of practicals){
+          const light=new T.PointLight(spec.color,spec.intensity,spec.distance,2);
+          light.position.set(...spec.position);light.castShadow=false;scene.add(light);
+          s.practicals.set(spec.id,light);
+        }
         scene.background = new T.Color(e.background ?? '#000');
         if (e.fog && e.kind === 'outdoor') scene.fog = new T.FogExp2(e.horizon ?? e.background, e.fog[0]);
         const sun = new T.DirectionalLight(e.sunColor, e.intensity), dir = new T.Vector3(...e.sunDir).normalize();
@@ -746,11 +790,14 @@
         sets.set(id, s); return s;
       },
       // A shot's camera, set and exposure. overlays: ids visible only in this view; hide: ids hidden in this view.
-      view(id, {set, camera, exposure = 1, shadowSubject = null, only = null, hide = [], onFrame = null, near = null, far = null, starExposure = null} = {}) {
+      view(id, {set, camera, exposure = 1, shadowSubject = null, shadowSubjects = null, only = null, hide = [], onFrame = null, near = null, far = null, starExposure = null} = {}) {
         if (!sets.has(set)) fail(`view ${id}: unknown set ${set}`);
+        if(shadowSubjects!==null&&(shadowSubject!==null||!Array.isArray(shadowSubjects)||!shadowSubjects.length||shadowSubjects.length>16||
+          new Set(shadowSubjects).size!==shadowSubjects.length||shadowSubjects.some(s=>!sets.get(set).objects.has(s))))fail('invalid multi-object shadow subjects');
+        if(camera?.kind==='fit'&&camera.subjects.some(s=>!sets.get(set).objects.has(s)||hide.includes(s)||only&&!only.includes(s)))fail('camera fit subject absent or excluded from view');
         // A view's id is its shot id (and the shot's scene id): timing for camera moves comes from that shot.
         const shotTimes = () => { try { const s = ctx.shot(id); return {start: s.start, end: s.end}; } catch { return null; } };
-        views.set(id, {id, set, camera, exposure, shadowSubject, only, hide, onFrame, near, far, starExposure, shotTimes}); return id;
+        views.set(id, {id, set, camera, exposure, shadowSubject, shadowSubjects, only, hide, onFrame, near, far, starExposure, shotTimes}); return id;
       },
       // DOM label (a shot-core piece id) that follows a world point: at = object id in the view's set, or [x,y,z] / fn(t).
       // Anchors are checked when declared, so a label pointing at an object of another set fails at install, not mid-render.
@@ -770,7 +817,7 @@
     const placementsShare = sub => sub.placements.every(pl => { const o = sets.get(pl.set)?.objects.get(pl.id)?.o; if (!o) return false; let ok = true; o.traverse(x => { if (x.geometry && !sub.geos.has(x.geometry.uuid)) ok = false; }); return ok; });
     // camera solve -------------------------------------------------------------------------------------------------
     const subjectFrame = (set, sid, t) => {
-      set.apply(t); set.scene.updateMatrixWorld(true);
+      set.scene.updateMatrixWorld(true);
       const rec = set.objects.get(sid) ?? fail(`camera subject ${sid} is not in set ${set.id}`), o = rec.o;
       const box = new T.Box3().setFromObject(o), sph = box.getBoundingSphere(new T.Sphere());
       const radius = o.userData.radius ? o.userData.radius * o.getWorldScale(new T.Vector3()).x : sph.radius;
@@ -778,10 +825,35 @@
       const q = o.getWorldQuaternion(new T.Quaternion());
       return {center, radius, forward: new T.Vector3(0, 0, 1).applyQuaternion(q), up: new T.Vector3(0, 1, 0).applyQuaternion(q), left: new T.Vector3(1, 0, 0).applyQuaternion(q)};
     };
+    const boundsPoints=(set,ids)=>{
+      const points=[];
+      for(const id of ids){
+        const rec=set.objects.get(id)??fail('framing object not found '+id);
+        const box=new T.Box3().setFromObject(rec.o);
+        if(box.isEmpty())fail('empty framing bounds '+id);
+        for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z])points.push([x,y,z]);
+      }
+      return points;
+    };
+    // Apply absolute state once. Camera and shadow queries must not reapply
+    // state after the view's visibility mask and authored onFrame update.
+    const prepareView=(view,t)=>{
+      const set=sets.get(view.set);set.apply(t);
+      view.onFrame?.(t,set,world);
+      for(const [oid,rec] of set.objects){
+        if(view.only&&!view.only.includes(oid)&&!rec.o.userData.stars||view.hide.includes(oid))rec.o.visible=false;
+      }
+      set.scene.updateMatrixWorld(true);
+      return set;
+    };
     const solveCamera = (view, t, aspect) => {
       const c = view.camera, set = sets.get(view.set);
       const s0 = view.shotTimes(), p = s0 ? smooth((t - s0.start) / Math.max(1e-6, s0.end - s0.start)) : 0;
       if (isFn(c)) return c(t, {p, set, subjectFrame: sid => subjectFrame(set, sid, t)});
+      if(c.kind==='fit'){
+        const v=x=>Array.isArray(x)?lerp(x[0],x[1],p):x;
+        return fitBounds(boundsPoints(set,c.subjects),{az:v(c.az),el:v(c.el),fov:c.fov,frame:c.frame,aspect,padding:c.padding});
+      }
       if (c.kind === 'frame' || c.kind === 'move') {
         const f = subjectFrame(set, c.subject, t), mv = c.kind === 'move';
         const az = (mv ? (Array.isArray(c.az) ? lerp(c.az[0], c.az[1], p) : c.az) : c.az) * D2R, el = (mv ? (Array.isArray(c.el) ? lerp(c.el[0], c.el[1], p) : c.el) : c.el) * D2R;
@@ -825,16 +897,14 @@
       camera.fov = sol.fov; camera.aspect = aspect; camera.position.copy(sol.pos); camera.up.copy(sol.up ?? new T.Vector3(0, 1, 0)); camera.lookAt(sol.target);
       if (sol.roll) camera.rotateZ(sol.roll * D2R);
       const d = camera.position.distanceTo(sol.target);
-      camera.near = view.near ?? Math.max(1e-4, d * 1e-4); camera.far = view.far ?? 1e10; camera.updateProjectionMatrix();
+      camera.near = view.near ?? Math.max(1e-4, d * 1e-4); camera.far = view.far ?? 1e10; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
     };
     // per-frame render ------------------------------------------------------------------------------------------------
     world.render = ({t, scene: viewId, tr, k, stage, W, H}) => {
       const view = views.get(viewId); if (!view) return;
       const set = sets.get(view.set), r = ensureRenderer(W, H);
       if (glCanvas.parentNode !== stage) stage.prepend(glCanvas);
-      set.apply(t);
-      for (const [oid, rec] of set.objects) { if (view.only && !view.only.includes(oid) && !rec.o.userData.stars) rec.o.visible = false; if (view.hide.includes(oid)) rec.o.visible = false; }
-      view.onFrame?.(t, set, world);
+      prepareView(view,t);
       const aspect = W / H, sol = solveCamera(view, t, aspect);
       applyCamera(sol, aspect, view);
       // exposure: tone-mapping exposure; stars dim when a lit body fills the frame (as a real camera would)
@@ -843,8 +913,9 @@
       // atmosphere shaders need the sun direction in world space
       set.scene.traverse(o => { if (o.userData.atmosphere?.uniforms) o.userData.atmosphere.uniforms.uSun.value.copy(set.sunDir); });
       // shadows: fit the sun's shadow camera around one subject (spacecraft panels shading the bus, a cooker on a hob)
-      if (view.shadowSubject) {
-        const f = subjectFrame(set, view.shadowSubject, t), sc = set.sun.shadow.camera, R = f.radius * 1.2;
+      if (view.shadowSubject||view.shadowSubjects) {
+        const f=view.shadowSubjects?new T.Box3().setFromPoints(boundsPoints(set,view.shadowSubjects).map(p=>new T.Vector3(...p))).getBoundingSphere(new T.Sphere()):subjectFrame(set,view.shadowSubject,t);
+        const sc = set.sun.shadow.camera, R = Math.max(1e-4,f.radius * 1.2);
         set.sun.position.copy(f.center).add(set.sunDir.clone().multiplyScalar(-R * 4)); set.sun.target.position.copy(f.center); set.sun.target.updateMatrixWorld();
         Object.assign(sc, {left: -R, right: R, top: R, bottom: -R, near: R * .5, far: R * 8}); sc.updateProjectionMatrix(); set.sun.castShadow = true;
         set.sun.shadow.normalBias = R * .004; set.sun.shadow.bias = -.0002;   // biases scale with the subject, not the set unit
@@ -853,7 +924,7 @@
       // 30 m spacecraft 9,600 km from Earth's centre (shadows and reflections use world positions).
       const origin = camera.position.clone();
       set.scene.position.copy(origin).negate(); camera.position.set(0, 0, 0); camera.updateMatrixWorld(true);
-      if (view.shadowSubject) set.sun.target.updateMatrixWorld();
+      if (view.shadowSubject||view.shadowSubjects) set.sun.target.updateMatrixWorld();
       r.render(set.scene, camera);
       set.scene.position.set(0, 0, 0); camera.position.copy(origin); camera.updateMatrixWorld(true);
       // a transition dims through black on both sides of the cut ("dip")
@@ -870,12 +941,24 @@
     };
     // Project a world point in a view at time t (tests, label placement, review packet facts).
     world.project = (viewId, point, t, W = 1080, H = 1920) => {
-      const view = views.get(viewId), set = sets.get(view.set); set.apply(t);
+      const view = views.get(viewId), set = prepareView(view,t);
       applyCamera(solveCamera(view, t, W / H), W / H, view);
       const P = Array.isArray(point) ? new T.Vector3(...point) : set.get(point).getWorldPosition(new T.Vector3());
       const s = P.clone().project(camera); return {x: (s.x * .5 + .5) * W, y: (1 - (s.y * .5 + .5)) * H, z: s.z, camera: camera.position.toArray()};
     };
-    world.cameraAt = (viewId, t, aspect = 9 / 16) => { const v = views.get(viewId); const sol = solveCamera(v, t, aspect); return {pos: sol.pos.toArray(), target: sol.target.toArray(), fov: sol.fov}; };
+    world.cameraAt = (viewId, t, aspect = 9 / 16) => { const v = views.get(viewId); prepareView(v,t); const sol = solveCamera(v, t, aspect); return {pos: sol.pos.toArray(), target: sol.target.toArray(), fov: sol.fov}; };
+    // Use actual current camera projection and world bounds. This reports
+    // clipping and scale proxies, not occlusion, pixel contrast or aesthetics.
+    world.framingAt=(viewId,ids,t,aspect=9/16)=>{
+      const view=views.get(viewId),set=prepareView(view,t);
+      applyCamera(solveCamera(view,t,aspect),aspect,view);
+      return ids.map(id=>{
+        const p=boundsPoints(set,[id]).map(v=>new T.Vector3(...v).project(camera));
+        const x=p.map(q=>q.x*.5+.5),y=p.map(q=>.5-q.y*.5);
+        return {id,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)],
+          depthClipped:p.some(q=>!Number.isFinite(q.z)||q.z<-1||q.z>1),visible:set.get(id).visible};
+      });
+    };
     // Facts for preflight/review: which subjects each view films, from where, and whether the identity is shared.
     world.plannedArtwork=(shot,id)=>{
       const view=views.get(shot);
@@ -896,8 +979,8 @@
       if(view.onFrame||view.hide.includes(r.id)||view.only&&!view.only.includes(r.id)||r.visible!==true)fail('spatial state binding must belong to an unhidden view without competing view update '+shot+'/'+entity);
       return state=>r.stateBinding.signature(state);
     };
-    world.facts = () => ({identity: world.identity(), views: [...views.values()].map(v => ({id: v.id, set: v.set, camera: typeof v.camera === 'function' ? 'custom' : v.camera.kind, subject: typeof v.camera === 'function' ? null : v.camera.subject ?? v.camera.over ?? null, angle: v.camera.angle ?? null, size: v.camera.size ?? null})),
-      sets: [...sets.values()].map(s => ({id: s.id, units: s.units, env: s.env.kind, objects: [...s.objects.keys()]}))});
+    world.facts = () => ({identity: world.identity(), views: [...views.values()].map(v => ({id: v.id, set: v.set, camera: typeof v.camera === 'function' ? 'custom' : v.camera.kind, subject: typeof v.camera === 'function' ? null : v.camera.subject ?? v.camera.over ?? null, angle: v.camera.angle ?? null, size: v.camera.size ?? null,...(v.camera.kind==='fit'?{fit:{subjects:v.camera.subjects,frame:v.camera.frame}}:{}),...(v.shadowSubjects?{shadowSubjects:v.shadowSubjects}:{})})),
+      sets: [...sets.values()].map(s => ({id: s.id, units: s.units, env: s.env.kind, objects: [...s.objects.keys()],...(s.practicals.size?{practicals:[...s.practicals.keys()]}:{})}))});
     globalThis.vcWorldActive = world;   // the shot core's frame hook (registered at kit load) draws this world
     return world;
   }
