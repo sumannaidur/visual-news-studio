@@ -282,7 +282,10 @@ def main():
     prepared = prepare_engine(rows[0])
     results = []
     for row in rows:
-        result = one(row, prepared)
+        try:
+            result = one(row, prepared)
+        except Exception as error:
+            raise RuntimeError(f"segment {row['id']}: {error}") from error
         results.append(result)
         if not result["word_timing"]:
             break

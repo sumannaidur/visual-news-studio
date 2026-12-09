@@ -490,7 +490,10 @@ def reserve_plan_review(project, a, hashes, paths, encoded):
         problem = input_problem(p.data, "creative-plan", project)
         if problem:
             raise PlanError("review-stage", problem)
-        if sha(plan_path) != hashes["creative_plan_sha256"] or sha(timeline_path) != hashes["timeline_sha256"] or not out.is_file() or out.read_bytes() != encoded:
+        if sha(plan_path) != hashes["creative_plan_sha256"] or sha(timeline_path) != hashes["timeline_sha256"]:
+            raise PlanError("stale-review-draft", "source plan or timeline changed before reserving review")
+        current = out.is_file() and out.read_bytes() == encoded
+        if not current and not a.prepare:
             raise PlanError("stale-review-draft", "resolve the actual current draft before reserving review")
         prior = plan_review_requests(p.data)
         limit = prior[0]["max_requests"] if prior else 1 + (a.max_repairs if a.max_repairs is not None else 3)
@@ -498,10 +501,16 @@ def reserve_plan_review(project, a, hashes, paths, encoded):
             raise PlanError("review-budget", "the registered review budget cannot change during this planning cycle")
         matching = next((event for event in reversed(prior) if event["hashes"] == hashes), None) if p.data.get("plan_review_budget_policy") == "bounded-v2" else (prior[-1] if prior and prior[-1]["hashes"] == hashes else None)
         if matching:
-            return dict(dispatch=False, request=matching["request"], **plan_review_budget(p.data),
+            if not current:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(encoded)
+            return dict(dispatch=False, request=matching["request"], **hashes, **plan_review_budget(p.data),
                         next_action="Use the already reserved challenge and its actual response, or resume that same reviewer work if interrupted. Do not launch another independent review for these identical bytes."), 0
         if len(prior) >= limit:
             raise PlanError("review-budget", "planning challenge budget exhausted; retain the best valid draft, record unresolved findings and stop honestly rather than dispatch another critic or declare ready")
+        if not current:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(encoded)
         number = len(prior)+1
         p.save(dict(event="plan-review-request", stage="creative-plan", request=number, max_requests=limit, hashes=hashes))
         return dict(dispatch=True, request=number, **plan_review_budget(p.data), **hashes,
@@ -528,7 +537,13 @@ def reviewed_subject_neutral(project, a, pj):
     evidence = dict(passed=True, shots=len(resolved["shots"]), cues=sum(len(s.get("cues", [])) for s in resolved["shots"]),
                     camera_keys=sum(len(s.get("camera", [])) for s in resolved["shots"]), **resolved["resolution"])
     if a.command == "review-request":
-        return reserve_plan_review(project, a, hashes, (plan_path, out, timeline_path), encoded)
+        result, code = reserve_plan_review(project, a, hashes, (plan_path, out, timeline_path), encoded)
+        if a.prepare:
+            timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
+            result["phrase_review_count"] = sum(r["kind"] == "phrase" for r in timeline["records"])
+            if result["dispatch"] and result["request"] == 1:
+                result["phrase_review_index"] = draft_review_inputs(resolved, timeline)
+        return result, code
     if not a.review_note:
         if pj["stages"]["creative-plan"]["state"] == "completed":
             # An approved or legacy completed plan is not silently reopened.
@@ -585,9 +600,12 @@ def main(argv):
     ap.add_argument("--plan", default="plan/creative-plan.json")
     ap.add_argument("--out", default="plan/resolved-plan.json")
     ap.add_argument("--compact", action="store_true", help="draft resolution: summarize phrase coverage without echoing narration; use ordinary resolve for the full index")
+    ap.add_argument("--prepare", action="store_true", help="resolve current draft and reserve its review in one operation")
     ap.add_argument("--review-note", help="finalize a subject-neutral draft using its reviewed creative-decisions.md")
     ap.add_argument("--max-repairs", type=int, choices=range(0, 21), help="only for the first review-request, and only when owner explicitly specifies a different budget")
     a = ap.parse_args(argv)
+    if a.prepare and a.command != "review-request":
+        raise PlanError("invalid-review-mode", "--prepare is only for review-request")
     if a.compact and (a.command != "resolve" or a.review_note):
         raise PlanError("invalid-review-mode", "--compact is only for draft resolution")
     if a.max_repairs is not None and a.command != "review-request":

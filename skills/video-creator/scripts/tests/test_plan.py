@@ -382,8 +382,15 @@ for label, bad_shot, expected in [
           and not any(e.get("event") == "plan-review-request" for e in history), err=err[-150:])
 code, bd, err = run_plan(B, base_doc, "resolve")
 ready_note(bd)
-one=reserve()
-same=reserve()
+# O05: combined preparation uses current source and retains exact review provenance.
+(B/"plan/resolved-plan.json").unlink()
+one=reserve("--prepare")
+same=reserve("--prepare")
+check("O05 combined preparation writes exact draft and initial phrase index",
+      one.returncode==0 and digest(B/"plan/resolved-plan.json")==bd["resolved_plan_sha256"]
+      and len(json.loads(one.stdout)["phrase_review_index"])>0)
+check("O05 repeat preparation does not echo or dispatch another full review",
+      same.returncode==0 and "phrase_review_index" not in json.loads(same.stdout))
 check("initial challenge reserves one slot; identical request is idempotent",
       one.returncode==same.returncode==0 and json.loads(one.stdout)["dispatch"] is True
       and json.loads(same.stdout)["dispatch"] is False and json.loads(same.stdout)["requests"]==1)

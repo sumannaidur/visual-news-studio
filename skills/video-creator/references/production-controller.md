@@ -74,3 +74,7 @@ These are compound technical operations, not a creative autopilot. Stage complet
 ## O04 early creative boundary
 
 Before capture-preview, use the [isolated native prototype route](visual-production.md#o04-isolated-native-scene-prototype) to inspect the hardest actual scene without constructing unrelated scenes. It is a separate authored diagnostic, not a complete preview or approval. Expand the design only after meaningful visual inspection; keep the existing complete-source prototype and capture-preview admission. The controller does not generate artwork or invent a critique.
+
+## O05 plan and narration operations
+
+After the story and actual measured narration are ready, use plan.py review-request PROJECT --prepare to combine resolution and reservation at the existing critic boundary. Do not call ordinary resolve first just to repeat computation; use it for local diagnostics or when a full phrase index is needed without dispatch. The first challenge receives the full index; unchanged reservations must not launch another critic. The narration stage manages same-route bounded Mithi batches and individually validated segment reuse; do not manually synthesize each missing segment before running it. Keep actual listening, review and repair boundaries intact. See [narration](narration.md#o05-production-synthesis-grouping) and [creative direction](creative-direction.md#o05-compact-plan-preparation).

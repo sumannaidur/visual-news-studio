@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 
 sys.dont_write_bytecode = True
@@ -388,6 +389,73 @@ def segment_ok(project, name, text, selected):
         return None
 
 
+def segment_jobs(script, speakers, default):
+    """Retain the existing exact per-segment cache identity and script order."""
+    jobs = []
+    for seg in script["segments"]:
+        selected = speakers[seg["speaker"]] if speakers else default
+        text = " ".join(seg["text"].split())
+        cache_inputs = [text, selected["locale"], selected["provider"], selected["voice"]]
+        if selected["provider"] == "mithi":
+            cache_inputs.append(MITHI_EDGE_REVISION)
+        key = hashlib.sha256(json.dumps(cache_inputs, ensure_ascii=False).encode()).hexdigest()[:10]
+        jobs.append((seg, selected, text, f"{seg['id']}-{key}"))
+    return jobs
+
+
+def pending_group(project, jobs, index, single=False):
+    """Batch only contiguous missing Mithi segments of the exact same route."""
+    first = jobs[index]
+    group = [first]
+    if single or first[1]["provider"] != "mithi":
+        return group
+    for job in jobs[index+1:index+8]:
+        _, selected, text, name = job
+        if selected != first[1]:
+            break
+        try:
+            if segment_ok(project, name, text, selected) is not None:
+                break
+        except StageError:
+            # Do not synthesize an already rejected candidate, or skip over it.
+            break
+        group.append(job)
+    return group
+
+
+def synthesize_group(project, group, runtimes, lock):
+    """One existing native provider process; never retry silently on partial failure."""
+    selected = group[0][1]
+    segs_dir = project / "narration" / "segments"
+    rows = []
+    for _, _, text, name in group:
+        text_file = segs_dir / f"{name}.txt"
+        text_file.write_text(text + "\n", encoding="utf-8")
+        rows.append(dict(id=name, text_file=text_file.relative_to(project).as_posix()))
+    cmd = [sys.executable, "-I", str(HERE / "narrate.py"), "batch" if len(rows)>1 else "synth",
+           "--project", str(project), "--provider", selected["provider"], "--locale", selected["locale"],
+           "--voice", selected["voice"], "--runtime", runtimes[selected["provider"]], "--out-dir", "narration/segments"]
+    if len(rows)>1:
+        # Retain a small uniquely named request for interrupted-run diagnosis.
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
+                                         prefix="batch-request-", dir=segs_dir, delete=False) as request:
+            json.dump(rows, request, ensure_ascii=False)
+        cmd += ["--batch-file", request.name]
+    else:
+        cmd += ["--text-file", rows[0]["text_file"], "--id", rows[0]["id"]]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    lock.child(proc.pid)
+    out, err = proc.communicate()
+    if proc.returncode:
+        details = [f"{seg['id']}{detail}" for seg, _, _, name in group
+                   if (detail := mapping_failure_detail(project, name))]
+        reason = (err.strip() or out.strip())[-600:]
+        if details:
+            reason += "; " + "; ".join(details)[:1200]
+        raise StageError("synthesis-failed", f"segments {[job[0]['id'] for job in group]}: {reason}; retain valid prefix and repair only the affected segment")
+    return len(rows)
+
+
 def run(a):
     project = Path(a.project).resolve()
     data, cfg = load_project(project)
@@ -418,33 +486,29 @@ def run(a):
         report = dict(run_at=now(), provider=r["provider"], voice=r["voice"], locale=r["locale"], segments=[], pronunciation_risks=pronunciation_risks(script))
         if speakers:
             report["speakers"] = speakers
-        for seg in script["segments"]:
-            selected = speakers[seg["speaker"]] if speakers else r
-            text = " ".join(seg["text"].split())
-            cache_inputs = [text, selected["locale"], selected["provider"], selected["voice"]]
-            if selected["provider"] == "mithi":
-                cache_inputs.append(MITHI_EDGE_REVISION)
-            key = hashlib.sha256(json.dumps(cache_inputs, ensure_ascii=False).encode()).hexdigest()[:10]
-            name = f"{seg['id']}-{key}"
+        jobs = segment_jobs(script, speakers, r)
+        synthesized = set()
+        report["synthesis_processes"] = 0
+        report["batch_sizes"] = []
+        for index, (seg, selected, text, name) in enumerate(jobs):
             try:
                 item = segment_ok(project, name, text, selected)
-            except StageError as error:
+                reused = item is not None and name not in synthesized
+                if item is None:
+                    if name in synthesized:
+                        raise StageError("segment-invalid", f"{seg['id']}: previously returned batch output is missing or invalid; inspect retained evidence before recovery")
+                    group = pending_group(project, jobs, index, a.single_segments)
+                    size = synthesize_group(project, group, runtimes, lock)
+                    report["synthesis_processes"] += 1
+                    report["batch_sizes"].append(size)
+                    synthesized.update(job[3] for job in group)
+                    # Validate the new artifact, not a provider's success assertion.
+                    item = json.loads((segs_dir / f"{name}.timeline.json").read_text(encoding="utf-8"))
+            except (StageError, OSError, ValueError, KeyError, TypeError) as error:
                 ledger(project, "fail", "narration", "--reason", str(error))
-                raise
-            reused = item is not None
-            if not reused:
-                text_file = segs_dir / f"{name}.txt"
-                text_file.write_text(text + "\n", encoding="utf-8")
-                proc = subprocess.Popen([sys.executable, "-I", str(HERE / "narrate.py"), "synth", "--project", str(project), "--provider", selected["provider"],
-                                         "--locale", selected["locale"], "--voice", selected["voice"], "--runtime", runtimes[selected["provider"]],
-                                         "--text-file", text_file.relative_to(project).as_posix(), "--id", name, "--out-dir", "narration/segments"],
-                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
-                lock.child(proc.pid)
-                out, err = proc.communicate()
-                if proc.returncode:
-                    ledger(project, "fail", "narration", "--reason", f"synthesis failed for {seg['id']}: {err.strip()[-300:]}")
-                    raise StageError("synthesis-failed", f"{seg['id']}: {err.strip()[-300:]}")
-                item = json.loads((segs_dir / f"{name}.timeline.json").read_text(encoding="utf-8"))
+                if isinstance(error, StageError):
+                    raise
+                raise StageError("segment-invalid", f"{seg['id']}: {error}") from None
             try:
                 missing = segment_issues(item, text, selected, f"narration/segments/{name}.wav", project)
             except (ValueError, KeyError, TypeError, OSError) as error:
@@ -535,6 +599,7 @@ def main(argv):
     ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--gap-ms", type=int, default=200)
     ap.add_argument("--accept-deviation")
+    ap.add_argument("--single-segments", action="store_true", help="diagnostic: disable Mithi batch reuse of the loaded model")
     a = ap.parse_args(argv)
     project = Path(a.project).resolve()
     if project.is_relative_to(PACKAGE):

@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.14-dev — O05 creative planning and narration
+
+- Add plan.py review-request PROJECT --prepare: combine deterministic resolution and current-hash reservation under the existing ledger lock. Initial dispatch includes the measured phrase index; unchanged repeats return dispatch:false; repair dispatch returns compact navigation. No bypass of current draft inspection, independent critic, final ready note, registered budget or QA.
+- Integrate existing Mithi model batching into the narration stage for contiguous uncached segments of the same exact route, at most eight per process as already supported by the provider. Preserve text, voice, sample-clock validation, cache identity, order, pauses, duration tolerance and individual sidecars. Stop at failure; preserve and reverify successful earlier segments on resume. Record process count/batch sizes for successful runs. Add --single-segments for diagnostic or performance-driven separate synthesis.
+- Include failing segment identity in native batch exceptions and retained mapping-rejection detail in stage failures. No automatic pronunciation rewriting, inferred timing or silent route changes.
+- Voice selection starts with two meaningful candidates if actual listening is available; broaden when needed for quality. Without listening, use an established compatible route or one necessary technical/duration trial. Explicit and guided owner choices remain supported. Consolidate actual plan findings rather than repeat unrestricted criticism.
+- Tests cover exact draft preparation and idempotence, cache identity, bounded route grouping, command construction and no blind failure retry. Real Mithi audio quality, credit savings and production speed remain to be compared.
+
 ## 3.0.0-rc.30.13.1-dev — O04 CI corrective fixture changes
 
 - Correct the O04 test's duplicate top-level scoped variable (audit run 48304149001 stopped at Node syntax checking). Keep new fixture declarations in their own lexical block.
