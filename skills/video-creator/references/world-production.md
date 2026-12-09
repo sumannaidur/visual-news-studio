@@ -107,3 +107,24 @@ Planets, stars, materials and textures are generated procedurally at install tim
 ## Historical example (not part of the installed skill)
 
 For a worked historical API example, see the [RC.29.3 Europa Clipper demonstration](https://github.com/sumannaidur/visual-news-studio/blob/325a9e0fbf74e2de7f9529fd70d40379786c6e53/skills/video-creator/references/examples/europa-clipper-world.js). It illustrates shared world geometry and model-driven flyby motion; the close-pass shot was known to be too dark. Do not copy its subject artwork into a new production. Use the current [native style guide](styles/cinematic-world.md) and the installed native API to build original topic-specific scenes.
+
+
+## P04 compiled spatial state binding
+
+In state-artwork-v1 productions, author physical-coordinate numeric properties in the measured beat effects (e.g. hinge angle in degrees, piston travel in metres, wheel rotation in degrees). Compile with ctx.beats.compile before binding. Build and place the actual referenced subject using the normal world.subject and set.place/add. Then bind the named state entity to actual local transforms:
+
+```js
+// Example of wiring only. Dimensions, factor and motion must come from
+// the actual subject and measured causal action, not these example names.
+set.bindState('machine-placement', {
+  entity: 'machine',
+  properties: {
+    hingeAngle: {part:'hinge-pivot', channel:'rotation.z'},
+    displacement: {part:'slider', channel:'position.x', factor:1, offset:0}
+  }
+});
+```
+
+Each property maps to one unique transform axis of the placed object or a uniquely named descendant with mesh geometry. Omit part to address the placed root. Supported channels: position.x/y/z, rotation.x/y/z (degrees converted to radians), scale.x/y/z (strictly positive). Optional finite factor and offset express units/sign and origin; do not reuse one property as a fake independent driver. Mapping is applied after normal per-object updates at absolute t; keep other updates from competing for those transforms. The checked view must contain the placement, not hide it or override it with a view.onFrame update. Do not mix the same state entity with an independent 2D bound overlay. Multiple named parts on one entity can use separate numeric properties. For a 3D movement author physical axes as numeric state properties instead of relying on an ambiguous planar pose. Geometry creation and subject identity remain separate from state binding.
+
+The counterfactual probe reads actual transform values after writing and restores them, and the same assignments drive live frames. It does not establish pixel visibility, physically valid motion, contact, actual hinge construction, or optical realism. Use existing world mechanisms and independent evidence where appropriate and inspect actual rendered movement. Do not use opacity/reveals to substitute for demolition, deformation, locomotion or other real actions.

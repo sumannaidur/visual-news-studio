@@ -693,6 +693,45 @@
           const rec = {id: oid, o, pos, rot, scale: k, visible, update}; s.objects.set(oid, rec); s.anim.push(rec); return rec;
         };
         s.get = oid => s.objects.get(oid)?.o ?? fail(`no object ${oid} in set ${id}`);
+        // Explicit numeric channels on actual mesh/group transforms, in world
+        // units and degrees. Use compiled properties, not independent time keys.
+        s.bindState=(oid,{entity=oid,properties}={})=>{
+          const rec=s.objects.get(oid),compiled=ctx.compiledBeatWorld?.();
+          if(!rec||rec.stateBinding||!compiled||typeof entity!=='string'||!properties||typeof properties!=='object'||Array.isArray(properties)||
+             !Object.keys(properties).length||Object.keys(properties).length>32)fail('invalid compiled spatial state binding '+oid);
+          const channels=new Set(),bindings=[];
+          for(const [key,spec] of Object.entries(properties)){
+            if(!spec||typeof spec!=='object'||!['position','rotation','scale'].includes(spec.channel?.split('.')[0])||
+               !/^(position|rotation|scale)\.[xyz]$/.test(spec.channel)||!Number.isFinite(spec.factor??1)||(spec.factor??1)===0||!Number.isFinite(spec.offset??0))fail('invalid spatial state channel '+key);
+            const nodes=[];
+            if(spec.part===undefined)nodes.push(rec.o);else rec.o.traverse(o=>{if(o.name===spec.part)nodes.push(o);});
+            if(nodes.length!==1)fail('spatial state part must identify exactly one object '+key);
+            const target=nodes[0],token=target.uuid+'/'+spec.channel;
+            let mesh=false;target.traverse(o=>{if(o.isMesh)mesh=true;});
+            if(!mesh||channels.has(token))fail('spatial state requires unique drawable transform '+key);
+            channels.add(token);
+            const [kind,axis]=spec.channel.split('.');
+            bindings.push({key,target,kind,axis,factor:spec.factor??1,offset:spec.offset??0});
+          }
+          const values=state=>{
+            const p=state.properties(entity);
+            return bindings.map(b=>{
+              const v=p[b.key];
+              if(!Number.isFinite(v))fail('spatial state needs numeric property '+entity+'/'+b.key);
+              const x=v*b.factor+b.offset;
+              if(!Number.isFinite(x)||b.kind==='scale'&&x<=0)fail('invalid spatial state transform '+b.key);
+              return b.kind==='rotation'?x*D2R:x;
+            });
+          };
+          const write=vs=>bindings.forEach((b,i)=>{b.target[b.kind][b.axis]=vs[i];});
+          rec.stateBinding={compiled,entity,apply:t=>write(values(compiled.at(t))),signature:state=>{
+            const previous=bindings.map(b=>b.target[b.kind][b.axis]);
+            try{write(values(state));return bindings.map(b=>b.target[b.kind][b.axis]);}
+            finally{write(previous);}
+          }};
+          rec.stateBinding.apply(0);
+          return rec;
+        };
         s.apply = t => {
           for (const r of s.anim) {
             if (r.pos !== undefined) r.o.position.set(...val(r.pos, t));
@@ -700,6 +739,7 @@
             if (r.scale !== undefined) { const k = val(r.scale, t); typeof k === 'number' ? r.o.scale.setScalar(k) : r.o.scale.set(...k); }
             r.o.visible = !!val(r.visible, t);
             r.update?.(t, r.o);
+            r.stateBinding?.apply(t);
           }
           s.sun.position.copy(s.sunDir).multiplyScalar(-1e6); s.sun.target.position.set(0, 0, 0);
         };
@@ -837,6 +877,17 @@
     };
     world.cameraAt = (viewId, t, aspect = 9 / 16) => { const v = views.get(viewId); const sol = solveCamera(v, t, aspect); return {pos: sol.pos.toArray(), target: sol.target.toArray(), fov: sol.fov}; };
     // Facts for preflight/review: which subjects each view films, from where, and whether the identity is shared.
+    world.stateArtwork=(shot,entity,compiled)=>{
+      const view=views.get(shot);
+      if(!view)return null;
+      const set=sets.get(view.set);
+      const matches=[...set.objects.values()].filter(r=>r.stateBinding?.compiled===compiled&&r.stateBinding.entity===entity);
+      if(!matches.length)return null;
+      if(matches.length!==1)fail('ambiguous spatial state binding '+shot+'/'+entity);
+      const r=matches[0];
+      if(view.onFrame||view.hide.includes(r.id)||view.only&&!view.only.includes(r.id)||r.visible!==true)fail('spatial state binding must belong to an unhidden view without competing view update '+shot+'/'+entity);
+      return state=>r.stateBinding.signature(state);
+    };
     world.facts = () => ({identity: world.identity(), views: [...views.values()].map(v => ({id: v.id, set: v.set, camera: typeof v.camera === 'function' ? 'custom' : v.camera.kind, subject: typeof v.camera === 'function' ? null : v.camera.subject ?? v.camera.over ?? null, angle: v.camera.angle ?? null, size: v.camera.size ?? null})),
       sets: [...sets.values()].map(s => ({id: s.id, units: s.units, env: s.env.kind, objects: [...s.objects.keys()]}))});
     globalThis.vcWorldActive = world;   // the shot core's frame hook (registered at kit load) draws this world
@@ -874,6 +925,7 @@
   // Hook into the shot core at load time (the engine reads style hooks before the topic builds): frame() draws the
   // active world after DOM objects update; `dip` dims through black across a cut.
   globalThis.vcShotStyle = {labelStyles: ['title', 'spec', 'badge', 'note'], frame: args => globalThis.vcWorldActive?.render(args),
+    stateArtwork: (shot,entity,compiled)=>globalThis.vcWorldActive?.stateArtwork(shot,entity,compiled),
     setup: stg => { const o = document.createElement('div'); o.className = 'vcw-dim'; stg.append(o); return {dim: o}; },
     transitions: {dip: {defaults: {lead: .35, tail: .35}, needsSymbol: false, render: ({tr, k, overlays}) => { if (overlays?.dim) overlays.dim.style.opacity = tr ? String((k * .96).toFixed(3)) : '0'; }}}};
   globalThis.vcWorld = {create, film, cam, mechanism, physics, geo, assets, env, mat, part, construct, fx, noise, PLANET, css, D2R, clamp, lerp, smooth,

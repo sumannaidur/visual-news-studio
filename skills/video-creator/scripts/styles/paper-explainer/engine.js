@@ -269,6 +269,7 @@
         fail(`shot ${shot.id}: camera keys must be [t,[cx,cy,zoom],ease] in time order`);
       shot.camera = camera;
     }
+    ctx.verifyStateArtwork?.(scenes,()=>null,id=>shots.find(s=>s.id===id)?.scene);
     for (const [kind, map] of [['track', tracks], ['reveal', reveals], ['ambient', ambient]])
       for (const id of Object.keys(map)) if (!objectIds.has(id)) fail(`${kind} for unknown object ${id}`);
     for (const [id, keys] of Object.entries(tracks))

@@ -14,7 +14,60 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
   vocal:speaker=>tracks.has(speaker)?t=>Math.max(0,...tracks.get(speaker).map(fn=>fn(t))):null,
   vocalStatus:tracks.size?'audio-envelope-only':narrationData?.tracks?.length?'unsupported-by-style':'not-provided'});
  const beatData=narrationData?.production?.beats,coverage=[];
- ctx.beatCoverage=()=>({rows:coverage.slice(),scope:'generated state only; no proof of pixels or meaning'});
+ const strict=beatData?.stateBindingPolicy==='state-artwork-v1';
+ const artwork=new Map();
+ ctx.beatCoverage=()=>({rows:coverage.slice(),scope:strict?'compiled state and sampled artwork-channel response; not pixel visibility, physical simulation or meaning':'generated state only; no proof of pixels or meaning'});
+ // Counterfactual sampling changes just one channel at a fixed absolute time.
+ // It catches a drawer that ignores one property while another animates.
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const alternate=(s,entity,key,value)=>{
+  const properties=id=>id===entity&&key!=='@pose'?{...s.properties(id),[key]:value}:s.properties(id);
+  const pose=id=>id===entity&&key==='@pose'?value.slice():s.pose(id);
+  return {...s,properties,pose,entities:()=>s.entities().map(e=>e.id===entity?{...e,pose:pose(entity),properties:properties(entity)}:e)};
+ };
+ if(strict)ctx.verifyStateArtwork=(scenes,resolveNative=()=>null,shotScene=id=>id)=>{
+  const world=ctx.compiledBeatWorld?.(),checks=beatData.rows.filter(b=>b.kind==='action'&&ctx.shots.some(s=>s.id===b.shot));
+  for(const b of checks){
+   const audited=[];
+   for(const a of b.actions.filter(a=>a.verb==='state')){
+    if(!world)fail('state artwork requires compiled world '+a.id);
+    const start=a.window?a.window.start_sample/rate:b.start,end=a.window?a.window.end_sample/rate:b.end;
+    const times=Array.from({length:5},(_,i)=>start+(end-start)*i/4),states=times.map(t=>world.at(t));
+    const targets=new Map();
+    function add(entity,key){const keys=targets.get(entity)??new Set();keys.add(key);targets.set(entity,keys);}
+    for(const e of a.effects){
+     if(Object.hasOwn(e,'pose'))add(e.entity,'@pose');
+     for(const key of Object.keys(e.properties??{}))add(e.entity,key);
+     for(const r of e.responses??[])add(r.entity,r.property);
+    }
+    let changed=0;
+    for(const [entity,keys] of targets)for(const key of keys){
+     const values=states.map(s=>key==='@pose'?s.pose(entity):s.properties(entity)[key]);
+     if(values.some(v=>v===undefined))fail('missing compiled state channel '+a.id+'/'+entity+'/'+key);
+     if(values.every(v=>same(v,values[0])))continue;
+     changed++;
+     const entry=artwork.get(b.shot),scene=ctx.shots.find(s=>s.id===b.shot).id;
+     // The shared adapter's exact dynamic object must actually belong to the returned scene.
+     const adapted=entry&&entry.scene===shotScene(b.shot)&&entry.names.has(entity)&&scenes[entry.scene]?.objects.includes(entry.object)?entry:null;
+     const native=resolveNative(scene,entity,world);
+     if(adapted&&native)fail('ambiguous state artwork binding '+a.id+'/'+entity);
+     const signature=adapted?(s,t)=>adapted.signature(entity,s,t):native;
+     if(typeof signature!=='function')fail('unbound state artwork '+a.id+'/'+entity+'/'+key);
+     let responds=false;
+     for(let i=0;i<states.length&&!responds;i++){
+      const j=values.findIndex(v=>!same(v,values[i]));if(j<0)continue;
+      const before=signature(states[i],times[i]),after=signature(alternate(states[i],entity,key,values[j]),times[i]);
+      if(before!==null&&after!==null&&!same(before,after))responds=true;
+     }
+     if(!responds)fail('state channel does not change bound artwork '+a.id+'/'+entity+'/'+key);
+    }
+    if(!changed)fail('no sampled changing artwork channel '+a.id);
+    audited.push(a.id);
+   }
+   const row=coverage.find(r=>r.id===b.id);
+   if(audited.length){if(!row)fail('state artwork audited before compile');row.stateArtwork=audited;}
+  }
+ };
  const clock={duration:ctx.duration,cue:ctx.cue,shot:ctx.shot,turns};
  ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft});
  if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>{
@@ -28,7 +81,11 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
     const required=ids.filter(id=>known.has(id));
     requirements[b.shot]=[...new Set([...(requirements[b.shot]??[]),...required])];
    }
-   return api.paperSceneBuild(ctx,world,{...config,requiredSubjects:requirements});
+   // Include causal response recipients, not only the direct effect writer.
+   if(strict)for(const b of scoped)for(const a of b.actions??[])if(a.verb==='state')for(const e of a.effects)for(const r of e.responses??[])
+    requirements[b.shot]=[...new Set([...(requirements[b.shot]??[]),r.entity])];
+   return api.paperSceneBuild(ctx,world,{...config,requiredSubjects:requirements,
+    ...(strict?{registerStateArtwork:(shot,entry)=>{if(artwork.has(shot))fail('duplicate state artwork adapter '+shot);artwork.set(shot,entry)}}:{})});
   }
   return api.paperSceneBuild(ctx,world,config);
  };

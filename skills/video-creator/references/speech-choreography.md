@@ -65,3 +65,6 @@ The production claim context includes advisory `styleRoutes`: a visual job deriv
 Causal response final values now persist into a later native group even if the original driver is not in that view, provided the dependent cast and numeric property are present. Preserve semantic identity and relevant physical state; do not copy screen geometry between styles.
 
 The existing narration claim trace includes per-phrase overlapping beat IDs, declared claim IDs, linked sample duration and aggregate phrase coverage. A segment-level script claim may not apply to every phrase; unlinked samples are diagnostic candidates for direct inspection, not automatic factual failures. Inspect the actual rendered explanation for every meaningful clause; a linked claim or drawable element does not establish that the viewer understood it. Keep independent review intact.
+
+
+For state-artwork-v1 productions, the existing measured action windows also feed the [P04 state artwork binding](subject-neutral-production.md#p04-state-artwork-binding) check. Bind actual pose and numeric/typed property changes and each causal recipient to the returned native scene. Use the same drawer or named transform in the live frame. Inspect actual before/intermediate/after action rather than treating a compiled state ledger as animation proof. No extra timing schema or review round.

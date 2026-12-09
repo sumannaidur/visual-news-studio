@@ -346,7 +346,22 @@
     }
     const productionRows=narrationData?.production?.beats?.rows??[];
     const compiled=ctx.compiledBeatWorld?.();
-    for(const row of productionRows.filter(b=>b.kind==='action'&&shots.some(s=>s.id===b.shot))){
+    if(ctx.verifyStateArtwork){
+      ctx.verifyStateArtwork(scenes,(shotId,entity,world)=>{
+        const shot=shots.find(s=>s.id===shotId),scene=scenes[shot.scene];
+        const matches=scene.objects.filter(o=>{const b=worldBindings.get(o.id);return b?.world===world&&b.entity===entity;});
+        const spatial=styleHooks.stateArtwork?.(shotId,entity,world);
+        if(matches.length>1||matches.length&&spatial)fail('ambiguous native state artwork '+shotId+'/'+entity);
+        if(!matches.length)return spatial??null;
+        const o=matches[0],b=worldBindings.get(o.id);
+        return state=>{
+          const v=boundState(b,state,o);
+          // Keep invisible-only samples from qualifying an unrelated change.
+          if(v.v[4]===0)return null;
+          return {v,deformation:v.deformation,contour:b.draw?parseContour(contourMarkup(b,state)).map(n=>n.outerHTML).join(''):null};
+        };
+      },id=>shots.find(s=>s.id===id)?.scene);
+    }else for(const row of productionRows.filter(b=>b.kind==='action'&&shots.some(s=>s.id===b.shot))){
       const scene=scenes[shots.find(s=>s.id===row.shot).scene];
       for(const action of row.actions.filter(a=>a.verb==='state'))for(const effect of action.effects){
         const matches=scene.objects.filter(o=>{const b=worldBindings.get(o.id);return b?.world===compiled&&b.entity===effect.entity;});

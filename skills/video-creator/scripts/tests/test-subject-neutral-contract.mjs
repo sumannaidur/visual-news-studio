@@ -233,3 +233,52 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
  assert.equal(result.world.at(1).properties('target').value,9);
  console.log('P02 causal state carries across views without requiring the original driver to remain in view.');
 }
+
+{
+ // The actual shared SVG adapter and real state compiler: no synthetic renderer
+ // score. The object identity is the one the engine will install.
+ const {paperSceneBuild}=await import('../styles/paper-explainer/scene-adapter.mjs');
+ const strictCast={unit:{kind:'object'},receiver:{kind:'object'}};
+ const rows=[{id:'move',shot:'one',kind:'action',start:0,end:1,actions:[{id:'change',verb:'state',subjects:['unit','receiver'],effects:[
+   {entity:'unit',properties:{width:4,height:3},responses:[{driver:'width',entity:'receiver',property:'width',factor:2,offset:0}]}
+ ]}]}];
+ function build(drawer,receiver,mode='normal'){
+  const cx={duration:1,shots:[{id:'one'}],plan:{shots:[{id:'one',start:{seconds:0},end:{seconds:1},camera:[]}]},
+   aspect:1,cue:()=>0,shot:()=>({start:0,end:1}),dynamic:(id,viewBox,draw)=>({id,dynamic:{viewBox,draw}})};
+  const schedule={rows,cast:strictCast,stateBindingPolicy:'state-artwork-v1'};
+  bindSceneContext(cx,{audio:{sample_rate:1000,sample_count:1000},records:[]},{production:{beats:schedule}},
+   {createSceneWorld,compileSceneActions,paperSceneBuild});
+  const {world}=cx.beats.compile({cast:strictCast,worldSpec:{entities:[
+   {id:'unit',asset:'unit',pose:[0,0,0,1],properties:{width:{kind:'number',value:1},height:{kind:'number',value:1}}},
+   {id:'receiver',asset:'receiver',pose:[10,0,0,1],properties:{width:{kind:'number',value:2}}}
+  ]}});
+  if(mode==='unbound')return {cx,built:{scenes:{one:{objects:[]}}},schedule};
+  const built=cx.sceneBuild(world,{width:100,background:()=>'<rect width="100" height="100"/>',
+   drawers:{unit:drawer,receiver},shots:{one:{scene:'one',entities:['unit','receiver'],cameraKeys:[[0,[0,0,1],'smooth']]}}});
+  if(mode==='discard')built.scenes.one.objects=[];
+  return {cx,built,schedule};
+ }
+ const correct=({entity:e})=>'<rect width="'+e.properties.width+'" height="'+e.properties.height+'"/>';
+ const causal=({entity:e})=>'<rect width="'+e.properties.width+'" height="1"/>';
+ for(const mode of ['unbound','discard']){
+  const {cx,built}=build(correct,causal,mode);
+  assert.throws(()=>cx.verifyStateArtwork(built.scenes),/unbound state artwork/);
+ }
+ {
+  const {cx,built}=build(({entity:e})=>'<rect width="'+e.properties.width+'" height="1"/>',causal);
+  assert.throws(()=>cx.verifyStateArtwork(built.scenes),/height/);
+ }
+ {
+  const {cx,built}=build(correct,()=>'<rect width="2" height="1"/>');
+  assert.throws(()=>cx.verifyStateArtwork(built.scenes),/receiver\/width/);
+ }
+ {
+  const {cx,built,schedule}=build(correct,causal);
+  assert.throws(()=>requireBeatExecution({beats:schedule},{beatCoverage:cx.beatCoverage()}),/did not verify/);
+  cx.verifyStateArtwork(built.scenes);
+  requireBeatExecution({beats:schedule},{beatCoverage:cx.beatCoverage()});
+  assert.match(built.scenes.one.objects[0].dynamic.draw(1),/width="4" height="3"/);
+  assert.match(built.scenes.one.objects[0].dynamic.draw(1),/width="8" height="1"/);
+ }
+ console.log('P04 compiled state artwork responds per channel, including causal receivers; unbound or discarded artwork is refused.');
+}

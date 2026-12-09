@@ -44,9 +44,21 @@ try {
         return g;
       },{units:'m',references:[{title:'synthetic geometry fixture',facts:'authored panel dimensions'}]});
       const set=w.set('site',{env:W.env.studio({})});set.place('sample',{id:'sample'});
+      // Synthetic absolute state for this browser fixture; actual production uses
+      // the compiled measured beat world via ctx.compiledBeatWorld().
+      const state={at:t=>({properties:()=>({angle:t*10})})};
+      ctx.compiledBeatWorld=()=>state;
+      set.bindState('sample',{entity:'sample',properties:{angle:{channel:'rotation.y'}}});
+      set.apply(1);
+      if(Math.abs(set.get('sample').rotation.y-10*Math.PI/180)>1e-9)throw Error('spatial binding did not apply actual rotation');
+      set.apply(0);
+      if(Math.abs(set.get('sample').rotation.y)>1e-9)throw Error('spatial binding seek was not deterministic');
       set.add('paving',C.strip({from:[-4,3],to:[4,3],width:3,depth:.15,material:C.surface({kind:'asphalt',color:'#686967'})}));
       w.view('front',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:35,el:16}),shadowSubject:'sample'});
       w.view('high',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:70,el:28}),shadowSubject:'sample'});
+      const signature=w.stateArtwork('front','sample',state);
+      if(!signature||signature(state.at(1))[0]===signature(state.at(0))[0])throw Error('spatial state artwork did not respond');
+      if(Math.abs(set.get('sample').rotation.y)>1e-9)throw Error('spatial probe changed live state');
       return W.film(w,{labels:{}});
     }};
   })();`);

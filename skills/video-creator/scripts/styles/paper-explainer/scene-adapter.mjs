@@ -46,23 +46,24 @@ export function paperSceneBuild(ctx,world,config){
    if(!camera.length||camera[0][0]>shot.start.seconds+1e-9)camera.unshift([shot.start.seconds,camera[0]?.[1]??[0,0,1],'smooth']);
   }
   cameras[shot.id]=camera;
+  // The same entity renderer is used in live frames and isolated state probes.
+  const renderEntity=(e,s,t)=>{
+   const render=config.drawers[e.asset];if(typeof render!=='function')fail('missing authored asset '+e.asset);
+   let body;
+   try{body=render({entity:e,state:s,t,shot:shot.id,width:W,height:H});}
+   catch(error){throw new Error('paper-scene: draw failed in shot '+shot.id+' entity '+e.id+' asset '+e.asset+' at '+f(t)+'s: '+error.message,{cause:error});}
+   if(typeof body!=='string'||!body.trim())fail('empty asset '+e.asset+' in shot '+shot.id+' entity '+e.id+' at '+f(t)+'s');
+   if(required.includes(e.id)&&!/<(?:path|rect|circle|ellipse|polygon|polyline|line|image|use|text)\b/i.test(body.replace(/<!--[\s\S]*?-->/g,'')))fail('required subject has no drawable SVG element '+e.id);
+   const [x,y,a,z]=e.pose;
+   return '<g transform="translate('+f(x)+' '+f(y)+') rotate('+f(a)+') scale('+f(z)+')">'+body+'</g>';
+  };
   const draw=t=>{
    const s=world.at(Math.min(world.duration,Math.max(0,t)));
    const entities=s.entities().filter(e=>names.has(e.id));
    if(entities.length!==names.size)fail('unknown entity in shot '+shot.id);
    let svg=background({shot:shot.id,t,state:s,width:W,height:H});
    if(typeof svg!=='string'||!svg.trim())fail('authored backdrop missing');
-   for(const e of entities){
-    const render=config.drawers[e.asset];if(typeof render!=='function')fail('missing authored asset '+e.asset);
-    let body;
-    try{body=render({entity:e,state:s,t,shot:shot.id,width:W,height:H});}
-    catch(error){throw new Error('paper-scene: draw failed in shot '+shot.id+' entity '+e.id+' asset '+e.asset+' at '+f(t)+'s: '+error.message,{cause:error});}
-    if(typeof body!=='string'||!body.trim())fail('empty asset '+e.asset+' in shot '+shot.id+' entity '+e.id+' at '+f(t)+'s');
-    // Detect markup-only placeholders on the shared SVG path, not the meaning or visibility of geometry.
-    if(required.includes(e.id)&&!/<(?:path|rect|circle|ellipse|polygon|polyline|line|image|use|text)\b/i.test(body.replace(/<!--[\s\S]*?-->/g,'')))fail('required subject has no drawable SVG element '+e.id);
-    const [x,y,a,z]=e.pose;
-    svg+='<g transform="translate('+f(x)+' '+f(y)+') rotate('+f(a)+') scale('+f(z)+')">'+body+'</g>';
-   }
+   for(const e of entities)svg+=renderEntity(e,s,t);
    if(foreground){const front=foreground({shot:shot.id,t,state:s,width:W,height:H});if(typeof front!=='string')fail('invalid foreground');svg+=front}
    if(svg.length>65536)fail('dynamic plate exceeds native 64 KiB; split authored scene into native layers');
    return svg;
@@ -74,6 +75,14 @@ export function paperSceneBuild(ctx,world,config){
   const viewBox='0 0 '+f(W)+' '+f(H);
   const object=paper?ctx.dynamic(id,viewBox,draw,50,50,100,2,{plate:'exact',flat:true}):ctx.performancePlate(id,viewBox,{at:t=>world.at(Math.min(world.duration,Math.max(0,t))),draw});
   scenes[sceneId]={objects:[object]};
+  config.registerStateArtwork?.(shot.id,{scene:sceneId,object,names,
+   signature:(entity,s,t)=>{
+    const e=s.entities().find(e=>e.id===entity);
+    if(!e)return null;
+    // Ignore comment-only and text-only changes; cannot establish true pixel visibility.
+    const body=renderEntity(e,s,t).replace(/<!--[\s\S]*?-->/g,'').replace(/<text\b[^>]*>[\s\S]*?<\/text\s*>|<text\b[^>]*\/>/gi,'').replace(/>\s+</g,'><').trim();
+    return /<(?:path|rect|circle|ellipse|polygon|polyline|line|image|use)\b/i.test(body)?body:null;
+   }});
   keys.push([shot.id,(shot.start.seconds+shot.end.seconds)/2]);
  }
  return {scenes,cameras,checks:{keyframes:keys}};

@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.2-dev — P04 measured state-to-artwork binding
+
+- Pin state-artwork-v1 for new subject-neutral projects and preserve historical revision policies. Check changing declared state channels at five times inside the actual measured action window, including explicit causal response targets. Compare the actual bound artwork with one channel varied at the same time; reject ignored channels, missing bindings, discarded adapter objects and missing state-action coverage. Unchanged declared channels do not require a change.
+- Paper and shared world plates must use the actual returned scene adapter object; compare the same entity draw function as live rendering, ignoring comment-only and text-only changes. Tech independent SVG contour and transform bindings receive per-channel probes. Legacy contracts remain unchanged.
+- Add Cinematic World set.bindState for numeric properties driving actual named mesh/group local position, rotation (degrees) and positive scale channels. Apply after per-object updates on the absolute clock; refuse conflicting/hidden view-level updates in the checked binding path. Spatial state actions use explicit numeric properties rather than interpreting a 2D pose as a 3D coordinate system.
+- Existing preflight and render admission require audited state-action coverage; hybrid groups retain it. Reuse existing reviewers and stages. Add regression cases for ignored properties, unbound/discarded scenes, causal response recipients, and actual spatial rotation and deterministic seek in the CPU-WebGL fixture.
+- Sampled SVG/transform response is not pixel visibility, meaningful physical animation, collision simulation, or full plan-to-render verification. Human actions retain existing performance checks; physical semantics and real video quality require actual inspection. P05–P10 remain separate. New CI required.
+
 ## 3.0.0-rc.30.1-dev — P03 reusable dimension-driven geometry and materials
 
 - Add executable Cinematic World construction methods for walls with real rectangular openings and optional physical frames/infill, open column/beam assemblies, straight dimensioned surface strips, and separately named wheel/rim/hub geometry. Callers supply actual dimensions, materials, layout and placement; no fixed scene or subject artwork.

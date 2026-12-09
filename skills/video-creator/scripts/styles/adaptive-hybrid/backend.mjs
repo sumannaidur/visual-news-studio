@@ -190,7 +190,7 @@ export async function prepareHybrid(args){
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
             sceneRuntime:{groups:results.map(r=>r.sceneRuntime??null)},
             ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
-            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:'generated state only'},sceneSoundEvents:soundEvents,presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end,hybridCuts:cuts};
+            beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:a.narrationData?.production?.beats?.stateBindingPolicy==='state-artwork-v1'?'compiled state and sampled artwork-channel response; not pixel visibility, physical simulation or meaning':'generated state only'},sceneSoundEvents:soundEvents,presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end,hybridCuts:cuts};
           }catch(error){if(closed)throw error;return abort(error);}
         },
         describe:async()=>{requireReady();return description;},

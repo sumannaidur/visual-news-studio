@@ -98,6 +98,10 @@ export async function productionInputs({args,timeline,plan,backend}){
  }
  const json=async(p,expected)=>JSON.parse((await pin(p,expected)).bytes);
  const spec=await json('plan/beats.json'),beats=resolveBeats(spec,timeline,plan.shots);
+ if(manifest.state_artwork_policy!==undefined){
+  if(manifest.state_artwork_policy!=='state-artwork-v1')fail('unsupported state artwork policy');
+  beats.stateBindingPolicy=manifest.state_artwork_policy;
+ }
  const geometry=args['action-checks']?JSON.parse(await readFile(args['action-checks'],'utf8')):null;
  verifyVisualIntent(beats,plan.shots,geometry,Number(args.fps??manifest.config?.effective?.fps??30));
  const {claims,ledger,visualGrounding}=await loadResearchClaims(root,pin),statuses=new Map(claims.map(c=>[c.id,c.status]));
@@ -156,4 +160,8 @@ export function requireBeatExecution(production,installed){
   return !x||x.id!==b.id||x.status!=='executed'||x.kind!==b.kind||x.start!==b.start||x.end!==b.end||
    (b.kind==='hold'?x.type!==b.hold.type:JSON.stringify(x.actions)!==JSON.stringify(b.actions.map(a=>a.id)));
  }))fail('native topic did not compile entire beat schedule');
+ if(production.beats.stateBindingPolicy==='state-artwork-v1')for(const [i,b] of expected.entries()){
+  const ids=(b.actions??[]).filter(a=>a.verb==='state').map(a=>a.id);
+  if(ids.length&&JSON.stringify(rows[i].stateArtwork)!==JSON.stringify(ids))fail('native topic did not verify bound state artwork '+b.id);
+ }
 }
