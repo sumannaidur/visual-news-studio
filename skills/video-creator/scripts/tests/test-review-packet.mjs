@@ -252,3 +252,116 @@ await ok('P05 planned object review requires decoded in-shot evidence and comple
  assert.equal(validatePlannedArtworkReview(p,watched,{complete:true}).present,2);
  assert.equal(validatePlannedArtworkReview({},r),null);
 });
+
+
+// O07 conservative exact decoded comparison and explicit provisional adoption.
+import {unchangedRepairShots,mergeRepairObservations} from '../lib/review-packet.mjs';
+await ok('O07 unchanged neighborhoods exclude changed scene and both neighbors',async()=>{
+ const shots=Array.from({length:5},(_,i)=>({shot:'s'+i,start:i,end:i+1}));
+ const a={header:'rgb24-clock',frames:Array.from({length:30},(_,i)=>'frame-'+i)};
+ const b=structuredClone(a);b.frames[14]='changed';
+ assert.deepEqual(unchangedRepairShots(shots,6,a,b,a,a),['s0','s4']);
+ assert.deepEqual(unchangedRepairShots(shots,6,a,a,a,b),['s0','s4']);
+ assert.deepEqual(unchangedRepairShots(shots,6,a,{...a,header:'different'},a,a),[]);
+ assert.deepEqual(unchangedRepairShots(shots,6,a,{...a,frames:a.frames.slice(1)},a,a),[]);
+});
+await ok('O07 same reviewer adopts eligible provisional observations only',async()=>{
+ const hash='a'.repeat(64),reviewer={kind:'independent-session',name:'reviewer'};
+ const prior={reviewer,shotReview:[{shot:'s0',status:'passed',objects:[{id:'wall',observation:'Original note unchanged.'}]}],
+  semanticReview:[{window:1,status:'explained',observation:'Original semantic note unchanged.'}],
+  defects:[{where:'s1',severity:'major',description:'Missing supporting beam'}]};
+ const scope={status:'provisional-repair-review-available',reviewer,priorRecord:'snapshot.json',priorRecordSha256:hash,reuseShots:['s0'],reuseWindows:[1]};
+ const p={narration:[{shot:'s0'},{shot:'s1'}],files:[{path:'frames/current.png',role:'frame',sha256:hash}]};
+ const r={verdict:'revise',reviewer,watched:{visual:'partial',blindObservations:[],observations:[{file:'frames/current.png',sha256:hash,observation:'A dark horizontal beam spans the two columns.'}]},
+  criteria:{composition:{rating:4,notes:'Current view clearly exposes beam.'}},defects:[],
+  shotReview:[{shot:'s1',status:'passed'}],semanticReview:[{window:2,status:'explained'}],
+  repairReview:{priorRecord:'snapshot.json',priorRecordSha256:hash,shots:['s0'],windows:[1],findings:[
+   {index:0,status:'resolved',file:'frames/current.png',sha256:hash,observation:'A dark horizontal beam spans the two columns.'}]}};
+ const merged=mergeRepairObservations(r,scope,prior,p);
+ assert.deepEqual(merged.shotReview,[prior.shotReview[0],r.shotReview[0]]);
+ assert.deepEqual(merged.semanticReview,[prior.semanticReview[0],r.semanticReview[0]]);
+ assert.deepEqual(merged.criteria,r.criteria);assert.deepEqual(merged.watched,r.watched);
+ for(const change of [{verdict:'accept'},{reviewer:{...reviewer,name:'other'}},{firstPass:{}},{finalReview:{}},
+  {repairReview:{...r.repairReview,shots:['s1']}},{repairReview:{...r.repairReview,findings:[]}},
+  {repairReview:{...r.repairReview,findings:[{...r.repairReview.findings[0],status:'retained'}]}}])
+  assert.throws(()=>mergeRepairObservations({...r,...change},scope,prior,p),/repair|finding/);
+});
+
+
+// O07 actual decoded-media integration fixture (technical only, not an artistic review).
+import {repairScope} from '../lib/review-packet.mjs';
+import {spawnSync} from 'node:child_process';
+await ok('O07 actual decoded preview changes restrict reuse and preserve immutable provenance',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'vc-o07-repair-'));
+ const hash=b=>createHash('sha256').update(b).digest('hex');
+ const fileHash=async p=>hash(await readFile(join(root,p)));
+ const put=async(p,v)=>{await mkdir(join(root,...p.split('/').slice(0,-1)),{recursive:true});await writeFile(join(root,p),JSON.stringify(v,null,2)+'\n');return fileHash(p);};
+ const ff=(args,input)=>{const r=spawnSync('ffmpeg',['-nostdin','-v','error',...args],{input,encoding:'utf8',maxBuffer:1024*1024});assert.equal(r.status,0,r.stderr);};
+ try{
+  const manifest={review_policy:INDEPENDENT,review_integrity_policy:'sealed-first-pass-v1',plan_implementation_policy:'planned-artwork-v1',
+   inspection_method_policy:'explicit-v1',stages:{'visual-production':{state:'running'}}};
+  await put('project.json',manifest);
+  const shots=Array.from({length:5},(_,i)=>({id:'s'+i,start:i,end:i+1}));
+  const phrases=shots.map((s,i)=>({start:s.start,end:s.end,text:'Fixture phrase '+i}));
+  const narration=shots.map((s,i)=>({shot:s.id,start:s.start,end:s.end,narration:phrases[i].text}));
+  const directions=shots.map(s=>({shot:s.id,start:s.start,end:s.end,objects:[{id:'panel',asset:'panel',description:'Test panel'}]}));
+  const artwork=directions.map(s=>({shot:s.shot,objects:s.objects.map(o=>({id:o.id,asset:o.asset}))}));
+  const notes=['The crimson rectangle occupies the upper corner.','A golden panel sits above the dark base.',
+    'Blue rectangular material extends between dark borders.','Green pigment fills the central rectangular patch.',
+    'Violet bands surround the pale rectangular strip.'];
+  async function fixture(name,changed){
+   const dir='visual/'+name;await mkdir(join(root,dir),{recursive:true});
+   const video=dir+'/video.mp4',raw=Buffer.alloc(30*32*32*3);
+   for(let i=0;i<30;i++)for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+    const k=((i*32+y)*32+x)*3,inside=x>=4&&x<28&&y>=4&&y<28;
+    raw[k]=inside?45+Math.floor(i/6)*28:16;raw[k+1]=inside?(changed&&i===14?220:70):16;raw[k+2]=inside?150:16;
+   }
+   ff(['-f','rawvideo','-pix_fmt','rgb24','-s','32x32','-r','6','-i','pipe:0','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','5','-c:v','libx264','-pix_fmt','yuv444p','-qp','0','-g','1','-threads','1','-c:a','aac',join(root,video)],raw);
+   const vsha=await fileHash(video),evidence=dir+'/video-evidence.json';
+   const ev={settings:{captions:'off',scale:.5,fps:6},inputs:{topic:{sha256:hash(name)}},browser:'fixture',output:[32,32],frames:30,duration:5,
+    media:{sha256:vsha},failures:[],shots,phrases,actionBeats:[],implementationPolicy:'planned-artwork-v1',plannedDirections:directions,plannedArtwork:artwork};
+   const esha=await put(evidence,ev),files=[],moments=[],pages=[];
+   for(let i=0;i<5;i++){
+    const frame='frame-'+i+'.png',page='board-'+i+'.png';
+    ff(['-i',join(root,video),'-vf','select=eq(n\\,'+(i*6+2)+')','-frames:v','1','-threads','1',join(root,dir,frame)]);
+    ff(['-i',join(root,video),'-vf','select=eq(n\\,'+(i*6+1)+')+eq(n\\,'+(i*6+2)+')+eq(n\\,'+(i*6+4)+'),tile=3x1','-frames:v','1','-threads','1',join(root,dir,page)]);
+    files.push({path:frame,role:'frame',sha256:await fileHash(dir+'/'+frame)});
+    moments.push({kind:'shot',label:'s'+i,t:i+2/6,file:frame});
+    pages.push({file:page,sha256:await fileHash(dir+'/'+page),rows:[{start:i,end:i+1,phrase:i+1,text:phrases[i].text,samples:[1,2,4].map(j=>({frame:i*6+j}))}]});
+   }
+   const board={schema:'video-creator.preview-storyboard',version:1,videoSha256:vsha,evidenceSha256:esha,pages,actionPages:[]};
+   const boardPath=dir+'/storyboard.json',bsha=await put(boardPath,board);
+   const preview={video,videoSha256:vsha,evidence,evidenceSha256:esha,duration:5,storyboard:{path:boardPath,sha256:bsha}};
+   const packet={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',
+    evaluationPolicy:'clean-first-v1',integrityPolicy:'sealed-first-pass-v1',implementationPolicy:'planned-artwork-v1',
+    preview,blind:{video,videoSha256:vsha,evidence,evidenceSha256:esha,questions:[]},narration,plannedDirections:directions,plannedArtwork:artwork,
+    references:[],moments,files,semanticWindows:semanticWindows(ev,board),artisticRubric:ARTISTIC_RUBRIC};
+   const packetFile=dir+'/packet.json',packetSha256=await put(packetFile,packet);
+   return {packet,packetFile,packetSha256};
+  }
+  const old=await fixture('old',false),current=await fixture('current',true);
+  const reviewer={kind:'independent-session',name:'fixture',context:'Synthetic regression fixture, no real artistic verdict.'};
+  const reviewFor=(f,ids)=>({schema:REVIEW_SCHEMA,version:1,packet:{sha256:f.packetSha256},reviewer,verdict:'revise',
+   criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'Technical fixture only'}])),
+   watched:{visual:'partial',audio:'unavailable',inspection:{visual:'sampled-frames',audio:'unavailable',scope:'Synthetic fixture frame observations only'},blindObservations:[],
+    observations:[{file:'frame-2.png',sha256:f.packet.files[2].sha256,observation:notes[2]}]},
+   defects:[],shotReview:ids.map(i=>({shot:'s'+i,status:'passed',frame:'frame-'+i+'.png',sha256:f.packet.files[i].sha256,
+    subjectEnvironment:notes[i],meaning:notes[i],compositionContinuity:notes[i],
+    objects:[{id:'panel',status:'present',file:'frame-'+i+'.png',sha256:f.packet.files[i].sha256,seconds:i+2/6,observation:notes[i]}]})),
+   semanticReview:ids.map(i=>({window:i+1,status:'explained',frames:[i*6+2],observation:notes[i],meaning:'Fixture visual relationship '+i}))});
+  const prior=reviewFor(old,[0,1,3,4]);prior.defects=[{where:'s2',severity:'major',description:'Missing central panel'}];
+  await put('prior-review.json',prior);
+  const saved=await recordReview({project:root,packetFile:old.packetFile,reviewFile:'prior-review.json'});
+  const recordSha=await fileHash('visual/independent-review.json'),priorRecord='visual/review-records/'+recordSha+'.json';
+  const args={project:root,packetFile:current.packetFile,priorRecord},scope=(await repairScope(args)).result;
+  assert.equal(scope.status,'provisional-repair-review-available');assert.deepEqual(scope.reuseShots,['s0','s4']);assert.deepEqual(scope.reuseWindows,[1,5]);
+  const fresh=reviewFor(current,[1,2,3]);fresh.repairReview={priorRecord,priorRecordSha256:recordSha,shots:['s0','s4'],windows:[1,5],
+   findings:[{index:0,status:'resolved',file:'frame-2.png',sha256:current.packet.files[2].sha256,observation:notes[2]}]};
+  await put('fresh-review.json',fresh);
+  const merged=await recordReview({project:root,packetFile:current.packetFile,reviewFile:'fresh-review.json'});
+  assert.deepEqual(merged.shotReview.map(s=>s.shot),shots.map(s=>s.id));assert.equal(merged.semanticReview.length,5);
+  assert.equal(merged.status,'revise');assert.equal(merged.comprehension,null);assert.equal(merged.repairReview.priorRecordSha256,recordSha);
+  assert.equal(await fileHash(priorRecord),recordSha);assert.equal(saved.verdict,'revise');
+  await assert.rejects(repairScope(args),/latest immutable/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

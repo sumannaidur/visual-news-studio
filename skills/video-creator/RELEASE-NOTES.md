@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.16-dev — O07 compact provisional repair review
+
+- Remove duplicated planned directions and object lists from generated REVIEW.md; the complete exact packet remains authoritative.
+- Add read-only repair-scope for corrected complete previews and the latest immutable provisional review. Verify both packet/preview/clean/storyboard pins, global context, narration and exact decoded RGB frame equality in each shot, immediate neighbors and guard frames. Only frame-bound passed shot/object notes and explained semantic windows with identical storyboard pages are eligible. Changes to global inputs, clocks, context or uncertain comparison require ordinary current review.
+- The same declared independent reviewer explicitly selects reusable notes, freshly inspects affected scenes, rechecks each previous defect against actual current evidence, and returns fresh global ratings and current findings. The recorder recomputes scope, preserves exact historical notes and records provenance; no fabricated playback, blind score or final acceptance. Retained findings cannot disappear.
+- Optional provisional route only; final acceptance still requires ordinary current complete independent review, sealed first pass, actual continuous playback and listening, comprehension and artistic thresholds. No new mandatory review or paid dependency.
+- Tests cover changed clean/captioned frames, neighborhood exclusion, clock changes, same-reviewer provenance, prior defects and acceptance refusal. Actual production credit savings remain unmeasured.
+
 ## 3.0.0-rc.30.15-dev — O06 reusable authored visual construction
 
 - Extend existing scene craft with profileSolid: strictly convex project-authored cross sections at ordered scaled/offset stations, planar side faces, explicit cap/side colors and outward winding. Generate tapered or extruded physical parts from one original geometry definition; no built-in object art or subject inference.
