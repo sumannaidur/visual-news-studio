@@ -114,3 +114,7 @@ Every selected youtube or youtube_shorts target receives a separate `<platform>-
 
 
 For Shorts, use the [shared caption layout](captions.md#p07-shared-caption-layout) with an authored band clear of the actual hero, evidence and opening hook. Optional bounded fitting is preferable to overflowing a long cue, but regroup native-language speech rather than accepting tiny unreadable captions. Keep every cue's location and chosen size stable and inspect the phone-sized output. Platform overlays are variable; do not claim guaranteed UI clearance.
+
+## O03 package operation
+
+After current final review and canonical QA, use [production.py package](production-controller.md#compound-production-operations-o03) to build and integrity-check the local package with the existing publisher. Supply actual authored metadata and requested targets. Inspect final export, cover, copy and upload details; publication remains separate and owner-authorized.

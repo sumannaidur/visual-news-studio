@@ -458,6 +458,85 @@ try:
           and "handoff" not in mismatch and state(C)==before_resume,err=er)
 finally:
     descriptor.write_bytes(original_descriptor)
+# O03: compound operations remain stage-bound, and stop on the first failure.
+from production import run_operation, operation_output, verify_storyboard, preview_arguments
+check("O03 compound capture refuses an incomplete nonproduction project",
+      control("capture-preview",C,"--topic","visual/topic.js","--style","paper-explainer","--out","visual/preview")[0]==1)
+check("O03 review and package refuse incomplete project",
+      control("prepare-review",C,"--video","visual/video.mp4","--evidence","visual/video-evidence.json",
+              "--out","visual/review-packet","--storyboard-out","visual/board")[0]==1
+      and control("package",C)[0]==1)
+import subprocess as sp
+with patch("production.subprocess.run",return_value=sp.CompletedProcess([],6,"","fixture unsupported preflight")) as child:
+    try:
+        run_operation(Path(C),"preflight",["node","preflight.mjs"])
+        refused=False
+    except LedgerError as error:
+        refused="exit 6" in str(error) and "fixture unsupported preflight" in str(error)
+check("O03 preserves failed child status and diagnostic without retry",refused and child.call_count==1)
+try:
+    operation_output(Path(C),"research/claims.json",("visual","renders"))
+    refused=False
+except LedgerError:
+    refused=True
+check("O03 refuses output outside generated visual directories",refused)
+fixture_video=artifact(C,"visual/test-preview.mp4","fixture bytes")
+fixture_ev=artifact(C,"visual/test-preview-evidence.json","fixture evidence")
+fixture_page=artifact(C,"visual/test-board/sheet-001.png","fixture sample")
+digest_file=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+fixture_board=artifact(C,"visual/test-board/storyboard.json",json.dumps(dict(
+    schema="video-creator.preview-storyboard",version=1,status="captured-not-reviewed",
+    videoSha256=digest_file(fixture_video),evidenceSha256=digest_file(fixture_ev),
+    pages=[dict(file=fixture_page.name,sha256=digest_file(fixture_page))])))
+check("O03 retains an exact current storyboard without recapture",
+      verify_storyboard(Path(C),"visual/test-board/storyboard.json",fixture_video,fixture_ev)==fixture_board)
+fixture_page.write_text("changed",encoding="utf-8")
+try:
+    verify_storyboard(Path(C),"visual/test-board/storyboard.json",fixture_video,fixture_ev)
+    refused=False
+except LedgerError:
+    refused=True
+check("O03 refuses changed storyboard page",refused)
+# Positive controller routing fixture: no real film or review is claimed.
+from argparse import Namespace
+from production import capture_preview
+testroot=Path(C)
+test_topic=artifact(C,"visual/route-topic.js","// fixture")
+test_timeline=artifact(C,"narration/route.timeline.json","{}")
+test_plan=artifact(C,"plan/route.json","{}")
+test_caps=artifact(C,"captions/route.json","{}")
+def route_row(f):
+    return dict(path=f.relative_to(testroot).as_posix(),sha256=digest_file(f))
+route_data=dict(config=dict(effective=dict(style="auto",orientation="vertical",resolution=1080,
+                    fps=30,locale="en-IN",captions=dict(enabled=True,burn_in=True))),
+                stages={"narration":dict(outputs=[route_row(test_timeline)]),
+                        "creative-plan":dict(outputs=[route_row(test_plan)])})
+request=Namespace(style="paper-explainer",scale=.5,quality=95,crf=18,topic="visual/route-topic.js",
+                  out="visual/route-preview",plan="plan/route.json",captions="captions/route.json",
+                  clean=False,paired_clean=True,options=None,action_checks=None,font=None,chrome=None,
+                  encode_threads=None,capture_seeks=None,min_free_memory_mib=None,min_free_disk_mib=None,
+                  preflight=None,reuse_from=None,batch_frames=None)
+with patch("production.pins",return_value={r["path"]:r["sha256"] for r in (route_row(test_timeline),route_row(test_plan))}):
+    args,lint,out=preview_arguments(testroot,route_data,request)
+check("O03 preview uses pinned native dimensions, measured timeline and captions",
+      args[args.index("--width")+1]=="1080" and args[args.index("--height")+1]=="1920"
+      and args[args.index("--fps")+1]=="30" and args[args.index("--timeline")+1]=="narration/route.timeline.json"
+      and args[args.index("--captions")+1]=="captions/route.json" and lint==[("paper-explainer",str(test_topic))])
+calls=[]
+def failing_preflight(root,label,command):
+    calls.append(label)
+    if label=="visual preflight":
+        raise LedgerError("fixture preflight failure")
+    return ""
+with patch("production.operation_project",return_value=route_data), \
+     patch("production.preview_arguments",return_value=(args,lint,out)), \
+     patch("production.run_operation",side_effect=failing_preflight):
+    try:
+        capture_preview(testroot,request)
+        refused=False
+    except LedgerError as error:
+        refused="fixture preflight failure" in str(error)
+check("O03 failed preflight prevents render",refused and calls==["native lint paper-explainer","visual preflight"])
 # TP2-A.5–A.7: path budget, observed intervals and portable frozen inputs.
 from path_budget import assess, units
 from replay_inputs import build as freeze_inputs, verify as verify_inputs

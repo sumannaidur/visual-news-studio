@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.12-dev — O03 deterministic production operations
+
+- Add controller capture-preview for current subject-neutral visual production: derive verified narration/plan paths and native dimensions, locale and FPS from existing pinned outputs/settings; run native lint, existing preflight and renderer, including explicit paired-clean, separate clean and bounded batch/reuse options. Reuse supplied preflight only through the renderer's current binding checks. Stop on failure; do not regenerate an existing encoded preview automatically.
+- Add prepare-review to create a storyboard and independent review packet from actual matching full-range preview media, or reuse a supplied storyboard with current media/evidence/page hashes. Preserve previous packets; never invent observations or dispatch critics.
+- Add package to build and verify the local publication package after all seven stages and canonical QA. No upload, automatic acceptance, or fabricated no-package decision.
+- Extend existing project tests for refusal of incomplete work, failed-child diagnostics, containment and storyboard byte verification. Existing native validators, review scope, final render, quality thresholds, project ownership and publication approval remain unchanged. Actual full compound-path production and credit savings require testing.
+
 ## 3.0.0-rc.30.11-dev — O02 unified invocation
 
 - Add read-only production.py invocation for package identity, compact queue routing, pinned project compatibility and handoff, new-project preferences/profile, actual target-volume resource snapshot and proposed path budget. Explicit topic/project takes precedence over unrelated active queue work; existing bare-invocation active-first behavior remains.

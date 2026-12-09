@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 
@@ -233,6 +234,228 @@ def invocation(a):
     return result
 
 
+# These compound operations delegate to the existing executable contracts.
+# They intentionally stop at creative/review boundaries and never invent evidence.
+def operation_project(root, stage=None):
+    data=read_current(root)
+    package_identity(root,data)
+    if data.get("scene_contract")!="subject-neutral-v1" or data.get("production_policy")!="preview-review-v3":
+        raise LedgerError("compound operations require current subject-neutral production")
+    if stage is not None:
+        nxt=next_stage(data,root)
+        if nxt["stage"]!=stage or nxt["state"]!="running" or not nxt["resumable"]:
+            raise LedgerError("enter or recover the current "+stage+" stage before compound operations")
+    return data
+
+
+def operation_input(root,name):
+    path=local(root,name)
+    if not path.is_file():
+        raise LedgerError("missing required input: "+name)
+    return path
+
+
+def operation_output(root,name,parents):
+    path=local(root,name)
+    if not any(path.is_relative_to(root/p) and path!=root/p for p in parents):
+        raise LedgerError("output must be a child of "+", ".join(parents))
+    return path
+
+
+def run_operation(root,label,command):
+    # No shell interpolation, retries, paid service or arbitrary executable supplied by the caller.
+    done=subprocess.run([str(x) for x in command],cwd=root,capture_output=True,text=True,
+                        encoding="utf-8",errors="replace")
+    if done.returncode:
+        detail=(done.stderr.strip() or done.stdout.strip())[-3000:]
+        raise LedgerError(f"{label} stopped (exit {done.returncode}): {detail}")
+    return done.stdout
+
+
+def preview_arguments(root,data,a):
+    cfg=data["config"]["effective"]
+    if cfg["style"] not in ("auto",a.style):
+        raise LedgerError("selected style conflicts with pinned preference")
+    if a.style not in ("paper-explainer","tech-explainer","flat-science","data-storytelling",
+                       "documentary","whiteboard","kinetic-typography","x-ray-explainer",
+                       "cinematic-world","adaptive-hybrid"):
+        raise LedgerError("unsupported subject-neutral style")
+    from qa import HEIGHT
+    w,h=HEIGHT[cfg["orientation"]](cfg["resolution"])
+    if not 0<a.scale<1 or any(x*a.scale%2 for x in (w,h)):
+        raise LedgerError("preview scale must give even whole pixels below native resolution")
+    registered=pins(data)
+    timelines=[o["path"] for o in data["stages"]["narration"]["outputs"] if o["path"].endswith(".timeline.json")]
+    if len(timelines)!=1:
+        raise LedgerError("expected exactly one registered narration timeline; use explicit native commands for other layouts")
+    timeline=timelines[0]
+    plan=a.plan
+    for name in (timeline,plan):
+        if name not in registered:
+            raise LedgerError("unregistered preview input: "+name)
+        verified(root,name,registered[name])
+    if plan not in {o["path"] for o in data["stages"]["creative-plan"]["outputs"]}:
+        raise LedgerError("plan must be a registered creative-plan output")
+    topic=operation_input(root,a.topic)
+    out=operation_output(root,a.out,("visual","renders"))
+    if (out/"video.mp4").exists() or (out/"video-evidence.json").exists():
+        raise LedgerError("encoded preview already exists; inspect or prepare review, or choose a fresh output after source repair")
+    args=["--project",str(root),"--topic",a.topic,"--timeline",timeline,"--plan",plan,
+          "--out",a.out,"--style",a.style,"--locale",cfg["locale"],"--width",str(w),"--height",str(h),
+          "--fps",str(cfg["fps"]),"--scale",str(a.scale),"--quality",str(a.quality),"--crf",str(a.crf)]
+    captioned=cfg["captions"]["enabled"] and cfg["captions"]["burn_in"]
+    if a.clean or not captioned:
+        args+=["--no-captions"]
+    else:
+        operation_input(root,a.captions)
+        args+=["--captions",a.captions]
+    if a.paired_clean and (a.clean or not captioned):
+        raise LedgerError("paired clean requires captioned preview")
+    if a.options:
+        if a.style=="adaptive-hybrid":
+            raise LedgerError("hybrid options belong in the authored manifest")
+        opts=json.loads(operation_input(root,a.options).read_text(encoding="utf-8"))
+        if not isinstance(opts,dict):
+            raise LedgerError("native options must be an authored JSON object")
+        args+=["--options",json.dumps(opts,ensure_ascii=True,separators=(",",":"))]
+    if a.action_checks:
+        operation_input(root,a.action_checks)
+        args+=["--action-checks",a.action_checks]
+    for flag in ("font","chrome","encode_threads","capture_seeks","min_free_memory_mib","min_free_disk_mib"):
+        value=getattr(a,flag)
+        if value is not None:
+            args+=["--"+flag.replace("_","-"),str(value)]
+    if a.style=="adaptive-hybrid":
+        groups=json.loads(topic.read_text(encoding="utf-8"))["groups"]
+        if not isinstance(groups,list) or not 1<=len(groups)<=64:
+            raise LedgerError("invalid hybrid groups")
+        lint=[]
+        for g in groups:
+            f=operation_input(root,g["topic"])
+            if sha(f)!=g["sha256"]:
+                raise LedgerError("hybrid topic changed: "+g["topic"])
+            if g["style"] not in ("paper-explainer","tech-explainer","flat-science","data-storytelling",
+                                 "documentary","whiteboard","kinetic-typography","x-ray-explainer","cinematic-world"):
+                raise LedgerError("unsupported native group style")
+            lint.append((g["style"],str(f)))
+    else:
+        lint=[(a.style,str(topic))]
+    return args,list(dict.fromkeys(lint)),out
+
+
+def capture_preview(root,a):
+    data=operation_project(root,"visual-production")
+    args,lint,out=preview_arguments(root,data,a)
+    scripts=PACKAGE/"scripts"
+    pf=operation_input(root,a.preflight) if a.preflight else out/"preflight.json"
+    if not a.preflight and pf.exists():
+        raise LedgerError("preflight already exists; supply --preflight for exact native verification or use a fresh output")
+    for style,topic in lint:
+        run_operation(root,"native lint "+style,["node",scripts/"native-api.mjs",style,"--check",topic])
+    if not a.preflight:
+        run_operation(root,"visual preflight",["node",scripts/"preflight.mjs",*args])
+    report=json.loads(pf.read_text(encoding="utf-8"))
+    if report.get("schema")!="video-creator.preflight" or report.get("passed") is not True or report.get("status")!="passed":
+        raise LedgerError("current passed preflight required")
+    render=["node",scripts/"render.mjs",*args,"--preflight",str(pf)]
+    if a.paired_clean:
+        render+=["--paired-clean"]
+    if a.reuse_from:
+        operation_output(root,a.reuse_from,("visual","renders"))
+        render+=["--reuse-from",a.reuse_from]
+    if a.batch_frames is not None:
+        render+=["--batch-frames",str(a.batch_frames)]
+    output=run_operation(root,"preview capture",render)
+    if a.batch_frames is not None:
+        return dict(status="batch-progress-only",out=a.out,progress=output.strip()[-3000:],
+                    limitation="No encoded preview or stage completion; resume the same settings and remove --batch-frames for complete encoding.")
+    video=out/"video.mp4"
+    evidence=out/"video-evidence.json"
+    ev=json.loads(evidence.read_text(encoding="utf-8"))
+    if ev.get("failures")!=[] or ev.get("window") is not None or ev.get("batch") is not None or ev.get("media",{}).get("sha256")!=sha(video):
+        raise LedgerError("preview did not produce matching successful full-range evidence")
+    return dict(status="captured-not-reviewed",video=video.relative_to(root).as_posix(),
+                evidence=evidence.relative_to(root).as_posix(),preflight=pf.relative_to(root).as_posix(),
+                frames=ev["frames"],duration=ev["duration"],cleanCapture=ev.get("cleanCapture"),
+                next="Inspect actual preview; prepare-review only when ready for independent review. No artistic acceptance or stage completion.")
+
+
+def verify_storyboard(root,name,video,evidence):
+    p=operation_input(root,name)
+    b=json.loads(p.read_text(encoding="utf-8"))
+    if (b.get("schema")!="video-creator.preview-storyboard" or b.get("version")!=1
+        or b.get("status")!="captured-not-reviewed" or b.get("videoSha256")!=sha(video)
+        or b.get("evidenceSha256")!=sha(evidence) or not b.get("pages")):
+        raise LedgerError("storyboard is not for this exact preview and evidence")
+    for row in [*b["pages"],*b.get("actionPages",[])]:
+        if Path(row["file"]).name!=row["file"]:
+            raise LedgerError("invalid storyboard page name")
+        verified(root,(p.parent.relative_to(root)/row["file"]).as_posix(),row["sha256"])
+    return p
+
+
+def prepare_review(root,a):
+    data=operation_project(root,"visual-production")
+    if data.get("review_policy")!="independent-v1":
+        raise LedgerError("prepare-review requires independent-v1")
+    video=operation_input(root,a.video)
+    evidence=operation_input(root,a.evidence)
+    ev=json.loads(evidence.read_text(encoding="utf-8"))
+    if (not 0<ev["settings"]["scale"]<1 or ev.get("window") is not None or ev.get("batch") is not None
+        or ev.get("failures")!=[] or ev.get("media",{}).get("sha256")!=sha(video)):
+        raise LedgerError("requires exact successful complete lower-scale preview")
+    out=operation_output(root,a.out,("visual","renders"))
+    if out.exists():
+        raise LedgerError("fresh review packet directory required; preserve previous review evidence")
+    if bool(a.clean_evidence)!=bool(a.clean_video):
+        raise LedgerError("supply both clean evidence and clean video, or neither")
+    for name in (a.clean_evidence,a.clean_video,a.references):
+        if name:
+            operation_input(root,name)
+    if a.hero and not local(root,a.hero).is_dir():
+        raise LedgerError("missing hero evidence directory")
+    if a.storyboard:
+        board=verify_storyboard(root,a.storyboard,video,evidence)
+    else:
+        board_dir=operation_output(root,a.storyboard_out,("visual","renders"))
+        if board_dir==out or board_dir.is_relative_to(out) or out.is_relative_to(board_dir):
+            raise LedgerError("storyboard and review packet need separate nonnested directories")
+        if board_dir.exists():
+            raise LedgerError("storyboard directory already exists; explicitly supply current --storyboard or choose a fresh directory")
+        run_operation(root,"preview storyboard",[sys.executable,"-I",PACKAGE/"scripts/preview-storyboard.py",
+                      video,"--evidence",evidence,"--out",board_dir])
+        board=verify_storyboard(root,(board_dir/"storyboard.json").relative_to(root).as_posix(),video,evidence)
+    cmd=["node",PACKAGE/"scripts/review-packet.mjs","build","--project",str(root),
+         "--evidence",a.evidence,"--video",a.video,"--storyboard",board.relative_to(root).as_posix(),"--out",a.out]
+    for flag in ("hero","references","clean_evidence","clean_video"):
+        value=getattr(a,flag)
+        if value:
+            local(root,value)
+            cmd+=["--"+flag.replace("_","-"),value]
+    result=json.loads(run_operation(root,"independent review packet",cmd))
+    return dict(status="awaiting-independent-review",storyboard=board.relative_to(root).as_posix(),
+                packet=result,limitation="Actual evidence only. No reviewer dispatch, observations, verdict or acceptance generated.")
+
+
+def package_delivery(root,a):
+    data=operation_project(root)
+    if any(s["state"]!="completed" for s in data["stages"].values()):
+        raise LedgerError("complete canonical QA and all seven stages before packaging")
+    qa=data["stages"]["review-delivery"]["validation"]["evidence"]
+    # The existing builder checks canonical QA and all pins before writing; final delivery checks admission.
+    # Do not synthesize a no-package reason or approval.
+    operation_input(root,a.metadata)
+    out=operation_output(root,a.out,("publication",))
+    if out.exists():
+        raise LedgerError("fresh publication directory required; use delivery for an existing package")
+    import publish
+    profile=Path(a.profile).expanduser().resolve() if a.profile else publish.profile_path()
+    publish.build(root,profile,a.metadata,qa,a.out,a.platforms,a.unbranded)
+    result=delivery(root,manifest=(out/"manifest.json").relative_to(root).as_posix())
+    return dict(status="package-built-and-integrity-checked",admission=result,
+                next="Inspect actual export, cover, native copy and upload details. Owner publication approval remains separate.")
+
+
 def enter(root):
     nav = navigation(root)
     if not nav["path_budget"]["passed"]:
@@ -438,6 +661,27 @@ def main():
     startup.add_argument("--review-visual",choices=("unknown","continuous-video","sampled-frames","unavailable"),default="unknown")
     startup.add_argument("--review-audio",choices=("unknown","audio-playback","unavailable"),default="unknown")
     startup.add_argument("--independent-review",choices=("unknown","available","unavailable"),default="unknown")
+    capture=sub.add_parser("capture-preview",help="native lint, preflight and lower-scale capture")
+    capture.add_argument("project");capture.add_argument("--topic",required=True);capture.add_argument("--style",required=True)
+    capture.add_argument("--out",required=True);capture.add_argument("--plan",default="plan/resolved-plan.json")
+    capture.add_argument("--captions",default="captions/captions.json");capture.add_argument("--options")
+    capture.add_argument("--preflight");capture.add_argument("--action-checks");capture.add_argument("--reuse-from")
+    capture.add_argument("--scale",type=float,default=.5);capture.add_argument("--quality",type=int,default=95)
+    capture.add_argument("--crf",type=int,default=18);capture.add_argument("--font");capture.add_argument("--chrome")
+    capture.add_argument("--encode-threads",type=int);capture.add_argument("--capture-seeks",type=int)
+    capture.add_argument("--min-free-memory-mib",type=int);capture.add_argument("--min-free-disk-mib",type=int)
+    capture.add_argument("--batch-frames",type=int);capture.add_argument("--paired-clean",action="store_true")
+    capture.add_argument("--clean",action="store_true",help="capture separate captions-off companion, not final delivery")
+    prep=sub.add_parser("prepare-review",help="build storyboard and independent packet from actual preview")
+    prep.add_argument("project");prep.add_argument("--video",required=True);prep.add_argument("--evidence",required=True)
+    prep.add_argument("--out",required=True);boards=prep.add_mutually_exclusive_group(required=True)
+    boards.add_argument("--storyboard");boards.add_argument("--storyboard-out")
+    for key in ("hero","references","clean-evidence","clean-video"):
+        prep.add_argument("--"+key)
+    pack=sub.add_parser("package",help="build and integrity-check local publication package after QA")
+    pack.add_argument("project");pack.add_argument("--metadata",default="publication-input.json")
+    pack.add_argument("--out",default="publication/first");pack.add_argument("--profile")
+    pack.add_argument("--platforms",nargs="+");pack.add_argument("--unbranded",action="store_true")
     for name in ("next", "handoff", "enter", "delivery", "finish", "recover"):
         parser = sub.add_parser(name)
         parser.add_argument("project")
@@ -457,6 +701,12 @@ def main():
     try:
         if a.command == "invocation":
             result=invocation(a)
+        elif a.command == "capture-preview":
+            result=capture_preview(root,a)
+        elif a.command == "prepare-review":
+            result=prepare_review(root,a)
+        elif a.command == "package":
+            result=package_delivery(root,a)
         elif a.command == "next":
             result = navigation(root)
         elif a.command == "handoff":

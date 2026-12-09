@@ -35,3 +35,38 @@ New-project startup returns unchecked resolved preferences, actual profile targe
 The host may declare its planned authorized review route with --review-visual unknown|continuous-video|sampled-frames|unavailable, --review-audio unknown|audio-playback|unavailable and --independent-review unknown|available|unavailable. Base this on actual host capability or known limitations, not the model name or local decoder availability. Unknown is the default; a declared full route is not verified playback, listening or review. A candidate-review-limitation indicates likely incomplete artistic acceptance unless an actual qualified reviewer/owner route is available. Consider the feasible delivery path early; never waive a pinned gate, fabricate a review, or override known defects. The command grants no acceptance. Do not launch extra model calls just to convert unknown into a declaration; determine capability from actual host tools/authorized reviewer and report the truth. No required new report file. The existing final review evidence remains authoritative.
 
 A startup report is a point-in-time navigation result. Recheck only changed selectors, resources at expensive capture, actual workers, or other relevant failures; use normal stage handoff after state transitions. No background execution or automatic publishing.
+
+
+## Compound production operations O03
+
+Use these commands instead of repeatedly assembling equivalent technical commands by hand. They require the current pinned subject-neutral package and the actual project; inspect active workers first, do not run a concurrent writer, and retain the normal stage entry and recovery contracts. No automatic retries or artificial credit/time limits. On a failed child command the controller stops with its exit code and bounded diagnostic text; inspect its existing detailed artifacts and fix the cause. Use the original command if deeper diagnostics or specialized flags are needed.
+
+### Capture the complete preview
+
+After the actual prototype and current authored source are ready, while visual-production is running:
+
+```sh
+python scripts/production.py capture-preview PROJECT --topic visual/topic.js --style paper-explainer --out visual/preview --options visual/options.json --paired-clean
+```
+
+Paths are project-relative; options are the actual authored JSON object, not an invented default (omit when not needed). Use the authored style; for Adaptive Hybrid pass its manifest as --topic and omit --options (native options belong to the manifest). The controller finds the single verified narration timeline and registered resolved plan, derives width/height/FPS/locale from the pinned config, runs native lint on each actual group, then calls existing preflight and render. Default preview scale .5; use an explicitly suitable lower scale giving even dimensions. This does not affect native delivery quality. Supply --action-checks for applicable Flat Science, --font/--chrome when needed and resource guard settings as appropriate. --paired-clean is only for compatible full-bleed captioned previews; use --clean in a separate directory for a separate captions-off companion where required, with its own matching preflight. Existing prototype/current-binding requirements apply to the renderer. When a current preflight already exists supply --preflight PATH; the native renderer independently verifies its binding. For exact interrupted checkpoint continuation or --batch-frames, keep the same options and supply the existing preflight; --reuse-from follows existing native verification. Remove --batch-frames for encoding. A batch is not a video. Never overwrite an existing encoded preview; choose a new output after source repair. This command does not mark the stage complete. Inspect the actual preview before preparing review evidence.
+
+### Prepare actual independent review evidence
+
+```sh
+python scripts/production.py prepare-review PROJECT --video visual/preview/video.mp4 --evidence visual/preview/video-evidence.json --storyboard-out visual/preview/storyboard --out visual/review-packet
+```
+
+The controller verifies the actual complete lower-scale preview hash, calls the existing storyboard generator and packet builder (which includes frame audit). To reuse an already generated exact storyboard, pass --storyboard PATH instead of --storyboard-out; current video, evidence and every page must match. Packet output must be fresh; preserve old review evidence. Pass --hero or the existing --references when applicable, and --clean-evidence plus --clean-video for a separate clean companion. Paired clean evidence is found by the existing builder. No full-review coverage reduction: the actual reviewer still needs the required media and observations. The compact return contains the existing separate-review handoff. Never use its generated index as a verdict.
+
+### Package the final delivery
+
+After actual final mixed review and canonical QA have completed all seven stages:
+
+```sh
+python scripts/production.py package PROJECT --metadata publication-input.json --out publication/first
+```
+
+Uses the current registered QA path, actual authored metadata, existing profile or explicit --profile and selected --platforms (and --unbranded only if appropriate). Calls the existing publisher then canonical delivery admission. An existing package is not rebuilt; use production.py delivery with its manifest. Inspect exported video/cover/copy and upload details as before. The command does not perform final perceptual review, approve publication, upload, or authorize cleanup. Use finish only under existing retention safeguards.
+
+These are compound technical operations, not a creative autopilot. Stage completion and all artistic/technical gates remain in their existing authorities. No new required report file.

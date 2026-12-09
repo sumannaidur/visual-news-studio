@@ -194,3 +194,7 @@ For window-first-v1 projects, use the [bounded prototype checkpoint](visual-prod
 
 
 The review-packet build CLI defaults to compact handoff navigation in P09. Use packet.json as the complete contextual artifact index, still inspect all required media, and never expose the answer key or contextual information during the sealed first pass. `--compact false` requests the expanded handoff paths. No review criterion, required playback, or independent review is removed.
+
+## O03 review preparation
+
+Use [prepare-review](production-controller.md#compound-production-operations-o03) after inspecting the actual encoded preview. It combines the existing storyboard and independent packet operations, or verifies and reuses a supplied current storyboard. No new reviewer or review verdict; all pinned semantic, object, action, first-pass and actual media review requirements remain. Do not regenerate a satisfactory unchanged packet merely to repeat these commands.
