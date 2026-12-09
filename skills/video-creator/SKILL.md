@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.18-dev
+  version: 3.0.0-rc.30.19-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -88,3 +88,8 @@ For an already appropriate Adaptive Hybrid story using independently installed P
 ### Demand-driven audio (O09)
 
 After authoring sound intent and inspecting actual action/setting, use [audio-demand preparation](references/sound-design.md#o09-demand-driven-audio-preparation) for only the selected original sounds, individually sized sustained beds, original score and verified existing recordings. Reference existing assets instead of copying them. Do not synthesize a full catalog, choose sounds merely because available or rerun identical score/asset generation. Preserve actual listening, profiling, spatial mix, provenance and final QA. Exact duplicate inventory is diagnostic, not authority to remove any evidence; use existing guarded post-acceptance frame cleanup only.
+
+
+### Optional optimization measurement (O10)
+
+For a deliberate matched before/after production trial, use [O10 measurement](references/qualification.md#o10-quality-preserving-optimization-comparison) after the run, not during each stage. Retain actual host-export usage where available; never estimate tokens/credits from prose, time or file size. An incomplete historical project is useful diagnostic evidence but not a quality-equivalent baseline. Preserve full film assessment and owner review; spend only the work needed by the actual film. No fixed percentage saving, additional required review, external paid service or automatic telemetry collection.

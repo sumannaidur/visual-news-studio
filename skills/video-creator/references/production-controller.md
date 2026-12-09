@@ -86,3 +86,7 @@ After building the corrected complete preview packet, use [repair-scope](quality
 ## O08 localized optional preview capture
 
 For a suitable already-chosen Adaptive Hybrid film, capture-preview accepts --local-reuse on ordinary full-range lower-scale previews; use --reuse-from OLD_PREVIEW on a corrected revision. The renderer derives and verifies the actual isolated group scope; no manually supplied dependency hash grants reuse. Current authored source, prototype and preflight still apply. Paired-clean, batch and other styles use existing exact-configuration capture. Do not change artistic routing just to use this option. See [rendering](rendering.md#o08-isolated-group-preview-reuse).
+
+## O10 optional matched production measurement
+
+For a deliberate optimization trial retain real baseline/candidate film assessments and actual host-export counters when available. Run [O10 comparison](qualification.md#o10-quality-preserving-optimization-comparison) once outside normal production. It is read-only, decodes delivered media for the explicit trial and cannot provide model/provider counters the host does not expose. No artificial budget, new mandatory stage, or repeated report generation. Existing film acceptance and owner review remain authoritative.

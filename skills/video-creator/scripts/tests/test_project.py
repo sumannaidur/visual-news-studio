@@ -627,6 +627,59 @@ check("P10 overlong Shorts and wrong clock rejected",
 code,partial,err=qualify("film",C,"--shorts")
 check("P10 actual incomplete project refuses qualification",code==1 and partial.get("qualified") is False
       and partial["checks"]["canonical"]=="missing" and partial["checks"]["quality"]=="missing",err=err)
+# O10: measured delta handling and actual incomplete-project classification.
+from optimization_measurement import meters, compare_runs, collect_run, CONDITIONS
+u=dict(schema="video-creator.optimization-usage",version=1,project="fixture",video_sha256=None,
+       complete=True,source="native host export",scope="all producer, critic and reviewer sessions",
+       meter="fixed quota pool",allowance_unit="reported units",
+       events=[dict(session="one",id="a",role="producer",stage="visual-production",input_tokens=50,
+                    output_tokens=100,allowance_units=3),
+               dict(session="two",id="a",role="critic",stage="creative-plan",input_tokens=25,
+                    output_tokens=50,allowance_units=1)])
+usage=meters({**u,"events":[*u["events"],u["events"][0]]},"fixture",None)
+check("O10 host deltas deduplicate and attribute actual measured stage/role",
+      usage["events"]==2 and usage["duplicate_events"]==1 and usage["totals"]["output_tokens"]==150
+      and usage["totals"]["input_tokens"]==75 and usage["totals"]["active_seconds"] is None
+      and usage["by_stage"]["visual-production"]["allowance_units"]==3)
+try:
+    meters({**u,"events":[u["events"][0],{**u["events"][0],"stage":"sound"}]},"fixture",None)
+    refused=False
+except ValueError:refused=True
+check("O10 conflicting repeated event attribution refused",refused)
+try:
+    meters({**u,"video_sha256":"a"*64},"fixture",None)
+    refused=False
+except ValueError:refused=True
+check("O10 stale film usage identity refused",refused)
+conditions={k:"fixture conditions" for k in CONDITIONS};conditions["host"]="claude"
+old=collect_run(dict(project=str(C),conditions=conditions,shorts=True),None)
+check("O10 real incomplete project never invents final film or usage",
+      old["film"] is None and old["usage"] is None and not old["canonical_complete"])
+# Pure policy tests: synthetic rating/metric rows are not actual film evidence.
+old={**old,"origin_commit":"a"*40,"skill_files_sha256":"a"*64,"research":{"input_sha256":"d"*64},
+     "film":{"eligible":True,"quality":qr},"usage":usage}
+new={**old,"project":"fixture-new","origin_commit":"b"*40,"skill_files_sha256":"b"*64,
+     "usage":{**usage,"totals":{**usage["totals"],"output_tokens":100}}}
+comparison=compare_runs(old,new)
+check("O10 matched pair compares measured consumption without granting qualification",
+      comparison["matched_conditions"] and comparison["quality_status"]=="ratings-maintained-or-improved"
+      and comparison["usage_changes"]["output_tokens"]["change"]==-50
+      and comparison["usage_changes"]["active_seconds"]["change"] is None and not comparison["qualified"])
+bad_quality={**qr,"ratings":{**qr["ratings"],"animation":3}}
+comparison=compare_runs(old,{**new,"film":{"eligible":True,"quality":bad_quality}})
+check("O10 lower individual artistic rating is flagged",
+      comparison["quality_status"]=="rating-regression-observed")
+comparison=compare_runs(old,{**new,"film":None})
+check("O10 unfinished baseline or candidate prevents measured savings claim",
+      not comparison["both_films_eligible"] and not comparison["full_usage_comparable"]
+      and comparison["usage_changes"]=={})
+comparison=compare_runs(old,{**new,"conditions":{**conditions,"model":"different"}})
+check("O10 model mismatch prevents controlled comparison",not comparison["matched_conditions"] and comparison["usage_changes"]=={})
+comparison=compare_runs(old,{**new,"usage":{**new["usage"],"allowance_unit":"different unit"}})
+check("O10 incompatible provider allowance not converted or compared",
+      "allowance_units" not in comparison["usage_changes"] and "output_tokens" in comparison["usage_changes"])
+comparison=compare_runs(old,{**new,"usage":{**new["usage"],"complete":False}})
+check("O10 partial host export does not establish total savings",not comparison["full_usage_comparable"])
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

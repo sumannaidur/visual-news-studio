@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.19-dev — O10 measured quality and efficiency comparison
+
+- Add optional read-only same-host cross-release optimization comparison. Verify each distinct project and release, registered common frozen research, effective request/policies and declared comparable model, runtime, machine and review conditions. Incomplete/unmatched projects remain descriptive, not evidence of quality-preserving savings.
+- Recheck each pinned-release film assessment against current canonical video, QA, native/prototype evidence, independent rubric/record and publication hashes. Decode actual delivered media again for this optional benchmark only. Report individual artistic rating changes; no averaged score may conceal a lower rating. Owner playback and review still required.
+- Accept optional pinned actual host usage export deltas by session/event, role and stage, with separate input/output/cache/active/allowance units. Deduplicate exact rows, refuse conflicts, preserve unknowns and refuse total savings comparison for incomplete or unmatched runs. No token estimates or conversion to subscription credits; no provider integration, fixed budget or new mandatory stage.
+- Compare retained stage attempts, elapsed intervals, render work, review snapshots and logical storage; explicitly distinguish missing history, overlapping active time and cleanup conditions. No automatic deletion, acceptance, publication or claim of measured real production improvement. Tests exercise actual incomplete ledger and synthetic comparison classifications.
+
 ## 3.0.0-rc.30.18-dev — O09 demand-driven audio and storage
 
 - Add optional mixer-compatible audio-demand preparation from explicit authored asset selections. Generate only named sources with individually requested sustained durations; preserve native one-shot durations and existing synthesis quality. Reuse project-local exact recipe WAVs and original authored score plans; refer to verified existing asset manifests without copying their WAVs or losing recording provenance.
