@@ -215,7 +215,7 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], ref
 // Copy exact-configuration verified frames from a separate quiescent render.
  // No hard links: repairs must not mutate another revision. No local shot identity
  // can authorize reuse after arbitrary JS or timing changes.
-export async function importCheckpoint({source,dest,manifest,checkpoint,total}){
+export async function importCheckpoint({source,dest,manifest,checkpoint,total,positions=null,beforeCopy=async()=>{}}){
   const sourceManifest=JSON.parse(await readFile(join(source,'manifest.json'),'utf8'));
   if(sourceManifest.version!==1||sourceManifest.configHash!==manifest.configHash||sourceManifest.frames!==total||
      JSON.stringify(sourceManifest.settings)!==JSON.stringify(manifest.settings)||sourceManifest.browser!==manifest.browser||
@@ -225,9 +225,11 @@ export async function importCheckpoint({source,dest,manifest,checkpoint,total}){
   for(const line of (await readFile(join(source,'frames.jsonl'),'utf8')).split('\n')){
     try{const e=JSON.parse(line);if(Number.isInteger(e.i)&&e.i>=0&&e.i<total)rows.set(e.i,e);}catch{}
   }
-  let imported=0,invalid=0;
+  let imported=0,invalid=0,bytesCopied=0;
   const missing=[];
+  const allowed=positions===null?null:new Set(positions);
   for(const i of checkpoint.todo){
+    if(allowed&&!allowed.has(i)){missing.push(i);continue;}
     const e=rows.get(i);
     if(!e){missing.push(i);continue;}
     const f=join(source,frameName(i));
@@ -238,13 +240,15 @@ export async function importCheckpoint({source,dest,manifest,checkpoint,total}){
       bytes=await readFile(f);
     }catch{invalid++;missing.push(i);continue;}
     if(!isJpeg(bytes)||e.sha256!==hash(bytes)||e.bytes!==bytes.length){invalid++;missing.push(i);continue;}
+    await beforeCopy();
     const target=join(dest,frameName(i));
     await writeFile(target+'.tmp',bytes);await rename(target+'.tmp',target);
+    bytesCopied+=bytes.length;
     await appendFile(join(dest,'frames.jsonl'),JSON.stringify(e)+'\n');
     checkpoint.valid.set(i,e);imported++;
   }
   checkpoint.todo=missing;
-  return {imported,invalid,reason:'exact-configuration'};
+  return {imported,invalid,bytesCopied,reason:'exact-configuration'};
 }
 
 // Select at most N absolute time positions, not N captioned frames: a clean-only
@@ -508,30 +512,48 @@ export async function render(argv) {
         cleanManifest={...manifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
         cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
       }
-      if(args['reuse-from']){
-        const source=await realpath(args['reuse-from']),project=await realpath(args.project),destination=await realpath(args.out);
+      // A batch is a cap on absolute positions handled, whether copied or
+      // newly captured, across the primary and optional clean checkpoints.
+      const selected=capturePositions(checkpoint.todo,paired?cleanCheckpoint.todo:null,batch);
+      const selectedSet=new Set(selected);
+      // Reuse a current ordinary prototype's frames when they are still present.
+      // Never relax configHash, browser, scale, JPEG or paired-clean identity.
+      // Missing diagnostic frames are harmless; the pinned MP4 is still reviewed.
+      let reuseFrom=args['reuse-from'],autoReuse=false;
+      if(!reuseFrom&&prototype&&args.scale<1&&!paired){
+        const candidate=dirname(resolve(args.project,prototype.evidence.path));
+        const separate=r=>isAbsolute(r)||r==='..'||r.startsWith('..'+(process.platform==='win32'?'\\':'/'));
+        if(candidate!==args.out&&separate(relative(candidate,args.out))&&separate(relative(args.out,candidate))&&
+           existsSync(join(candidate,'frames','manifest.json'))&&existsSync(join(candidate,'frames','frames.jsonl'))){
+          reuseFrom=candidate;autoReuse=true;
+        }
+      }
+      if(reuseFrom&&selected.length){
+        const source=await realpath(reuseFrom),project=await realpath(args.project),destination=await realpath(args.out);
         const rel=relative(project,source),back=relative(source,destination),forth=relative(destination,source);
         const outside=r=>isAbsolute(r)||r==='..'||r.startsWith('..'+(process.platform==='win32'?'\\':'/'));
-        if(!rel||outside(rel)||!back||!outside(back)||!outside(forth)||source!==args['reuse-from'])die('reuse source must be a distinct canonical project render directory');
+        if(!rel||outside(rel)||!back||!outside(back)||!outside(forth)||source!==reuseFrom)die('reuse source must be a distinct canonical project render directory');
         // Lock the source against cooperative renderers for the entire copy.
         const unlock=await acquireLock(source);
         try{
           const srcFrames=join(source,'frames');
           if(await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
-          await ensureSpace(args.out,Math.ceil((checkpoint.todo.length+(cleanCheckpoint?.todo.length??0))*estimate*1.5+64*2**20));
-          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total});
+          await ensureSpace(args.out,captureStorageEstimate({todo:selected,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate}));
+          const beforeCopy=()=>checkResources('before-frame');
+          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total,positions:selected,beforeCopy});
+          if(autoReuse)evidence.checkpoint.transfer.source='current-prototype';
           evidence.checkpoint.reused+=evidence.checkpoint.transfer.imported;
           if(paired){
             const srcClean=join(source,'clean-companion','frames');
             if(existsSync(srcClean)){
               if(await realpath(srcClean)!==srcClean)die('noncanonical clean reuse frame directory');
-              evidence.checkpoint.cleanTransfer=await importCheckpoint({source:srcClean,dest:cleanFrames,manifest:cleanManifest,checkpoint:cleanCheckpoint,total});
+              evidence.checkpoint.cleanTransfer=await importCheckpoint({source:srcClean,dest:cleanFrames,manifest:cleanManifest,checkpoint:cleanCheckpoint,total,positions:selected,beforeCopy});
               cleanCheckpoint.stats.reused+=evidence.checkpoint.cleanTransfer.imported;
             }
           }
         }finally{await unlock();}
       }
-      const todo=capturePositions(checkpoint.todo,paired?cleanCheckpoint.todo:null,batch);
+      const todo=capturePositions(checkpoint.todo,paired?cleanCheckpoint.todo:null).filter(i=>selectedSet.has(i));
       evidence.checkpoint.freeBytesBefore=await ensureSpace(args.out,captureStorageEstimate({todo,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate,
         encodeFrames:batch===undefined&&!args['window-frames-only']?(range[1]-range[0])*(paired?2:1):0}));
       let cleanRendered=0;
@@ -565,6 +587,8 @@ export async function render(argv) {
         evidence.batch = {schema: 'video-creator.render-batch', version: 1, status: remaining ? 'partial' : 'frames-ready',
           limit: batch, totalFrames: total, verifiedFrames: total - remaining, remainingFrames: remaining,
           configHash, rendered: evidence.checkpoint.rendered, reused: evidence.checkpoint.reused,
+          positionsHandled:selected.length, imported:evidence.checkpoint.transfer?.imported??0,
+          ...(evidence.checkpoint.transfer?{transfer:evidence.checkpoint.transfer}:{}),
           ...(paired?{pairedClean:{rendered:cleanRendered,reused:cleanCheckpoint.stats.reused,remaining:total-cleanCheckpoint.valid.size},positionsCaptured:todo.length}:{}),
           renderWallSeconds: (performance.now() - elapsed) / 1000, ...(guard ? {resources: guard.summary} : {})};
         // This is progress, never media or stage-completion evidence.

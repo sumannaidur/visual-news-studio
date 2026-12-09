@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.6-dev
+  version: 3.0.0-rc.30.7-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -43,6 +43,8 @@ For cinematic composition, choose the viewpoint and focal hierarchy for the actu
 Use the shared caption layout for every native style. Preserve exact measured cue text and timing; group native-language phrases for readability. For full-bleed productions choose the actual caption band per shot and use the bounded fitting option when appropriate: presentation.captions.layout='fit', minScale=.85 by default. Inspect actual shaped glyphs, phone-sized reading comfort and protected subject regions; never shrink below the configured limit, silently truncate, or reposition a caption during its cue. Rebuild grouping or recompose the shot if the caption remains too large or obstructs essential evidence. See [caption layout](references/captions.md#p07-shared-caption-layout).
 
 Before full-sequence capture in new window-first-v1 projects, inspect a short, current rendered prototype of the most difficult meaningful scene. Use the existing --window diagnostic and [P08 prototype checkpoint](references/visual-production.md#p08-bounded-prototype-checkpoint). Repair source when the subject, environment, action or composition is materially deficient. The checkpoint is a compact evidence-pinned critique, not artistic acceptance; do not fabricate observations or treat passing geometry as proof of quality. Use existing review context and no additional mandatory critic. If the source changes, renew the bounded checkpoint before rendering the complete preview. If actual media inspection is unavailable, retain the diagnostic and report the blocker instead of writing a false verdict.
+
+For resource-constrained production, use the existing compact stage handoff and default compact review dispatch instead of repeatedly loading the whole skill or expanding artifact paths into the agent context. Inspect the required original evidence. Reuse exact current checkpoints (including eligible prototype frames), run bounded batches if needed, and use the existing authorized post-delivery cleanup. Do not reduce quality, frame rate, final resolution, review coverage, or source-integrity requirements merely to save resources. See [resource-aware production](references/resources.md#p09-bounded-reuse-and-compact-dispatch).
 
 ## Editorial direction — reality before explanation
 

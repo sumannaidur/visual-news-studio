@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.7-dev — P09 bounded checkpoint transfer and compact dispatch
+
+- Bound both imported and newly captured frames by the same requested absolute-position batch limit, including paired primary/clean checkpoints. A corrupt selected source frame is recaptured within the same batch, not in addition to it. Limit storage estimates to the selected positions and apply cooperative resource checks before each imported frame write. Report handled positions, imported count and transferred bytes.
+- For a current window-first-v1 production prototype, automatically consider its separate local checkpoint for ordinary lower-scale complete preview capture when no explicit reuse source was supplied. Reuse only the existing full configuration identity and verified JPEG bytes. Same-directory continuation already reuses its own frames. No reuse across changed source, scale, captions, browser, or paired-clean configuration; the default paired-clean mode retains its independent capture identity.
+- Default CLI review packet dispatch to compact artifact index navigation; --compact false restores expanded paths. The packet and required media inspection remain unchanged. Existing stage handoff and authorized cleanup remain in force; no automatic deletion of unknown or diagnostic evidence.
+- Integration tests cover bounded transfers, resumed transfers, corrupt selected frame recovery, exact partial-window transfer and ordinary full-range completion. No new dependency, paid service or review dispatch. Actual credit/time/storage savings depend on workload and are not benchmarked on the owner's laptop. CI required; P10 remains separate.
+
 ## 3.0.0-rc.30.6-dev — P08 bounded prototype-first checkpoint
 
 - Pin window-first-v1 for new subject-neutral projects; revisions retain their historical policy. Before complete preview or full-scale capture, require a compact declared critique of a current lower-scale window clip, using the existing diagnostic render, source/configuration fingerprints and exact media/evidence hashes.

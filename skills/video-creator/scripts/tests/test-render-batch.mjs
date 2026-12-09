@@ -78,6 +78,26 @@ try {
   assert.equal(copiedDelivery.checkpoint.rendered,0);
   assert.equal(copiedDelivery.media.video.width,320);
   assert.equal(sha(await readFile(join(deliveryCopy,'frames','000000.jpg'))),original);
+  // A transfer obeys the same absolute-position batch limit as capture.
+  const bounded=join(work,'bounded-transfer');
+  const limited=run(['--out',bounded,'--reuse-from',out,'--batch-frames','2']);
+  assert.equal(limited.status,0,limited.stderr);
+  const report=JSON.parse(limited.stdout.trim());
+  assert.equal(report.imported,2);assert.equal(report.rendered,0);
+  assert.equal(report.positionsHandled,2);assert.equal(report.remainingFrames,8);
+  assert.equal((await readdir(join(bounded,'frames'))).filter(x=>x.endsWith('.jpg')).length,2);
+  const resumed=run(['--out',bounded,'--reuse-from',out,'--batch-frames','3']);
+  assert.equal(resumed.status,0,resumed.stderr);
+  const next=JSON.parse(resumed.stdout.trim());
+  assert.equal(next.imported,3);assert.equal(next.rendered,0);assert.equal(next.remainingFrames,5);
+  // Corrupt a source frame: only the selected window may be repaired/captured.
+  const saved=await readFile(join(out,'frames','000005.jpg'));
+  await writeFile(join(out,'frames','000005.jpg'),'bad frame');
+  const mixed=run(['--out',bounded,'--reuse-from',out,'--batch-frames','2']);
+  assert.equal(mixed.status,0,mixed.stderr);
+  const mix=JSON.parse(mixed.stdout.trim());
+  assert.equal(mix.imported,1);assert.equal(mix.rendered,1);assert.equal(mix.positionsHandled,2);assert.equal(mix.remainingFrames,3);
+  await writeFile(join(out,'frames','000005.jpg'),saved);
   // Bad log length is never admitted, even with correct hash.
   const logFile=join(deliveryCopy,'frames','frames.jsonl');
   const logRows=(await readFile(logFile,'utf8')).trim().split('\n').map(JSON.parse);
@@ -112,6 +132,16 @@ try {
   assert.equal(assembledEvidence.checkpoint.reused,10);
   assert.equal(assembledEvidence.checkpoint.rendered,0);
   // TP2-B: transfer exact verified preview checkpoint to an independent output.
+  // A bounded prototype contains only its captured subset; exact import can
+  // reuse it and fill the rest without changing the original diagnostic.
+  const partial=join(work,'prototype'),partialRun=run(['--out',partial,'--scale','0.5','--window','0.4:1.0']);
+  assert.equal(partialRun.status,0,partialRun.stderr);
+  const partialDest=join(work,'prototype-preview');
+  const filled=run(['--out',partialDest,'--scale','0.5','--reuse-from',partial]);
+  assert.equal(filled.status,0,filled.stderr);
+  const pe=JSON.parse(await readFile(join(partialDest,'video-evidence.json'),'utf8'));
+  assert.equal(pe.checkpoint.transfer.imported,3);assert.equal(pe.checkpoint.rendered,7);
+  assert.equal((await readdir(join(partial,'frames'))).filter(x=>x.endsWith('.jpg')).length,3);
   const transferred=join(work,'transferred');
   const copyRun=()=>run(['--out',transferred,'--scale','0.5','--reuse-from',preview]);
   const copied=copyRun();

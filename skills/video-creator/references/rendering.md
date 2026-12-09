@@ -277,3 +277,12 @@ Opt-in `--clean-frames` now removes only recognized checkpoint files after valid
 
 
 For window-first-v1 projects, full-range capture also verifies visual/prototype-review.json against the current render configuration and its pinned lower-scale window clip/evidence. Follow [P08 prototype checkpoint](visual-production.md#p08-bounded-prototype-checkpoint). Window, keyframe and validation diagnostics remain usable before the checkpoint; do not use their output as final delivery. No new CLI flag is required.
+
+
+## P09 bounded transfer and prototype reuse
+
+A full-range --batch-frames N render with --reuse-from now selects at most N missing absolute frame positions before any import or capture. The same selection applies to captioned and clean checkpoints. Imported frames count toward the limit; corrupt or absent selected source frames are captured normally. Progress reports positionsHandled, imported, rendered, reused, remainingFrames and transfer bytesCopied when available. Storage estimation covers selected new checkpoint writes rather than the whole outstanding sequence, and the existing cooperative resource guard checks before each copy. Do not interpret frames-ready as encoded or reviewed media.
+
+For an ordinary lower-scale full preview in a window-first-v1 project, if the current approved prototype's separate render directory retains its frames/manifest.json and frames/frames.jsonl, the renderer automatically considers it for exact checkpoint transfer when no --reuse-from is supplied. Keep prototype and preview as distinct sibling output directories. A same-directory continuation with a different media name can reuse its own exact checkpoint without copying. The same configuration, total frames, browser identity, frame byte count and hash checks still apply. Missing or corrupt source JPEGs are captured instead. A mismatched checkpoint is not reused. Paired-clean capture retains its distinct configuration identity; it does not automatically import an ordinary prototype. Do not turn off paired clean or required clean evidence simply to increase reuse. No cross-revision or resolution conversion is authorized.
+
+Continue to use compact stage handoff, scoped native API inspection, existing resource probes and the existing post-delivery cleanup procedure. Do not remove the pinned prototype MP4/evidence or review artifacts. No savings benchmark is implied by the regression tests.
