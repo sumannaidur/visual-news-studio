@@ -1,5 +1,11 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.13.1-dev — O04 CI corrective fixture changes
+
+- Correct the O04 test's duplicate top-level scoped variable (audit run 48304149001 stopped at Node syntax checking). Keep new fixture declarations in their own lexical block.
+- Correct the exact source assembly fixture reader to receive the actual source specification and select by its path, matching assembleSources' interface. Remove duplicate fixture write.
+- No production renderer, policy, quality gate, or test assertion removed. Regression execution and actual artistic/credit outcomes still require verification.
+
 ## 3.0.0-rc.30.13-dev — O04 isolated native scene prototype
 
 - Add explicitly scoped render.mjs --isolated-shot / --prototype-beats route for early native visual development on one verified resolved shot, with original measured narration, cues, frame positions, selected cast, authored source assembly and existing state/artwork bindings. Select a native group style for a hybrid story; no need to construct its other groups. Require entered visual production and a lower-scale encoded window inside that shot.

@@ -293,6 +293,12 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
 // O04: selected absolute shot can be authored before unrelated artwork exists.
 import {isolatePrototypePlan,checkCueUse} from '../lib/resolved-plan.mjs';
 import {validateTiming} from '../lib/prerender.mjs';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname} from 'node:path';
+import {createHash} from 'node:crypto';
+import {productionInputs} from '../lib/production-contract.mjs';
+{
 const fullScopePlan={duration:4,shots:[
  {id:'first',start:{sample:0,seconds:0},end:{sample:2000,seconds:2}},
  {id:'later',start:{sample:2000,seconds:2},end:{sample:4000,seconds:4}}],
@@ -309,8 +315,8 @@ assert.throws(()=>isolatePrototypePlan(fullScopePlan,'absent',[2,3],30),/unknown
 const laterClock={audio:{sample_rate:1000,sample_count:4000},records:[]};
 const laterHold={...hold,shot:'later',span:{start_sample:2000,end_sample:4000}};
 const laterSpec={...spec,beats:[laterHold]};
-const scoped=resolveBeats(laterSpec,laterClock,laterPlan.shots,{start:2000,end:4000});
-assert.equal(scoped.rows[0].start,2);assert.equal(scoped.rows[0].end,4);
+const isolatedBeats=resolveBeats(laterSpec,laterClock,laterPlan.shots,{start:2000,end:4000});
+assert.equal(isolatedBeats.rows[0].start,2);assert.equal(isolatedBeats.rows[0].end,4);
 assert.throws(()=>resolveBeats(laterSpec,laterClock,laterPlan.shots),/gaps or overlaps/);
 assert.throws(()=>resolveBeats({...laterSpec,cast:{}},laterClock,laterPlan.shots,{start:2000,end:4000}),/typed hold/);
 assert.throws(()=>resolveBeats({...laterSpec,beats:[{...laterHold,span:{start_sample:2000,end_sample:3900}}]},laterClock,laterPlan.shots,{start:2000,end:4000}),/cover isolated shot/);
@@ -321,11 +327,6 @@ console.log('O04 isolated shot clock, missing cast and complete-film separation 
 
 
 // Real selected-source admission, without unrelated artwork or any pose sheets.
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,dirname} from 'node:path';
-import {createHash} from 'node:crypto';
-import {productionInputs} from '../lib/production-contract.mjs';
 {
  const project=await mkdtemp(join(tmpdir(),'vc-isolated-admission-'));
  const digest=s=>createHash('sha256').update(s).digest('hex');
@@ -339,14 +340,13 @@ import {productionInputs} from '../lib/production-contract.mjs';
   const assembly={schema:'video-creator.scene-source',version:1,assets:[{path:module,export:'unit',sha256:digest(src)}],topic:{path:rawTopic,sha256:digest(body)}};
   const manifest='visual/prototypes/later/assembly.json';
   await put(manifest,assembly);
-  const assembled=assembleSources(assembly,name=>name===module?src:body).output;
+  const assembled=assembleSources(assembly,entry=>entry.path===module?src:entry.path===rawTopic?body:undefined).output;
   const topicPath=await put(topic,assembled);
-  const beatPath=await put('visual/prototypes/later/beats.json',{...laterSpec,cast:{unit:{kind:'object',module,export:'unit',sha256:digest(src)}},assemblies:[{topic,manifest}]});
   const plan={...laterPlan,shots:[{...laterPlan.shots[0],visual_intent:{mode:'continuity',subject:'The visible specimen on a support',reason:'Show the retained specimen at this interval',hold_reason:'The specimen is static for the explanation'}}]};
   // Existing typed hold validation requires an interval-specific rationale.
   const beatDoc={...laterSpec,cast:{unit:{kind:'object',module,export:'unit',sha256:digest(src)}},assemblies:[{topic,manifest}],
     beats:[{...laterHold,hold:{...laterHold.hold,reason:'Read the stable specimen during explanation'}}]};
-  await put('visual/prototypes/later/beats.json',beatDoc);
+  const beatPath=await put('visual/prototypes/later/beats.json',beatDoc);
   const args={project,topic:topicPath,'prototype-beats':beatPath,isolatedScope:{shot:'later',startSample:2000,endSample:4000}};
   const load=()=>productionInputs({args,timeline:laterClock,plan,backend:{name:'paper-explainer'}});
   const admitted=await load();
@@ -358,3 +358,4 @@ import {productionInputs} from '../lib/production-contract.mjs';
  }finally{await rm(project,{recursive:true,force:true});}
 }
 console.log('O04 selected assembly admission without other scenes or pose files, stale source refusal passed');
+}
