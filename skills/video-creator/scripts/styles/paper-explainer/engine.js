@@ -196,7 +196,7 @@
     };
     const byId = Object.fromEntries(shots.map(s => [s.id, {id: s.id, start: s.start, end: s.end, phrases: s.range}]));
     const ctx = {phrases, duration, shots: shots.map(s => byId[s.id]), shot: id => byId[id] ?? fail(`unknown shot ${id}`),
-      plan: plan ? {shots: plan.shots, cues: plan.cues} : null, cue: id => speech(id).seconds,
+      plan: plan ? {shots: plan.shots, cues: plan.cues, implementationPolicy:plan.implementationPolicy} : null, cue: id => speech(id).seconds,
       art: globalThis.paperShotArt, motion, P, plate, dynamic,
       recordConstructionAction: report => { if(constructionActions.length>=64)fail('too many construction actions'); constructionActions.push(report); }};
     // P018.6: presentation facts for topic layout. Framed: the whole stage is text-safe (layouts are unchanged).
@@ -415,11 +415,12 @@
       return {t, shot: shot.id, captionId: current?.id ?? null, camera: [cx, cy, zoom],
         transition: dissolve > 0 ? 'dissolve' : sheet !== null ? 'sheet' : null, ...(presState ?? {})};
     }
+    const plannedArtwork=ctx.verifyPlannedArtwork?.(scenes,id=>shots.find(s=>s.id===id)?.scene);
     const summary = shots.map(s => ({id: s.id, scene: s.scene, start: s.start, end: s.end, phrases: s.range, cameraTimes: s.camera.map(k => k[0]),
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
     globalThis.paperShots = {duration, shots: summary, captions, cues, checks, renderAt};
     renderAt(range?.start ?? 0);
-    return {duration, shots: summary, captions, cues, checks, phrases, ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}),
+    return {duration, shots: summary, captions, cues, checks, phrases, ...(plannedArtwork?{plannedArtwork}:{}), ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}),
       ...(constructionActions.length?{constructionActions}:{}),
       ...(finalStage ? {stageGeometry: {mode: 'final', unit: 'css-px', ...ctx.stage}} : {}),
       ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};

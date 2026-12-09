@@ -71,7 +71,7 @@ export function mergeSceneSoundEvents(results,groups,audio){
 // A native group may be reinstalled when the viewer seeks backwards. Its
 // generated state and sound evidence must not drift from the initial install.
 export function verifyReinstall(previous,current){
-  for(const key of ['shots','beatCoverage','sceneSoundEvents','constructionActions']){
+  for(const key of ['shots','beatCoverage','sceneSoundEvents','constructionActions','plannedArtwork']){
     if(JSON.stringify(previous[key]??null)!==JSON.stringify(current[key]??null))fail('native reinstall changed '+key);
   }
 }
@@ -189,6 +189,7 @@ export async function prepareHybrid(args){
           return {duration:a.plan.duration,shots:results.flatMap((r,i)=>r.shots.map(s=>({...s,style:groups[i].style}))),captions:first.captions,phrases:first.phrases,cues:allCues,
             checks:{keyframes:keys,repeatAt:(groups[0].start+groups[0].end)/2},planCuesUsed:results.flatMap(r=>r.planCuesUsed??[]),composition,
             sceneRuntime:{groups:results.map(r=>r.sceneRuntime??null)},
+            ...(a.plan.implementationPolicy?{plannedArtwork:results.flatMap(r=>r.plannedArtwork??[])}:{}),
             ...(results.some(r=>r.constructionActions?.length)?{constructionActions:results.flatMap(r=>r.constructionActions??[])}:{}),
             beatCoverage:{rows:results.flatMap(r=>r.beatCoverage?.rows??[]),scope:a.narrationData?.production?.beats?.stateBindingPolicy==='state-artwork-v1'?'compiled state and sampled artwork-channel response; not pixel visibility, physical simulation or meaning':'generated state only'},sceneSoundEvents:soundEvents,presentation:{...first.presentation},hybridGroups:groups.map(g=>({style:g.style,shots:g.shots,start:g.start,end:g.end,topicSha256:g.sha256,assetsSha256:g.assets?.sha256??null})),hybridDuration:last.end,hybridCuts:cuts};
           }catch(error){if(closed)throw error;return abort(error);}

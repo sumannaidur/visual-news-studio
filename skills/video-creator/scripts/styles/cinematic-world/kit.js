@@ -877,6 +877,14 @@
     };
     world.cameraAt = (viewId, t, aspect = 9 / 16) => { const v = views.get(viewId); const sol = solveCamera(v, t, aspect); return {pos: sol.pos.toArray(), target: sol.target.toArray(), fov: sol.fov}; };
     // Facts for preflight/review: which subjects each view films, from where, and whether the identity is shared.
+    world.plannedArtwork=(shot,id)=>{
+      const view=views.get(shot);
+      if(!view||view.hide.includes(id)||view.only&&!view.only.includes(id))return false;
+      const rec=sets.get(view.set).objects.get(id);
+      if(!rec||rec.visible===false)return false;
+      let drawable=false;rec.o.traverse(o=>{if(o.isMesh||o.isLine||o.isPoints||o.isSprite)drawable=true;});
+      return drawable;
+    };
     world.stateArtwork=(shot,entity,compiled)=>{
       const view=views.get(shot);
       if(!view)return null;
@@ -926,6 +934,7 @@
   // active world after DOM objects update; `dip` dims through black across a cut.
   globalThis.vcShotStyle = {labelStyles: ['title', 'spec', 'badge', 'note'], frame: args => globalThis.vcWorldActive?.render(args),
     stateArtwork: (shot,entity,compiled)=>globalThis.vcWorldActive?.stateArtwork(shot,entity,compiled),
+    plannedArtwork: (shot,id)=>globalThis.vcWorldActive?.plannedArtwork(shot,id),
     setup: stg => { const o = document.createElement('div'); o.className = 'vcw-dim'; stg.append(o); return {dim: o}; },
     transitions: {dip: {defaults: {lead: .35, tail: .35}, needsSymbol: false, render: ({tr, k, overlays}) => { if (overlays?.dim) overlays.dim.style.opacity = tr ? String((k * .96).toFixed(3)) : '0'; }}}};
   globalThis.vcWorld = {create, film, cam, mechanism, physics, geo, assets, env, mat, part, construct, fx, noise, PLANET, css, D2R, clamp, lerp, smooth,

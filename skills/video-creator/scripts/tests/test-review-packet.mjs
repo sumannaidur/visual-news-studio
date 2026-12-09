@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -226,4 +226,29 @@ await ok('portrait short-form review uses existing contextual and final dispatch
  assert.match(h.contextualPass.instruction,/immediate truthful hook/);
  assert.match(h.finalPass.instruction,/natural sound closure/);
  assert.doesNotMatch(reviewHandoff({...p,shortFormReview:false},'packet.json').contextualPass.instruction,/immediate truthful hook/);
+});
+
+await ok('P05 planned object review requires decoded in-shot evidence and complete artwork before capture',async()=>{
+ const hash='a'.repeat(64);
+ const p={implementationPolicy:'planned-artwork-v1',plannedDirections:[{shot:'one',start:0,end:2,objects:[{id:'wall',asset:'building',description:'Masonry facade'},{id:'wheel',asset:'tire',description:'Rubber wheel'}]}],
+   preview:{video:'preview.mp4',videoSha256:hash},moments:[{file:'frames/one.png',t:1}],files:[{path:'frames/one.png',sha256:hash}]};
+ const r={verdict:'revise',shotReview:[{shot:'one',status:'passed',subjectEnvironment:'Two named elements in the same scene.',meaning:'The parts demonstrate their relationship.',compositionContinuity:'The close view retains both parts.',objects:[
+  {id:'wall',status:'present',file:'frames/one.png',sha256:hash,seconds:1,observation:'Cream bricks surround two recessed rectangular openings.'},
+  {id:'wheel',status:'present',file:'frames/one.png',sha256:hash,seconds:1,observation:'Dark tread surrounds a silver hub and six radial spokes.'}
+ ]}]};
+ assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,2);
+ const bad=structuredClone(r);bad.shotReview[0].objects.pop();
+ assert.equal(validatePlannedArtworkReview(p,bad).status,'incomplete');
+ assert.throws(()=>validatePlannedArtworkReview(p,bad,{complete:true}),/unresolved planned artwork/);
+ for(const change of [{seconds:2},{sha256:'b'.repeat(64)},{observation:'Looks good'},{file:'other.png'}]){
+  const b=structuredClone(r);Object.assign(b.shotReview[0].objects[0],change);
+  assert.throws(()=>validatePlannedArtworkReview(p,b),/actual in-shot preview evidence/);
+ }
+ const missing=structuredClone(r);missing.shotReview[0].objects[0].status='missing';
+ assert.throws(()=>validatePlannedArtworkReview(p,missing,{complete:true}),/unresolved planned artwork/);
+ const watched=structuredClone(r);Object.assign(watched.shotReview[0].objects[0],{file:'preview.mp4',seconds:.5});
+ assert.throws(()=>validatePlannedArtworkReview(p,watched),/actual in-shot/);
+ watched.watched={visual:'continuous-playback',inspection:{visual:'continuous-video'}};
+ assert.equal(validatePlannedArtworkReview(p,watched,{complete:true}).present,2);
+ assert.equal(validatePlannedArtworkReview({},r),null);
 });

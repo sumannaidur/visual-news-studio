@@ -15,7 +15,25 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
   vocalStatus:tracks.size?'audio-envelope-only':narrationData?.tracks?.length?'unsupported-by-style':'not-provided'});
  const beatData=narrationData?.production?.beats,coverage=[];
  const strict=beatData?.stateBindingPolicy==='state-artwork-v1';
- const artwork=new Map();
+ const artwork=new Map(),planStrict=ctx.plan?.implementationPolicy==='planned-artwork-v1';
+ const registerArtwork=(shot,entry)=>{if(artwork.has(shot))fail('duplicate artwork adapter '+shot);artwork.set(shot,entry)};
+ // Native carrier membership, not a proof of appearance, visibility or semantic accuracy.
+ if(planStrict)ctx.verifyPlannedArtwork=(scenes,shotScene,native=()=>null)=>{
+  return ctx.plan.shots.map(shot=>{
+   const scene=shotScene(shot.id),objects=scenes[scene]?.objects;
+   if(!Array.isArray(objects))fail('planned artwork shot missing '+shot.id);
+   const entry=artwork.get(shot.id),adapted=entry&&entry.scene===scene&&objects.includes(entry.object)?entry:null;
+   const rows=shot.objects.map(o=>{
+    const carriers=[];
+    if(adapted?.names.has(o.id))carriers.push('world-entity');
+    if(objects.some(x=>x.id===o.id&&(x.art||x.label||x.dynamic)&&(!adapted||x!==adapted.object)))carriers.push('native-piece');
+    if(native(shot.id,o.id))carriers.push('spatial-object');
+    if(carriers.length!==1)fail((carriers.length?'ambiguous':'missing')+' planned artwork carrier '+shot.id+'/'+o.id);
+    return {id:o.id,asset:o.asset,carrier:carriers[0]};
+   });
+   return {shot:shot.id,objects:rows};
+  });
+ };
  ctx.beatCoverage=()=>({rows:coverage.slice(),scope:strict?'compiled state and sampled artwork-channel response; not pixel visibility, physical simulation or meaning':'generated state only; no proof of pixels or meaning'});
  // Counterfactual sampling changes just one channel at a fixed absolute time.
  // It catches a drawer that ignores one property while another animates.
@@ -85,9 +103,9 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
    if(strict)for(const b of scoped)for(const a of b.actions??[])if(a.verb==='state')for(const e of a.effects)for(const r of e.responses??[])
     requirements[b.shot]=[...new Set([...(requirements[b.shot]??[]),r.entity])];
    return api.paperSceneBuild(ctx,world,{...config,requiredSubjects:requirements,
-    ...(strict?{registerStateArtwork:(shot,entry)=>{if(artwork.has(shot))fail('duplicate state artwork adapter '+shot);artwork.set(shot,entry)}}:{})});
+    ...((strict||planStrict)?{registerStateArtwork:registerArtwork}:{})});
   }
-  return api.paperSceneBuild(ctx,world,config);
+  return api.paperSceneBuild(ctx,world,planStrict?{...config,registerStateArtwork:registerArtwork}:config);
  };
  // First beat path uses measured phrase/word records, or existing resolved cues.
  // Semantic author supplies the verb and parameters; no visibility cue is registered.

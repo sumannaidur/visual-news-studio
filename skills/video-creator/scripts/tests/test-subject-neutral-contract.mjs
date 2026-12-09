@@ -243,7 +243,7 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
    {entity:'unit',properties:{width:4,height:3},responses:[{driver:'width',entity:'receiver',property:'width',factor:2,offset:0}]}
  ]}]}];
  function build(drawer,receiver,mode='normal'){
-  const cx={duration:1,shots:[{id:'one'}],plan:{shots:[{id:'one',start:{seconds:0},end:{seconds:1},camera:[]}]},
+  const cx={duration:1,shots:[{id:'one'}],plan:{implementationPolicy:'planned-artwork-v1',shots:[{id:'one',start:{seconds:0},end:{seconds:1},camera:[],objects:[{id:'unit',asset:'unit-asset'},{id:'receiver',asset:'receiver-asset'}]}]},
    aspect:1,cue:()=>0,shot:()=>({start:0,end:1}),dynamic:(id,viewBox,draw)=>({id,dynamic:{viewBox,draw}})};
   const schedule={rows,cast:strictCast,stateBindingPolicy:'state-artwork-v1'};
   bindSceneContext(cx,{audio:{sample_rate:1000,sample_count:1000},records:[]},{production:{beats:schedule}},
@@ -263,6 +263,7 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
  for(const mode of ['unbound','discard']){
   const {cx,built}=build(correct,causal,mode);
   assert.throws(()=>cx.verifyStateArtwork(built.scenes),/unbound state artwork/);
+  assert.throws(()=>cx.verifyPlannedArtwork(built.scenes,id=>id),/missing planned artwork carrier/);
  }
  {
   const {cx,built}=build(({entity:e})=>'<rect width="'+e.properties.width+'" height="1"/>',causal);
@@ -276,7 +277,12 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
   const {cx,built,schedule}=build(correct,causal);
   assert.throws(()=>requireBeatExecution({beats:schedule},{beatCoverage:cx.beatCoverage()}),/did not verify/);
   cx.verifyStateArtwork(built.scenes);
-  requireBeatExecution({beats:schedule},{beatCoverage:cx.beatCoverage()});
+  const plannedArtwork=cx.verifyPlannedArtwork(built.scenes,id=>id);
+  assert.deepEqual(plannedArtwork[0].objects.map(o=>o.carrier),['world-entity','world-entity']);
+  const production={beats:schedule,plannedArtwork:cx.plan.shots.map(s=>({shot:s.id,objects:s.objects}))};
+  assert.throws(()=>requireBeatExecution(production,{beatCoverage:cx.beatCoverage()}),/planned artwork/);
+  requireBeatExecution(production,{beatCoverage:cx.beatCoverage(),plannedArtwork});
+  assert.throws(()=>cx.verifyPlannedArtwork(built.scenes,()=> 'wrong'),/shot missing/);
   assert.match(built.scenes.one.objects[0].dynamic.draw(1),/width="4" height="3"/);
   assert.match(built.scenes.one.objects[0].dynamic.draw(1),/width="8" height="1"/);
  }

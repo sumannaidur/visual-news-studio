@@ -56,6 +56,7 @@ try {
       set.add('paving',C.strip({from:[-4,3],to:[4,3],width:3,depth:.15,material:C.surface({kind:'asphalt',color:'#686967'})}));
       w.view('front',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:35,el:16}),shadowSubject:'sample'});
       w.view('high',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:70,el:28}),shadowSubject:'sample'});
+      if(!w.plannedArtwork('front','sample')||w.plannedArtwork('front','nonexistent'))throw Error('incorrect planned artwork membership');
       const signature=w.stateArtwork('front','sample',state);
       if(!signature||signature(state.at(1))[0]===signature(state.at(0))[0])throw Error('spatial state artwork did not respond');
       if(Math.abs(set.get('sample').rotation.y)>1e-9)throw Error('spatial probe changed live state');

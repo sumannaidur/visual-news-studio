@@ -434,6 +434,7 @@ def cmd_init(a, *, inherited_legacy=False):
         data["initialization_policy"]=INITIALIZATION_POLICY
         data["visual_grounding_policy"]="reference-grounding-v1"
         data["state_artwork_policy"]="state-artwork-v1"
+        data["plan_implementation_policy"]="planned-artwork-v1"
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):

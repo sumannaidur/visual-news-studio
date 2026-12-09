@@ -162,6 +162,25 @@ def validate_direction(shot, assets, required):
         raise PlanError("invalid-direction", f"shot {sid}: duplicate direction asset")
 
 
+def validate_planned_artwork(plan):
+    """Use existing object/asset IDs; no new producer checklist or proof of pixels."""
+    for shot in plan["shots"]:
+        sid=shot["id"]
+        objects=shot.get("objects")
+        if not isinstance(objects,list) or not 1<=len(objects)<=32 or any(
+            not isinstance(o,dict) or not isinstance(o.get("id"),str) or not NATIVE_ID.fullmatch(o["id"])
+            for o in objects):
+            raise PlanError("plan-artwork",f"{sid}: plan 1–32 meaningful named artwork objects")
+        if len({o["id"] for o in objects})!=len(objects):
+            raise PlanError("plan-artwork",f"{sid}: duplicate planned object ID")
+        assets=shot["direction"]["assets"]
+        mapped=[o["asset"] for o in objects if o.get("asset") is not None]
+        if any(not isinstance(a,str) for a in mapped) or set(mapped)!=set(assets):
+            raise PlanError("plan-artwork",f"{sid}: direction.assets must equal the assets mapped to planned objects")
+        if not assets:
+            raise PlanError("plan-artwork",f"{sid}: identify at least one material artwork asset (including authored diagrams or text artwork)")
+
+
 def validate_style_review(plan, styles, required=False):
     """Check declared per-shot alternatives, not the truth of artistic judgment."""
     review = plan.get("style_review")
@@ -383,6 +402,10 @@ def load_inputs(project, plan_rel):
             if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
                 raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
     resolved = validate_plan(plan, timeline, styles)
+    if pj.get("plan_implementation_policy") is not None:
+        if pj["plan_implementation_policy"]!="planned-artwork-v1":
+            raise PlanError("plan-artwork","unsupported implementation policy")
+        validate_planned_artwork(resolved)
     if pj.get("visual_grounding_policy") is not None:
         research=pj["stages"]["research"]
         if research["state"]!="completed":

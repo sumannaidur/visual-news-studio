@@ -215,6 +215,18 @@ try:
         check("current pinned production refuses " + name, code == 1 and "[invalid-direction]" in err, err=err[-120:])
     code, out, err = run_plan(P, cin)
     check("current pinned production accepts complete existing directions", code == 0, err=err[-120:])
+    fixture_manifest["plan_implementation_policy"]="planned-artwork-v1"
+    write(P,"project.json",fixture_manifest)
+    code,_,err=run_plan(P,cin)
+    check("implementation policy rejects absent named artwork",code==1 and "[plan-artwork]" in err,err=err[-160:])
+    for name,objects in [("duplicate",[dict(id="tree",asset="a1"),dict(id="tree",asset="a1")]),("unmapped",[dict(id="tree")])]:
+        doc=plan(tl,[dict(id="x",purpose="p",direction=direction,objects=objects)],cinematic=True)
+        code,_,err=run_plan(P,doc)
+        check("implementation policy rejects "+name,code==1 and "[plan-artwork]" in err,err=err[-160:])
+    good=plan(tl,[dict(id="x",purpose="p",direction=direction,objects=[dict(id="tree",asset="a1")])],cinematic=True)
+    code,_,err=run_plan(P,good)
+    check("implementation policy accepts named mapped artwork",code==0,err=err[-160:])
+    del fixture_manifest["plan_implementation_policy"]
     del fixture_manifest["scene_direction_policy"]
     write(P, "project.json", fixture_manifest)
     code, out, err = run_plan(P, plan(tl, [dict(id="x", purpose="p")]))

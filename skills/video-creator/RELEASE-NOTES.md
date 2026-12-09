@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.3-dev — P05 plan-to-render implementation traceability
+
+- Pin planned-artwork-v1 for new subject-neutral projects and retain historical revision policy. Use the existing planned object IDs and asset links; require meaningful named objects per shot and an exact mapping of direction.assets to object assets. Preserve asset descriptions and object IDs in the resolved render contract.
+- Check actual returned scene membership in Paper/Tech/shared-world carriers and unhidden Cinematic World placements with drawable geometry; refuse missing or ambiguous planned object carriers. No renderer silently accepts only a prose direction or an unused adapter. Hybrid groups preserve coverage and reinstall consistency. Both preflight and render admission reuse the same check.
+- Put the actual structural coverage and existing approved directions in the contextual packet (not in the blind first pass). Bind them to preview render evidence and compare them again at full capture. Reuse shotReview for per-object observed status and actual pinned frame or preview timestamp. Incomplete, missing or materially deficient artwork cannot clear a reviewed full-scale capture or artistic acceptance. A declared reviewer-unavailable candidate remains explicitly unreviewed, not accepted.
+- Regression cases cover missing/duplicate/unmapped planned objects, discarded carrier, missing installed coverage, wrong shot, spatial membership, missing or stale preview evidence, generic observations and incomplete reviews.
+- No additional reviewer, report, dependency or production stage. The checks establish ID-level traceability and declared evidence-linked observations, not visual identity recognition, detailed geometry quality or proof that a reviewer actually watched the film. P06–P10 and complete production qualification remain pending. CI verification required.
+
 ## 3.0.0-rc.30.2-dev — P04 measured state-to-artwork binding
 
 - Pin state-artwork-v1 for new subject-neutral projects and preserve historical revision policies. Check changing declared state channels at five times inside the actual measured action window, including explicit causal response targets. Compare the actual bound artwork with one channel varied at the same time; reject ignored channels, missing bindings, discarded adapter objects and missing state-action coverage. Unchanged declared channels do not require a change.

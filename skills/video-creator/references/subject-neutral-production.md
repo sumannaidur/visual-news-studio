@@ -40,3 +40,6 @@ For new projects pinned to state_artwork_policy: state-artwork-v1, the existing 
 - Causal response properties must drive the recipient artwork, not merely be calculated in the world. Use the actual measured state and preserve one subject identity.
 
 These are sampled local response and wiring checks, not an adversarial proof, full SVG semantic parser, camera visibility test, accurate physics, or proof that all planned objects/actions exist. A drawer may still produce visually poor artwork or an incorrect mechanism. Inspect the actual action prototype and rendered before/intermediate/after evidence using existing review paths. No extra reviewer or report. Existing human performance/contact checks and legacy policies remain unchanged.
+
+
+New planned-artwork-v1 projects use the existing plan objects and direction.assets with [P05 plan-to-artwork binding](creative-direction.md#p05-plan-to-artwork-binding). Preflight/render require the actual installed named object carrier in each applicable shot and the contextual reviewer must compare actual preview observations to the approved direction. This complements state-artwork-v1: presence of an ID does not establish physical motion, and sampled changing state does not establish that every planned object was implemented. Legacy revisions retain their existing contract.

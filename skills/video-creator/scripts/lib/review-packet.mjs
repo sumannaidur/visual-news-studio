@@ -138,6 +138,64 @@ export function rubricSummary(r){
   qualificationCandidate:complete&&!material&&Math.min(...ratings)>=3&&score>=ARTISTIC_RUBRIC.target&&r.verdict==='accept',
   limitation:'Equal-weight conversion of declared human/independent ratings; not automated perception or proof of reviewer independence'};
 }
+// Compare installed carrier membership and the approved plan copied into
+// render evidence. This is traceability, not a finding that pixels match.
+function verifyImplementationPacket(p,ev,manifest){
+ if(manifest.plan_implementation_policy===undefined)return;
+ if(manifest.plan_implementation_policy!=='planned-artwork-v1'||p.implementationPolicy!==manifest.plan_implementation_policy||ev.implementationPolicy!==p.implementationPolicy||
+    !Array.isArray(p.plannedDirections)||!p.plannedDirections.length||
+    !Array.isArray(p.plannedArtwork)||p.plannedArtwork.length!==p.plannedDirections.length||
+    JSON.stringify(p.plannedDirections)!==JSON.stringify(ev.plannedDirections)||
+    JSON.stringify(p.plannedArtwork)!==JSON.stringify(ev.plannedArtwork))fail('plan implementation packet differs from pinned render evidence');
+ for(const [i,d] of p.plannedDirections.entries()){
+  const native=p.plannedArtwork[i];
+  if(!Array.isArray(d.objects)||!d.objects.length||native?.shot!==d.shot||!Array.isArray(native.objects)||native.objects.length!==d.objects.length||
+     native.objects.some((o,j)=>o.id!==d.objects[j].id||o.asset!==d.objects[j].asset))fail('incomplete planned artwork membership '+d.shot);
+ }
+}
+// Reuse shotReview. A partial revise may record missing elements; it cannot
+// clear full capture. A frame or actual pinned preview timestamp is required.
+export function validatePlannedArtworkReview(p,r,{complete=r.verdict==='accept'}={}){
+ if(p.implementationPolicy===undefined)return null;
+ if(p.implementationPolicy!=='planned-artwork-v1'||!Array.isArray(p.plannedDirections)||!p.plannedDirections.length)fail('missing current plan implementation evidence');
+ const shots=r.shotReview??[],expected=p.plannedDirections,seenShots=new Set(),entries=[];let total=0,present=0;
+ if(!Array.isArray(shots)||shots.length>expected.length)fail('invalid planned shot review');
+ for(const d of expected)total+=d.objects.length;
+ for(const s of shots){
+  const d=expected.find(x=>x.shot===s?.shot);
+  if(!d||seenShots.has(s.shot))fail('unknown or duplicate planned shot review');
+  seenShots.add(s.shot);
+  const rows=s.objects??[];
+  if(!Array.isArray(rows)||rows.length>d.objects.length)fail('invalid planned object observations '+s.shot);
+  const ids=new Set();
+  for(const row of rows){
+   const object=d.objects.find(o=>o.id===row?.id);
+   if(!object||ids.has(row.id)||!['present','partial','missing','unreviewed'].includes(row.status))fail('unknown or duplicate planned object review '+s.shot);
+   ids.add(row.id);
+   if(row.status==='unreviewed')continue;
+   const fromVideo=row.file===p.preview.video&&row.sha256===p.preview.videoSha256&&
+     ['continuous-playback','partial'].includes(r.watched?.visual)&&
+     ['continuous-video','partial-video'].includes(r.watched?.inspection?.visual);
+   const fromFrame=p.moments.some(m=>m.file===row.file&&Math.abs(m.t-row.seconds)<1e-7)&&
+     p.files.some(f=>f.path===row.file&&f.sha256===row.sha256);
+   const context=(object.id+' '+(object.description??'')).replace(/[-_]/g,' ');
+   if(!Number.isFinite(row.seconds)||row.seconds<d.start-1e-8||row.seconds>=d.end||
+      !isSha(row.sha256)||!(fromVideo||fromFrame)||!isGroundedObservation(row.observation,context))
+     fail('planned object observation requires actual in-shot preview evidence '+s.shot+'/'+row.id);
+   entries.push({text:row.observation,context,where:s.shot+'/'+row.id,sample:true});
+   if(row.status==='present')present++;
+  }
+  if(complete){
+   if(s.status!=='passed'||ids.size!==d.objects.length||rows.some(o=>o.status!=='present')||
+     !['subjectEnvironment','meaning','compositionContinuity'].every(k=>typeof s[k]==='string'&&s[k].trim().length>=12))
+    fail('unresolved planned artwork or direction '+s.shot);
+  }
+ }
+ if(entries.length)verifyGroundedNotes(entries);
+ if(complete&&(seenShots.size!==expected.length||present!==total))fail('review all planned artwork before capture or acceptance');
+ return {status:present===total&&seenShots.size===expected.length?'declared-complete':'incomplete',present,total,
+  scope:'declared visual observations bound to preview evidence, not automatic recognition'};
+}
 export function validateSemanticReview(p,r){
  if(!p.semanticWindows)return null;
  const rows=r.semanticReview;
@@ -261,10 +319,12 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     ...(semantic?{semanticWindows:semantic,artisticRubric:ARTISTIC_RUBRIC}:{}),
     ...(ev.visualClaimContext?{visualClaimContext:ev.visualClaimContext}:{}),
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
+    ...(manifest.plan_implementation_policy?{implementationPolicy:ev.implementationPolicy,plannedArtwork:ev.plannedArtwork}:{}),
     diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
+  verifyImplementationPacket(packet,ev,manifest);
   await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
   await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
   return {packet, path: rel(root, join(dir, 'packet.json'))};
@@ -277,7 +337,7 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   return {
     status:'review-required-for-artistic-acceptance',
     firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
@@ -292,6 +352,8 @@ function reviewSheet(p) {
     '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',
     '## Compare planned directions after viewing', '', 'The following is producer intent, not a description of the rendered frames. Compare the actual subject, environment, action, camera, continuity and sound with this plan; report missing essential elements as defects. Do not infer that a planned detail is visible.', '',
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)), '',
+    ...(p.implementationPolicy?['## Planned artwork and actual shot evidence','','Use the existing shotReview rows before full-scale capture as well as final acceptance. Compare all action/environment/composition/viewpoint/lighting/performance/continuity/technique directions in the existing subjectEnvironment, meaning and compositionContinuity notes. Compare sound in final playback. For every listed object add shotReview.objects entries {id,status,file,sha256,seconds,observation}. Status present, partial, missing or unreviewed. Cite an existing packet frame and its exact moment time, or the pinned preview video and an in-shot timestamp actually watched. Describe what you see, not the plan or the object name. Missing or materially different artwork requires repair; incomplete observations cannot clear capture. The carrier mapping is structural only.',
+      ...p.plannedDirections.map(s=>'- **'+s.shot+'**: '+JSON.stringify(s.objects)), '']:[]),
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
     ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
     '## Reference-grounded visual quality', '', 'Compare actual carrier frames to retained reference images and notes where identity or realism matters. Name distinguishing landmarks, functional surroundings, subject proportions, depth, material/light and view. Do not certify exact appearance from generic context images or missing references. A generic schematic masquerading as a promised real-world scene, materially deficient subject construction or absent essential surroundings is a major defect even if preflight and captions pass. Judge the requested style, not universal photorealism. A visual rating below 3 blocks full-scale capture for rubric-bearing packets.', '',
@@ -420,6 +482,11 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT ||
       p.producerVerdict !== null || p.status !== 'awaiting-independent-review' || !p.preview)
     fail('preview admission requires the actual independent review packet');
+  if(manifest.plan_implementation_policy!==undefined){
+    const evFile=await projectFile(root,p.preview.evidence);
+    if(await hashFile(evFile)!==p.preview.evidenceSha256)fail('stale plan implementation render evidence');
+    verifyImplementationPacket(p,JSON.parse(await readFile(evFile,'utf8')),manifest);
+  }
   const recordPath = 'visual/independent-review.json';
   let bytes;
   try { bytes = await readFile(resolve(root, recordPath)); }
@@ -458,6 +525,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
       r.watched.observations.some(o=>!p.files?.some(f=>f.path===o.file&&f.sha256===o.sha256) ||
         typeof o.observation !== 'string' || o.observation.trim().length<12))
     fail('provisional findings need actual observed preview artifacts; unavailable visual inspection is not clearance');
+  validatePlannedArtworkReview(p,r,{complete:true});
   const snapshot=await preserveReview(root,bytes);
   return {policy,status:'reviewed-candidate',packetSha256:packetSha,
     ...snapshot,reviewer:r.reviewer.kind,
@@ -479,6 +547,9 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
   if (!same((ev.shots ?? []).map(s => [s.id, s.start, s.end]), (expected.shots ?? []).map(s => [s.id, s.start, s.end]))) fail('packet preview does not cover the current shots');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
   if(manifest.review_evidence_policy==='clean-first-v1')await verifyCleanEvidence(root,p,ev);
+  verifyImplementationPacket(p,ev,manifest);
+  if(manifest.plan_implementation_policy!==undefined&&(!same(ev.plannedArtwork,expected.plannedArtwork)||!same(ev.plannedDirections,expected.plannedDirections)))
+    fail('current native scene or plan artwork differs from reviewed preview');
   const admission = await verifyPreviewAdmission({project:root,packetFile:pf,manifest,unavailableReason});
   if (admission && admission.packetSha256 !== sha(raw)) fail('packet changed during preview admission');
   // Required action that does not move is a contradiction, whatever anyone writes: re-derived from pixels.
@@ -540,6 +611,8 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     const inspectionManifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
     if(inspectionManifest.inspection_method_policy==='explicit-v1')validateInspectionMethods(r);
     validateArtisticAcceptance(p,r);
+    verifyImplementationPacket(p,ev,inspectionManifest);
+    validatePlannedArtworkReview(p,r);
     validateSemanticReview(p,r);
     if(inspectionManifest.review_integrity_policy==='sealed-first-pass-v1'&&p.integrityPolicy!=='sealed-first-pass-v1')fail('sealed first pass packet required');
     if(p.integrityPolicy==='sealed-first-pass-v1'){

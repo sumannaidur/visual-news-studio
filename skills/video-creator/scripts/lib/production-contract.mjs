@@ -150,9 +150,19 @@ export async function productionInputs({args,timeline,plan,backend}){
   const script=await json(scriptPin.path,scriptPin.sha256);
   if(Array.isArray(timeline.segments))visual.narrationLinks=narrationClaimLinks(script,timeline,beats.rows,ledger);
  }
- return {sources,beats,claims,visualClaimContext:visual};
+ return {sources,beats,claims,visualClaimContext:visual,...(plan.implementationPolicy?{plannedArtwork:plan.shots.map(s=>({shot:s.id,objects:s.objects}))}:{})};
+}
+export function requirePlannedArtwork(production,installed){
+ const expected=production.plannedArtwork;
+ if(!expected)return;
+ const rows=installed.plannedArtwork;
+ if(!Array.isArray(rows)||rows.length!==expected.length||rows.some((r,i)=>r?.shot!==expected[i].shot||
+    !Array.isArray(r.objects)||r.objects.length!==expected[i].objects.length||r.objects.some((o,j)=>
+      o?.id!==expected[i].objects[j].id||o.asset!==expected[i].objects[j].asset||!['world-entity','native-piece','spatial-object'].includes(o.carrier))))
+   fail('native topic did not bind all planned artwork objects in their shots');
 }
 export function requireBeatExecution(production,installed){
+ requirePlannedArtwork(production,installed);
  if(!production.beats)return;
  const expected=production.beats.rows,rows=installed.beatCoverage?.rows;
  if(!Array.isArray(rows)||rows.length!==expected.length||rows.some((x,i)=>{

@@ -48,6 +48,9 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
   // 3. Shot boundaries tile the narration exactly; cues are addressable, unique and inside their shot.
   const rate = r.sample_rate, count = r.sample_count, at = sample => ({sample, seconds: sample / rate});
   const shots = [], cues = {};
+  const implementation=ledger.plan_implementation_policy;
+  if(implementation!==undefined&&implementation!=='planned-artwork-v1')fail('plan-artwork','unknown plan implementation policy');
+  const assetMap=new Map((resolved.assets??[]).map(a=>[a.id,a]));
   const list = Array.isArray(resolved.shots) && resolved.shots.length ? resolved.shots : fail('invalid-plan', 'resolved plan has no shots');
   list.forEach((s, i) => {
     const start = s.start?.sample, end = s.end?.sample;
@@ -81,9 +84,20 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
       if (!isSample(sample) || sample < start || sample > end || (j && sample < s.camera[j - 1].at.sample)) fail('invalid-plan', `shot ${s.id} camera[${j}]: sample ${sample} outside the shot or out of order`);
       return {...at(sample), intent: k.intent ?? null};
     });
-    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(s.visual_intent ? {visual_intent:s.visual_intent} : {}), ...(s.direction ? {direction:s.direction} : {}), ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
+    let objects;
+    if(implementation){
+      const rows=s.objects;
+      if(!Array.isArray(rows)||!rows.length||rows.length>32||rows.some(o=>!o||typeof o.id!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(o.id))||new Set(rows.map(o=>o.id)).size!==rows.length)
+        fail('plan-artwork','invalid planned object IDs '+s.id);
+      const refs=s.direction?.assets,mapped=new Set(rows.filter(o=>o.asset!=null).map(o=>o.asset));
+      if(!Array.isArray(refs)||!refs.length||refs.length!==mapped.size||refs.some(a=>!mapped.has(a)||!assetMap.has(a)))
+        fail('plan-artwork','unmapped direction asset '+s.id);
+      objects=rows.map(o=>({id:o.id,asset:o.asset??null,...(o.asset!=null?{description:assetMap.get(o.asset).description}:{} )}));
+    }
+    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(implementation?{objects}:{}), ...(s.visual_intent ? {visual_intent:s.visual_intent} : {}), ...(s.direction ? {direction:s.direction} : {}), ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
   });
   return {schema: 'video-creator.render-plan', version: 1, sample_rate: rate, sample_count: count, duration: count / rate, shots, cues,
+    ...(implementation?{implementationPolicy:implementation}:{}),
     ...(resolved.style === 'adaptive-hybrid' ? {style: resolved.style} : {}),
     source: {path: rel(planFile), sha256: planHash, timeline_sha256: timelineHash, timing_status: r.timing_status}};
 }
