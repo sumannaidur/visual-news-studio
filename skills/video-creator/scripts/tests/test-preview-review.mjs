@@ -1,6 +1,7 @@
 // P042.5A contract tests. Synthetic evidence deliberately does not establish playback or artistic quality.
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {verifyPreviewReview,requireProductionPreview,verifyEditorialReview,verifyMotionReview,speechReviewWindows,verifySpeechReview,verifySceneObservations,verifyStoryboardClock,isConcreteObservation} from '../lib/preview-review.mjs';
@@ -152,6 +153,22 @@ try{
  await requireProductionPreview({project,scale:.5,plan:'plan.json',preflight:'preflight.json'});
  await requireProductionPreview({project,scale:1,'keys-only':true});
  await requireProductionPreview({project,scale:1,window:[0,1]});
+ const digest=x=>createHash('sha256').update(x).digest('hex');
+ const cfg={effective:{locale:'en-IN'},source:{locale:'request'},capabilities:{ready:true}};
+ const raw=JSON.stringify(cfg),hash=digest(raw),rel='inputs/config-'+hash+'.json';
+ await mkdir(join(project,'inputs'),{recursive:true});
+ await writeFile(join(project,rel),raw);await writeFile(join(project,'inputs/topic.txt'),'fixture');
+ const strict={initialization_policy:'checked-config-v1',production_policy:'preview-review-v3',
+   config:{effective:cfg.effective,source:cfg.source,file:rel,sha256:hash},
+   capabilities:{ready:true,report:cfg.capabilities,path:rel,sha256:hash},
+   topic:{path:'inputs/topic.txt',sha256:digest('fixture')}};
+ await put('project.json',strict);
+ await requireProductionPreview({project,scale:1,'keys-only':true});
+ await writeFile(join(project,rel),raw+' ');
+ await assert.rejects(requireProductionPreview({project,scale:1,'keys-only':true}),/initialization evidence changed/);
+ await writeFile(join(project,rel),raw);
+ await put('project.json',{...strict,config:{...strict.config,effective:{locale:'hi-IN'}}});
+ await assert.rejects(requireProductionPreview({project,scale:1,'keys-only':true}),/ledger mirror differs/);
  await put('project.json',{});
  await requireProductionPreview({project,scale:1});
  console.log('Preview review contract and production routing: 23 legacy checks plus 18 Visual News checks passed');

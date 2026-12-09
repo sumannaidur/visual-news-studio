@@ -221,6 +221,11 @@ def resolve(saved, request, discovery_locale=None):
     return effective, source
 
 
+def runtime_binding(effective):
+    """Selectors covered by the capability check (flat effective preferences)."""
+    return {k:effective[k] for k in ("locale","narration.provider","narration.voice","style","presentation","output_dir")}
+
+
 def check_capabilities(effective, runtimes):
     """Validate the effective configuration with doctor.py. `auto` stays an agent decision and is not checked as a capability."""
     problems = []
@@ -263,7 +268,10 @@ def check_capabilities(effective, runtimes):
     if effective["locale"] and not choices["routes"]:
         problems.append(dict(code="narration-unavailable", detail=f"no available narration route for {effective['locale']}"))
     candidate_choices = dict(choices, styles=[s for s in choices["styles"] if s not in report["compatibility"].get("subject_neutral_excluded_styles", ["3d-explainer"])])
-    return dict(ready=not problems, problems=problems, available_for_auto=choices, subject_neutral_auto_choices=candidate_choices, scope="runtime probe only", host_invocation=report["host_invocation"])
+    return dict(ready=not problems, problems=problems, available_for_auto=choices, subject_neutral_auto_choices=candidate_choices,
+                scope="runtime probe only", host_invocation=report["host_invocation"],
+                runtime_binding=runtime_binding(effective), runtime_overrides=list(runtimes),
+                required_tools={k:v["status"] for k,v in report["tools"].items() if v.get("required")})
 
 
 def main(argv):

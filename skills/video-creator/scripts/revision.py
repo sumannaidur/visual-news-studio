@@ -91,7 +91,13 @@ def create_revision(parent,request,proposal,authorization,destination):
             flags += ["--review-grounding", data.get("review_grounding") or "none"]
         else:
             raise ValueError("unsupported parent review grounding")
-    created=ledger.main(["init","--root",str(destination),"--topic-file",str(parent/topic["path"])]+flags)["created"]
+    # Historical revisions keep their old contract through this internal path.
+    strict=data.get("initialization_policy") is not None
+    if strict:
+        ledger.verify_initialization(parent,data)
+        flags+=["--config",str(parent/data["config"]["file"])]
+    created=ledger.main(["init","--root",str(destination),"--topic-file",str(parent/topic["path"])]+flags,
+        inherited_legacy=not strict)["created"]
     child=Path(created["project"])
     try:
         if child.is_relative_to(parent) or child==parent:
@@ -115,13 +121,16 @@ def create_revision(parent,request,proposal,authorization,destination):
             if inv.digest(src)!=(f["sha256"],f["bytes"]):
                 raise ValueError("parent input changed: "+rel)
             dst.parent.mkdir(parents=True,exist_ok=True)
+            if strict and rel==data["config"]["file"] and dst.is_file() and inv.digest(dst)==(f["sha256"],f["bytes"]):
+                continue
             with src.open("rb") as a,dst.open("xb") as b:
                 shutil.copyfileobj(a,b,65536)
             if inv.digest(dst)!=(f["sha256"],f["bytes"]):
                 raise ValueError("copied input mismatch: "+rel)
-        cfg=child/"revision-config.json"
-        cfg.write_text(json.dumps({"effective":data["config"]["effective"],"source":data["config"].get("source",{})},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-        ledger.main(["reconfigure",str(child),"--config",str(cfg)])
+        if not strict:
+            cfg=child/"revision-config.json"
+            cfg.write_text(json.dumps({"effective":data["config"]["effective"],"source":data["config"].get("source",{})},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+            ledger.main(["reconfigure",str(child),"--config",str(cfg)])
         reused=[]
         for stage in reuse:
             s=data["stages"][stage]

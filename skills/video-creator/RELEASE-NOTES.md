@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.29.8-dev — P01 production initialization integrity
+
+- New subject-neutral productions require a complete checked preference resolution with explicit locale, provider and installed timing-capable voice; style may remain auto. Reject empty, unsupported, unchecked, failed and mismatched capability selections before creating project directories.
+- Pin checked configuration and capability evidence inside the project; verify its hash and ledger mirror at stage access and native render admission. Preserve the original input topic pin. Reconfiguration can retain a checked runtime binding for unchanged runtime selectors; changing a selector requires fresh checked evidence.
+- Preserve legacy projects and verified legacy revision behavior; new-policy revisions retain the checked configuration. No automatic migration or fabricated host capability. Add regression coverage for missing and altered evidence, unchanged and changed selections, and native render refusal.
+- This is an integrity prerequisite, not a visual-quality or host qualification claim. P02–P10 remain separate.
+
 ## 3.0.0-rc.29.7-dev — compact delivery and guarded post-delivery retention
 
 - Generate a hash-inventoried YouTube Studio upload field sheet for each selected YouTube/Shorts target, using the same description and credits as the uploader. Owner-sensitive settings remain explicit confirmation items.

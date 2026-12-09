@@ -110,6 +110,10 @@ def inventory(project):
 
     protect("project.json", "evidence", "ledger", ledger_hash)
     protect(ledger["topic"]["path"], "original-input", "ledger.topic", ledger["topic"]["sha256"])
+    if ledger.get("initialization_policy")=="checked-config-v1":
+        for key in ("config","capabilities"):
+            row=ledger[key]
+            protect(row["file"] if key=="config" else row["path"],"verification-dependency","ledger."+key,row["sha256"])
     for stage in STAGES:
         s = ledger["stages"][stage]
         if s["state"] not in STATES:

@@ -111,7 +111,11 @@ class Project:
                 self.lock.unlink(missing_ok=True)
         else:
             raise LedgerError("could not lock the project")
-        self.data = load(self.file)
+        try:
+            self.data = load(self.file)
+        except BaseException:
+            self.lock.unlink(missing_ok=True)
+            raise
         return self
 
     def __exit__(self, *exc):
@@ -150,6 +154,8 @@ def load(file):
         raise LedgerError(f"unsupported project manifest ({data.get('schema')} v{data.get('version')}); left untouched")
     if set(data.get("stages", {})) != set(STAGES) or any(s["state"] not in STATES for s in data["stages"].values()):
         raise LedgerError("project manifest stages do not match this Skill's stage contract")
+    if data.get("initialization_policy") is not None:
+        verify_initialization(Path(file).resolve().parent, data)
     return data
 
 
@@ -214,6 +220,134 @@ def config_from(path):
     return dict(effective=data.get("effective", {}), source=data.get("source", {}), file=str(Path(path).resolve()), sha256=sha(path))
 
 
+INITIALIZATION_POLICY = "checked-config-v1"
+
+
+def validate_checked_config(doc):
+    """Validate resolver evidence, not a fresh probe or proof of actual host invocation."""
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import preferences as prefs
+    try:
+        effective=doc["effective"]; source=doc["source"]
+        if not isinstance(effective,dict) or not isinstance(source,dict):
+            raise LedgerError("effective settings and setting origins must be objects")
+        settings=prefs.flat(effective); origins=prefs.flat(source)
+        rules=prefs.validators()
+        if set(settings)!=set(rules) or set(origins)!=set(rules):
+            raise LedgerError("complete resolved effective settings and origins required")
+        if prefs.nest(settings)!=effective or prefs.nest(origins)!=source:
+            raise LedgerError("noncanonical resolved settings or origins")
+        for k,v in settings.items():
+            rules[k](v)
+            if origins[k] not in ("default","saved","request","editorial-selection"):
+                raise LedgerError("invalid setting origin: "+k)
+        binding=prefs.runtime_binding(settings)
+        locale,provider,voice=settings["locale"],settings["narration.provider"],settings["narration.voice"]
+        if not locale or provider=="auto" or not voice or voice=="auto":
+            raise LedgerError("choose explicit locale, narration provider and installed voice before production")
+        if settings["style"]=="3d-explainer":
+            raise LedgerError("legacy 3d-explainer is diagnostic-only")
+        caps=doc["capabilities"]
+        if caps.get("ready") is not True or caps.get("problems")!=[] or caps.get("scope")!="runtime probe only":
+            raise LedgerError("a ready preferences.py resolve --check report is required")
+        if caps.get("runtime_binding")!=binding:
+            raise LedgerError("capability report does not match resolved runtime selectors; rerun resolve --check")
+        required=caps.get("required_tools")
+        if not isinstance(required,dict) or not {"python","node","ffmpeg","ffprobe"}<=required.keys() or any(v!="available" for v in required.values()):
+            raise LedgerError("required runtime tools are unavailable or unverified")
+        choices=caps["subject_neutral_auto_choices"]
+        styles=choices["styles"]
+        if not isinstance(styles,list) or "3d-explainer" in styles or not any(s not in ("adaptive-hybrid","3d-explainer") and s in prefs.registries()[2] for s in styles):
+            raise LedgerError("no verified subject-neutral native style available")
+        if settings["style"]!="auto" and settings["style"] not in styles:
+            raise LedgerError("selected style/presentation is unavailable for subject-neutral production")
+        if not any(r["provider"]==provider and isinstance(r["voices"],list) and voice in r["voices"] for r in choices["routes"]):
+            raise LedgerError("selected narration voice is not verified for the chosen locale/provider")
+        doctor=doc.get("doctor_report")
+        if doctor is not None:
+            compatibility=doctor["compatibility"]
+            if compatibility.get("ready") is not True or compatibility.get("problems")!=[]:
+                raise LedgerError("supplemental doctor report is not ready")
+            requested=compatibility["requested"]
+            for key,expected in (("locale",locale),("provider",provider),("voice",voice),("style",settings["style"])):
+                if requested.get(key) is not None and requested[key]!=expected:
+                    raise LedgerError("supplemental doctor report conflicts with selected "+key)
+            tools=doctor["tools"]
+            if not all(tools[k].get("status")=="available" for k in ("python","node","ffmpeg","ffprobe")):
+                raise LedgerError("supplemental doctor report lacks required tools")
+        return doc
+    except (KeyError,TypeError,AttributeError,ValueError,prefs.PrefError) as exc:
+        raise LedgerError("invalid or unchecked production configuration; run preferences.py resolve --check --json: "+str(exc)) from None
+
+
+def checked_document(config, capabilities=None, previous=None):
+    if not config:
+        raise LedgerError("new subject-neutral production requires --config from preferences.py resolve --check --json")
+    try:
+        doc=json.loads(Path(config).read_text(encoding="utf-8"))
+        if not isinstance(doc,dict):
+            raise LedgerError("checked configuration must be an object")
+        # Only unchanged runtime selectors may retain the previous check.
+        if "capabilities" not in doc and previous is not None:
+            doc["capabilities"]=previous["capabilities"]
+            if "doctor_report" in previous:
+                doc["doctor_report"]=previous["doctor_report"]
+        if capabilities:
+            extra=json.loads(Path(capabilities).read_text(encoding="utf-8"))
+            if extra!=doc:
+                if not isinstance(extra,dict) or "compatibility" not in extra:
+                    raise LedgerError("use the same checked resolver document or a compatible doctor report")
+                doc["doctor_report"]=extra
+        return validate_checked_config(doc)
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+        raise LedgerError("cannot read checked production configuration: "+str(exc)) from None
+
+
+def pin_checked_config(root, doc):
+    """Retain normalized resolver evidence under its actual content hash."""
+    raw=(json.dumps(doc,ensure_ascii=False,indent=2,sort_keys=True)+"\n").encode("utf-8")
+    checksum=hashlib.sha256(raw).hexdigest()
+    rel="inputs/config-"+checksum+".json"
+    path=root/rel
+    if path.parent.resolve()!=path.parent:
+        raise LedgerError("configuration snapshot parent must not be linked")
+    if path.exists() or path.is_symlink():
+        if path.is_symlink() or not path.is_file() or sha(path)!=checksum:
+            raise LedgerError("existing configuration snapshot conflicts with its pin")
+    else:
+        with path.open("xb") as f:
+            f.write(raw)
+    return (dict(effective=doc["effective"],source=doc["source"],file=rel,sha256=checksum),
+            dict(ready=True,report=doc["capabilities"],path=rel,sha256=checksum))
+
+
+def verify_initialization(root, data):
+    """Check saved evidence on every ledger access; never silently repair modified settings."""
+    if data.get("initialization_policy")!=INITIALIZATION_POLICY:
+        raise LedgerError("unknown production initialization policy")
+    try:
+        config=data["config"]; caps=data["capabilities"]; checksum=config["sha256"]
+        expected="inputs/config-"+checksum+".json"
+        if not re.fullmatch(r"[a-f0-9]{64}",checksum) or config["file"]!=expected or caps["path"]!=expected or caps["sha256"]!=checksum:
+            raise LedgerError("production configuration pin is missing or inconsistent")
+        path=root/expected
+        if path.resolve()!=path or not path.is_file():
+            raise LedgerError("pinned production configuration missing or linked")
+        raw=path.read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=checksum:
+            raise LedgerError("pinned production configuration changed")
+        doc=json.loads(raw)
+        if doc["effective"]!=config["effective"] or doc["source"]!=config["source"] or doc["capabilities"]!=caps["report"] or caps["ready"] is not True:
+            raise LedgerError("ledger configuration or capability mirror differs from pinned evidence")
+        validate_checked_config(doc)
+        topic=data["topic"]
+        if topic["path"]!="inputs/topic.txt" or (root/topic["path"]).resolve()!=root/topic["path"] or sha(root/topic["path"])!=topic["sha256"]:
+            raise LedgerError("pinned production topic changed")
+        return doc
+    except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+        raise LedgerError("production initialization evidence missing or invalid: "+str(exc)) from None
+
+
 def skill_provenance(package):
     """Hash the actual package, not a claimed release name or a Git checkout elsewhere."""
     descriptor = (package / "SKILL.md").read_text(encoding="utf-8-sig")
@@ -249,7 +383,7 @@ def skill_provenance(package):
                 origin_commit=origin, origin_status=status, files=files, files_sha256=digest(files))
 
 
-def cmd_init(a):
+def cmd_init(a, *, inherited_legacy=False):
     if getattr(a,"subject_neutral",False) and not a.production:
         raise LedgerError("--subject-neutral requires --production")
     root = Path(a.root).resolve()
@@ -272,18 +406,32 @@ def cmd_init(a):
             raise LedgerError("Windows portable path budget exceeded before project creation: "
                               + str(budget["projected_snapshot_units"]) + " > " + str(budget["limit"])
                               + "; choose a shorter real workspace root (not a drive alias)")
+    strict=bool(getattr(a,"subject_neutral",False) and not inherited_legacy)
+    checked=checked_document(a.config,a.capabilities) if strict else None
+    if not getattr(a,"subject_neutral",False) and (getattr(a,"review_grounding",None) not in (None,"none") or getattr(a,"review_policy",None)):
+        raise LedgerError("--review-grounding/--review-policy require --subject-neutral (they read the decoded preview)")
     topic = a.topic if a.topic else Path(a.topic_file).read_text(encoding="utf-8")
+    if not topic.strip():
+        raise LedgerError("topic must not be empty")
+    legacy_config=config_from(a.config) if not strict else None
+    legacy_caps=json.loads(Path(a.capabilities).read_text(encoding="utf-8")) if a.capabilities and not strict else None
     folder.mkdir(parents=True)
     (folder / "inputs").mkdir()
     (folder / "inputs" / "topic.txt").write_text(topic, encoding="utf-8")
-    caps = json.loads(Path(a.capabilities).read_text(encoding="utf-8")) if a.capabilities else None
+    if strict:
+        config,capabilities=pin_checked_config(folder,checked)
+    else:
+        config=legacy_config
+        capabilities=legacy_caps and dict(ready=legacy_caps.get("compatibility",legacy_caps.get("capabilities",{})).get("ready"),report=legacy_caps)
     data = dict(schema=SCHEMA, version=VERSION, id=pid, created=now(),
                 topic=dict(path="inputs/topic.txt", sha256=sha(folder / "inputs" / "topic.txt"), source=a.topic_file and str(Path(a.topic_file).resolve())),
-                config=config_from(a.config), capabilities=caps and dict(ready=caps.get("compatibility", caps.get("capabilities", {})).get("ready"), report=caps),
+                config=config, capabilities=capabilities,
                 stages={n: dict(state="pending", depends_on=s["depends_on"], inputs_fingerprint=None, outputs=[], validation=None,
                                 attempts=0, started=None, finished=None, failure=None, invalidated=None, declared_inputs=[]) for n, s in STAGES.items()},
                 approvals=dict(human_review=dict(status="pending"), publication=dict(status="not-approved")),
                 history=[dict(at=now(), event="init")])
+    if strict:
+        data["initialization_policy"]=INITIALIZATION_POLICY
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
@@ -512,7 +660,7 @@ def compact_status(data, root):
                 detail_source="project.json; use show for the complete reconciled ledger")
 
 
-def main(argv):
+def main(argv, *, inherited_legacy=False):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["init", "show", "status", "next", "start", "ensure", "complete", "fail", "block", "reconfigure", "verify", "approve"])
     ap.add_argument("args", nargs="*")
@@ -530,7 +678,7 @@ def main(argv):
     if a.command == "init":
         if not a.root:
             raise LedgerError("--root is required")
-        return dict(created=cmd_init(a))
+        return dict(created=cmd_init(a,inherited_legacy=inherited_legacy))
     if a.production or a.subject_neutral or a.review_grounding or a.review_policy:
         raise LedgerError("production flags are only valid with init")
     if not a.args:
@@ -630,10 +778,15 @@ def main(argv):
             if not a.config:
                 raise LedgerError("--config is required")
             old = d["config"]["sha256"]
-            d["config"] = config_from(a.config)
-            if a.capabilities:
-                caps = json.loads(Path(a.capabilities).read_text(encoding="utf-8"))
-                d["capabilities"] = dict(ready=caps.get("compatibility", caps.get("capabilities", {})).get("ready"), report=caps)
+            if d.get("initialization_policy")==INITIALIZATION_POLICY:
+                previous=verify_initialization(root,d)
+                checked=checked_document(a.config,a.capabilities,previous)
+                d["config"],d["capabilities"]=pin_checked_config(root,checked)
+            else:
+                d["config"] = config_from(a.config)
+                if a.capabilities:
+                    caps = json.loads(Path(a.capabilities).read_text(encoding="utf-8"))
+                    d["capabilities"] = dict(ready=caps.get("compatibility", caps.get("capabilities", {})).get("ready"), report=caps)
             p.save(dict(event="reconfigure", previous_config_sha256=old))
         elif a.command == "verify":
             p.save(dict(event="verify"))

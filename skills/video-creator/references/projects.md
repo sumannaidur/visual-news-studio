@@ -21,7 +21,7 @@ python scripts/project.py approve <project> human-review|publication --by "<name
 ```
 
 - **`--production --subject-neutral`:** required for new skill-directed productions. The first flag selects the v3 preview policy; the second activates measured beats, current cast/evidence and storyboard admission. Legacy reconstruction commands remain available for existing projects.
-- **`--config`:** the JSON written by `preferences.py resolve --json`. It holds the effective values and where each came from.
+- **`--config`:** for new subject-neutral productions, the final JSON written by `preferences.py resolve --check --json` with explicit locale, provider and installed voice, supported style (or auto), and all actual request/discovery overrides. The checked resolver supplies capabilities; `--capabilities` is optional and accepts the same document or a compatible supplemental doctor report. Refuse missing, partial, unchecked, non-ready or mismatched evidence. Do not hand-author capability passes.
 - **Exit codes:** `0` ok, `1` refused or invalid, `2` usage.
 
 ## Manifest (`project.json`, schema `video-creator.project`, version 1)
@@ -100,3 +100,8 @@ Initialize new skill-directed productions with `project.py init ... --production
 ## Reliable completion and evidence registration
 
 A completed stage's separately recorded validation evidence is checked during reconciliation; missing or modified evidence invalidates dependent work and revokes approvals. Exact retries of `complete` with the registered output set and evidence are idempotent. For production visual completion, the local ledger registers the full renderer's declared current passed preflight automatically when present, checking its binding. Use the actual renderer evidence and retain all existing required outputs. No guessing, approval, or stale packet repair is implied.
+
+
+## Checked production initialization (RC.29.8 / P01)
+
+New subject-neutral projects pin `initialization_policy: checked-config-v1`. The controller keeps a content-addressed normalized copy of the checked resolver document at inputs/config-<sha256>.json. The ledger config.file and capabilities.path are project-relative and refer to the same immutable evidence. Ledger access and native render admission verify the saved bytes and matching config/capability mirrors, and the topic pin; changed/missing evidence blocks access rather than silently accepting defaults. Resolve all settings before creating a project directory. Explicit locale, provider and voice must be verified available, with timing, and an admitted native style available. Auto style remains valid. A runtime probe is not a guarantee of continuing host availability or artistic quality. Recheck the actual runtime when moving hosts or after runtime changes. A reconfigure that only changes non-runtime settings may retain the existing checked report; changing locale, voice, provider, style, presentation or output location requires fresh checked evidence. Old snapshots remain retained; existing unmarked projects and their historical revisions retain their pinned policy and are not automatically migrated. New-policy revisions preserve the checked configuration and require actual host compatibility before rendering. This is not a protection against intentional manifest manipulation.

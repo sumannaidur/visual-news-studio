@@ -13,7 +13,16 @@ def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 with tempfile.TemporaryDirectory() as d:
     root=Path(d)
-    result=run("init","--root",root,"--topic","Generic test","--production","--subject-neutral")
+    # Synthetic runtime evidence is confined to this disposable test fixture.
+    cfg=root/"checked.json"
+    subprocess.run([sys.executable,"-I",str(SCRIPT.with_name("preferences.py")),"resolve","locale=en-IN","narration.provider=mithi","narration.voice=anirban","--store",str(root/"prefs.json"),"--json",str(cfg)],check=True,capture_output=True)
+    checked=json.loads(cfg.read_text(encoding="utf-8"))
+    checked["capabilities"]={"ready":True,"problems":[],"scope":"runtime probe only",
+        "runtime_binding":{"locale":"en-IN","narration.provider":"mithi","narration.voice":"anirban","style":"auto","presentation":"auto","output_dir":None},
+        "required_tools":{k:"available" for k in ("python","node","ffmpeg","ffprobe")},
+        "subject_neutral_auto_choices":{"styles":["paper-explainer"],"routes":[{"provider":"mithi","voices":["anirban"]}]}}
+    cfg.write_text(json.dumps(checked),encoding="utf-8")
+    result=run("init","--root",root,"--topic","Generic test","--production","--subject-neutral","--config",cfg)
     assert result.returncode==0,result.stderr
     p=Path(json.loads(result.stdout)["created"]["project"])
     assert json.loads((p/"project.json").read_text())["claim_review_policy"]=="context-v2"

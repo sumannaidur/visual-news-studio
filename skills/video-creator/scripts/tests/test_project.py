@@ -208,10 +208,33 @@ digest_before = hashlib.sha256(bad.read_bytes()).hexdigest()
 code, out, err = run("verify", bad.parent)
 check("a corrupt manifest is refused and left untouched", code == 1 and hashlib.sha256(bad.read_bytes()).hexdigest() == digest_before)
 
+# Synthetic checked-resolver fixture; no claim of local runtime availability.
+checked_cfg=resolve(work/"checked-config.json","locale=hi-IN","narration.provider=mithi","narration.voice=charvi","style=auto")
+checked_doc=json.loads(checked_cfg.read_text(encoding="utf-8"))
+checked_doc["capabilities"]={"ready":True,"problems":[],"scope":"runtime probe only",
+    "runtime_binding":{"locale":"hi-IN","narration.provider":"mithi","narration.voice":"charvi","style":"auto","presentation":"auto","output_dir":None},
+    "required_tools":{k:"available" for k in ("python","node","ffmpeg","ffprobe")},
+    "subject_neutral_auto_choices":{"styles":["paper-explainer"],"routes":[{"provider":"mithi","voices":["charvi"]}]}}
+checked_cfg.write_text(json.dumps(checked_doc),encoding="utf-8")
+
+# P01: reject missing, unchecked and mismatched input before creating folders.
+for ident,args in [("missing",[]),("unchecked",["--config",cfg])]:
+    rc,_,er=run("init","--root",projects,"--id","p01-"+ident,"--topic","fixture","--production","--subject-neutral",*args)
+    check("strict init refuses "+ident,rc==1 and not (projects/("p01-"+ident)).exists(),error=er)
+bad_doc=json.loads(json.dumps(checked_doc))
+bad_doc["effective"]["narration"]["voice"]="another"
+bad_cfg=artifact(work,"mismatched.json",json.dumps(bad_doc))
+rc,_,er=run("init","--root",projects,"--id","p01-mismatch","--topic","fixture","--production","--subject-neutral","--config",bad_cfg)
+check("strict init refuses mismatched capability binding",rc==1 and not (projects/"p01-mismatch").exists(),error=er)
+bad_doc=json.loads(json.dumps(checked_doc));bad_doc["capabilities"]["ready"]=False
+bad_cfg=artifact(work,"nonready.json",json.dumps(bad_doc))
+rc,_,er=run("init","--root",projects,"--id","p01-nonready","--topic","fixture","--production","--subject-neutral","--config",bad_cfg)
+check("strict init refuses non-ready capability",rc==1 and not (projects/"p01-nonready").exists(),error=er)
+
 # RC.20 review grounding: new subject-neutral productions bind reviews to measured preview pixels.
-code, out, err = run("init", "--root", projects, "--topic", "Grounded", "--config", cfg, "--production", "--subject-neutral")
+code, out, err = run("init", "--root", projects, "--topic", "Grounded", "--config", checked_cfg, "--production", "--subject-neutral")
 g = state(out["created"]["project"]) if code == 0 else {}
-code2, out2, err2 = run("init", "--root", projects, "--topic", "Pinned", "--config", cfg, "--production", "--subject-neutral", "--review-grounding", "none")
+code2, out2, err2 = run("init", "--root", projects, "--topic", "Pinned", "--config", checked_cfg, "--production", "--subject-neutral", "--review-grounding", "none")
 legacy = state(out2["created"]["project"]) if code2 == 0 else {}
 code3, out3, err3 = run("init", "--root", projects, "--topic", "Bad", "--config", cfg, "--production", "--review-grounding", "frame-audit-v1")
 code4, out4, err4 = run("verify", g and out["created"]["project"] or P, "--review-grounding", "none")
@@ -222,12 +245,33 @@ check("new subject-neutral projects pin shot direction policy",
       g.get("scene_direction_policy") == "shot-direction-v1" and "scene_direction_policy" not in state(P)
       and g.get("pose_case_policy") == "action-relevant-v1" and "pose_case_policy" not in state(P))
 # RC.21: independent artistic review is the default; the RC.20 frame-audit policy can still be pinned explicitly.
-code5, out5, err5 = run("init", "--root", projects, "--topic", "Older policy", "--config", cfg, "--production", "--subject-neutral", "--review-policy", "frame-audit-v1")
+code5, out5, err5 = run("init", "--root", projects, "--topic", "Older policy", "--config", checked_cfg, "--production", "--subject-neutral", "--review-policy", "frame-audit-v1")
 older = state(out5["created"]["project"]) if code5 == 0 else {}
 check("independent-v1 pins early preview admission without changing older policies", g.get("preview_admission_policy") == "review-before-capture-v1" and "preview_admission_policy" not in older and "preview_admission_policy" not in legacy)
 check("independent-v1 is the default; --review-policy frame-audit-v1 keeps RC.20 grounding",
       g.get("review_policy") == "independent-v1" and older.get("review_grounding") == "frame-audit-v1" and older.get("review_policy") != "independent-v1",
       default=g.get("review_policy"), older=[older.get("review_policy"), older.get("review_grounding")], err=err5[-160:])
+
+# Checked settings and their exact evidence are project-local and immutable.
+gp=Path(out["created"]["project"])
+check("new production pins checked resolver evidence",g.get("initialization_policy")=="checked-config-v1" and
+    g["capabilities"]["ready"] is True and g["config"]["sha256"]==hashlib.sha256((gp/g["config"]["file"]).read_bytes()).hexdigest())
+saved=(gp/g["config"]["file"]).read_bytes()
+(gp/g["config"]["file"]).write_bytes(saved+b" ")
+check("stage entry refuses changed configuration and releases own lock",
+    run("start",gp,"research")[0]==1 and not (gp/"project.lock").exists())
+(gp/g["config"]["file"]).write_bytes(saved)
+previous=state(gp)
+moved=artifact(work,"review-change.json",json.dumps({"effective":{**previous["config"]["effective"],"review_mode":"guided"},
+    "source":{**previous["config"]["source"],"review_mode":"request"}}))
+rc,_,er=run("reconfigure",gp,"--config",moved)
+current=state(gp)
+check("non-runtime change reuses checked capability and retains previous snapshot",rc==0 and current["config"]["effective"]["review_mode"]=="guided" and
+    current["capabilities"]["report"]==previous["capabilities"]["report"] and (gp/previous["config"]["file"]).read_bytes()==saved,error=er)
+mismatch=json.loads(moved.read_text(encoding="utf-8"));mismatch["effective"]["locale"]="en-IN"
+changed=artifact(work,"route-change.json",json.dumps(mismatch))
+check("runtime selector change requires fresh compatible evidence",run("reconfigure",gp,"--config",changed)[0]==1 and state(gp)==current)
+check("valid restored evidence permits stage entry",run("start",gp,"research")[0]==0)
 
 # P08.7: idempotent stage entry and live declared input integrity.
 U = run("init", "--root", projects, "--topic", "Recovery fixture", "--config", cfg)[1]["created"]["project"]

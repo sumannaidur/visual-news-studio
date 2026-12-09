@@ -1,5 +1,7 @@
 // P042.5A: integrity and coverage of a declared preview review, not an automatic artistic judge.
 import {realpath,stat,readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {resolve,relative,isAbsolute,sep} from 'node:path';
 import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit} from './frame-audit.mjs';
 import {verifyPreviewAdmission} from './review-packet.mjs';
@@ -251,12 +253,35 @@ async function productionPolicy(project){
   try{return JSON.parse(await readFile(resolve(project,'project.json'),'utf8')).production_policy;}
   catch(e){if(e.code==='ENOENT')return undefined;throw e;}
 }
+// Check the same pinned bytes before native rendering, including diagnostics.
+export async function verifyInitializationBinding(project,manifest){
+  if(manifest.initialization_policy===undefined)return;
+  if(manifest.initialization_policy!=='checked-config-v1')fail('unknown production initialization policy');
+  const root=await realpath(project),c=manifest.config,k=manifest.capabilities;
+  if(!sha(c?.sha256)||c.file!=='inputs/config-'+c.sha256+'.json'||k?.path!==c.file||k.sha256!==c.sha256||k.ready!==true)
+    fail('production initialization configuration pin missing or inconsistent');
+  const readPinned=async (path,digest)=>{
+    const target=resolve(root,path);
+    let raw;
+    try{if(await realpath(target)!==target)fail('linked initialization evidence');raw=await readFile(target);}
+    catch(e){fail('missing or linked production initialization evidence: '+path);}
+    if(createHash('sha256').update(raw).digest('hex')!==digest)fail('production initialization evidence changed: '+path);
+    return raw;
+  };
+  const doc=JSON.parse(await readPinned(c.file,c.sha256));
+  if(!isDeepStrictEqual(doc.effective,c.effective)||!isDeepStrictEqual(doc.source,c.source)||
+    !isDeepStrictEqual(doc.capabilities,k.report)||doc.capabilities?.ready!==true)
+    fail('production initialization ledger mirror differs from checked evidence');
+  if(manifest.topic?.path!=='inputs/topic.txt'||!sha(manifest.topic.sha256))fail('missing pinned production topic');
+  await readPinned(manifest.topic.path,manifest.topic.sha256);
+}
 // Production intent is persisted at project initialization; legacy projects and
 // window/keyframe/validation diagnostics keep their old behavior.
 export async function requireProductionPreview(args){
   let manifest;
   try{manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));}
   catch(e){if(e.code==='ENOENT')return;throw e;}
+  await verifyInitializationBinding(args.project,manifest);
   if(manifest.production_policy!==undefined&&!['preview-review-v1','preview-review-v2','preview-review-v3'].includes(manifest.production_policy))fail('unknown production review policy');
   if(['preview-review-v1','preview-review-v2','preview-review-v3'].includes(manifest.production_policy)&&!args.window&&!args['keys-only']&&!args['validate-only']){
     if(!args.plan||!args.preflight)fail('production requires --plan and --preflight before complete sequence rendering');
