@@ -142,6 +142,81 @@ function verifyEvent(c,fail){
  return {status:e.status,date:e.date,...(latest&&latest>e.date&&['scheduled','planned','predicted'].includes(e.status)?{outcomePending:true}:{})};
 }
 
+// P02: declarations and byte integrity, not proof of source truth, image rights,
+ // visual inspection, or artistic realism. Reference images remain research outputs;
+ // only the small manifest is a renderer snapshot input.
+const groundingModes=['reconstruction','illustrative','evidence-led','abstract'];
+const groundedText=s=>typeof s==='string'&&s.trim().length>=12&&s.length<=2000;
+const referenceId=s=>typeof s==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(s);
+function visualFail(m){throw Error('visual grounding: '+m);}
+function imageHeader(b,p){
+ if(/\.png$/i.test(p))return b.length>=33&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&b.toString('ascii',12,16)==='IHDR';
+ if(/\.jpe?g$/i.test(p))return b.length>=4&&b[0]===255&&b[1]===216&&b[2]===255;
+ if(/\.webp$/i.test(p))return b.length>=16&&b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP';
+ return false;
+}
+export async function loadVisualGrounding(root,project,ledger,pin,pinned){
+ if(project.visual_grounding_policy===undefined)return null;
+ if(project.visual_grounding_policy!=='reference-grounding-v1')visualFail('unknown policy');
+ const g=ledger.visual_grounding;
+ if(!g||!groundingModes.includes(g.mode)||!groundedText(g.subject)||!groundedText(g.limits))
+  visualFail('research/claims.json requires visual_grounding {mode,subject,limits}; choose an honest treatment and document visual uncertainty');
+ const rel='research/visual-references.json',refs=[];
+ let present=true;try{await stat(resolve(root,rel));}catch(e){if(e.code!=='ENOENT')throw e;present=false;}
+ if(present){
+  const mf=await pin(rel);
+  if(mf.path!==resolve(root,rel))visualFail('reference manifest must not be linked');
+  pinned.push({path:rel,sha256:mf.sha256});
+  const rows=JSON.parse(mf.bytes.toString('utf8'));
+  if(!Array.isArray(rows)||!rows.length||rows.length>32)visualFail('reference manifest must contain 1–32 references');
+  const ids=new Set(),files=new Set();let bytes=0;
+  for(const r of rows){
+   if(!r||!referenceId(r.id)||ids.has(r.id)||!groundedText(r.notes)||
+      typeof r.title!=='string'||!r.title.trim()||typeof r.license!=='string'||!r.license.trim()||
+      !['direct','context'].includes(r.relation))visualFail('unique reference id, title, source, rights, observed notes and direct/context relation required');
+   let url;try{url=new URL(r.url);}catch{visualFail('invalid reference URL '+r.id);}
+   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.pathname==='/')visualFail('specific reference URL required '+r.id);
+   ids.add(r.id);
+   if(r.file!==undefined&&r.file!==null){
+    const p=r.file;
+    if(typeof p!=='string'||!/^research\/visual-references\/[a-zA-Z0-9._/-]+\.(?:png|jpe?g|webp)$/i.test(p)||
+       p.split('/').some(x=>!x||x==='.'||x==='..')||files.has(p)||!(/^[a-f0-9]{64}$/).test(r.sha256??''))
+     visualFail('unique project-local image path and SHA-256 required '+r.id);
+    const expected=resolve(root,p),f=await realpath(expected);
+    if(f!==expected||!inside(resolve(root,'research/visual-references'),f))visualFail('linked or escaped reference image '+r.id);
+    const st=await stat(f);
+    if(!st.isFile()||st.size<1||st.size>4*1024*1024)visualFail('reference image exceeds 4 MiB or is invalid '+r.id);
+    bytes+=st.size;if(bytes>64*1024*1024)visualFail('reference image budget exceeds 64 MiB');
+    const b=await readFile(f);
+    if(b.length!==st.size||hash(b)!==r.sha256)visualFail('stale reference image hash '+r.id);
+    if(!imageHeader(b,p))visualFail('invalid reference image header '+r.id);
+    files.add(p);pinned.push({path:p,sha256:r.sha256});
+   }else if(r.sha256!==undefined)visualFail('reference hash requires retained image '+r.id);
+   refs.push({id:r.id,relation:r.relation,retained:!!r.file,...(r.file?{file:r.file,sha256:r.sha256}:{})});
+  }
+ }
+ if(g.mode==='reconstruction'&&!refs.some(r=>r.relation==='direct'&&r.retained))
+  visualFail('reconstruction requires a retained direct reference of the actual subject or setting; acquire one or choose a truthful illustrative/evidence-led treatment');
+ if(project.stages?.research?.state==='completed'){
+  const outputs=new Map(project.stages.research.outputs.map(x=>[x.path,x.sha256]));
+  for(const row of pinned)if(outputs.get(row.path)!==row.sha256)visualFail('research output is missing or stale '+row.path);
+ }
+ return {mode:g.mode,subject:g.subject,limits:g.limits,references:refs,scope:'declared visual treatment and reference byte traceability only; actual appearance, source relevance and rights require inspection'};
+}
+export function validateShotGrounding(plan,grounding){
+ if(!grounding)return;
+ const refs=new Map(grounding.references.map(r=>[r.id,r]));
+ if(!Array.isArray(plan?.shots)||!plan.shots.length)visualFail('creative plan needs shots');
+ for(const shot of plan.shots){
+  const g=shot?.direction?.grounding;
+  if(!g||!groundingModes.includes(g.mode)||!groundedText(g.limits)||!Array.isArray(g.references)||
+     new Set(g.references).size!==g.references.length||g.references.some(id=>!refs.has(id)))
+   visualFail('shot '+shot?.id+' requires direction.grounding {mode,references,limits} with current research reference IDs');
+  if(g.mode==='reconstruction'&&(grounding.mode!=='reconstruction'||!g.references.some(id=>refs.get(id).relation==='direct'&&refs.get(id).retained)))
+   visualFail('shot '+shot.id+' cannot claim a reconstruction without a retained direct reference and matching research treatment');
+ }
+}
+
 /** Reuse the same file admission at research completion and rendering. */
 export async function loadResearchClaims(root,pin){
  const pinned=[],snapshots=new Map(),paths=new Map();
@@ -163,11 +238,13 @@ export async function loadResearchClaims(root,pin){
    paths.set(key,expected);snapshots.set(key,v.bytes.toString('utf8'));pinned.push({path:key,sha256:v.sha256});
   }
  }
- return {claims:verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired,comparisonRequired}),pins:pinned,ledger};
+ const claims=verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired,comparisonRequired});
+ const visualGrounding=await loadVisualGrounding(root,project,ledger,pin,pinned);
+ return {claims,pins:pinned,ledger,...(visualGrounding?{visualGrounding}:{})};
 }
 
 /** CLI uses the same bounded input contract as production, without a renderer. */
-export async function verifyResearch(project){
+export async function verifyResearch(project,planPath=null){
  const root=await realpath(project);let total=0;
  async function pin(p,expected){
   if(typeof p!=='string'||!p||isAbsolute(p))throw Error('claims: relative path required');
@@ -179,11 +256,12 @@ export async function verifyResearch(project){
   return {bytes,sha256,path:f};
  }
  const result=await loadResearchClaims(root,pin);
- return {schema:'video-creator.research-evidence',version:1,passed:true,failures:[],scope:'offline source traceability only; semantic support and factual accuracy require actual source review',claims:result.claims,pins:result.pins};
+ if(planPath&&result.visualGrounding)validateShotGrounding(JSON.parse((await pin(planPath)).bytes.toString('utf8')),result.visualGrounding);
+ return {schema:'video-creator.research-evidence',version:1,passed:true,failures:[],scope:'offline source traceability only; semantic support and factual accuracy require actual source review',claims:result.claims,pins:result.pins,...(result.visualGrounding?{visualGrounding:result.visualGrounding}:{})};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  try{
-  if(process.argv.length!==3)throw Error('Usage: node claim-contract.mjs <project>');
-  console.log(JSON.stringify(await verifyResearch(process.argv[2]),null,2));
+  if(![3,4].includes(process.argv.length))throw Error('Usage: node claim-contract.mjs <project> [project-relative creative-plan.json]');
+  console.log(JSON.stringify(await verifyResearch(process.argv[2],process.argv[3]),null,2));
  }catch(e){console.error(e.message);process.exitCode=1;}
 }

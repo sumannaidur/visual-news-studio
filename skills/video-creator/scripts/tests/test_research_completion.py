@@ -1,4 +1,5 @@
 """Canonical research completion uses the existing shared source verifier (Node 22+)."""
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -62,10 +63,55 @@ with tempfile.TemporaryDirectory() as d:
     assert reject.returncode==1 and "needs context" in reject.stderr,reject.stderr
     doc["claims"][0]["context"]=context
     save()
-    result=complete(ledger,notes,snap)
+    reject=complete(ledger,notes,snap)
+    assert reject.returncode==1 and "requires visual_grounding" in reject.stderr,reject.stderr
+    doc["visual_grounding"]=dict(mode="reconstruction",subject="Synthetic fixture subject and environment",
+        limits="Fixture reference only; no real place or dimensional claim.")
+    save()
+    reject=complete(ledger,notes,snap)
+    assert reject.returncode==1 and "retained direct reference" in reject.stderr,reject.stderr
+    ref_dir=p/"research/visual-references"
+    ref_dir.mkdir()
+    img=ref_dir/"view.png"
+    # Tiny synthetic PNG for file integrity tests, not artistic or real-world evidence.
+    original_image=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=")
+    img.write_bytes(original_image)
+    mf=p/"research/visual-references.json"
+    rows=[dict(id="site",title="Fixture",url="https://example.org/fixture/view",license="Synthetic fixture only",
+        relation="context",notes="Synthetic sample of a reference image header.",
+        file="research/visual-references/view.png",sha256=sha(img))]
+    def save_refs():
+        mf.write_text(json.dumps(rows),encoding="utf-8")
+    save_refs()
+    reject=complete(ledger,notes,snap,mf,img)
+    assert reject.returncode==1 and "retained direct reference" in reject.stderr,reject.stderr
+    rows[0]["relation"]="direct";save_refs()
+    reject=complete(ledger,notes,snap,mf)
+    assert reject.returncode==1 and "must pin current file" in reject.stderr,reject.stderr
+    img.write_bytes(b"not an image")
+    rows[0]["sha256"]=sha(img);save_refs()
+    reject=complete(ledger,notes,snap,mf,img)
+    assert reject.returncode==1 and "invalid reference image header" in reject.stderr,reject.stderr
+    img.write_bytes(original_image)
+    rows[0]["sha256"]=sha(img);save_refs()
+    result=complete(ledger,notes,snap,mf,img)
     assert result.returncode==0,result.stderr
     report=json.loads((p/"research/research-evidence.json").read_text())
-    assert report["passed"] and len(report["claims"])==1 and len(report["pins"])==2
+    assert report["passed"] and len(report["claims"])==1 and len(report["pins"])==4
+    assert report["visualGrounding"]["references"][0]["retained"] is True
+    plan=p/"plan/grounding-fixture.json";plan.parent.mkdir(exist_ok=True)
+    def check_grounding(mode,refs):
+        plan.write_text(json.dumps({"shots":[{"id":"one","direction":{"grounding":{
+            "mode":mode,"references":refs,"limits":"Synthetic fixture, not a real reconstruction."}}}]}),encoding="utf-8")
+        return subprocess.run(["node",str(SCRIPT.parent/"lib/claim-contract.mjs"),str(p),
+            "plan/grounding-fixture.json"],capture_output=True,text=True,encoding="utf-8")
+    assert check_grounding("reconstruction",[]).returncode==1
+    assert check_grounding("reconstruction",["unknown"]).returncode==1
+    assert check_grounding("reconstruction",["site"]).returncode==0
+    assert check_grounding("illustrative",[]).returncode==0
+    img.write_bytes(b"changed")
+    assert "stale reference image hash" in check_grounding("reconstruction",["site"]).stderr
+    img.write_bytes(original_image)
     assert "traceability only" in report["scope"]
     state=json.loads((p/"project.json").read_text())["stages"]["research"]
     assert state["state"]=="completed" and state["validation"]["evidence_sha256"]==sha(p/"research/research-evidence.json")
@@ -104,4 +150,4 @@ with tempfile.TemporaryDirectory() as d:
     result=view()
     assert result.returncode==1 and "stale research validation evidence" in result.stderr,result.stderr
     assert (p/"project.json").read_bytes()==before
-print("Research completion rejects contextless excerpts, unpinned sources and stale snapshots; canonical evidence recorded.")
+print("Research completion and P02 visual grounding reject missing, unpinned, invalid or stale evidence and validate shot bindings; canonical evidence recorded.")

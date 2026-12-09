@@ -24,7 +24,7 @@ PACKAGE = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS / "narration"))
 from timeline import validate as validate_timeline  # noqa: E402
 sys.path.insert(0, str(SCRIPTS))
-from project import Project, LedgerError, reconcile, input_problem  # noqa: E402
+from project import Project, LedgerError, reconcile, input_problem, verify_research_outputs  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.creative-plan", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
@@ -383,6 +383,15 @@ def load_inputs(project, plan_rel):
             if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
                 raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
     resolved = validate_plan(plan, timeline, styles)
+    if pj.get("visual_grounding_policy") is not None:
+        research=pj["stages"]["research"]
+        if research["state"]!="completed":
+            raise PlanError("visual-grounding","complete verified research before resolving the plan")
+        try:
+            relative=(project/plan_rel).resolve().relative_to(project).as_posix()
+            verify_research_outputs(project,research["outputs"],plan=relative)
+        except (LedgerError,ValueError) as error:
+            raise PlanError("visual-grounding",str(error)) from None
     if pj.get("plan_review_budget_policy") in ("bounded-v1", "bounded-v2"):
         pre_review_checks(plan, timeline)
     if pj.get("plan_review_budget_policy") == "bounded-v2":

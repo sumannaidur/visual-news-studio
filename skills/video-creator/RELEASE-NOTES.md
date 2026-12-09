@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.0-dev — P02 reference-grounded world construction admission
+
+- New subject-neutral productions pin reference-grounding-v1. Existing research claim ledgers declare the visual treatment, subject and limits; reconstructions require at least one retained, hash-pinned direct reference. Illustrative, evidence-led and abstract alternatives remain available without fabricated images.
+- Validate reference IDs, source URLs, rights declarations, notes, bounded local image headers and bytes, research output registration, and per-shot reference links before planning review and native render admission. Reference files remain research assets rather than redundant render snapshot copies; the manifest pins their hashes.
+- Bind contextual review packets to the registered research manifest and preserve direct/context labels. Revisions retain the parent's policy; no automatic migration or added AI reviewer.
+- Regression tests exercise missing declarations, unsupported reconstruction, unpinned/stale references, invalid image headers, valid shot bindings and honest alternatives. These checks do not establish that a reference is genuine, licensed, actually inspected or successfully reconstructed. Artistic/realistic output qualification and P03–P10 remain pending.
+
 ## 3.0.0-rc.29.9-dev — Shorts-first opening and ending
 
 - Design short-form films from the existing script and creative-plan stages: immediate subject/action hook, early evidence, earned visual resolution, brief optional owner-channel signature and natural sound closure. No fixed intro/outro template, artificial loop or mandatory CTA.

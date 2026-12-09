@@ -432,6 +432,7 @@ def cmd_init(a, *, inherited_legacy=False):
                 history=[dict(at=now(), event="init")])
     if strict:
         data["initialization_policy"]=INITIALIZATION_POLICY
+        data["visual_grounding_policy"]="reference-grounding-v1"
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
@@ -496,11 +497,11 @@ def evidence_passed(path):
         (isinstance(ev.get("compatibility"), dict) and ev["compatibility"].get("ready") is True)
 
 
-def verify_research_outputs(root, outputs):
+def verify_research_outputs(root, outputs, plan=None):
     """Reuse the renderer's existing source validator before accepting research."""
     try:
         result = subprocess.run(
-            ["node", str(PACKAGE / "scripts/lib/claim-contract.mjs"), str(root)],
+            ["node", str(PACKAGE / "scripts/lib/claim-contract.mjs"), str(root)]+([plan] if plan else []),
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         if result.returncode:
             raise LedgerError("research source verification failed: " + result.stderr.strip()[-2000:])

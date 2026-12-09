@@ -74,7 +74,7 @@ export async function collectVisualReferences(root, dir, references, pin) {
       if(await hashFile(dst)!==digest)fail('visual reference changed during copy: '+r.file);
       await pin(dst,'reference');file=rel(dir,dst);
     }else if(r.sha256!==undefined)fail('visual reference hash requires a file');
-    refs.push({title:r.title,url:r.url,license:r.license,notes:r.notes??null,file});
+    refs.push({title:r.title,url:r.url,license:r.license,notes:r.notes??null,file,...(r.id?{id:r.id}:{}),...(r.relation?{relation:r.relation}:{})});
   }
   return refs;
 }
@@ -176,6 +176,20 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   if (ev.media?.sha256 !== vSha) fail('preview video does not match its evidence');
   if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  if(manifest.visual_grounding_policy==='reference-grounding-v1'){
+    if(references&&references!=='research/visual-references.json')fail('use the pinned research visual reference manifest, not an alternate');
+    const research=manifest.stages?.research;
+    if(research?.state!=='completed')fail('complete verified research before review packet');
+    const pins=new Map(research.outputs.map(x=>[x.path,x.sha256]));
+    const name='research/visual-references.json';
+    if(pins.has(name)){
+      if(await hashFile(await projectFile(root,name))!==pins.get(name))fail('stale research visual reference manifest');
+      for(const r of JSON.parse(await readFile(resolve(root,name),'utf8')))if(r.file&&
+        (pins.get(r.file)!==r.sha256||await hashFile(await projectFile(root,r.file))!==r.sha256))fail('stale research visual reference '+r.id);
+    }else{
+      try{await stat(resolve(root,name));fail('unregistered research visual reference manifest');}catch(e){if(e.code!=='ENOENT')throw e;}
+    }
+  }
   const cleanFirst=manifest.review_evidence_policy==='clean-first-v1';
   const sealed=cleanFirst&&manifest.review_integrity_policy==='sealed-first-pass-v1';
   let clean=null;
