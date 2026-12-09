@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -215,4 +215,15 @@ await ok('rubric-bearing provisional review cannot clear capture with deficient 
   r.criteria.environment.rating=2;await put();await assert.rejects(check(),/materially deficient or missing visual ratings: environment/);
   r.criteria.environment.rating=4;r.criteria['sound-and-narration'].rating=2;await put();assert.equal((await check()).status,'reviewed-candidate');
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+await ok('portrait short-form review uses existing contextual and final dispatch',async()=>{
+ assert.equal(shortFormDirection({output:[540,960],duration:180}),true);
+ assert.equal(shortFormDirection({output:[540,960],duration:180.01}),false);
+ assert.equal(shortFormDirection({output:[960,540],duration:40}),false);
+ const p={shortFormReview:true,files:[],preview:{video:'preview.mp4'}};
+ const h=reviewHandoff(p,'visual/review-packet/packet.json',{compact:true});
+ assert.match(h.contextualPass.instruction,/immediate truthful hook/);
+ assert.match(h.finalPass.instruction,/natural sound closure/);
+ assert.doesNotMatch(reviewHandoff({...p,shortFormReview:false},'packet.json').contextualPass.instruction,/immediate truthful hook/);
 });

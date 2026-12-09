@@ -164,6 +164,12 @@ export function validateSemanticReview(p,r){
 }
 
 // ---------------------------------------------------------------------------------------------- build
+export function shortFormDirection(ev) {
+  const [w,h]=ev.output??[];
+  return Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>w&&Number.isFinite(ev.duration)&&ev.duration>0&&ev.duration<=180;
+}
+const SHORT_FORM_REVIEW='For portrait short-form, inspect the first visible subject and immediate truthful hook, useful early information, actual final answer and readable ending, phone-feed overlay risks, optional integrated owner branding, and natural sound closure. Flag material logo-only delay, empty payoff or truncated ending as defects. No mandatory CTA or loop; honor explicit artistic/format requests. Do not predict retention.';
+
 export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null, cleanEvidence = null, cleanVideo = null}) {
   const root = await realpath(project), evFile = await projectFile(root, evidence), vidFile = await projectFile(root, video);
   const ev = JSON.parse(await readFile(evFile, 'utf8')), evSha = await hashFile(evFile), vSha = await hashFile(vidFile);
@@ -237,6 +243,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   const packet = {schema: PACKET_SCHEMA, version: 1, status: 'awaiting-independent-review', producerVerdict: null, policy: INDEPENDENT,
     preview: {evidence: rel(root, evFile), evidenceSha256: evSha, video: rel(root, vidFile), videoSha256: vSha, binding: ev.preflight?.binding ?? null, duration: ev.duration, storyboard: board},
     criteria: CRITERIA, moments, clips, heroViews, references: refs, narration: lines,
+    ...(shortFormDirection(ev)?{shortFormReview:true}:{}),
     ...(semantic?{semanticWindows:semantic,artisticRubric:ARTISTIC_RUBRIC}:{}),
     ...(ev.visualClaimContext?{visualClaimContext:ev.visualClaimContext}:{}),
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
@@ -256,8 +263,8 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   return {
     status:'review-required-for-artistic-acceptance',
     firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.',...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
-    finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'},
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
+    finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
 }
@@ -274,6 +281,7 @@ function reviewSheet(p) {
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
     ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
     '## Reference-grounded visual quality', '', 'Compare actual carrier frames to retained reference images and notes where identity or realism matters. Name distinguishing landmarks, functional surroundings, subject proportions, depth, material/light and view. Do not certify exact appearance from generic context images or missing references. A generic schematic masquerading as a promised real-world scene, materially deficient subject construction or absent essential surroundings is a major defect even if preflight and captions pass. Judge the requested style, not universal photorealism. A visual rating below 3 blocks full-scale capture for rubric-bearing packets.', '',
+    ...(p.shortFormReview?['## Short-form opening and ending','',SHORT_FORM_REVIEW,'Use existing opening and ending clips and actual final mixed playback; do not infer closure from the plan.','']:[]),
     '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => '- '+c+(p.artisticRubric?': '+p.artisticRubric.criteria[c]:'')), '',
     ...(p.artisticRubric?['Rating anchors: '+Object.entries(p.artisticRubric.scale).map(([k,v])=>k+' = '+v).join('; ')+'.','Qualification target 8/10, not a replacement for existing acceptance or human approval.']:[]),
     '## Technical diagnostics (measured, not artistic)', '', p.diagnostics ? `- Unchanged action beats: ${p.diagnostics.staticActions.join(', ') || 'none'}\n- Advisory composition findings: ${p.diagnostics.advisories.length} (sparse frames can be deliberate)` : '- none recorded', '',

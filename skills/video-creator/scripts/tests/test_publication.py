@@ -63,6 +63,24 @@ class PlatformTests(unittest.TestCase):
             self.assertEqual(ledger.read_bytes(),before)
             self.assertFalse((root/"publication").exists())
 
+    def test_shorts_duration_and_studio_fields(self):
+        from publish import youtube_upload_details
+        portrait={"width":1080,"height":1920,"duration":180,"audio_duration":180}
+        self.assertEqual(select_platforms(portrait,requested=["youtube_shorts"]),["youtube_shorts"])
+        for field in ("duration","audio_duration"):
+            with self.assertRaisesRegex(ValueError,"180 seconds"):
+                select_platforms({**portrait,field:180.01},requested=["youtube_shorts"])
+        self.assertEqual(select_platforms({**portrait,"duration":181},requested=["youtube"]),["youtube"])
+        row=dict(title="Fixture",copy="Fixture",hashtags=["#Test"],keywords=["test"],pinned_comment="Question")
+        meta=dict(locale="en-IN",sources=[],disclosures="Fixture")
+        short=youtube_upload_details(meta,row,"youtube_shorts","video.mp4","cover.png",None,[])
+        self.assertIn("related video if eligible",short)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"project.json").write_text(json.dumps(dict(id="test",config=dict(effective=dict(orientation="vertical",duration_seconds=181)))),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"180 seconds"):
+                publication_targets(root,root/"missing.json",["youtube_shorts"])
+
     def test_defaults_and_format_policy(self):
         portrait = {"width": 1080, "height": 1920}
         landscape = {"width": 1920, "height": 1080}

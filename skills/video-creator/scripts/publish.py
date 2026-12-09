@@ -39,6 +39,13 @@ def select_platforms(media, profile=None, requested=None):
         raise ValueError("invalid selected platforms")
     if media["height"] <= media["width"] and set(selected) & SHORT_PLATFORMS:
         raise ValueError("short-form targets require a separately authored and QA-checked portrait revision under this local delivery policy; do not crop the canonical video")
+    if "youtube_shorts" in selected:
+        for field in ("duration", "audio_duration"):
+            if field not in media:
+                continue  # orientation-only legacy target queries
+            seconds = media[field]
+            if isinstance(seconds, bool) or not isinstance(seconds, (int,float)) or not math.isfinite(seconds) or not 0 < seconds <= 180:
+                raise ValueError("YouTube Shorts requires video and audio duration at most 180 seconds; choose compatible targets or author a separate QA-checked Short, never silently trim")
     return selected
 
 
@@ -132,7 +139,7 @@ def youtube_upload_details(m, row, platform, video, cover, thumbnail, subtitles,
         "Paid promotion: confirm actual sponsorship or paid relationship.",
         "Playlist, age restriction, license/distribution, comments/remixing, caption certification: review and choose.",
         "Recording date/location: enter only if accurate and applicable; a reconstruction is not a location recording.",
-        "Video elements: add subtitles and eligible cards/end screens if appropriate.",
+        ("Shorts video elements: select a suitable actual frame/cover in the supported YouTube interface; add a related video if eligible. Do not rely on long-form end screens." if platform == "youtube_shorts" else "Video elements: add subtitles and eligible cards/end screens if appropriate; if classified as a Short, use the applicable Shorts controls."),
         "Visibility: private suggested for review; owner chooses public/unlisted/private or schedule and time zone.",
         "Review copyright checks, actual video and rights before publishing. No upload or publication approval performed.",
         "Current Studio instructions: https://support.google.com/youtube/answer/57407",
@@ -369,6 +376,8 @@ def publication_targets(root, profile, requested=None):
         raise ValueError("resolve project orientation before selecting publication targets")
     width, height = dimensions[orientation]
     media = dict(width=width, height=height)
+    if cfg.get("duration_seconds") is not None:
+        media["duration"]=cfg["duration_seconds"]
     p = read_profile(profile) if profile.exists() else None
     enabled = p if p and p["enabled"] else None
     return dict(project=ledger["id"], orientation=orientation,

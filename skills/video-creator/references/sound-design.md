@@ -6,6 +6,8 @@ For each important audible physical event or sustained setting, identify the act
 
 **Narration comes first.** Music and effects support comprehension and never compete with speech.
 
+For short-form films, make the first audible moment support the actual subject or hook; avoid an obligatory intro sting or dead air that delays the question. Let the final spoken answer complete naturally, then resolve environment, music and any signature with a short intentional tail within the measured video. Inspect the actual mixed opening and ending for clipped words, clicks, abrupt truncation or a generic outro overwhelming the payoff. Do not force sound into a purposeful silence or vacuum, or introduce a new sound pack solely for branding.
+
 ## Environment sets (RC.21)
 
 When no rights-cleared recording is available, `python scripts/audio/make_procedural_assets.py <out> --ambience-seconds N --environment <set>` generates a matching procedural set with provenance (environment, diegetic flag and note per file in `assets-manifest.json`):

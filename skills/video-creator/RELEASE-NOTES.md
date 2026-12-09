@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.29.9-dev — Shorts-first opening and ending
+
+- Design short-form films from the existing script and creative-plan stages: immediate subject/action hook, early evidence, earned visual resolution, brief optional owner-channel signature and natural sound closure. No fixed intro/outro template, artificial loop or mandatory CTA.
+- Use the existing opening/ending clips and contextual/final reviewer handoff for portrait short-form storytelling and phone-feed composition, without an extra reviewer or report. Sample-based checks do not establish audience retention.
+- Reject selected YouTube Shorts exports whose measured video or audio exceeds 180 seconds; flag incompatible planned durations before authoring copy. Preserve the local portrait policy, other targets and older packages. Distinguish Shorts cover/frame selection and optional related-video configuration from long-form end-screen instructions.
+- Add regression tests for duration boundaries, platform routing, Studio guidance and short-form reviewer dispatch. Full creative qualification and P02 remain pending.
+
 ## 3.0.0-rc.29.8-dev — P01 production initialization integrity
 
 - New subject-neutral productions require a complete checked preference resolution with explicit locale, provider and installed timing-capable voice; style may remain auto. Reject empty, unsupported, unchecked, failed and mismatched capability selections before creating project directories.
