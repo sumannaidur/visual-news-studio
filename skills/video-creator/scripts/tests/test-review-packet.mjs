@@ -255,7 +255,13 @@ await ok('P05 planned object review requires decoded in-shot evidence and comple
 
 
 // O07 conservative exact decoded comparison and explicit provisional adoption.
-import {unchangedRepairShots,mergeRepairObservations} from '../lib/review-packet.mjs';
+import {unchangedRepairShots,mergeRepairObservations,repairSyncArgs} from '../lib/review-packet.mjs';
+await ok('O07 timestamp preservation supports legacy and modern FFmpeg',async()=>{
+ assert.deepEqual(repairSyncArgs('  -vsync              video sync method\n'),['-vsync','0']);
+ assert.deepEqual(repairSyncArgs('  -vsync              deprecated\n  -fps_mode[:stream_specifier]  set framerate mode\n'),['-fps_mode','passthrough']);
+ assert.deepEqual(repairSyncArgs('  -fps_mode     set framerate mode\n'),['-fps_mode','passthrough']);
+ assert.throws(()=>repairSyncArgs('unrecognized option'),/no supported timestamp-preserving/);
+});
 await ok('O07 unchanged neighborhoods exclude changed scene and both neighbors',async()=>{
  const shots=Array.from({length:5},(_,i)=>({shot:'s'+i,start:i,end:i+1}));
  const a={header:'rgb24-clock',frames:Array.from({length:30},(_,i)=>'frame-'+i)};
@@ -354,7 +360,7 @@ await ok('O07 actual decoded preview changes restrict reuse and preserve immutab
   const saved=await recordReview({project:root,packetFile:old.packetFile,reviewFile:'prior-review.json'});
   const recordSha=await fileHash('visual/independent-review.json'),priorRecord='visual/review-records/'+recordSha+'.json';
   const args={project:root,packetFile:current.packetFile,priorRecord},scope=(await repairScope(args)).result;
-  assert.equal(scope.status,'provisional-repair-review-available');assert.deepEqual(scope.reuseShots,['s0','s4']);assert.deepEqual(scope.reuseWindows,[1,5]);
+  assert.equal(scope.status,'provisional-repair-review-available',scope.reason);assert.deepEqual(scope.reuseShots,['s0','s4']);assert.deepEqual(scope.reuseWindows,[1,5]);
   const fresh=reviewFor(current,[1,2,3]);fresh.repairReview={priorRecord,priorRecordSha256:recordSha,shots:['s0','s4'],windows:[1,5],
    findings:[{index:0,status:'resolved',file:'frame-2.png',sha256:current.packet.files[2].sha256,observation:notes[2]}]};
   await put('fresh-review.json',fresh);

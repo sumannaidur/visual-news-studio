@@ -596,12 +596,19 @@ const sameJSON=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function decodedHash(file,args){
  const r=spawnSync('ffmpeg',['-nostdin','-v','error','-threads','1','-i',file,...args],
    {encoding:'utf8',maxBuffer:32*1024*1024,windowsHide:true,timeout:180000});
- if(r.status!==0||r.error)fail('exact repair comparison unavailable; use full current review');
+ if(r.status!==0||r.error)fail('exact repair comparison unavailable: '+String(r.stderr||r.error||'decoder failed').trim().slice(-300));
  return r.stdout.trim();
 }
-function decodedFrames(file,count){
+// FFmpeg 4.x has only -vsync; newer builds use -fps_mode (and 9 removes -vsync).
+// Always preserve frame timestamps, never duplicate or drop frames to force a match.
+export function repairSyncArgs(help){
+ if(/(?:^|\s)-fps_mode(?:\s|[:\[]|$)/m.test(help))return ['-fps_mode','passthrough'];
+ if(/(?:^|\s)-vsync(?:\s|$)/m.test(help))return ['-vsync','0'];
+ fail('FFmpeg has no supported timestamp-preserving frame sync option');
+}
+function decodedFrames(file,count,syncArgs){
  if(!Number.isSafeInteger(count)||count<1||count>100000)fail('repair frame budget exceeded; use full review');
- const raw=decodedHash(file,['-map','0:v:0','-an','-fps_mode','passthrough','-pix_fmt','rgb24','-c:v','rawvideo','-threads','1','-f','framehash','-hash','sha256','pipe:1']);
+ const raw=decodedHash(file,['-map','0:v:0','-an',...syncArgs,'-pix_fmt','rgb24','-c:v','rawvideo','-threads','1','-f','framehash','-hash','sha256','pipe:1']);
  const lines=raw.split(/\r?\n/),header=lines.filter(l=>l.startsWith('#')&&!l.startsWith('#software')).join('\n');
  const frames=lines.filter(l=>!l.startsWith('#')).map(l=>l.trim().split(/\s*,\s*/).join(','));
  if(frames.length!==count||frames.some(l=>!/[a-f0-9]{64}$/.test(l)))fail('incomplete decoded comparison');
@@ -694,10 +701,13 @@ export async function repairScope({project,packetFile,priorRecord}){
  let unchanged;
  try{
   if(audio(old.video)!==audio(current.video)){result.reason='decoded narration changed';return {result,prior,current};}
-  const count=current.ev.frames,oc=decodedFrames(old.video,count),nc=old.p.preview.videoSha256===current.p.preview.videoSha256?oc:decodedFrames(current.video,count),
-   ol=decodedFrames(old.clean,count),nl=old.p.blind.videoSha256===current.p.blind.videoSha256?ol:decodedFrames(current.clean,count);
+  const help=spawnSync('ffmpeg',['-hide_banner','-h','full'],{encoding:'utf8',maxBuffer:16*1024*1024,windowsHide:true,timeout:60000});
+  if(help.status!==0||help.error)fail('FFmpeg capability probe failed');
+  const syncArgs=repairSyncArgs(help.stdout+'\n'+help.stderr);
+  const count=current.ev.frames,oc=decodedFrames(old.video,count,syncArgs),nc=old.p.preview.videoSha256===current.p.preview.videoSha256?oc:decodedFrames(current.video,count,syncArgs),
+   ol=decodedFrames(old.clean,count,syncArgs),nl=old.p.blind.videoSha256===current.p.blind.videoSha256?ol:decodedFrames(current.clean,count,syncArgs);
   unchanged=unchangedRepairShots(current.p.narration,current.ev.settings.fps,oc,nc,ol,nl);
- }catch(e){result.reason='exact decoded comparison unavailable; full review required';return {result,prior,current};}
+ }catch(e){result.reason='exact decoded comparison unavailable; full review required: '+String(e.message??e).slice(-400);return {result,prior,current};}
  result.reuseShots=(prior.shotReview??[]).filter(row=>unchanged.includes(row.shot)&&reusableShot(old.p,current.p,row)).map(row=>row.shot);
  const identicalPage=w=>current.board.pages.some(page=>page.rows.some(row=>sameJSON(row.samples.map(s=>s.frame),w.frames))&&
    old.board.pages.some(q=>q.sha256===page.sha256&&sameJSON(q.rows,page.rows)));
