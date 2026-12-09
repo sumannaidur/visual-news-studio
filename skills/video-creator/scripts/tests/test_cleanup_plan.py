@@ -52,6 +52,14 @@ class PlanTests(unittest.TestCase):
             checkpoints=[dict(directory="render/frames",config_hash="fixture",
                 manifest_sha256=self.sha("render/frames/manifest.json"),journal_sha256=self.sha("render/frames/frames.jsonl"),
                 render_evidence=self.filepin("render/video-evidence.json"))])
+    def test_checkpoint_release_discovery(self):
+        from production import checkpoint_release
+        snap=m.inv.inventory(self.root)
+        admission=dict(canonical_video="final.mp4",video_sha256=self.sha("final.mp4"),qa_sha256=self.sha("qa.json"))
+        release=checkpoint_release(self.root,admission,snap)
+        self.assertEqual(release["checkpoints"],self.release()["checkpoints"])
+        self.assertEqual(len(m.plan(self.root,release)["candidates"]),2)
+
     def test_plan_read_only(self):
         before=m.inv.inventory(self.root)
         result=m.plan(self.root,self.release())

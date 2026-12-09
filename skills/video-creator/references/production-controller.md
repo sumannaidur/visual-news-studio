@@ -13,3 +13,6 @@ The controller does not itself dispatch a creative host, guarantee worker livene
 
 ## Compact stage handoff
 Use `python scripts/production.py handoff PROJECT` once per stage transition or resume. It returns the current effective settings, earliest reconciled stage, relevant stage guides and verified upstream artifact paths without dumping full history or evidence. Read the actual selected evidence and conditional native guides when needed. Do not repeatedly retrieve the full ledger or re-run successful upstream work. A running stage still requires worker inspection.
+
+
+After canonical delivery use `production.py finish PROJECT --manifest <manifest>` (or the explicit no-package reason). For the owner's standing authorization to remove generated checkpoint frames, use the three scoped flags in [retention](retention.md#normal-post-delivery-retention-rc297) only when the actual review, dependencies and worker state permit. This wraps the existing guarded cleanup lifecycle, not arbitrary recursive deletion. A cleanup blocker is separate from valid canonical delivery.

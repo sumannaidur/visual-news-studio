@@ -108,17 +108,49 @@ def read_profile(path):
     return p
 
 
+def upload_description(m, row, audio_credits=()):
+    return "\n\n".join(x for x in [row["copy"], " ".join(row["hashtags"]),
+        "Sources:\n"+"\n".join(m["sources"]) if m["sources"] else "", m["disclosures"],
+        "Audio credits:\n"+"\n".join(audio_credits)+"\n" if audio_credits else ""] if x)
+
+
+def youtube_upload_details(m, row, platform, video, cover, thumbnail, subtitles, audio_credits=()):
+    """Studio-ready text; never decide legal/audience or publication flags for the owner."""
+    return "\n".join([
+        "YOUTUBE STUDIO UPLOAD DETAILS — "+platform,
+        "Upload video: "+video, "Thumbnail: "+(thumbnail or "not made; inspect/select a frame in Studio"),
+        "Cover reference: "+cover, "Subtitles: "+(", ".join(subtitles) or "none delivered"),
+        "", "TITLE (copy this line)", row["title"],
+        "", "DESCRIPTION (copy this section)", upload_description(m,row,audio_credits),
+        "", "TAGS (comma-separated)", ", ".join(row["keywords"]),
+        "", "VIDEO LANGUAGE", m["locale"],
+        "", "CATEGORY (suggestion; confirm)", row.get("category") or "Select appropriate category in Studio",
+        "", "SUGGESTED PINNED COMMENT", row["pinned_comment"],
+        "", "OWNER CONFIRMATION — DO NOT COPY THESE INTO DESCRIPTION",
+        "Audience / made for kids: determine from actual content and intended audience.",
+        "Altered/synthetic content: review actual realistic synthetic or reconstructed material and disclose as required.",
+        "Paid promotion: confirm actual sponsorship or paid relationship.",
+        "Playlist, age restriction, license/distribution, comments/remixing, caption certification: review and choose.",
+        "Recording date/location: enter only if accurate and applicable; a reconstruction is not a location recording.",
+        "Video elements: add subtitles and eligible cards/end screens if appropriate.",
+        "Visibility: private suggested for review; owner chooses public/unlisted/private or schedule and time zone.",
+        "Review copyright checks, actual video and rights before publishing. No upload or publication approval performed.",
+        "Current Studio instructions: https://support.google.com/youtube/answer/57407",
+        ""
+    ])
+
+
 def copy_diagnostics(m, audio_credits=()):
     """Local preflight mirrors the existing uploader contract, not live platform policy."""
     rows={}
     for platform,row in m["platforms"].items():
-        description="\n\n".join(x for x in [row["copy"]," ".join(row["hashtags"]),
-            "Sources:\n"+"\n".join(m["sources"]) if m["sources"] else "",m["disclosures"],
-            "Audio credits:\n"+"\n".join(audio_credits)+"\n" if audio_credits else ""] if x)
+        description=upload_description(m,row,audio_credits)
         errors=[]
         if platform in ("youtube","youtube_shorts"):
             if len(row["title"])>100 or len(description.encode("utf-8"))>5000 or any(x in row["title"]+description for x in "<>"):
                 errors.append("YouTube title/description limit or unsupported characters")
+            if sum(len(x)+3 for x in row["keywords"])>500:
+                errors.append("YouTube tags exceed conservative limit")
         rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),
                         "errors":errors,"scope":"local uploader copy contract" if platform in ("youtube","youtube_shorts") else "local package schema only; verify at upload"}
     return rows
@@ -140,6 +172,8 @@ def validate_metadata(m, p, source_urls, duration):
     for platform, row in platforms.items():
         if not isinstance(row, dict) or not all(text(row.get(k), limit) for k, limit in (("title", 150), ("copy", 6000), ("pinned_comment", 1000))):
             raise ValueError("missing platform-specific title/copy/comment: " + platform)
+        if "category" in row and not text(row["category"], 80):
+            raise ValueError("invalid suggested category: "+platform)
         for k, maximum in (("hashtags", 12), ("keywords", 20)):
             a = row.get(k)
             if not isinstance(a, list) or not 1 <= len(a) <= maximum or not all(text(x, 100) for x in a) or len(set(a)) != len(a):
@@ -444,24 +478,21 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if audio_credits:
         (dest / "audio-credits.txt").write_text("\n".join(audio_credits)+"\n",encoding="utf-8")
     platform_deliverables = {}
-    master_sha = digest(master)
     for platform, row in m["platforms"].items():
-        # Encode once; aliases are confined to this export directory.
-        video_name = platform.replace("_", "-") + ".mp4"
+        # One immutable checked master for all compatible targets.
+        video_name = master.name
         copy_name = platform + ".txt"
-        video = dest / video_name
-        try:
-            os.link(master, video)
-        except OSError:
-            shutil.copyfile(master, video)
-        if digest(video) != master_sha:
-            raise ValueError("platform video differs from checked master: " + platform)
         content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"], "", "Video file: " + video_name, "Cover: cover-frame.png"]
         if audio_credits:
             content += ["", "Audio credits (verify applicable license obligations before uploading):", *audio_credits]
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
         chosen=youtube_thumb if platform=="youtube" and youtube_thumb is not None else thumbnail
         platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", **({"thumbnail": chosen["file"]} if chosen.get("file") else {}), "subtitles": [name for _, name in subtitles]}
+        if platform in ("youtube","youtube_shorts"):
+            name=platform+"-upload-details.txt"
+            (dest/name).write_text(youtube_upload_details(m,row,platform,video_name,"cover-frame.png",
+                chosen.get("file"),[n for _,n in subtitles],audio_credits),encoding="utf-8")
+            platform_deliverables[platform]["upload_details"]=name
     for path, name in subtitles:
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):
@@ -472,7 +503,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         "- [ ] Check factual claims, direct sources, rights and synthetic/reconstruction disclosures.\n"
         "- [ ] Review native-language platform copy; edit only truthfully. Verify format/platform eligibility at upload time.\n"
         "- [ ] Obtain human approval. No upload performed; no guaranteed reach or audience metrics.\n\n"
-        "Platform MP4s share checked encoded content; treat exports as immutable (some may be hard links). Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\nCover frame is extracted from the actual video; headline in metadata is suggested copy, not embedded design.\n", encoding="utf-8")
+        "Compatible platform mappings share one checked immutable MP4. Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\nCover frame is extracted from the actual video; headline in metadata is suggested copy, not embedded design.\n", encoding="utf-8")
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
@@ -512,6 +543,7 @@ def package_inventory(root, manifest, expected_manifest_sha):
     for item in m["platforms"].values():
         required.update([item["video"],item["copy"],item["cover"],*item["subtitles"]])
         if item.get("thumbnail"): required.add(item["thumbnail"])
+        if item.get("upload_details"): required.add(item["upload_details"])
     if not required<=inventory.keys():
         raise ValueError("publication inventory incomplete")
     return path,m,inventory

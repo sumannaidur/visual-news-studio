@@ -175,7 +175,9 @@ def delivery(root, manifest=None, no_package_reason=None):
         if not doc["platforms"] or doc["shared_video"] not in seen:
             raise LedgerError("publication inventory incomplete")
         for row in doc["platforms"].values():
-            for name in [row["video"], row["copy"], row["cover"], *row["subtitles"]]:
+            for name in [row["video"], row["copy"], row["cover"], *row["subtitles"],
+                         *([row["thumbnail"]] if row.get("thumbnail") else []),
+                         *([row["upload_details"]] if row.get("upload_details") else [])]:
                 if name not in seen:
                     raise LedgerError("publication artifact not inventoried: " + name)
         package = dict(path=manifest, sha256=sha(m), platforms=sorted(doc["platforms"]))
@@ -188,6 +190,84 @@ def delivery(root, manifest=None, no_package_reason=None):
                 human_review=data["approvals"]["human_review"]["status"],
                 publication_authorized=False,
                 limitation="integrity admission only; does not replay media QA, prove host invocation, verify owner statements or grant approval")
+
+
+def checkpoint_release(root, admission, snapshot):
+    """Discover only QA-supported, ledger-owned, full-range frame groups; no mutation."""
+    from cleanup_plan import pin, inv
+    data=load(root/"project.json")
+    qa_path=data["stages"]["review-delivery"]["validation"]["evidence"]
+    report=json.loads(verified(root,qa_path,admission["qa_sha256"]).read_text(encoding="utf-8"))
+    files={f["path"]:f for f in snapshot["files"]}
+    groups=[]
+    for name in sorted(set(report["deliverables"].get("supporting",[]))):
+        row=files.get(name)
+        if not row or not name.endswith("/video-evidence.json") or not any(
+            r["stage"]=="visual-production" and r["source"] in ("ledger.output","ledger.validation") for r in row["references"]):
+            continue
+        ev,_=inv.document(root/name)
+        directory=(Path(name).parent/"frames").as_posix()
+        manifest=files.get(directory+"/manifest.json");journal=files.get(directory+"/frames.jsonl")
+        if not manifest or not journal or ev.get("window") is not None or ev.get("failures")!=[]:
+            continue
+        config=(ev.get("checkpoint") or {}).get("configHash")
+        if not config or not any(f.startswith(directory+"/") and f.endswith(".jpg") for f in files):
+            continue
+        groups.append(dict(directory=directory,config_hash=config,manifest_sha256=manifest["sha256"],
+            journal_sha256=journal["sha256"],render_evidence=dict(path=name,sha256=row["sha256"])))
+    return dict(schema="video-creator.checkpoint-release",version=1,project_id=snapshot["project_id"],
+        ledger_sha256=snapshot["ledger_sha256"],inventory_sha256=pin(snapshot),
+        reviewer="owner-delegated generated-frame retention (caller assertions)",
+        review_released=True,external_references_checked=True,writers_stopped=True,regeneration_inputs_retained=True,
+        delivery=dict(path=admission["canonical_video"],sha256=admission["video_sha256"]),
+        qa=dict(path=qa_path,sha256=admission["qa_sha256"]),checkpoints=groups)
+
+
+def finish(root, manifest=None, no_package_reason=None, authorized=False, offline=False, dependencies_released=False):
+    admission=delivery(root,manifest,no_package_reason)
+    result=dict(delivery=admission,cleanup=dict(status="retained",actual_removed_logical_bytes=0))
+    if manifest:
+        m=local(root,manifest);doc=json.loads(m.read_text(encoding="utf-8"))
+        result["uploads"]={k:{field:(m.parent.relative_to(root)/row[field]).as_posix()
+            for field in ("video","copy","upload_details","thumbnail","cover") if row.get(field)}
+            for k,row in doc["platforms"].items()}
+    if not authorized:
+        result["cleanup"]["reason"]="no standing owner authorization supplied for generated frame deletion"
+        return result
+    if not offline or not dependencies_released:
+        result["cleanup"]["reason"]="writer inactivity and review/dependency release must be confirmed"
+        return result
+    if (admission.get("artistic_review") or {}).get("status") not in ("accepted","not-required"):
+        result["cleanup"]["reason"]="artistic review candidate retained for repair"
+        return result
+    from cleanup_plan import plan, pin, inv
+    from cleanup_quarantine import quarantine
+    from cleanup_purge import propose, purge
+    location=None
+    try:
+        snapshot=inv.inventory(root)
+        if snapshot["issues"] or snapshot["excluded"]:
+            raise ValueError("inventory issues or exclusions; preserve all files")
+        release=checkpoint_release(root,admission,snapshot)
+        proposal=plan(root,release)
+        if proposal["blockers"]:
+            raise ValueError("checkpoint plan blocked: "+str(proposal["blockers"][:3]))
+        if not proposal["candidates"]:
+            result["cleanup"]["reason"]="no eligible journal-pinned frames"
+            return result
+        digest=pin(proposal)
+        q=quarantine(root,release,proposal,digest)
+        location=q["location"]
+        # Internal exact integrity pins, not a claim of separately obtained owner digest approval.
+        # This route requires explicit delegated authorization and actual offline/release assertions.
+        pp=propose(root,location,digest)
+        removed=purge(root,location,digest,pin(pp))
+        result["cleanup"]={**removed,"authorization_scope":"owner-delegated generated-frame cleanup","journal_directory":location}
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
+        result["cleanup"]=dict(status="blocked-or-interrupted",reason=str(exc),journal_directory=location,
+            limitation="preserve project and any quarantine; do not retry blindly")
+    result["delivery"]=delivery(root,manifest,no_package_reason)
+    return result
 
 
 def recover(root, name, source):
@@ -225,12 +305,16 @@ def recover(root, name, source):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
-    for name in ("next", "handoff", "enter", "delivery", "recover"):
+    for name in ("next", "handoff", "enter", "delivery", "finish", "recover"):
         parser = sub.add_parser(name)
         parser.add_argument("project")
-        if name == "delivery":
+        if name in ("delivery","finish"):
             parser.add_argument("--manifest")
             parser.add_argument("--no-package-reason")
+        if name=="finish":
+            parser.add_argument("--owner-authorized-generated-frame-cleanup",action="store_true")
+            parser.add_argument("--confirm-writers-stopped",action="store_true")
+            parser.add_argument("--confirm-dependencies-released",action="store_true")
         if name == "recover":
             parser.add_argument("--artifact", required=True)
             parser.add_argument("--source", required=True)
@@ -246,6 +330,9 @@ def main():
             result = enter(root)
         elif a.command == "delivery":
             result = delivery(root, a.manifest, a.no_package_reason)
+        elif a.command == "finish":
+            result=finish(Path(os.path.abspath(a.project)),a.manifest,a.no_package_reason,
+                a.owner_authorized_generated_frame_cleanup,a.confirm_writers_stopped,a.confirm_dependencies_released)
         else:
             result = recover(root, a.artifact, a.source)
         print(json.dumps(result, ensure_ascii=True, indent=2))

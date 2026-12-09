@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.29.7-dev — compact delivery and guarded post-delivery retention
+
+- Generate a hash-inventoried YouTube Studio upload field sheet for each selected YouTube/Shorts target, using the same description and credits as the uploader. Owner-sensitive settings remain explicit confirmation items.
+- Share one checked publication MP4 across compatible platform mappings rather than creating per-platform copies or hardlinks. Older packages remain readable.
+- Add production.py finish for post-delivery handling: optional explicitly owner-delegated cleanup of journal-pinned renderer frames after all seven stages, accepted artistic review, offline/dependency release checks, current delivery verification, existing reversible quarantine and live QA purge safeguards. Unknowns and all source/QA/review/publication assets remain protected. Manual exact-digest cleanup is unchanged.
+- Tests cover upload details and frame proposal discovery. Actual user-project cleanup and live YouTube upload remain unverified.
+
 ## 3.0.0-rc.29.6-dev — reference-grounded environments and visual acceptance
 
 - Strengthen discovery feasibility, visual research, scene construction and treatment selection for identifiable real places and subjects. Distinguish actual evidence, grounded reconstruction and clearly labeled schematics; use authentic imagery or an honest alternative when exact appearance is not established.

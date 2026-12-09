@@ -74,6 +74,9 @@ jobs:
           python -I tests/test_storyboard.py
           python -I tests/test_action_foley.py
           python -I tests/test_publication.py
+          python -I tests/test_cleanup_plan.py
+          python -I tests/test_cleanup_quarantine.py
+          python -I tests/test_cleanup_purge.py
           python -I tests/test_discovery.py
       - name: Render actual character carrying demonstration
         working-directory: skills/video-creator/scripts
