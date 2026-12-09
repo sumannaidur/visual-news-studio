@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.11-dev — O02 unified invocation
+
+- Add read-only production.py invocation for package identity, compact queue routing, pinned project compatibility and handoff, new-project preferences/profile, actual target-volume resource snapshot and proposed path budget. Explicit topic/project takes precedence over unrelated active queue work; existing bare-invocation active-first behavior remains.
+- Compact startup queue reads existing SQLite records in read-only mode, reports bounded navigation and counts, does not create a missing DB, reserve topics or replace full duplicate/evidence checks. Package mismatch is reported before runtime inventory; use pinned package or explicit revision.
+- Optional runtime inventory reuses Doctor's detection, reports admitted styles and verified installed timing-capable routes; final selected configuration still requires checked resolver. Review capability is an explicit host declaration (unknown by default), never inferred from FFmpeg/Chrome or a host name. Known limitations surface before production, not as a waiver of current artistic acceptance.
+- Extend existing project/queue regression suites for absent stores, explicit topic, pinned resume, mismatch-before-probe, and compact read-only queue. No new mandatory report, renderer, dependency, policy, review threshold or fixed per-film credit quota. CI and actual production comparison remain required.
+
 ## 3.0.0-rc.30.10-dev — O01 compact production direction
 
 - Replace accumulated entry-document explanations with stage-directed workflow. Preserve quality-first, requirement-driven effort: no fixed credit/time quota, reduced resolution, or weakened factual, visual or independent-review admission.

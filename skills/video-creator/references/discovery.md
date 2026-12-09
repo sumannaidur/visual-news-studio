@@ -103,3 +103,7 @@ Use `python scripts/discovery.py project-status PROJECT` to locate the queue rec
 ## TP2-E.4–E.5 independent production reservations
 
 Default `next`/`reserve` still resumes active work; the response includes all active reservations in deterministic order. For an explicitly separate production, use `reserve --independent --topic-id TOPIC_ID` (or omit the ID to select the highest ranked fresh queued candidate). `next --independent` is read-only. Explicit `track` can associate another distinct project even when older work is active. SQLite removes the obsolete global one-active index while retaining concept and project path uniqueness; command transactions serialize reservations. Project IDs are also checked against existing associations, including copied ledgers; retry revalidates the exact linked question and identity. Existing duplicates are not bypassed, and no active project is silently abandoned or completed. No concurrent rendering is required.
+
+## Compact startup navigation O02
+
+Use production.py invocation for the compact queue snapshot and active project routing; full discovery.py list remains available when actual candidate evidence is needed. Counts and bounded summaries are not complete duplicate or source checks. Continue fresh live India-first discovery, explicit topic precedence, actual candidate verification and the existing atomic reservation/linking operations. Missing queue storage is not created by startup; ordinary queue operations manage it as before.

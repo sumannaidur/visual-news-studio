@@ -337,6 +337,44 @@ def ranked(db):
     return sorted(rows,key=lambda r: editorial_rank(json.loads(r['candidate'])))
 
 
+def startup_summary(path,topic=None,limit=12):
+    """Read-only compact navigation. Full candidate evidence remains in the queue."""
+    path=Path(path).expanduser().resolve()
+    if path.is_relative_to(PACKAGE):
+        fail("editorial database must live outside installed skill")
+    result=dict(path=str(path),exists=path.exists(),accounts={},active=[],fresh=[],recent=[],matches=[],
+                counts=dict(active=0,fresh=0,stale=0,blocked=0,created=0,published=0),
+                limitation="Bounded navigation only; refresh live discovery and perform full duplicate checks before reservation/creation.")
+    if not result["exists"]:
+        return result
+    db=sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=15,isolation_level=None)
+    db.row_factory=sqlite3.Row
+    try:
+        db.execute("BEGIN")
+        def compact(r):
+            c=json.loads(r["candidate"])
+            return dict(id=r["id"],concept=r["concept"],status=r["status"],question=c.get("question"),
+                        geographic_scope=c.get("geographic_scope"),project=r["project"],project_id=r["project_id"],
+                        checked_at=c.get("checked_at"),reason=r["reason"])
+        rows=list(db.execute("SELECT * FROM topics ORDER BY updated DESC,id"))
+        active=list(db.execute("SELECT * FROM topics WHERE status IN ('reserved','in-production') ORDER BY updated,id"))
+        fresh=ranked(db)
+        result["accounts"]=dict(db.execute("SELECT key,value FROM settings"))
+        result["counts"].update(active=len(active),fresh=len(fresh),
+            stale=sum(r["status"]=="queued" for r in rows)-len(fresh),
+            **{s:sum(r["status"]==s for r in rows) for s in ("blocked","created","published")})
+        result["active"]=[compact(r) for r in active[:limit]]
+        result["fresh"]=[compact(r) for r in fresh[:limit]]
+        result["recent"]=[compact(r) for r in rows[:limit]]
+        if topic:
+            matches=[r for r in rows if norm(topic) in {norm(x) for x in [json.loads(r["candidate"]).get("question",""),*json.loads(r["candidate"]).get("aliases",[])]}]
+            result["matches"]=[compact(r) for r in matches[:limit]]
+            result["exact_match_count"]=len(matches)
+        return result
+    finally:
+        db.close()
+
+
 def timestamp_future(v):
     return datetime.fromisoformat(v)
 

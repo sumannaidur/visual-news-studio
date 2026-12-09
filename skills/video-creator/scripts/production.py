@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 import tempfile
 
@@ -55,10 +56,10 @@ def read_current(root):
     return data
 
 
-def package_identity(root, data):
+def package_identity(root, data, actual=None):
     pin = data["skill_provenance"]
     saved = json.loads(verified(root, pin["path"], pin["sha256"]).read_text(encoding="utf-8"))
-    actual = skill_provenance(PACKAGE)
+    actual = actual if actual is not None else skill_provenance(PACKAGE)
     if saved["files_sha256"] != actual["files_sha256"] or saved["files"] != actual["files"]:
         raise LedgerError("installed skill differs from project-pinned package; use pinned release or explicit revision")
     verified(root, data["topic"]["path"], data["topic"]["sha256"])
@@ -95,6 +96,10 @@ def handoff(root):
     """Compact reconciled stage context; paths are an index, not a substitute for inspection."""
     data = read_current(root)
     package_identity(root, data)
+    return stage_handoff(root, data)
+
+
+def stage_handoff(root, data):
     nxt = next_stage(data, root)
     name = nxt["stage"]
     upstream = []
@@ -108,6 +113,124 @@ def handoff(root):
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
                 upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,
                 limitation="Index of verified upstream artifacts and current stage only; inspect relevant original evidence and running workers; no creative approval or automatic repair.")
+
+
+def review_route(visual="unknown", audio="unknown", independent="unknown"):
+    """Host-declared availability, never inferred from installed media tools."""
+    if visual not in ("unknown","continuous-video","sampled-frames","unavailable") or audio not in (
+            "unknown","audio-playback","unavailable") or independent not in ("unknown","available","unavailable"):
+        raise LedgerError("invalid review capability declaration")
+    if visual in ("sampled-frames","unavailable") or audio=="unavailable" or independent=="unavailable":
+        route="candidate-review-limitation"
+    elif "unknown" in (visual,audio,independent):
+        route="verify-review-capability"
+    else:
+        route="full-review-route-declared"
+    return dict(visual=visual,audio=audio,independent=independent,route=route,
+                evidence="host declaration only",acceptance_granted=False,
+                limitation="Availability is not actual inspection. Use current pinned review rules; no waiver or fabricated playback/listening.")
+
+
+def runtime_inventory(target, overrides):
+    # Inventory only: final checked config must still bind the selected route.
+    from doctor import detect, compatibility
+    if any("=" not in r for r in overrides):
+        raise LedgerError("--runtime must be provider=path")
+    args=argparse.Namespace(project=str(target),chrome=None,verify_hashes=False,
+                            runtime=overrides,locale=None,style=None,provider=None,voice=None)
+    report=detect(args)
+    check=compatibility(args,report)
+    routes={}
+    for loc, row in report["locales"].items():
+        routes[loc]=[dict(provider=r["provider"],voices=[dict(id=v["id"],
+                    category=v.get("gender",v.get("category"))) for v in r["voices"] if v["in_bundle"] is True])
+                    for r in row["routes"] if r["status"]=="available" and r["word_timing"]
+                    and any(v["in_bundle"] is True for v in r["voices"])]
+    styles=[k for k,v in report["styles"].items() if v["status"]=="available" and
+            k not in check["subject_neutral_excluded_styles"]]
+    return dict(scope="route inventory only; not checked production configuration",
+                tools={k:v["status"] for k,v in report["tools"].items() if v.get("required")},
+                styles=styles,locales=routes,
+                problems=check["problems"],provider_status={k:v["status"] for k,v in report["narration_providers"].items()},
+                runtime_overrides=list(overrides),host_invocation=report["host_invocation"])
+
+
+def invocation(a):
+    """One startup routing snapshot. Never reserve, initialize or change preferences."""
+    import preferences
+    import discovery
+    import publish
+    from resource_probe import snapshot
+    actual=skill_provenance(PACKAGE)
+    review=review_route(a.review_visual,a.review_audio,a.independent_review)
+    queue=discovery.startup_summary(Path(a.db) if a.db else discovery.default_db(),topic=a.topic)
+    chosen=queue["active"][0] if queue["active"] and not (a.project or a.topic) else None
+    target=a.project or (chosen or {}).get("project")
+    result=dict(schema="video-creator.invocation",version=1,
+                skill={k:actual[k] for k in ("skill_version","files_sha256","origin_commit","origin_status")},
+                review=review,queue=queue,project=None,preferences=None,profile=None,
+                resources=None,path_budget=None,runtime_inventory=None,
+                limitation="Read-only routing snapshot, not a reservation, worker liveness check, production admission or artistic review.")
+    if target:
+        root=Path(target).expanduser().resolve()
+        if root.is_relative_to(PACKAGE):
+            raise LedgerError("project must live outside the Skill package")
+        data=load(root/"project.json")
+        if chosen and (data["id"]!=chosen["project_id"] or str(root)!=str(Path(chosen["project"]).resolve())):
+            raise LedgerError("active queue project identity changed")
+        pin=data["skill_provenance"]
+        saved=json.loads(verified(root,pin["path"],pin["sha256"]).read_text(encoding="utf-8"))
+        verified(root,data["topic"]["path"],data["topic"]["sha256"])
+        if chosen and discovery.norm((root/data["topic"]["path"]).read_text(encoding="utf-8"))!=discovery.norm(chosen["question"]):
+            raise LedgerError("active queue topic identity changed")
+        result["project"]=dict(path=str(root),id=data["id"],pinned_skill_version=saved["skill_version"],
+                               pinned_commit=saved.get("origin_commit"))
+        if saved["files_sha256"]!=actual["files_sha256"] or saved["files"]!=actual["files"]:
+            result["action"]="pinned-package-required"
+            result["reason"]="installed skill differs from project-pinned package; use pinned release or explicit revision"
+            return result
+        for name in pins(data):
+            local(root,name)
+        reconcile(data,root)
+        hand=stage_handoff(root,data)
+        result["handoff"]=hand
+        result["action"]="delivery-check-required" if hand["next"]["stage"] is None else (
+            "resume-project" if hand["next"]["resumable"] else "resolve-project-blocker")
+        result["path_budget"]=assess(root)
+        result["resources"]=snapshot(root)
+        # Resume retains pinned settings; never reload saved preferences for it.
+        return result
+    try:
+        store=preferences.store_path(a.store)
+        doc=preferences.load(store)
+        effective,source=preferences.resolve((doc or {}).get("preferences",{}),preferences.parse_pairs(a.set))
+    except preferences.PrefError as exc:
+        raise LedgerError(str(exc)) from exc
+    result["preferences"]=dict(store=str(store),effective=preferences.nest(effective),source=preferences.nest(source),
+                               checked=False)
+    profile_path=Path(a.profile).expanduser().resolve() if a.profile else publish.profile_path().resolve()
+    profile=publish.read_profile(profile_path) if profile_path.exists() else None
+    result["profile"]=dict(path=str(profile_path),enabled=bool(profile and profile["enabled"]),
+                           platforms=profile["platforms"] if profile and profile["enabled"] else [])
+    root=Path(a.root or effective["output_dir"] or Path.cwd()).expanduser().resolve()
+    if root.is_relative_to(PACKAGE):
+        raise LedgerError("projects must live outside the Skill package")
+    result["projects_root"]=str(root)
+    result["path_budget"]=assess(root/"vc-00000000-00000000")
+    result["resources"]=snapshot(root)
+    result["action"]="resolve-path-budget" if not result["path_budget"]["passed"] else (
+        "explicit-topic" if a.topic else "resume-reserved-topic" if chosen else "discover")
+    result["topic"]=a.topic or (chosen or {}).get("question")
+    if a.runtime_inventory and result["action"]!="resolve-path-budget":
+        disk=result["resources"]["disk"]
+        if disk is None:
+            raise LedgerError("target volume unavailable; choose a measurable projects root")
+        inv=runtime_inventory(disk["measured_path"],a.runtime)
+        result["runtime_inventory"]=inv
+        if inv["problems"] or not inv["styles"] or not any(inv["locales"].values()):
+            result["action"]="resolve-runtime-blocker"
+            result["reason"]="required tools, admitted style or installed timing-capable narration route unavailable; inspect runtime inventory"
+    return result
 
 
 def enter(root):
@@ -305,6 +428,16 @@ def recover(root, name, source):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
+    startup=sub.add_parser("invocation",help="compact read-only startup routing")
+    target=startup.add_mutually_exclusive_group()
+    target.add_argument("--topic");target.add_argument("--project")
+    startup.add_argument("--root");startup.add_argument("--db");startup.add_argument("--store");startup.add_argument("--profile")
+    startup.add_argument("--set",action="append",default=[],metavar="KEY=VALUE")
+    startup.add_argument("--runtime-inventory",action="store_true")
+    startup.add_argument("--runtime",action="append",default=[])
+    startup.add_argument("--review-visual",choices=("unknown","continuous-video","sampled-frames","unavailable"),default="unknown")
+    startup.add_argument("--review-audio",choices=("unknown","audio-playback","unavailable"),default="unknown")
+    startup.add_argument("--independent-review",choices=("unknown","available","unavailable"),default="unknown")
     for name in ("next", "handoff", "enter", "delivery", "finish", "recover"):
         parser = sub.add_parser(name)
         parser.add_argument("project")
@@ -320,9 +453,11 @@ def main():
             parser.add_argument("--source", required=True)
             parser.add_argument("--offline", action="store_true", required=True)
     a = ap.parse_args()
-    root = Path(a.project).resolve()
+    root = Path(a.project).resolve() if a.project else None
     try:
-        if a.command == "next":
+        if a.command == "invocation":
+            result=invocation(a)
+        elif a.command == "next":
             result = navigation(root)
         elif a.command == "handoff":
             result = handoff(root)
@@ -336,7 +471,7 @@ def main():
         else:
             result = recover(root, a.artifact, a.source)
         print(json.dumps(result, ensure_ascii=True, indent=2))
-    except (LedgerError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (LedgerError, OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as exc:
         print("[production] " + str(exc), file=sys.stderr)
         return 1
     return 0

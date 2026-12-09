@@ -387,6 +387,77 @@ check("exact recovery preserves ledger and refuses overwrite",
       and state(C) == before_c and control(*args, backup)[0] == 1, err=er)
 check("controller refuses incomplete nonproduction delivery",
       control("delivery", C, "--no-package-reason", "Owner explicitly declined packaging")[0] == 1)
+# O02: one read-only startup report, explicit topics and pinned resume.
+startup_args=("--db",work/"startup.sqlite3","--store",work/"startup-prefs.json","--profile",work/"startup-profile.json")
+rc,inv,er=control("invocation",*startup_args,"--root",projects,
+                 "--review-visual","sampled-frames","--review-audio","unavailable")
+check("O02 startup discovers without creating stores or claiming full review",
+      rc==0 and inv["action"]=="discover" and inv["queue"]["counts"]["active"]==0
+      and inv["review"]["route"]=="candidate-review-limitation" and not inv["review"]["acceptance_granted"]
+      and inv["runtime_inventory"] is None and not (work/"startup.sqlite3").exists()
+      and not (work/"startup-prefs.json").exists(),err=er)
+rc,explicit,er=control("invocation",*startup_args,"--topic","Explicit test topic","--root",projects,"--set","locale=kn-IN")
+check("O02 explicit topic and unchecked preference precedence",
+      rc==0 and explicit["action"]=="explicit-topic" and explicit["topic"]=="Explicit test topic"
+      and explicit["preferences"]["effective"]["locale"]=="kn-IN" and not explicit["preferences"]["checked"]
+      and explicit["review"]["route"]=="verify-review-capability",err=er)
+before_resume=state(C)
+rc,resume,er=control("invocation",*startup_args,"--project",C)
+check("O02 same-package resume returns reconciled handoff without reloading prefs",
+      rc==0 and resume["action"]=="resume-project" and resume["handoff"]["next"]["stage"]=="script"
+      and resume["preferences"] is None and state(C)==before_resume,err=er)
+# Queue navigation chooses reserved work only for bare invocation.
+import discovery
+db=discovery.connect(work/"startup.sqlite3")
+ts=discovery.stamp()
+fixture_candidate=dict(question="Controller fixture",aliases=[])
+db.execute("INSERT INTO topics(id,concept,candidate,status,priority,added,updated) VALUES(?,?,?,?,?,?,?)",
+           ("startup-fixture","startup-fixture",json.dumps(fixture_candidate),"reserved",0,ts,ts))
+rc,reserved,er=control("invocation",*startup_args,"--root",projects)
+check("O02 bare invocation resumes reserved topic without creating a project",
+      rc==0 and reserved["action"]=="resume-reserved-topic" and reserved["topic"]=="Controller fixture"
+      and reserved["project"] is None,err=er)
+db.execute("UPDATE topics SET status='in-production',project=?,project_id=? WHERE id=?",
+           (str(Path(C).resolve()),state(C)["id"],"startup-fixture"))
+db.close()
+rc,active,er=control("invocation",*startup_args)
+check("O02 bare invocation resumes actual linked project",
+      rc==0 and active["action"]=="resume-project" and active["project"]["id"]==state(C)["id"],err=er)
+rc,new_topic,er=control("invocation",*startup_args,"--root",projects,"--topic","Another explicit topic")
+check("O02 explicit topic is not redirected to unrelated active project",
+      rc==0 and new_topic["action"]=="explicit-topic" and new_topic["queue"]["counts"]["active"]==1,err=er)
+from production import review_route, runtime_inventory
+from unittest.mock import patch
+mock_report=dict(
+    host_invocation="fixture only",
+    system=dict(disk_free_gib=20),
+    tools={"python":dict(required=True,status="available")},
+    styles={"paper-explainer":dict(status="available"),"3d-explainer":dict(status="available")},
+    narration_providers={"mithi":dict(status="available")},
+    locales={"kn-IN":dict(routes=[dict(provider="mithi",status="available",word_timing=True,
+                                     voices=[dict(id="installed",in_bundle=True,gender="female"),
+                                             dict(id="unknown",in_bundle=None)])]),
+             "en-IN":dict(routes=[dict(provider="mithi",status="available",word_timing=False,
+                                     voices=[dict(id="unmeasured",in_bundle=True)])])})
+with patch("doctor.detect",return_value=mock_report) as probe:
+    inventory=runtime_inventory(projects,[])
+check("O02 inventory uses one probe and only installed timing-capable choices",
+      probe.call_count==1 and inventory["styles"]==["paper-explainer"]
+      and inventory["locales"]["kn-IN"]==[dict(provider="mithi",voices=[dict(id="installed",category="female")])]
+      and inventory["locales"]["en-IN"]==[])
+check("O02 declared full review route never grants acceptance",
+      review_route("continuous-video","audio-playback","available")["route"]=="full-review-route-declared"
+      and not review_route("continuous-video","audio-playback","available")["acceptance_granted"])
+descriptor=pkg/"SKILL.md"
+original_descriptor=descriptor.read_bytes()
+try:
+    descriptor.write_bytes(original_descriptor+b"\nO02 mismatch fixture\n")
+    rc,mismatch,er=control("invocation",*startup_args,"--project",C,"--runtime-inventory")
+    check("O02 package mismatch routes to pinned release before runtime probe",
+          rc==0 and mismatch["action"]=="pinned-package-required" and mismatch["runtime_inventory"] is None
+          and "handoff" not in mismatch and state(C)==before_resume,err=er)
+finally:
+    descriptor.write_bytes(original_descriptor)
 # TP2-A.5–A.7: path budget, observed intervals and portable frozen inputs.
 from path_budget import assess, units
 from replay_inputs import build as freeze_inputs, verify as verify_inputs

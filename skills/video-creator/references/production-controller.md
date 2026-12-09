@@ -16,3 +16,22 @@ Use `python scripts/production.py handoff PROJECT` once per stage transition or 
 
 
 After canonical delivery use `production.py finish PROJECT --manifest <manifest>` (or the explicit no-package reason). For the owner's standing authorization to remove generated checkpoint frames, use the three scoped flags in [retention](retention.md#normal-post-delivery-retention-rc297) only when the actual review, dependencies and worker state permit. This wraps the existing guarded cleanup lifecycle, not arbitrary recursive deletion. A cleanup blocker is separate from valid canonical delivery.
+
+
+## Unified invocation O02
+
+At the start of a task use the installed package's existing controller:
+
+```sh
+python scripts/production.py invocation --root PROJECTS
+python scripts/production.py invocation --topic "Owner's topic" --root PROJECTS --runtime-inventory
+python scripts/production.py invocation --project PROJECT
+```
+
+The first command is bare discovery/resume routing; the second is a fresh explicit topic (not an automatic override of existing projects); the third is an explicit resume. --root is the actual intended projects folder, not a drive alias; otherwise the effective output_dir or current directory is used. --set KEY=VALUE can be repeated for current-request preferences. --db, --store and --profile may identify existing nondefault stores. This command does not reserve, create, change stores or save preferences. It returns bounded queue metadata and counts, not full candidate source/coverage records; use the actual records for evidence and the existing duplicate/refresh/reservation commands. The bare route selects the oldest active record as before. A reserved entry without a linked project returns resume-reserved-topic. An explicit topic is never redirected to an unrelated active project. A missing/changed linked project is a blocker, not permission to make a duplicate. A pinned-package-required result reports the actual retained origin and refuses current-package continuation. Current-package resume returns the existing reconciled handoff and preserves the pinned configuration; inspect workers if running. No new runtime probe on that resume route; use existing checks if changed runtime or failures require them.
+
+New-project startup returns unchecked resolved preferences, actual profile target list, resource snapshot on the actual target volume and path-budget estimate including a typical generated project ID. --runtime-inventory is optional when route selection requires installed alternatives; it uses the same Doctor implementation and --runtime overrides, excludes the legacy diagnostic style and reports only installed timing-capable voice candidates. This inventory does not establish the selected combination's readiness, voice quality or rendering capacity. Resolve the final exact configuration with preferences.py resolve --check and preserve the actual runtime flags; no cross-invocation probe cache or relaxed checked-config contract. If necessary choose a different feasible target before creating a project.
+
+The host may declare its planned authorized review route with --review-visual unknown|continuous-video|sampled-frames|unavailable, --review-audio unknown|audio-playback|unavailable and --independent-review unknown|available|unavailable. Base this on actual host capability or known limitations, not the model name or local decoder availability. Unknown is the default; a declared full route is not verified playback, listening or review. A candidate-review-limitation indicates likely incomplete artistic acceptance unless an actual qualified reviewer/owner route is available. Consider the feasible delivery path early; never waive a pinned gate, fabricate a review, or override known defects. The command grants no acceptance. Do not launch extra model calls just to convert unknown into a declaration; determine capability from actual host tools/authorized reviewer and report the truth. No required new report file. The existing final review evidence remains authoritative.
+
+A startup report is a point-in-time navigation result. Recheck only changed selectors, resources at expensive capture, actual workers, or other relevant failures; use normal stage handoff after state transitions. No background execution or automatic publishing.

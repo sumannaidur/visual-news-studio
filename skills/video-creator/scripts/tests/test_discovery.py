@@ -49,6 +49,22 @@ class QueueTests(unittest.TestCase):
         path.write_text(json.dumps(c),encoding="utf-8")
         return self.cmd("add",file=path)
 
+    def test_startup_summary_read_only_and_compact(self):
+        missing=self.root/"absent.sqlite3"
+        self.assertFalse(d.startup_summary(missing)["exists"])
+        self.assertFalse(missing.exists())
+        r=self.add(candidate())
+        self.cmd("reserve")
+        before=(self.root/"queue.sqlite3").read_bytes()
+        summary=d.startup_summary(self.root/"queue.sqlite3",topic=candidate()["aliases"][0])
+        self.assertEqual(summary["counts"]["active"],1)
+        self.assertEqual(summary["active"][0]["id"],r["id"])
+        self.assertEqual(summary["matches"][0]["id"],r["id"])
+        self.assertNotIn("candidate",summary["active"][0])
+        self.assertNotIn("sources",summary["recent"][0])
+        self.assertEqual((self.root/"queue.sqlite3").read_bytes(),before)
+        self.assertEqual(d.row(self.db,r["id"])["status"],"reserved")
+
     def test_queue_duplicate_and_reservation(self):
         c=candidate()
         r=self.add(c)
