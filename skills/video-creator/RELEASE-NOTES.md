@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.10-dev — O01 compact production direction
+
+- Replace accumulated entry-document explanations with stage-directed workflow. Preserve quality-first, requirement-driven effort: no fixed credit/time quota, reduced resolution, or weakened factual, visual or independent-review admission.
+- Clarify authoritative guides, compact handoff, checked resolver/optional Doctor, consolidated corrections, reuse of unchanged evidence, and early honest host review-capability reporting. Keep exact current plan, pose, prototype, semantic and per-object obligations; no new report or mandatory review.
+- Acknowledge window-first-v1 installs all planned shots before capture; isolated prototypes, selective pose admission, deterministic automation, narration improvements, compact/delta review and localized reuse remain later optimization phases.
+- Documentation/routing change only; no renderer, ledger, policy, threshold or validator changed. CI and actual visual/credit comparison remain required.
+
 ## 3.0.0-rc.30.9-dev — India-first discovery preference
 
 - Search India nationwide first, then worldwide, across subject categories. Remove city/state priority and any preference based on the owner's location. Indian stories compete within one geographic tier by existing freshness and editorial score; Bengaluru and Karnataka remain valid descriptive scope labels, not privileged tiers.
