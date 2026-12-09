@@ -310,6 +310,65 @@ export function createSceneCraft(){
   }
   return faces;
  }
+ // A project-authored convex cross section lofted through scaled, translated
+ // stations. Each side is planar (parallel profile edges), including taper.
+ // No implicit subject, hollow interior, curved surface or material guess.
+ function profileSolid({id:name,profile,stations,color,capColors={},sideColors=[]}={}){
+  const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+  if(!id(name)||name.length>48||!Array.isArray(profile)||profile.length<3||profile.length>32||
+     !profile.every(p=>point(p)&&p.every(x=>bounded(x,-1e5,1e5)))||
+     !Array.isArray(stations)||stations.length<2||stations.length>32||
+     (stations.length-1)*profile.length+2>256||!hex(color)||
+     !capColors||typeof capColors!=='object'||Array.isArray(capColors)||
+     Object.entries(capColors).some(([k,v])=>!['start','end'].includes(k)||!hex(v))||
+     !Array.isArray(sideColors)||(sideColors.length!==0&&sideColors.length!==profile.length)||!sideColors.every(hex))
+    fail('invalid profile solid');
+  // Strict convexity: every other vertex lies to the same side of every
+  // edge. This also rejects self-intersection and repeated vertices.
+  const turn=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+  const winding=Math.sign(turn(profile[0],profile[1],profile[2]));
+  if(!winding||profile.some((a,i)=>profile.some((p,j)=>j!==i&&j!==(i+1)%profile.length&&
+     winding*turn(a,profile[(i+1)%profile.length],p)<=1e-9)))fail('profile must be strictly convex and ordered');
+  const rows=stations.map(s=>{
+   if(!s||!bounded(s.y,-1e6,1e6)||!bounded(s.scale??1,1e-5,1e4)||
+      !point(s.offset??[0,0])||!(s.offset??[0,0]).every(x=>bounded(x,-1e6,1e6)))fail('invalid profile station');
+   return {y:s.y,scale:s.scale??1,offset:(s.offset??[0,0]).slice()};
+  });
+  if(rows.some((r,i)=>i&&r.y-rows[i-1].y<=1e-8))fail('profile stations must increase');
+  const rings=rows.map(s=>profile.map(([x,z])=>[s.offset[0]+s.scale*x,s.y,s.offset[1]+s.scale*z]));
+  if(!rings.flat().every(p=>p.every(v=>bounded(v,-1e8,1e8))))fail('profile vertex outside bounds');
+  const faces=[];
+  const face=(suffix,pts,paint)=>faces.push({id:name+'-'+suffix,points:(winding>0?pts:pts.slice().reverse()).map(p=>p.slice()),color:paint,cull:true});
+  face('start',rings[0],capColors.start??color);
+  for(let k=0;k<rings.length-1;k++)for(let i=0;i<profile.length;i++){
+   const j=(i+1)%profile.length;
+   face('s'+k+'-'+i,[rings[k][i],rings[k+1][i],rings[k+1][j],rings[k][j]],sideColors[i]??color);
+  }
+  face('end',rings.at(-1).slice().reverse(),capColors.end??color);
+  return faces;
+ }
+ // One authored rigid transform for actual face geometry, surface details,
+ // shadow caster points and independent landmarks. No scaling or retiming.
+ function rigidPlacement({axis=[0,1,0],angle=0,pivot=[0,0,0],translation=[0,0,0]}={}){
+  const xyz=p=>Array.isArray(p)&&p.length===3&&p.every(x=>bounded(x,-1e8,1e8));
+  if(!xyz(axis)||!xyz(pivot)||!xyz(translation)||!bounded(angle,-36000,36000)||Math.hypot(...axis)<1e-9)
+   fail('invalid rigid placement');
+  const n=Math.hypot(...axis),u=axis.map(x=>x/n),o=pivot.slice(),d=translation.slice(),a=angle*Math.PI/180,C=Math.cos(a),S=Math.sin(a);
+  function position(p){
+   if(!xyz(p))fail('invalid rigid point');
+   const v=p.map((x,i)=>x-o[i]),dot=v.reduce((sum,x,i)=>sum+x*u[i],0),
+    cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+   const result=v.map((x,i)=>o[i]+d[i]+C*x+S*cross[i]+(1-C)*dot*u[i]);
+   if(!xyz(result))fail('rigid point outside bounds');return result;
+  }
+  function surfaces(rows){
+   return list(rows,256,'rigid surfaces').map(row=>{
+    if(!row||!Array.isArray(row.points)||row.points.length<3||row.points.length>64)fail('invalid rigid surface');
+    return {...row,points:row.points.map(position)};
+   });
+  }
+  return {point:position,surfaces,scope:'rigid authored geometry only; receiver planes and lighting remain world-space'};
+ }
  // Deterministic bounded material marks in receiver-local coordinates.
  // Authored physical dimensions, grain direction and palette; no random per-frame changes.
  function materialDetail({receiver,origin,u,v,size,kind='grain',count=48,seed=1,colors,opacity=.24}={}){
@@ -515,5 +574,5 @@ export function createSceneCraft(){
   }
   return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,materialDetail,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,profileSolid,rigidPlacement,materialDetail,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }

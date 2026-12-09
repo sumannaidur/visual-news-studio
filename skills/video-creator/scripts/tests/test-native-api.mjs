@@ -14,6 +14,8 @@ for(const style of Object.keys(STYLES)){
  assert.ok(api.globals[kits[style]],style+' kit global');
  for(const k of ['cue','shot','scene','beats','narration','aspect','safe'])assert.ok(api.ctx.includes(k),style+' ctx.'+k);
  assert.ok(api.globals.vcTexture.members.within,style+' shared containment helper');
+ assert.ok(api.shared.craft.members.profileSolid&&api.shared.craft.members.rigidPlacement,style+' shared geometry helpers');
+ if(['paper-explainer','tech-explainer'].includes(style))assert.ok(api.globals.paperKit.members.art.members.rigLimb,style+' rig limb helper');
 }
 // Existing fixtures produce no false positives.
 for(const [style,file] of [['flat-science','fs-topic.js'],['tech-explainer','rich-tech-topic.js'],['x-ray-explainer','xr-topic.js'],['data-storytelling','ds-topic.js'],

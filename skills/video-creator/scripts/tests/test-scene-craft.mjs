@@ -322,3 +322,46 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>craft.composeView({...opts,minSubjectArea:2}),/invalid composition bounds/);
  console.log('P06 authored focal width, height and area objectives passed.');
 }
+
+
+// O06: original profiles, rigid motion and rig-driven contours.
+{
+ const {createSpatialProjection}=await import('../lib/spatial-projection.mjs');
+ const spec={id:'specimen',profile:[[-1,-1],[1,-1],[1,1],[-1,1]],
+   stations:[{y:0},{y:1,scale:.7,offset:[.1,.2]},{y:2,scale:.5}],color:'#a0b0c0',
+   capColors:{end:'#c0d0e0'},sideColors:['#a0b0c0','#8595a5','#a0b0c0','#8595a5']};
+ const faces=C.profileSolid(spec);
+ assert.equal(faces.length,10);
+ assert.deepEqual(faces,C.profileSolid(spec));
+ assert.equal(new Set(faces.map(f=>f.id)).size,10);
+ const projection=createSpatialProjection({width:900,height:600,eye:[4,4,-6],target:[0,1,0]});
+ for(const f of faces)assert.ok(projection.polygon(f.points,{cull:false}),f.id);
+ assert.ok(projection.polygon(faces[0].points).normal[1]<0);
+ assert.ok(projection.polygon(faces.at(-1).points).normal[1]>0);
+ const reverse=C.profileSolid({...spec,profile:spec.profile.slice().reverse()});
+ assert.ok(projection.polygon(reverse[0].points).normal[1]<0);
+ const move=C.rigidPlacement({axis:[0,1,0],angle:90,pivot:[0,0,0],translation:[2,0,0]});
+ const p=move.point([1,0,0]);near(p[0],2);near(p[2],-1);
+ const moved=move.surfaces(faces);
+ assert.deepEqual(moved[0].points[0],move.point(faces[0].points[0]));
+ assert.deepEqual(moved.map(f=>f.id),faces.map(f=>f.id));
+ assert.ok(C.projectedSet({projection,faces:moved}).svg.includes('<polygon'));
+ assert.notDeepEqual(C.projectedSet({projection,faces}).svg,C.projectedSet({projection,faces:moved}).svg);
+ assert.deepEqual(faces,C.profileSolid(spec));
+ for(const bad of [
+  {...spec,profile:[[0,0],[1,1],[0,1],[1,0]]},
+  {...spec,profile:[[0,0],[1,0],[.5,.2],[1,1],[0,1]]},
+  {...spec,stations:[{y:1},{y:1}]},
+  {...spec,stations:[{y:0},{y:1,scale:0}]},
+  {...spec,stations:Array.from({length:32},(_,y)=>({y})),profile:Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]}
+ ])assert.throws(()=>C.profileSolid(bad),/profile/);
+ assert.throws(()=>C.rigidPlacement({axis:[0,0,0]}),/rigid/);
+ const A=globalThis.paperKit.art;
+ const solved=rig.evaluate(neutral),limb=A.rigLimb(solved,{side:'right',limb:'arm',widths:[8,6,4],fill:'#986644',stroke:'#442211',strokeWidth:1});
+ assert.equal(limb.points.length,3);assert.deepEqual(limb.points[2],solved.anchor('right-forearm','wrist'));
+ assert.match(limb.svg,/<path d="M/);
+ const larger=rig.evaluate({...neutral,pelvis:{offset:[50,40],scale:2}});
+ near(A.rigLimb(larger,{side:'right',limb:'arm',widths:[8,6,4]}).scale,2);
+ assert.throws(()=>A.rigLimb(solved,{side:'other',limb:'arm',widths:[8,6,4]}),/rigLimb/);
+ console.log('O06 original solid profiles, outward winding, rigid geometry and continuous rig limb passed');
+}

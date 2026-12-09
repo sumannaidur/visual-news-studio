@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.15-dev — O06 reusable authored visual construction
+
+- Extend existing scene craft with profileSolid: strictly convex project-authored cross sections at ordered scaled/offset stations, planar side faces, explicit cap/side colors and outward winding. Generate tapered or extruded physical parts from one original geometry definition; no built-in object art or subject inference.
+- Add rigidPlacement: deterministic axis-angle transform for the same authored face, detail and landmark coordinates, preserving dimensions and IDs across poses. Use existing projection, lighting, material details and camera; actual occlusion remains a review concern.
+- Add paperKit.art.rigLimb: continuous tapered outline directly from the evaluated rig's shoulder/hip, elbow/knee and wrist/ankle, with authored widths and paint. Preserve exact solved pose and scaling. Existing extreme-fold refusal remains; hands, feet, garment design and layering are authored.
+- Expose helpers through existing native API discovery and add geometry, refusal, and Paper/Tech browser capture regression coverage. No packaged recognizable subjects, new backend, extra mandatory gate or quality reduction. No claim that generic techniques alone establish realistic art, speed or model-credit savings.
+
 ## 3.0.0-rc.30.14-dev — O05 creative planning and narration
 
 - Add plan.py review-request PROJECT --prepare: combine deterministic resolution and current-hash reservation under the existing ledger lock. Initial dispatch includes the measured phrase index; unchanged repeats return dispatch:false; repair dispatch returns compact navigation. No bypass of current draft inspection, independent critic, final ready note, registered budget or QA.

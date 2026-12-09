@@ -1094,6 +1094,21 @@
     return '<path d="'+path+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+strokeWidth+'" stroke-linejoin="round"/>';
   };
 
+  // Continuous limb artwork from the same evaluated rig that owns contacts.
+  // Widths are authored in rig units and scale with pelvis placement.
+  const rigLimb = (evaluated,{side,limb,widths,fill=INK,stroke=INK,strokeWidth=3}={})=>{
+    if(!evaluated||typeof evaluated.point!=='function'||typeof evaluated.anchor!=='function'||typeof evaluated.matrix!=='function'||
+       !['left','right'].includes(side)||!['arm','leg'].includes(limb)||!Array.isArray(widths)||widths.length!==3)
+      fail('rigLimb invalid evaluated rig or limb');
+    const upper=side+(limb==='arm'?'-upper-arm':'-thigh'),lower=side+(limb==='arm'?'-forearm':'-shin');
+    const points=[evaluated.point(upper,[0,0]),evaluated.anchor(upper,limb==='arm'?'elbow':'knee'),
+                  evaluated.anchor(lower,limb==='arm'?'wrist':'ankle')];
+    const matrix=evaluated.matrix(upper),scale=num(Math.hypot(matrix[0],matrix[1]),'rigLimb scale');
+    if(scale<=0)fail('rigLimb invalid scale');
+    const svg=limbContour(points,{widths:widths.map(w=>num(w,'rigLimb width')*scale),fill,stroke,strokeWidth:strokeWidth*scale});
+    return {svg,points:points.map(p=>p.slice()),scale};
+  };
+
   // P001.1: named shared world geometry, diagnostic wireframe and point-contact checks.
   function structureStudy({camera,anchors,segments=[],surfaces=[],contacts=[]}={}) {
     const fail = message => { throw new Error('Paper kit: structureStudy '+message); };
@@ -1209,5 +1224,5 @@
   }
 
   globalThis.paperKit = {art: {fibres, sheet, layered, castShadow, ring, connector, tileTexture, parts,
-    light, mix, cut, gouache, wave, ridge, strata, sky, haze, textures, groundPlane, worldCamera, cameraPath, rig2D, twoBoneIK, characterRig, walkCycle, characterPerformance, speechPerformance, characterIdentity, limbContour, structureStudy, masonry, water, profileBands, flowPath, radialMorph, deckle, penumbra, piece, folded, vellum, recede}, css, LABEL_STYLES, motion};
+    light, mix, cut, gouache, wave, ridge, strata, sky, haze, textures, groundPlane, worldCamera, cameraPath, rig2D, twoBoneIK, characterRig, walkCycle, characterPerformance, speechPerformance, characterIdentity, limbContour, rigLimb, structureStudy, masonry, water, profileBands, flowPath, radialMorph, deckle, penumbra, piece, folded, vellum, recede}, css, LABEL_STYLES, motion};
 })();

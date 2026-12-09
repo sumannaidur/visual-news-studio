@@ -55,3 +55,19 @@ for(const [backend,name,art] of [[paper,'paperTopic','paperShotArt'],[tech,'tech
  }finally{await session.close();}
 }
 console.log('O04 real Paper and Tech isolated later-shot install and capture passed');
+
+// O06: actual browser drawing from the same original geometry and solved rig.
+for(const [backend,name] of [[paper,'paperTopic'],[tech,'techTopic']]){
+ const session=await backend.open({width:900,height:600,locale:'en-IN'});
+ try{
+  const topicSource='globalThis.'+name+"={presentation:{mode:'full-bleed'},shots:[{id:'one',scene:'geometry'}],build(ctx){\n   const craft=ctx.scene.craft(),A=globalThis.paperKit.art,rig=A.characterRig({height:160});\n   const faces=craft.profileSolid({id:'part',profile:[[-1,-1],[1,-1],[1,1],[-1,1]],stations:[{y:0},{y:2,scale:.65}],color:'#8b9eaa'});\n   const projection=ctx.scene.projection({width:900,height:600,eye:[4,4,-6],target:[0,1,0]});\n   function draw(t){\n    const move=craft.rigidPlacement({axis:[0,1,0],angle:15+t*35});\n    const result=craft.projectedSet({projection,faces:move.surfaces(faces)});\n    const pose=rig.evaluate({pelvis:{offset:[200,300]},'right-upper-arm':{angle:-15},'right-forearm':{angle:20+t*35}});\n    const limb=A.rigLimb(pose,{side:'right',limb:'arm',widths:[18,14,9],fill:'#a9774e',stroke:'#583f2c',strokeWidth:2});\n    return '<rect width=\"900\" height=\"600\" fill=\"#e3ddd2\"/>'+result.svg+limb.svg;\n   }\n   const obj=ctx.dynamic?ctx.dynamic('geometry-art','0 0 900 600',draw,50,50,100,2,{flat:true}):\n      ctx.performancePlate('geometry-art','0 0 900 600',{at:t=>({t}),draw});\n   return {scenes:{geometry:{objects:[obj]}}};\n  }};";
+  await session.install({timeline,plan,topicSource,captions:{schema:'video-creator.captions',version:1,visible:false,cues:[]}});
+  await session.seek(.2);const first=await session.capture({format:'png',scale:.5});
+  await session.seek(1.4);const second=await session.capture({format:'png',scale:.5});
+  await session.seek(.2);const repeat=await session.capture({format:'png',scale:.5});
+  assert.ok(first.length>100&&second.length>100);
+  assert.notDeepEqual(first,second);
+  assert.deepEqual(first,repeat);
+ }finally{await session.close();}
+}
+console.log('O06 real Paper and Tech original geometry and rig contour capture passed');
