@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.29.6-dev — reference-grounded environments and visual acceptance
+
+- Strengthen discovery feasibility, visual research, scene construction and treatment selection for identifiable real places and subjects. Distinguish actual evidence, grounded reconstruction and clearly labeled schematics; use authentic imagery or an honest alternative when exact appearance is not established.
+- Review the assembled representative scene against actual reference observations before expansion, with emphasis on functional surroundings, human-scale depth, material detail and motivated views rather than caption or cue success. Reuse existing stages, review budget and evidence.
+- Automatically include an existing research/visual-references.json in contextual independent review packets; preserve distinct files with colliding basenames and verify optional declared image hashes. No automatic download or license certification.
+- Refuse full-scale capture when a rubric-bearing packet's recorded visual criteria are materially deficient, even if no major defect was explicitly listed. Preserve the existing reviewer-unavailability candidate route and technical validation.
+- These changes improve evidence flow and acceptance, not photorealistic rendering capability. Actual production quality remains unqualified.
+
 ## 3.0.0-rc.29.5-dev — Cinematic World render snapshot compatibility
 
 - Accept CommonJS (.cjs) source in the existing bounded, hash-verified render source snapshot. Cinematic World declares its vendored three.js CommonJS file as a render dependency, including inside Adaptive Hybrid. Preflight and keyframes-only diagnostics did not expose the missing extension.

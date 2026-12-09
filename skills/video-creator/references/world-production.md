@@ -19,6 +19,8 @@ node scripts/native-api.mjs cinematic-world --check <topic.js>
 6. **Model the mechanism.** See below. Then write the remaining shots and labels with `W.film(world, {labels})`.
 7. **Render and review** through the normal pipeline (`preflight`, preview render, review packet, full render).
 
+For a recognizable real-world setting, block in the environment from inspected evidence before adding the focal mechanism: actual spatial relationships, scale references, ground/supports, surrounding structures, relevant traffic or people, foreground/midground/background and coherent light. Use the existing kit's reusable parts, material and camera APIs to author project-local geometry. Compare the hero silhouette, distinguishing surroundings and an alternate view against actual references; avoid unverified exact geometry, including future infrastructure. Select a bounded action or connected-view diagnostic before expanding. CPU WebGL and a passing extent check do not imply photorealism; authentic stills or clearly labeled conceptual views can carry parts the model cannot honestly reproduce.
+
 ## Cameras and shot grammar
 
 Sizes are fractions of the frame's narrower side: `extreme-close`, `close`, `medium`, `medium-wide`, `wide`, `establishing`. Angles are relative to the subject's own frame (`front`, `three-quarter`, `side`, `rear`, `high`, `low`) or explicit `az`/`el` degrees.

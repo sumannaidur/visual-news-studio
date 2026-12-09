@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -184,4 +184,35 @@ await ok('P05 sealed first pass refuses changed responses and incomplete blind e
   assert.throws(()=>validateIntegrityReview(p,{...review,verdict:'accept'},f),/continuous blind playback/);
   assert.throws(()=>validateIntegrityReview(p,{...review,watched:{blindObservations:[{question:1,observation:'Different response'}]}},f),/changed/);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+await ok('existing visual references auto-discovered, same basenames retained, stale hashes refused',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'vc-refs-'));
+ try{
+  const out=join(dir,'packet'),pin=async()=>{};
+  assert.deepEqual(await collectVisualReferences(dir,out,null,pin),[]);
+  for(const name of ['research/a','research/b'])await mkdir(join(dir,name),{recursive:true});
+  await writeFile(join(dir,'research/a/view.jpg'),'first');await writeFile(join(dir,'research/b/view.jpg'),'second');
+  const rows=['a','b'].map((n,j)=>({title:n,url:'https://example.com/'+n,license:'reference only',file:'research/'+n+'/view.jpg',sha256:sha(j?'second':'first'),notes:'actual scene context'}));
+  const mf=join(dir,'research/visual-references.json');await writeFile(mf,JSON.stringify(rows));
+  const pins=[];const refs=await collectVisualReferences(dir,out,null,async(p,role)=>pins.push({p,role}));
+  assert.equal(refs.length,2);assert.equal(pins.length,2);assert.notEqual(refs[0].file,refs[1].file);
+  assert.equal(await readFile(join(out,refs[0].file),'utf8'),'first');assert.equal(await readFile(join(out,refs[1].file),'utf8'),'second');
+  assert.deepEqual(await collectVisualReferences(dir,out,'research/visual-references.json',pin),refs);
+  rows[0].sha256='0'.repeat(64);await writeFile(mf,JSON.stringify(rows));
+  await assert.rejects(collectVisualReferences(dir,out,null,pin),/visual reference hash mismatch/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+await ok('rubric-bearing provisional review cannot clear capture with deficient visual ratings',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'vc-rubric-admission-'));
+ try{
+  const path='visual/review-packet/packet.json';await mkdir(join(dir,'visual/review-packet'),{recursive:true});
+  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',artisticRubric:ARTISTIC_RUBRIC,preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
+  const raw=JSON.stringify(p);await writeFile(join(dir,path),raw);
+  const manifest={review_policy:INDEPENDENT,preview_admission_policy:'review-before-capture-v1'};
+  const r={schema:'video-creator.independent-review-record',version:1,packet:{path,sha256:sha(raw)},preview:p.preview,reviewer:{kind:'independent-session'},status:'revise',verdict:'revise',watched:{visual:'partial',audio:'unavailable',observations:[{file:p.files[0].path,sha256:p.files[0].sha256,observation:'The view shows the actual surroundings.'}]},defects:[],criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4}]))};
+  const put=()=>writeFile(join(dir,'visual/independent-review.json'),JSON.stringify(r)),check=()=>verifyPreviewAdmission({project:dir,packetFile:path,manifest});
+  r.criteria.environment.rating=2;await put();await assert.rejects(check(),/materially deficient or missing visual ratings: environment/);
+  r.criteria.environment.rating=4;r.criteria['sound-and-narration'].rating=2;await put();assert.equal((await check()).status,'reviewed-candidate');
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

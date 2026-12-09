@@ -52,6 +52,33 @@ async function projectFile(root, p) {
   return f;
 }
 
+// Collect existing visual evidence for the contextual packet, not the blind pass.
+export async function collectVisualReferences(root, dir, references, pin) {
+  if (!references) {
+    try { await stat(join(root,'research','visual-references.json')); }
+    catch(e) { if(e.code==='ENOENT')return []; throw e; }
+    references='research/visual-references.json';
+  }
+  const rf=await projectFile(root,references), list=JSON.parse(await readFile(rf,'utf8'));
+  if(!Array.isArray(list)||!list.length)fail('references must be a non-empty array');
+  const refs=[];
+  for(const [index,r] of list.entries()){
+    if(!r?.title||!/^https?:\/\//.test(r.url??'')||!r.license)fail('each reference needs title, url and license');
+    let file=null;
+    if(r.file){
+      const src=await projectFile(root,r.file);
+      const digest=await hashFile(src);
+      if(r.sha256!==undefined&&(!isSha(r.sha256)||r.sha256!==digest))fail('visual reference hash mismatch: '+r.file);
+      const dst=join(dir,'references',String(index+1).padStart(3,'0')+'-'+basename(src));
+      await mkdir(dirname(dst),{recursive:true});await copyFile(src,dst);
+      if(await hashFile(dst)!==digest)fail('visual reference changed during copy: '+r.file);
+      await pin(dst,'reference');file=rel(dir,dst);
+    }else if(r.sha256!==undefined)fail('visual reference hash requires a file');
+    refs.push({title:r.title,url:r.url,license:r.license,notes:r.notes??null,file});
+  }
+  return refs;
+}
+
 // Moments a reviewer must see: opening, every shot (middle), every cut (just after), action beats (before/during/after),
 // ending. Times come from the preview evidence (actual rendered shots and beats), not from the plan's intentions.
 export function packetMoments(ev) {
@@ -171,12 +198,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     for (const v of proof.hero?.views ?? []) { const src = join(hdir, v.file), dst = join(dir, 'hero', basename(v.file)); await mkdir(dirname(dst), {recursive: true}); await copyFile(src, dst); await pin(dst, 'hero'); heroViews.push({name: v.name, file: rel(dir, dst)}); }
     if (!heroViews.length) fail('hero folder has no hero views; run world-proof.mjs --hero subject@view@t'); }
   // reference images and sources (research/visual-references.json: [{title, url, license, file?, notes}])
-  const refs = [];
-  if (references) { const rf = await projectFile(root, references), list = JSON.parse(await readFile(rf, 'utf8'));
-    if (!Array.isArray(list) || !list.length) fail('references must be a non-empty array');
-    for (const r of list) { if (!r?.title || !/^https?:\/\//.test(r.url ?? '') || !r.license) fail('each reference needs title, url and license');
-      let file = null; if (r.file) { const src = await projectFile(root, r.file), dst = join(dir, 'references', basename(src)); await mkdir(dirname(dst), {recursive: true}); await copyFile(src, dst); await pin(dst, 'reference'); file = rel(dir, dst); }
-      refs.push({title: r.title, url: r.url, license: r.license, notes: r.notes ?? null, file}); } }
+  const refs = await collectVisualReferences(root,dir,references,pin);
   // technical diagnostics from the decoded preview (advisory for composition; unchanged actions are listed as defects)
   let audit = null, board = null, semantic = null;
   if (storyboard) { const sb = await projectFile(root, storyboard), raw = await readFile(sb); board = {path: rel(root, sb), sha256: sha(raw)};
@@ -234,7 +256,7 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   return {
     status:'review-required-for-artistic-acceptance',
     firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview and clips, compare against original request and planned directions, return observed defects and limitations. No answer key or producer verdict.',...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.',...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
@@ -251,6 +273,7 @@ function reviewSheet(p) {
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)), '',
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
     ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
+    '## Reference-grounded visual quality', '', 'Compare actual carrier frames to retained reference images and notes where identity or realism matters. Name distinguishing landmarks, functional surroundings, subject proportions, depth, material/light and view. Do not certify exact appearance from generic context images or missing references. A generic schematic masquerading as a promised real-world scene, materially deficient subject construction or absent essential surroundings is a major defect even if preflight and captions pass. Judge the requested style, not universal photorealism. A visual rating below 3 blocks full-scale capture for rubric-bearing packets.', '',
     '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => '- '+c+(p.artisticRubric?': '+p.artisticRubric.criteria[c]:'')), '',
     ...(p.artisticRubric?['Rating anchors: '+Object.entries(p.artisticRubric.scale).map(([k,v])=>k+' = '+v).join('; ')+'.','Qualification target 8/10, not a replacement for existing acceptance or human approval.']:[]),
     '## Technical diagnostics (measured, not artistic)', '', p.diagnostics ? `- Unchanged action beats: ${p.diagnostics.staticActions.join(', ') || 'none'}\n- Advisory composition findings: ${p.diagnostics.advisories.length} (sparse frames can be deliberate)` : '- none recorded', '',
@@ -403,6 +426,11 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
     fail('invalid recorded preview findings');
   if (r.defects.some(d=>['blocker','major'].includes(d.severity)))
     fail('unresolved major or blocker preview findings; repair source, regenerate preview and obtain current independent findings before full-scale capture');
+  if (p.artisticRubric) {
+    const deficient=CRITERIA.filter(c=>c!=='sound-and-narration'&&
+      (!Number.isInteger(r.criteria?.[c]?.rating)||r.criteria[c].rating<3||r.criteria[c].rating>5));
+    if(deficient.length)fail('materially deficient or missing visual ratings: '+deficient.join(', ')+'; repair source and obtain current independent findings before full-scale capture');
+  }
   if (!['partial','continuous-playback'].includes(r.watched?.visual) ||
       !Array.isArray(r.watched?.observations) || !r.watched.observations.length ||
       r.watched.observations.some(o=>!p.files?.some(f=>f.path===o.file&&f.sha256===o.sha256) ||
