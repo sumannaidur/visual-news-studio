@@ -21,6 +21,32 @@ node scripts/native-api.mjs cinematic-world --check <topic.js>
 
 For a recognizable real-world setting, block in the environment from inspected evidence before adding the focal mechanism: actual spatial relationships, scale references, ground/supports, surrounding structures, relevant traffic or people, foreground/midground/background and coherent light. Use the existing kit's reusable parts, material and camera APIs to author project-local geometry. Compare the hero silhouette, distinguishing surroundings and an alternate view against actual references; avoid unverified exact geometry, including future infrastructure. Select a bounded action or connected-view diagnostic before expanding. CPU WebGL and a passing extent check do not imply photorealism; authentic stills or clearly labeled conceptual views can carry parts the model cannot honestly reproduce.
 
+## P03 dimension-driven construction
+
+Inspect the current native API: `node scripts/native-api.mjs cinematic-world --focus vcWorld.construct`. Use project-local dimensions and scene layout from research, or clearly declare illustrative dimensions. These helpers assemble real parts, not a prebuilt city, machine or vehicle. All coordinates are metres in a local Y-up frame; use a subject build once, then place it and preserve shared geometry. Do not call geometry or material constructors from per-frame callbacks.
+
+- `construct.wall({width,height,depth,openings,material,frameMaterial?,frameWidth?,infillMaterial?,infillDepth?})`: base at Y=0, centred in X and Z; each opening is [left-from-wall-left, bottom-from-base, width, height]. True holes through the wall, not painted rectangles. Optional frame and infill are separate named parts. Omit infill for an open doorway. Adjacent openings may touch; overlapping or out-of-bounds openings are refused. Author facade details, mullions, actual doors, interior and adjoining walls as needed. Use only supported appearance and scale.
+- `construct.frame({x,z,levels,column,beam,material})`: increasing authored X/Z axis lists and Y levels starting at zero, column=[width,depth], beam=[width,height]. Produces named columns and connecting beams with clear bays. This is geometric assembly, not a safe structural design or a load-bearing analysis; add authored floors, stairs and relevant elements, and never imply unverified construction dimensions.
+- `construct.strip({from,to,width,depth,y,offset,material})`: straight XZ endpoints, top at y, lateral offset along local +X. Author roads, footpaths, curbs and markings with related endpoints and widths; explicitly construct curves, joins and junctions rather than assuming this creates a road network.
+- `construct.wheel({radius,width,hubRadius,tireMaterial,rimMaterial,hubMaterial?})`: separate tire, rims and hubs about the local X axis. Place each wheel at the actual authored axle and animate the pivot from the movement model when rolling is needed. Author the actual vehicle or mechanism body and attachments; do not use a bare wheel as a completed vehicle.
+- `construct.surface({kind,color,seed?,repeat?})`: plaster, concrete or asphalt; caller chooses six-digit hex palette, repeat and seed. Cached 256×256 baked color/normal tiles, at most 24 new surface texture combinations per browser context, no per-frame procedural noise. Share materials, choose repetition according to actual world scale, use existing metal/glass/wood/etc. materials when appropriate. This is illustrative surface detail, not a photograph or a full physically measured material.
+
+Example of construction syntax (dimensions are illustrative only, not production artwork):
+
+```js
+const {construct:C, part, mat} = globalThis.vcWorld;
+const wall = C.wall({
+  width: 5, height: 3, depth: .25,
+  openings: [[.7, .9, 1.2, 1.4], [3.2, 0, 1.1, 2.2]],
+  material: C.surface({kind:'plaster', color:'#b7ad96', repeat:[2,1]}),
+  frameMaterial: mat.paint('#5a493b')
+});
+// Combine with project-authored functional surroundings, view-specific
+// evidence, interior and exterior parts. Do not treat wall alone as a scene.
+```
+
+Bounds on openings, geometry pieces and texture combinations are deliberate CPU-first limits. Choose a representative detailed area instead of building a whole city at equal detail. Inspect actual front, connected view and relevant interaction at the requested aspect before expanding. Retain exact subject identity and honest reconstruction limits. Character appearance and motion still use project-authored models/rigs and the existing Paper contact and performance helpers; no automatic realistic 3D human system is introduced.
+
 ## Cameras and shot grammar
 
 Sizes are fractions of the frame's narrower side: `extreme-close`, `close`, `medium`, `medium-wide`, `wide`, `establishing`. Angles are relative to the subject's own frame (`front`, `three-quarter`, `side`, `rear`, `high`, `low`) or explicit `az`/`el` degrees.

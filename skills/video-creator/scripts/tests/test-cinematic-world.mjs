@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
+import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 
@@ -43,5 +44,44 @@ const {backend} = await import(new URL('../styles/cinematic-world/backend.mjs', 
 ok('backend pins three.js and Natural Earth in its sources and uses CPU WebGL', () => {
   assert.ok(backend.sources.some(s => s.endsWith('three-r170.cjs')) && backend.sources.some(s => s.endsWith('natural-earth-land-50m.topo.json')));
   assert.ok(backend.settings.browserArgs.includes('--use-angle=swiftshader'));
+});
+// Exercise the new construction API with the actual pinned Three runtime.
+const require=createRequire(import.meta.url);
+g.THREE=require(join(S,'styles/cinematic-world/vendor/three-r170.cjs'));
+const T=g.THREE, C=W.construct, m=W.mat.paint('#a3a39a');
+ok('wall geometry has a real aperture and authored extent',()=>{
+ const wall=C.wall({width:6,height:3,depth:.3,openings:[[1,.8,2,1.5]],material:m});
+ wall.updateMatrixWorld(true);
+ const cast=(x,y)=>new T.Raycaster(new T.Vector3(x,y,4),new T.Vector3(0,0,-1)).intersectObject(wall,true);
+ assert.equal(cast(-1,1.5).length,0);
+ assert.ok(cast(2,1.5).length>0);
+ const size=new T.Box3().setFromObject(wall).getSize(new T.Vector3());
+ close(size.x,6,1e-6,'wall width');close(size.y,3,1e-6,'wall height');close(size.z,.3,1e-6,'wall depth');
+ assert.throws(()=>C.wall({width:6,height:3,depth:.3,openings:[[0,0,3,2],[1,1,2,1]],material:m}),/overlapping/);
+ assert.throws(()=>C.wall({width:6,height:3,depth:.3,openings:[[5,0,2,1]],material:m}),/outside/);
+ const framed=C.wall({width:6,height:3,depth:.3,openings:[[1,.8,2,1.5]],material:m,frameMaterial:m,infillMaterial:m});
+ assert.ok(framed.getObjectByName('opening-0-infill'));
+});
+ok('column and beam frame retains open bays and measured extent',()=>{
+ const f=C.frame({x:[-2,2],z:[-1,1],levels:[0,3,6],column:[.3,.3],beam:[.2,.35],material:m});
+ assert.equal(f.children.length,16);
+ assert.ok(f.getObjectByName('beam-z-2-0-1'));
+ close(new T.Box3().setFromObject(f).max.y,6,1e-6,'height');
+ assert.throws(()=>C.frame({x:[0,1],z:[0,1],levels:[0,.2],column:[.3,.3],beam:[.2,.35],material:m}),/clearances/);
+});
+ok('strip orientation and physical surface height are preserved',()=>{
+ const s=C.strip({from:[0,0],to:[8,0],width:2,depth:.2,y:.3,offset:1,material:m});
+ const b=new T.Box3().setFromObject(s);close(b.max.y,.3,1e-6,'top');close(b.max.x,8,1e-6,'end');close(b.min.z,-2,1e-6,'lateral edge');
+ assert.throws(()=>C.strip({from:[0,0],to:[0,0],width:2,depth:.2,material:m}),/length/);
+});
+ok('wheel contains separate visible rim and hub parts about rolling axis',()=>{
+ const wheel=C.wheel({radius:.35,width:.2,hubRadius:.09,tireMaterial:m,rimMaterial:m});
+ assert.equal(wheel.children.length,5);assert.ok(wheel.getObjectByName('hub-1'));
+ const b=new T.Box3().setFromObject(wheel);close(b.max.y,.35,1e-6,'radius');
+ assert.throws(()=>C.wheel({radius:.35,width:.2,hubRadius:.4,tireMaterial:m,rimMaterial:m}),/wheel dimensions/);
+});
+ok('native API describes reusable construction members',()=>{
+ const r=spawnSync(process.execPath,[join(S,'native-api.mjs'),'cinematic-world'],{encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/construct/);assert.match(r.stdout,/openingPanel/);
 });
 console.log(`${passed} passed, 0 failed, 0 skipped`);

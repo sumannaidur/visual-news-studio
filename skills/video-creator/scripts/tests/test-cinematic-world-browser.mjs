@@ -29,6 +29,36 @@ try {
   const sc = spawnSync(process.execPath, [join(S, 'world-proof.mjs'), '--topic', join(S, 'tests/fixtures/world-mini.js'), '--text', 'the cart rolls forward|seen from above it keeps rolling',
     '--seconds', '6', '--out', join(out, 'scout'), '--scout', 'front@1', '--az', '0,90', '--el', '20', '--width', '320', '--height', '180'], {encoding: 'utf8', timeout: 300000});
   ok('camera scouting renders one timed frame per angle', () => { assert.equal(sc.status, 0, sc.stdout + sc.stderr); assert.match(sc.stdout, /2 frame\(s\)/); });
+  // Actual CPU-WebGL proof of the new authored construction methods, separate
+  // from the cart mechanism fixture. It is a synthetic test, not a location reconstruction.
+  const authored=join(out,'construction.js');
+  await writeFile(authored,`(()=>{
+    const W=globalThis.vcWorld,C=W.construct,{mat,part,cam}=W;
+    globalThis.worldTopic={presentation:{mode:'full-bleed'},shots:[{id:'front',scene:'front',phrases:[0,0],transition:{type:'dip'}},{id:'high',scene:'high',phrases:[1,1]}],css:W.css,symbols:()=>'',build(ctx){
+      const w=W.create(ctx);
+      w.subject('sample',()=>{
+        const wall=C.wall({width:5,height:3,depth:.25,openings:[[.6,.8,1.3,1.5],[3,.8,1.3,1.5]],material:C.surface({kind:'plaster',color:'#b7ad96'}),frameMaterial:mat.paint('#5a493b'),infillMaterial:mat.glass()});
+        const g=part.group(wall);
+        const frame=C.frame({x:[-2.25,2.25],z:[.4,2.4],levels:[0,3],column:[.22,.22],beam:[.18,.25],material:C.surface({kind:'concrete',color:'#a39e92'})});
+        g.add(frame);
+        return g;
+      },{units:'m',references:[{title:'synthetic geometry fixture',facts:'authored panel dimensions'}]});
+      const set=w.set('site',{env:W.env.studio({})});set.place('sample',{id:'sample'});
+      set.add('paving',C.strip({from:[-4,3],to:[4,3],width:3,depth:.15,material:C.surface({kind:'asphalt',color:'#686967'})}));
+      w.view('front',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:35,el:16}),shadowSubject:'sample'});
+      w.view('high',{set:'site',camera:cam.frame({subject:'sample',size:'wide',az:70,el:28}),shadowSubject:'sample'});
+      return W.film(w,{labels:{}});
+    }};
+  })();`);
+  const built=spawnSync(process.execPath,[join(S,'world-proof.mjs'),'--topic',authored,'--text','wall with openings|connected view','--seconds','4','--out',join(out,'construction'),'--times','1,3','--width','360','--height','640'],{encoding:'utf8',timeout:300000});
+  ok('dimensioned wall, frame and baked materials render in actual CPU WebGL',()=>{
+    assert.equal(built.status,0,built.stdout+built.stderr);
+  });
+  const constructed=JSON.parse(await readFile(join(out,'construction/proof.json'),'utf8'));
+  ok('constructed subject retains shared geometry across connected views',()=>{
+    assert.equal(constructed.frames.length,2);
+    assert.equal(constructed.world.facts.identity.sample.sharedGeometry,true);
+  });
   const bad = join(out, 'bad-anchor.js');
   await writeFile(bad, (await readFile(join(S, 'tests/fixtures/world-mini.js'), 'utf8')).replace("W.film(world, {labels: {}})", "W.film(world, {labels: {tag: {view: 'front', text: 'x', anchor: {at: 'not-in-set'}}}})"));
   const ba = spawnSync(process.execPath, [join(S, 'world-proof.mjs'), '--topic', bad, '--text', 'a|b', '--seconds', '4', '--out', join(out, 'bad'), '--times', '1', '--width', '320', '--height', '180'], {encoding: 'utf8', timeout: 300000});

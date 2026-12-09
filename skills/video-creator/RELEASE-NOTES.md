@@ -1,5 +1,13 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.1-dev — P03 reusable dimension-driven geometry and materials
+
+- Add executable Cinematic World construction methods for walls with real rectangular openings and optional physical frames/infill, open column/beam assemblies, straight dimensioned surface strips, and separately named wheel/rim/hub geometry. Callers supply actual dimensions, materials, layout and placement; no fixed scene or subject artwork.
+- Add cached, bounded plaster/concrete/asphalt color and normal textures; reuse deterministic procedural maps across material families. Add equivalent SVG texture families and a shared projected-panel helper with actual rectangular apertures and authored yaw.
+- Existing APIs and character rigs remain intact. New helpers appear in the native API card without separate renderers, tools, dependencies, mandatory review calls or stages.
+- Geometry regression tests use the actual vendored Three runtime, raycast through openings, check member extents and refusal of invalid dimensions. An actual CPU-WebGL browser fixture renders a dimensioned wall/frame with procedural surface materials from connected viewpoints; synthetic fixture only.
+- These are construction building blocks, not automatic scene generation, structural simulation, surveyed geometry, photorealistic characters, or a quality qualification. P04–P10 remain separate; real-world scene craftsmanship still needs observed references, authored detail and actual prototype review.
+
 ## 3.0.0-rc.30.0.1-dev — P02 regression fixture correction
 
 - Supply a valid abstract visual grounding declaration for the existing independent source-integrity regression cases. Test missing grounding separately, and check that an abstract treatment can pass offline source admission without fabricated images.

@@ -8,7 +8,7 @@
 
 **Do not use it** for abstract ideas with no physical form, or to dress a chart in 3D.
 
-**Authoring:** read [world production](../world-production.md). Minimum topic:
+**Authoring:** read [world production](../world-production.md), including [dimension-driven construction](../world-production.md#p03-dimension-driven-construction) for physical walls, supports, surfaces and wheel parts. Minimum topic:
 
 ```js
 (() => {

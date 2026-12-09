@@ -185,6 +185,114 @@
   const boxFaces = (w, h, d, faces, at, rot) => part.mesh(new (TH().BoxGeometry)(w, h, d), faces, at, rot);
   part.boxFaces = boxFaces;
 
+  // ---------------------------------------------------------------- dimension-driven construction
+  // Local coordinates in metres (Y up), no scene/subject defaults. These are
+  // generic physical parts, not models of an actual location or structural analysis.
+  const sizeOK=v=>Number.isFinite(v)&&v>=.001&&v<=10000;
+  const vecOK=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<=100000);
+  const materialOK=m=>m?.isMaterial===true;
+  const named=(o,n)=>{o.name=n;return o;};
+  function wall({width,height,depth,openings=[],material,frameMaterial=null,frameWidth=.06,infillMaterial=null,infillDepth=.02}={}){
+    if(![width,height,depth].every(sizeOK)||!materialOK(material)||!Array.isArray(openings)||openings.length>24||
+       (frameMaterial!==null&&(!materialOK(frameMaterial)||!sizeOK(frameWidth)))||
+       (infillMaterial!==null&&(!materialOK(infillMaterial)||!sizeOK(infillDepth)||infillDepth>depth)))fail('invalid wall construction');
+    const holes=openings.map((r,i)=>{
+      if(!vecOK(r,4)||r[0]<0||r[1]<0||!sizeOK(r[2])||!sizeOK(r[3])||r[0]+r[2]>width||r[1]+r[3]>height||
+         frameMaterial&&Math.min(r[2],r[3])<=2*frameWidth)fail('opening outside wall or too small for frame '+i);
+      return {x:r[0],y:r[1],w:r[2],h:r[3]};
+    });
+    for(let i=0;i<holes.length;i++)for(let j=0;j<i;j++){
+      const a=holes[i],b=holes[j];
+      if(a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h)fail('overlapping wall openings');
+    }
+    // Bands partition actual masonry: a hole has no hidden opaque box behind it.
+    const cuts=[...new Set([0,height,...holes.flatMap(r=>[r.y,r.y+r.h])])].sort((a,b)=>a-b),solids=[];
+    for(let k=0;k<cuts.length-1;k++){
+      const y=cuts[k],h=cuts[k+1]-y,mid=y+h/2;
+      const active=holes.filter(r=>r.y<mid&&mid<r.y+r.h).sort((a,b)=>a.x-b.x);
+      let x=0;
+      for(const r of [...active,{x:width,w:0}]){
+        if(r.x-x>1e-9)solids.push([x,y,r.x-x,h]);
+        x=r.x+r.w;
+      }
+    }
+    if(solids.length>192)fail('wall solid-part budget exceeded');
+    const g=part.group(),add=(label,x,y,w,h,d,m,z=0)=>g.add(named(part.box(w,h,d,m,[x+w/2-width/2,y+h/2,z]),label));
+    for(const [i,r] of solids.entries())add('wall-solid-'+i,...r,depth,material);
+    for(const [i,{x,y,w,h}] of holes.entries()){
+      const f=frameMaterial?frameWidth:0;
+      if(frameMaterial){
+        add('opening-'+i+'-left',x,y,f,h,depth,frameMaterial);
+        add('opening-'+i+'-right',x+w-f,y,f,h,depth,frameMaterial);
+        add('opening-'+i+'-bottom',x+f,y,w-2*f,f,depth,frameMaterial);
+        add('opening-'+i+'-top',x+f,y+h-f,w-2*f,f,depth,frameMaterial);
+      }
+      if(infillMaterial)add('opening-'+i+'-infill',x+f,y+f,w-2*f,h-2*f,infillDepth,infillMaterial);
+    }
+    return g;
+  }
+  // Open column-and-beam skeleton. Axis coordinates are authored, not guessed.
+  function frame({x,z,levels,column,beam,material}={}){
+    const axis=a=>Array.isArray(a)&&a.length>=2&&a.length<=9&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=10000&&(!i||v>a[i-1]));
+    if(!axis(x)||!axis(z)||!axis(levels)||levels[0]!==0||!vecOK(column,2)||!vecOK(beam,2)||
+      ![...column,...beam].every(sizeOK)||!materialOK(material))fail('invalid structural frame dimensions');
+    const [cw,cd]=column,[bw,bh]=beam;
+    if(x.slice(1).some((v,i)=>v-x[i]<=cw)||z.slice(1).some((v,i)=>v-z[i]<=cd)||
+      levels.slice(1).some((v,i)=>v-levels[i]<=bh)||bw>Math.min(cw,cd))fail('frame members exceed authored clearances');
+    const count=(levels.length-1)*(x.length*z.length+(x.length-1)*z.length+x.length*(z.length-1));
+    if(count>256)fail('structural frame part budget exceeded');
+    const g=part.group();
+    for(let k=1;k<levels.length;k++){
+      const top=levels[k],base=levels[k-1],h=top-base;
+      for(let i=0;i<x.length;i++)for(let j=0;j<z.length;j++)g.add(named(part.box(cw,h,cd,material,[x[i],base+h/2,z[j]]),'column-'+k+'-'+i+'-'+j));
+      for(let i=1;i<x.length;i++)for(let j=0;j<z.length;j++)g.add(named(part.box(x[i]-x[i-1]-cw,bh,bw,material,[(x[i]+x[i-1])/2,top-bh/2,z[j]]),'beam-x-'+k+'-'+i+'-'+j));
+      for(let j=1;j<z.length;j++)for(let i=0;i<x.length;i++)g.add(named(part.box(bw,bh,z[j]-z[j-1]-cd,material,[x[i],top-bh/2,(z[j]+z[j-1])/2]),'beam-z-'+k+'-'+i+'-'+j));
+    }
+    return g;
+  }
+  // Straight strip between authored XZ endpoints. Top is at y; positive lateral
+  // offset is to local +X (perpendicular to travel). Use several explicit strips
+  // for road, shoulder, pavement, curb or markings. Curves/junction joins are authored.
+  function strip({from,to,width,depth,y=0,offset=0,material}={}){
+    if(!vecOK(from,2)||!vecOK(to,2)||![width,depth].every(sizeOK)||!Number.isFinite(y)||!Number.isFinite(offset)||
+       Math.abs(y)>100000||Math.abs(offset)>100000||!materialOK(material))fail('invalid surface strip');
+    const dx=to[0]-from[0],dz=to[1]-from[1],length=Math.hypot(dx,dz);
+    if(!sizeOK(length))fail('invalid strip length');
+    return part.box(width,depth,length,material,[(from[0]+to[0])/2+offset*dz/length,y-depth/2,(from[1]+to[1])/2-offset*dx/length],[0,Math.atan2(dx,dz)/D2R,0]);
+  }
+  // Separate wheel assemblies preserve actual rolling axes, rims and hubs.
+  // The caller supplies axle positions and animates each wheel pivot, not the whole vehicle.
+  function wheel({radius,width,hubRadius,tireMaterial,rimMaterial,hubMaterial=rimMaterial}={}){
+    if(![radius,width,hubRadius].every(sizeOK)||hubRadius>=radius||![tireMaterial,rimMaterial,hubMaterial].every(materialOK))fail('invalid wheel dimensions/materials');
+    const pivot=part.group();
+    pivot.add(named(part.cyl(radius,radius,width,tireMaterial,[0,0,0],[0,0,90],32),'tire'));
+    const rr=(radius+hubRadius)*.5;
+    for(const side of [-1,1]){
+      pivot.add(named(part.cyl(rr,rr,width*.08,rimMaterial,[side*width*.50,0,0],[0,0,90],32),'rim-'+side));
+      pivot.add(named(part.cyl(hubRadius,hubRadius,width*.12,hubMaterial,[side*width*.55,0,0],[0,0,90],24),'hub-'+side));
+    }
+    return pivot;
+  }
+  // Bounded baked surface detail. The caller authors the palette and repeat
+  // relative to physical dimensions. Reuse one texture/material per surface family.
+  function surface({kind,color,seed=1,repeat=[1,1]}={}){
+    const kinds={plaster:[5,.84,.12],concrete:[10,.94,.28],asphalt:[20,1,.42]};
+    if(!Object.hasOwn(kinds,kind)||typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)||
+       !Number.isSafeInteger(seed)||Math.abs(seed)>100000||!vecOK(repeat,2)||repeat.some(v=>v<.25||v>64))fail('invalid constructed surface');
+    const [scale,rough,strength]=kinds[kind],T=TH();
+    // One cached tile pair per kind/seed/repeat, bounded to prevent unbounded
+    // browser textures when a caller generates unique parameters per frame.
+    const key='construct-surface:'+JSON.stringify([kind,seed,repeat]);
+    if(!cache.has(key)&&[...cache.keys()].filter(k=>k.startsWith('construct-surface:')).length>=24)fail('constructed surface texture budget exceeded');
+    const maps=once(key,()=>{
+      const h=planarNoise(256,256,scale,seed,4),base=canvas(256,256),g=base.getContext('2d');
+      g.fillStyle='#fff';g.fillRect(0,0,256,256);g.globalAlpha=strength;g.drawImage(h,0,0);
+      return {map:texOf(base,{repeat}),normalMap:texOf(normalFrom(h,2),{srgb:false,repeat})};
+    });
+    return new T.MeshStandardMaterial({color,roughness:rough,...maps,normalScale:new T.Vector2(strength,strength)});
+  }
+  const construct={wall,frame,strip,wheel,surface};
+
   // ---------------------------------------------------------------- planets and environments
   const PLANET = {
     earth: {radius: 6371}, moon: {radius: 1737.4}, mars: {radius: 3389.5}, jupiter: {radius: 69911, oblate: .935}, europa: {radius: 1560.8}, sun: {radius: 695700},
@@ -768,6 +876,6 @@
   globalThis.vcShotStyle = {labelStyles: ['title', 'spec', 'badge', 'note'], frame: args => globalThis.vcWorldActive?.render(args),
     setup: stg => { const o = document.createElement('div'); o.className = 'vcw-dim'; stg.append(o); return {dim: o}; },
     transitions: {dip: {defaults: {lead: .35, tail: .35}, needsSymbol: false, render: ({tr, k, overlays}) => { if (overlays?.dim) overlays.dim.style.opacity = tr ? String((k * .96).toFixed(3)) : '0'; }}}};
-  globalThis.vcWorld = {create, film, cam, mechanism, physics, geo, assets, env, mat, part, fx, noise, PLANET, css, D2R, clamp, lerp, smooth,
+  globalThis.vcWorld = {create, film, cam, mechanism, physics, geo, assets, env, mat, part, construct, fx, noise, PLANET, css, D2R, clamp, lerp, smooth,
     get THREE() { return globalThis.THREE ?? null; }, version: 'rc21.1'};
 })();

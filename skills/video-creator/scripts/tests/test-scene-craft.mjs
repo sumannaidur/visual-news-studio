@@ -298,3 +298,15 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.equal(failed.converged,false);
  console.log('P01.5 bounded camera refinement reports unsatisfied intermediate framing.');
 }
+
+{
+ const panel=C.openingPanel({id:'window-wall',origin:[0,0,0],size:[6,3,.2],opening:[1,.8,2,1.5],color:'#b9b2a6'});
+ assert.equal(panel.length,24);
+ assert.ok(panel.every(f=>f.points.every(p=>p.every(Number.isFinite))));
+ const top=panel.find(f=>f.id==='window-wall-top-front');
+ assert.ok(top.points.every(p=>p[1]>=2.3-1e-8));
+ const door=C.openingPanel({id:'door-wall',origin:[10,0,5],size:[6,3,.2],opening:[1,0,2,2],color:'#b9b2a6',yaw:90});
+ assert.equal(door.length,18);
+ assert.throws(()=>C.openingPanel({id:'bad',origin:[0,0,0],size:[6,3,.2],opening:[5,0,2,2],color:'#b9b2a6'}),/outside panel/);
+ console.log('P03 projected panels preserve actual apertures and oriented geometry.');
+}

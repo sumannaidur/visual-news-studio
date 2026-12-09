@@ -268,6 +268,23 @@ export function createSceneCraft(){
  }
  // Construct closed rectangular volumes in world units with outward winding.
  // Each element is authored; repetition is explicit and bounded, not scenery inference.
+ // A dimensioned wall/panel with one real rectangular aperture, represented as
+ // separate solids for projected SVG scenes. No opaque back plate.
+ function openingPanel({id:name,origin,size,opening,color,colors,yaw=0}={}){
+  const xyz=v=>Array.isArray(v)&&v.length===3&&v.every(x=>bounded(x,-1e6,1e6));
+  if(!id(name)||name.length>46||!xyz(origin)||!xyz(size)||!size.every(x=>x>0)||
+    !Array.isArray(opening)||opening.length!==4||!opening.every(finite)||!bounded(yaw,-36000,36000))fail('invalid opening panel');
+  const [w,h,d]=size,[x,y,ow,oh]=opening;
+  if(x<0||y<0||ow<=0||oh<=0||x+ow>w||y+oh>h)fail('opening outside panel');
+  const a=yaw*Math.PI/180,C=Math.cos(a),S=Math.sin(a);
+  const boxes=[];
+  for(const [key,px,py,pw,ph] of [['bottom',0,0,w,y],['top',0,y+oh,w,h-y-oh],['left',0,y,x,oh],['right',x+ow,y,w-x-ow,oh]]){
+   if(pw<=0||ph<=0)continue;
+   boxes.push({id:name+'-'+key,origin:[origin[0]+px*C,origin[1]+py,origin[2]-px*S],size:[pw,ph,d],color,colors,yaw});
+  }
+  if(!boxes.length)fail('opening removes entire panel');
+  return environmentGeometry({boxes});
+ }
  function environmentGeometry({boxes=[],arrays=[]}={}){
   const xyz=v=>Array.isArray(v)&&v.length===3&&v.every(x=>bounded(x,-1e6,1e6));
   const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
@@ -496,5 +513,5 @@ export function createSceneCraft(){
   }
   return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,materialDetail,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,materialDetail,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }

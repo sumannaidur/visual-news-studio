@@ -25,6 +25,10 @@
     brushed: {cells: [[2, 96, .5], [4, 192, .3], [1, 32, .2]]},
     // even speckle (dust, sand, ash)
     speckle: {cells: [[96, 96, .7], [24, 24, .3]]},
+    // Surface families: use authored tint, scale and alpha; no baked subject art.
+    plaster: {cells: [[3, 3, .4], [16, 16, .4], [64, 64, .2]]},
+    concrete: {cells: [[5, 5, .3], [32, 32, .3], [96, 96, .4]]},
+    asphalt: {cells: [[12, 12, .2], [64, 64, .35], [128, 128, .45]]},
   };
   function bake({kind = 'paper', size = 256, seed = 1, tint = [40, 36, 30], alpha = [0, .22], contrast = 1.6, fibres = 0} = {}) {
     const spec = KINDS[kind];
