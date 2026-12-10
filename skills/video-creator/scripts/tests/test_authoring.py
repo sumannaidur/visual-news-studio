@@ -33,6 +33,9 @@ class FirstPass(unittest.TestCase):
         self.assertTrue(rows[0][2].endswith("narration/stage.py") or rows[0][2].endswith("narration\\stage.py"))
         self.assertEqual(rows[0][3], "validate")
         self.assertEqual(rows[1][3], "run")
+        research = executable_stage_routes(root, "research")["ordered_argv"]
+        self.assertEqual(len(research), 1)
+        self.assertEqual(research[0][3], "complete-research")
 
     def test_failed_state_descriptor(self):
         from authoring import extra_findings

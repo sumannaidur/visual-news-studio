@@ -90,3 +90,6 @@ For a suitable already-chosen Adaptive Hybrid film, capture-preview accepts --lo
 ## O10 optional matched production measurement
 
 For a deliberate optimization trial retain real baseline/candidate film assessments and actual host-export counters when available. Run [O10 comparison](qualification.md#o10-quality-preserving-optimization-comparison) once outside normal production. It is read-only, decodes delivered media for the explicit trial and cannot provide model/provider counters the host does not expose. No artificial budget, new mandatory stage, or repeated report generation. Existing film acceptance and owner review remain authoritative.
+
+
+RC.30.27: the normal research handoff uses authoring.py complete-research directly; missing source hashes are prepared by that operation, and malformed source values receive indexed diagnostics. The normal script handoff uses complete-script directly. Optional check commands remain useful for targeted diagnostics, not required repeated work. Native preflight and render consume the same strict authoring policy. Release-wide offline tests are not a substitute for actual host execution.

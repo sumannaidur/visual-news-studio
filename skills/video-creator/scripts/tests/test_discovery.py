@@ -49,6 +49,14 @@ class QueueTests(unittest.TestCase):
         path.write_text(json.dumps(c),encoding="utf-8")
         return self.cmd("add",file=path)
 
+    def test_discovery_terms_list_is_losslessly_normalized(self):
+        c=candidate()
+        c["audience"]["platforms"]["youtube"]["discovery_terms"]=["first term","second term"]
+        self.assertEqual(d.validate_candidate(c)["audience"]["platforms"]["youtube"]["discovery_terms"],"first term; second term")
+        c["audience"]["platforms"]["youtube"]["discovery_terms"]=["first term",None]
+        with self.assertRaisesRegex(ValueError,"audience.platforms.youtube.discovery_terms"):
+            d.validate_candidate(c)
+
     def test_startup_summary_read_only_and_compact(self):
         missing=self.root/"absent.sqlite3"
         self.assertFalse(d.startup_summary(missing)["exists"])

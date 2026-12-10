@@ -5,9 +5,33 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
 const hash=b=>createHash('sha256').update(b).digest('hex');
+// One shared source-field contract for the authoring handoff and canonical validator.
+export const sourceAuthoringContract=Object.freeze({
+ title:'nonempty string',accessed:'YYYY-MM-DD (actual access date; no time component)',
+ excerpt:'nonempty verbatim string; at most 500 UTF-16 code units; retain supporting context',
+ excerpt_max_utf16:500,snapshot_kind:'text',snapshot_prefix:'research/snapshots/',
+ sha256:'64 lowercase hexadecimal digits; prepare/complete-research fills only missing pins',
+ source_identity:'For release-hardening projects retain Source URL: <exact article URL> in the first 12 lines of verified snapshots.'
+});
+export function sourceFieldFindings(s,path){
+ const c=sourceAuthoringContract,out=[],add=(field,message)=>out.push({path:path+'.'+field,message});
+ if(typeof s?.title!=='string'||!s.title.trim())add('title',c.title);
+ if(typeof s?.accessed!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s.accessed))add('accessed',c.accessed);
+ if(typeof s?.excerpt!=='string'||!s.excerpt.trim())add('excerpt',c.excerpt);
+ else if(s.excerpt.length>c.excerpt_max_utf16)add('excerpt','length '+s.excerpt.length+' exceeds '+c.excerpt_max_utf16+' UTF-16 code units; select a shorter exact passage retaining the claimed fact and qualifiers');
+ if(s?.snapshot?.kind!==c.snapshot_kind)add('snapshot.kind','must equal '+c.snapshot_kind);
+ if(typeof s?.snapshot?.path!=='string'||!s.snapshot.path.startsWith(c.snapshot_prefix))add('snapshot.path','must start with '+c.snapshot_prefix);
+ if(typeof s?.snapshot?.sha256!=='string'||!/^[a-f0-9]{64}$/.test(s.snapshot.sha256))add('snapshot.sha256',c.sha256);
+ return out;
+}
+function checkSourceFields(doc){
+ const findings=(doc?.claims??[]).flatMap((c,i)=>Array.isArray(c?.sources)?c.sources.flatMap((s,j)=>sourceFieldFindings(s,'claims['+i+'].sources['+j+']')):[]);
+ if(findings.length)throw Error('claims: accessed excerpt and snapshot required: '+findings.map(x=>x.path+': '+x.message).join(' | '));
+}
 export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=false,sourceIdentityRequired=false}={}){
  const fail=m=>{throw Error('claims: '+m)},norm=s=>s.normalize('NFC').replace(/\s+/gu,' ').trim();
  if(doc?.schema!=='video-creator.claims'||doc.version!==1||!Array.isArray(doc.claims)||doc.claims.length>256)fail('invalid ledger');
+ checkSourceFields(doc);
  const seen=new Set();
  const reports=[],failures=[];
  for(const [index,c] of doc.claims.entries())try{
@@ -25,7 +49,6 @@ export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=
       (/(^|\.)ddnews\.gov\.in$/.test(host)&&/^\/(?:[a-z]{2}\/)?(?:national|international|india|news)$/i.test(page))||
       (/(^|\.)atmosphere\.copernicus\.eu$/.test(host)&&/^\/(?:air-quality|news|publications|about-us)$/i.test(page))||
       (/(^|\.)thehindu\.com$/.test(host)&&/^\/(?:sci-tech|news|business|opinion)(?:\/[a-z-]+){0,2}$/i.test(page)))fail('generic source landing page; retain the exact article URL');
-   if(typeof s.title!=='string'||!s.title.trim()||typeof s.accessed!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s.accessed)||typeof s.excerpt!=='string'||!s.excerpt.trim()||s.excerpt.length>500||s.snapshot?.kind!=='text'||typeof s.snapshot.path!=='string'||!s.snapshot.path.startsWith('research/snapshots/')||!(/^[a-f0-9]{64}$/).test(s.snapshot.sha256??''))fail('accessed excerpt and snapshot required');
    // Conservative context safeguard, not a sentence parser or entailment test.
    // Short complete statements and numeric/table evidence remain possible.
    const excerpt=norm(s.excerpt);
@@ -246,6 +269,7 @@ export async function loadResearchClaims(root,pin){
  const comparisonRequired=project.claim_review_policy==='context-v2';
  const contextRequired=comparisonRequired||project.claim_review_policy==='context-v1';
  if(!Array.isArray(ledger?.claims)||ledger.claims.length>256)throw Error('claims: invalid ledger');
+ checkSourceFields(ledger);
  for(const c of ledger.claims){
   if(!Array.isArray(c?.sources)||c.sources.length>16)throw Error('claims: invalid sources');
   for(const s of c.sources){
@@ -281,6 +305,6 @@ export async function verifyResearch(project,planPath=null){
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  try{
   if(![3,4].includes(process.argv.length))throw Error('Usage: node claim-contract.mjs <project> [project-relative creative-plan.json]');
-  console.log(JSON.stringify(await verifyResearch(process.argv[2],process.argv[3]),null,2));
+  console.log(JSON.stringify(process.argv[2]==='--source-contract'?sourceAuthoringContract:await verifyResearch(process.argv[2],process.argv[3]),null,2));
  }catch(e){console.error(e.message);process.exitCode=1;}
 }

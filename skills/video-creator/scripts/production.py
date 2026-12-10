@@ -108,8 +108,8 @@ def executable_stage_routes(root, name):
         return [sys.executable, "-I", str(scripts / file), *map(str, args)]
     contract = py("authoring.py", "contract", root, name) if name else None
     rows = {
-        "research": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("authoring.py", "complete-research", root)],
-        "script": [py("authoring.py", "check", root, name), py("authoring.py", "complete-script", root)],
+        "research": [py("authoring.py", "complete-research", root)],
+        "script": [py("authoring.py", "complete-script", root)],
         "narration": [py("narration/stage.py", "validate", root), py("narration/stage.py", "run", root)],
         "creative-plan": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("authoring.py", "review-plan", root), py("plan.py", "resolve", root, "--review-note", "plan/creative-decisions.md")],
         "visual-production": [py("authoring.py", "prototype", root, "--source", "<isolated topic source>", "--beats", "<isolated beats>", "--shot", "<shot ID>"), py("authoring.py", "assemble", root, "--manifest", "<authored manifest>", "--topic", "<assembled topic>", "--beats", "<authored beats>", "--style", "<native style>")],

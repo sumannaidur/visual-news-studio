@@ -116,3 +116,8 @@ Register the manifest and every retained image as research outputs along with cl
 ## RC.30.26 source acquisition and quantity scope
 
 Open the exact article and retain actual source material with a first-line Source URL: <exact article URL>. Never reconstruct a source passage from search snippets or agent summaries. If inaccessible, seek an accessible authoritative article or narrow/omit the claim. Header and local hashes bind declared identity, not independently authenticate a live webpage. Preserve actual quantity denominator, unit and averaging interval in spoken and visible claims. Geographical coverage does not imply population exposure.
+
+
+## RC.30.27 canonical source-field diagnostics
+
+The research authoring contract prints the exact source field constraints exported by claim-contract.mjs. The actual access date is YYYY-MM-DD (not a timestamp), excerpt is a nonempty exact passage of at most 500 UTF-16 code units, snapshot.kind is text, path starts with research/snapshots/, and the SHA-256 is lowercase hexadecimal. Keep the full relevant original material in the snapshot; select a shorter contiguous verbatim excerpt that retains the claimed fact and qualifiers when a passage exceeds the limit. Do not truncate blindly. The completion controller fills missing pins once, then the canonical validator reports all malformed source fields with indexed paths before opening snapshots. No fabricated dates, excerpt rewriting, stale-pin replacement, or semantic approval. Use the completion command directly rather than running prepare/check/complete for every valid draft.

@@ -49,7 +49,7 @@ export async function preflight(argv) {
   const session = await backend.open({chrome: args.chrome, width: args.width, height: args.height, locale: args.locale, font: args.font});
   let installed, actionGeometry, browser = session.version, frames = 0, transitionFrames = 0, cameraRange = [Infinity, -Infinity];
   try {
-    installed = await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
+    installed = await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats,strictNativeAuthoring:production.strictNativeAuthoring}}:narration.data, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
     requireBeatExecution(production,installed);
     if (plan) checkCueUse(plan, installed.planCuesUsed);
     const fps = args.fps, total = Math.ceil(installed.duration * fps);

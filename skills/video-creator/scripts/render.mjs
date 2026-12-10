@@ -461,7 +461,7 @@ export async function render(argv) {
         if (args['action-checks'] && (pre.checks?.['action-geometry']?.status !== 'passed' || pre.actionGeometry?.status !== 'passed' || !(pre.actionGeometry.samples > 0) || !pre.actionGeometry.checks?.length || pre.actionGeometry.checks.some(c => c.status !== 'passed'))) die('Action geometry evidence is missing or failed; rerun preflight with --action-checks', 'action-checks-failed');
         evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
-      const installData={timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats,strictNativeAuthoring:projectManifest.release_hardening_policy==='rc3026-v1'}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})};
+      const installData={timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats,strictNativeAuthoring:production.strictNativeAuthoring}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})};
       Object.assign(evidence, await session.install(installData));
       if(plan) evidence.sceneDependencies=sceneDependencies({inputs,settings,browser:session.version,plan,hybridGroups:evidence.hybridGroups});
       requireBeatExecution(production,evidence);

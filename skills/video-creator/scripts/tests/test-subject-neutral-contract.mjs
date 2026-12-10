@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {resolveBeats,visualStyleRoutes} from '../lib/beat-contract.mjs';
-import {verifyClaims} from '../lib/claim-contract.mjs';
+import {verifyClaims,sourceFieldFindings,sourceAuthoringContract} from '../lib/claim-contract.mjs';
 import {assembleSources} from '../lib/assemble-sources.mjs';
 const h='a'.repeat(64),clock={audio:{sample_rate:1000,sample_count:2000},records:[{kind:'phrase',start:0,end:1000,label:'test'}]},shots=[{id:'one',start:{seconds:0},end:{seconds:2}}];
 const cast={unit:{kind:'object',module:'visual/cast/unit.js',export:'unit',sha256:h}};
@@ -15,6 +15,10 @@ assert.throws(()=>resolveBeats({...spec,beats:[action,{...hold,hold:{type:'anyth
 const source={url:'https://example.org/report/one',title:'Test',accessed:'2026-01-01',excerpt:'A stored exact passage.',snapshot:{kind:'text',path:'research/snapshots/s.txt',sha256:h}};
 const doc={schema:'video-creator.claims',version:1,claims:[{id:'c1',text:'Test',status:'verified',sources:[source]}]};
 assert.equal(verifyClaims(doc,()=> 'A stored exact passage. More.')[0].matchingSources,1);
+assert.equal(sourceAuthoringContract.excerpt_max_utf16,500);
+const malformedSource={...source,accessed:'2026-12-10T12:00:00+05:30',excerpt:'x'.repeat(501),snapshot:{...source.snapshot,kind:'txt'}};
+assert.deepEqual(sourceFieldFindings(malformedSource,'claims[0].sources[0]').map(x=>x.path),['claims[0].sources[0].accessed','claims[0].sources[0].excerpt','claims[0].sources[0].snapshot.kind']);
+assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[malformedSource]}]},()=>''),/claims\[0\]\.sources\[0\]\.accessed.*length 501.*snapshot\.kind/);
 assert.throws(()=>verifyClaims(doc,()=>source.excerpt,{sourceIdentityRequired:true}),/exact Source URL/);
 assert.equal(verifyClaims(doc,()=> 'Source URL: '+source.url+'\n'+source.excerpt,{sourceIdentityRequired:true})[0].matchingSources,1);
 for(const url of ['https://atmosphere.copernicus.eu/air-quality','https://www.thehindu.com/sci-tech/energy-and-environment/'])

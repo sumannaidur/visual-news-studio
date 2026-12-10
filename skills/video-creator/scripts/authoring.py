@@ -82,6 +82,7 @@ def contract(root, data, stage):
                       enums={"status": ["verified", "uncertain", "owner-supplied", "contradicted"],
                              "grounding": ["reconstruction", "illustrative", "evidence-led", "abstract"],
                              "relationship": ["independent", "contrast", "trend", "difference", "ratio", "percent-change"]},
+                      source_constraints=json.loads(run_operation(root, "research source contract", ["node", SCRIPTS / "lib/claim-contract.mjs", "--source-contract"])),
                       source_rule="Open the exact article, not a section/category page. For new projects prefix retained actual source text with Source URL: <exact article URL>. Copy supporting passages verbatim from the observed page; never write a summary into the snapshot to satisfy excerpt validation. If exact material cannot be acquired, select another accessible source or omit/qualify the claim. The header is an identity declaration, not proof of online authenticity.")
     elif stage == "script":
         claims = read(root, registered(root, data, "research", "research/claims.json")["path"])
@@ -187,6 +188,11 @@ def prepare_document(root, data, stage, doc):
         raise LedgerError("draft must be a JSON object")
     if stage == "research":
         for c in doc.get("claims", []):
+            ctx = c.get("context")
+            if isinstance(ctx,dict) and isinstance(ctx.get("quantities"),list) and len(ctx["quantities"])<=1 and ctx.get("relationships") is None:
+                # No pair of quantities exists. The canonical verifier also treats
+                # absent relationships as empty; do not invent relationships.
+                ctx["relationships"]=[]
             for s in c.get("sources", []):
                 snap = s.get("snapshot")
                 if not isinstance(snap, dict):
@@ -446,6 +452,12 @@ def complete(root, data, stage):
     ensure_draft(data, stage)
     rel = DEFAULTS[stage]
     doc = read(root, rel)
+    if stage == "research":
+        # Prepare missing deterministic pins once in the completion route.
+        # Never overwrite a stale pin or alter dates, excerpts, source identity or facts.
+        doc = prepare_document(root, data, stage, doc)
+        if doc != read(root, rel):
+            atomic_write(local(root, rel), doc)
     errors = shape_errors(stage, doc)
     if not errors:
         errors += extra_findings(root, data, stage, doc)
@@ -616,10 +628,12 @@ def prototype(root, data, a):
     import hashlib
     fingerprint = hashlib.sha256(json.dumps({"source":sha(topic), "beats":{k:v for k,v in doc.items() if k!="assemblies"}, "plan":sha(local(root,plan_rel)),
         "window":a.window,"scale":a.scale,"probe":a.probe_only,"options":a.options and sha(local(root,a.options)),
-        "font":a.font,"chrome":a.chrome,"captions":a.captions}, sort_keys=True,ensure_ascii=True).encode()).hexdigest()
+        "font":a.font,"chrome":a.chrome,"captions":sha(local(root,a.captions)) if cfg["captions"]["enabled"] and local(root,a.captions).is_file() else None}, sort_keys=True,ensure_ascii=True).encode()).hexdigest()
     journal = local(root,"telemetry/isolated-failure.json")
     previous = json.loads(journal.read_text(encoding="utf-8")) if journal.is_file() else {}
-    if previous.get("skill_bug") or previous.get("fingerprint")==fingerprint:
+    runtime_key=sha(SCRIPTS / "render.mjs")
+    same_runtime=previous.get("runtime_key")==runtime_key
+    if same_runtime and (previous.get("skill_bug") or previous.get("fingerprint")==fingerprint):
         raise LedgerError("Previous isolated failure still applies. "+previous.get("diagnostic","")+"; repair the owning source or report the skill bug. Do not repeatedly render unchanged inputs.")
     try:
         run_operation(root, "isolated actual scene build" if a.probe_only else "isolated actual scene capture", cmd)
@@ -627,7 +641,7 @@ def prototype(root, data, a):
         message=str(error)
         if "[skill-runtime]" in message or "[native-authoring]" in message or "[prototype-artwork-bounds]" in message:
             journal.parent.mkdir(parents=True,exist_ok=True)
-            atomic_write(journal,{"fingerprint":fingerprint,"skill_bug":"[skill-runtime]" in message,"diagnostic":message[:3000]})
+            atomic_write(journal,{"fingerprint":fingerprint,"runtime_key":runtime_key,"skill_bug":"[skill-runtime]" in message,"diagnostic":message[:3000]})
         raise
     if journal.is_file():
         journal.unlink()

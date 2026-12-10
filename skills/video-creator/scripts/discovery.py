@@ -223,8 +223,15 @@ def validate_candidate(c):
     if not isinstance(platform_plans,dict) or not {"youtube","instagram"}<=set(platform_plans) or not set(platform_plans)<=PLATFORMS:
         fail("YouTube and Instagram audience treatments required")
     for k,row in platform_plans.items():
+        if not isinstance(row,dict): fail("audience.platforms."+k+" must be an object")
+        # Lists of actual search terms are equivalent authored metadata.
+        terms=row.get("discovery_terms")
+        if isinstance(terms,list):
+            if not terms or len(terms)>50 or any(not isinstance(t,str) or not t.strip() for t in terms):
+                fail("audience.platforms."+k+".discovery_terms must contain nonempty strings")
+            row["discovery_terms"]="; ".join(t.strip() for t in terms)
         for field in ("format","positioning","discovery_terms"):
-            note(row.get(field),k+" "+field)
+            note(row.get(field),"audience.platforms."+k+"."+field)
     score=c.get("assessment")
     if not isinstance(score,dict) or set(score)!=set(WEIGHTS):
         fail("all weighted editorial criteria required")

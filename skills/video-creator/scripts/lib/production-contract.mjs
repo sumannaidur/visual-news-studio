@@ -190,7 +190,7 @@ export async function productionInputs({args,timeline,plan,backend}){
   const script=await json(scriptPin.path,scriptPin.sha256);
   if(Array.isArray(timeline.segments))visual.narrationLinks=narrationClaimLinks(script,timeline,beats.rows,ledger);
  }
- return {sources,beats,claims,visualClaimContext:visual,...(nativeSubjectCapture?{nativeSubjectCapture}:{}),...(plan.implementationPolicy?{plannedArtwork:plan.shots.map(s=>({shot:s.id,objects:s.objects}))}:{})};
+ return {sources,beats,claims,strictNativeAuthoring:manifest.release_hardening_policy==='rc3026-v1',visualClaimContext:visual,...(nativeSubjectCapture?{nativeSubjectCapture}:{}),...(plan.implementationPolicy?{plannedArtwork:plan.shots.map(s=>({shot:s.id,objects:s.objects}))}:{})};
 }
 export function requirePlannedArtwork(production,installed){
  const expected=production.plannedArtwork;

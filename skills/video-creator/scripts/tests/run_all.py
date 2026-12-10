@@ -89,7 +89,7 @@ SUITES = [
     ("test-adaptive-hybrid-browser.mjs", "browser", ["node", "browser"], None),
     ("test-action-checks.mjs", "node", ["node"], None),
     ("test-action-checks-browser.mjs", "browser", ["node", "browser"], None),
-    ("test-directional-deformation-browser.mjs", "browser", ["node", "browser"], None),
+    ("test-directional-deformation-browser.mjs", "browser", ["node", "browser", "ffmpeg"], None),
     ("test-carry-browser.mjs", "browser", ["node", "browser"], None),
     ("test-relocate-browser.mjs", "browser", ["node", "browser"], None),
     ("test-shared-performance-browser.mjs", "browser", ["node", "browser"], None),

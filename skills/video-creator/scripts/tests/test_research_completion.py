@@ -106,8 +106,30 @@ with tempfile.TemporaryDirectory() as d:
     assert reject.returncode==1 and "invalid reference image header" in reject.stderr,reject.stderr
     img.write_bytes(original_image)
     rows[0]["sha256"]=sha(img);save_refs()
-    result=complete(ledger,notes,snap,mf,img)
+    # The actual agent-facing completion route must handle an imperfect draft.
+    # Source facts, exact excerpt and actual access date remain authored.
+    def authored_complete():
+        return subprocess.run([sys.executable,"-I",str(SCRIPT.with_name("authoring.py")),"complete-research",str(p)],
+            capture_output=True,text=True,encoding="utf-8",timeout=90)
+    source["snapshot"].pop("sha256")
+    valid_date=source["accessed"]
+    valid_excerpt=source["excerpt"]
+    source["accessed"]="2026-01-01T10:30:00+05:30"
+    source["excerpt"]="x"*501
+    save()
+    reject=authored_complete()
+    assert reject.returncode==1 and "claims[0].sources[0].accessed" in reject.stderr and "length 501" in reject.stderr,reject.stderr
+    prepared=json.loads(ledger.read_text(encoding="utf-8"))
+    assert prepared["claims"][0]["sources"][0]["snapshot"]["sha256"]==sha(snap)
+    assert json.loads((p/"project.json").read_text())["stages"]["research"]["state"]=="running"
+    source["accessed"]=valid_date
+    source["excerpt"]=valid_excerpt
+    # Omitted mechanical pins and empty relationship array need no extra calls.
+    save()
+    result=authored_complete()
     assert result.returncode==0,result.stderr
+    context["relationships"]=[]
+    assert json.loads(ledger.read_text(encoding="utf-8"))["claims"][0]["context"]["relationships"]==[]
     report=json.loads((p/"research/research-evidence.json").read_text())
     assert report["passed"] and len(report["claims"])==1 and len(report["pins"])==4
     assert report["visualGrounding"]["references"][0]["retained"] is True

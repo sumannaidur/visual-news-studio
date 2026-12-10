@@ -1,3 +1,12 @@
+# RC.30.27-dev — contract alignment and release-wide verification
+
+- Share source field constraints from the canonical JavaScript validator to the authoring contract. Report all malformed source fields with their indexed paths, actual excerpt length and expected values, before opening snapshots. Preserve the existing source integrity, identity, context and factual review gates.
+- Complete research prepares missing deterministic pins in the same command; never silently replace stale pins or rewrite dates or excerpts. Remove redundant preliminary check calls from the normal research and script handoffs.
+- Accept a nonempty list of actual discovery terms as equivalent semicolon-delimited metadata; reject malformed lists with the exact platform path.
+- Render and preflight receive the same native authoring policy from productionInputs. Tie deterministic prototype failure suppression to the renderer revision and actual caption bytes, so a previous renderer revision or repaired caption artifact does not permanently block a new attempt.
+- Expand CI to run all registered offline core, Node, browser and FFmpeg suites in a single workflow, in addition to existing focused and narrated integration checks. Missing suite dependencies are failures in the release-wide jobs; recorded internal historical-fixture skips are visible separately. The existing tracked-file syntax and link audit still runs.
+- No new production quality gate, fallback asset, paid service or arbitrary credit quota. Real Mithi synthesis, Antigravity authoring, live source authenticity, actual visual/auditory quality and complete autonomous delivery remain local acceptance requirements. Source field defect fixtures are synthetic; the actual Q-SAFE claims file was not available for replay.
+
 # RC.30.26-dev — release hardening
 
 - Separate project policy and checkpoint manifests; fix RC.30.25 temporal dead zone and ensure per-frame policy checks use the project manifest.
