@@ -1,5 +1,7 @@
 # RC.30.25-dev — actual isolated scene, coordinate and console corrections
 
+- CI compatibility correction (run 48473681662): probe actual FFmpeg option support once per process for video samples. Prefer `-fps_mode passthrough`, use `-vsync 0` only when that is the advertised legacy option, and omit sync flags for single-image decoding. No retry on genuine media errors and no bypass of exact decoded frame counts or blank-frame checks. Test modern-only, legacy-only, dual and unsupported capability surfaces.
+
 - Replace removed FFmpeg vsync with fps_mode passthrough and exercise actual encoded video sampling. Expose decoded sample differences as diagnostics, not motion approval.
 - Reject duplicate topic factory declarations; add placement-derived initial state helper and native contract diagnostics for absolute scene coordinates and typed state properties.
 - Measure actual bound SVG viewBox and viewport geometry in the Tech-core renderer before capture and during isolated windows. Refuse wholly outside contours and nonintersecting sampled subjects; this is not universal subject/occlusion recognition.

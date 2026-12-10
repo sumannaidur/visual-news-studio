@@ -11,6 +11,20 @@ export function nonuniformRgb(bytes){
  for(let i=3;i<bytes.length;i+=3)if(bytes[i]!==bytes[0]||bytes[i+1]!==bytes[1]||bytes[i+2]!==bytes[2])return true;
  return false;
 }
+// Detect actual supported flags, not version strings: vendor builds vary.
+export function sampleSyncArgs(help){
+ if(/^[ \t]*-fps_mode(?=\[|[:\s=]|$)/m.test(help))return ['-fps_mode','passthrough'];
+ if(/^[ \t]*-vsync(?=\[|[:\s=]|$)/m.test(help))return ['-vsync','0'];
+ fail('FFmpeg does not advertise fps_mode or vsync; exact selected-frame decoding requires passthrough support');
+}
+let cachedSampleSync;
+function ffmpegSampleSync(){
+ if(cachedSampleSync)return cachedSampleSync;
+ const probe=spawnSync('ffmpeg',['-hide_banner','-h','full'],{encoding:'utf8',timeout:15000,maxBuffer:8*1024*1024,windowsHide:true});
+ if(probe.status!==0)fail('could not inspect FFmpeg capabilities: '+String(probe.error??probe.stderr??'').slice(0,300));
+ cachedSampleSync=sampleSyncArgs((probe.stdout??'')+'\n'+(probe.stderr??''));
+ return cachedSampleSync;
+}
 export function inspectPixels(file,{videoFrames=null}={}){
  let filter='scale=96:96:flags=area,format=rgb24',n=1;
  if(videoFrames!==null){
@@ -18,7 +32,7 @@ export function inspectPixels(file,{videoFrames=null}={}){
   const picks=[...new Set([0,Math.floor((videoFrames-1)/2),videoFrames-1])];n=picks.length;
   filter="select='"+picks.map(i=>'eq(n,'+i+')').join('+')+"',crop=iw:ih*0.68:0:ih*0.08,"+filter;
  }
- const r=spawnSync('ffmpeg',['-nostdin','-v','error','-i',file,'-an','-vf',filter,'-fps_mode','passthrough','-frames:v',String(n),'-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1'],{timeout:60000,maxBuffer:SIZE*n+65536,windowsHide:true});
+ const r=spawnSync('ffmpeg',['-nostdin','-v','error','-i',file,'-an','-vf',filter,...(videoFrames===null?[]:ffmpegSampleSync()),'-frames:v',String(n),'-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1'],{timeout:60000,maxBuffer:SIZE*n+65536,windowsHide:true});
  if(r.status!==0||r.stdout?.length!==SIZE*n)fail('could not decode actual samples: '+String(r.stderr??r.error??'').slice(0,300));
  for(let i=0;i<n;i++)if(!nonuniformRgb(r.stdout.subarray(i*SIZE,(i+1)*SIZE)))fail('uniform/blank decoded sample '+(i+1));
  const result={samples:n,uniform:false};
