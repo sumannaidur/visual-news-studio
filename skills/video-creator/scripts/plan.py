@@ -650,6 +650,11 @@ def reviewed_subject_neutral(project, a, pj):
             if result["dispatch"]:
                 from audience import project_timing
                 result["editorial_index"] = project_timing(project, timeline, resolved)
+                result["editorial_challenge"] = [
+                    "Inspect the actual script text and planned images, not the role names. Does the opening provide concrete value before a long setup? Explain any late first useful reveal using the real story and duration.",
+                    "For each quantity match its population, denominator, unit, period, forecast/actual status and exact source excerpt to spoken wording and visible labels; a project-wide cost is not the cost of one component.",
+                    "Do not give ready merely because timing and hashes match; consolidate specific factual or pacing repairs in this same independent challenge."
+                ]
         return result, code
     if not a.review_note:
         if pj["stages"]["creative-plan"]["state"] == "completed":

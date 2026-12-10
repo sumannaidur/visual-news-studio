@@ -186,3 +186,22 @@ Then expand the approved direction, compile the entire native sequence and full 
 ## O06 original construction reuse
 
 Within the current project share original profiles, component geometry, physical landmarks, actor dimensions and appearance choices between the isolated prototype, full scenes and required pose evidence. Use the existing [O06 scene-craft geometry](scene-craft.md#o06-reusable-authored-solid-and-rig-geometry) for nonrectangular tapered/solid parts, rigid placements and continuous rig-driven contours where suitable. Author the actual subject, setting, materials and action; never reuse a generic finished scene or claim realism from numeric geometry alone. Keep existing source assembly, actual state bindings, pose checks, native rendering and artistic review.
+
+
+## RC.30.25 actual isolated scene correction
+
+For Tech-core SVG, the state pose is absolute scene-plane [x,y,rotation,scale]. The placement helper derives it directly from the original piece:
+
+```js
+const piece=ctx.P('actual-id','actual-symbol',50,52,80,2);
+const factory=vcSceneAssets.actualExport(ctx);
+const {world}=ctx.beats.compile({cast:{'actual-id':factory},worldSpec:{
+  entities:[ctx.motion.worldEntity(piece,{asset:'actual-planned-asset',units:[100,100],properties:{expanded:false}})]
+}});
+ctx.motion.bindWorld(piece.id,world,{units:[100,100],drawProperties:['expanded'],
+  draw:props=>factory.draw(props)});
+```
+
+Use the actual IDs, properties, geometry and original factory required by the plan; this is an API illustration, not reusable subject artwork. The factory must draw inside its actual symbol viewBox. Scene units and factory coordinates are distinct. Do not freeze required movement with constant time or disconnected animation; model meaningful changing properties and bind them to the same artwork. Read actual console diagnostics before rerunning. A native declaration check is not execution; use authoring.py prototype --probe-only for actual build/geometry when useful.
+
+New projects retain actual isolated media plus visual/isolated-inspection.json with exact receipt, video and evidence digests printed by authoring.py prototype, subject-specific observations, opening value and actual progression. Inspect the actual current clip or samples using the available host; report the actual method and defects. No independent reviewer is added. Complete-source rendering checks the inspection and current media hashes. The actual SVG geometry probe measures viewBox intersection and viewport bounds for world-bound Tech-core pieces; it cannot detect all occlusion, contrast, missing meaning or incorrect artwork. Decoded pixel sample differences are advisory and may include other scene changes. Static evidence is not a defect when meaningful. Full-source prototype, original state/pose evidence, independent preview and final audiovisual acceptance remain mandatory.

@@ -131,7 +131,7 @@ export async function productionInputs({args,timeline,plan,backend}){
  const used=(b,id)=>(b.kind==='hold'?b.hold.subjects:b.actions.flatMap(a=>a.subjects)).includes(id);
  const useSpatial=(id,c)=>currentNative&&backend.name==='cinematic-world'&&c.kind!=='person'&&beats.rows.some(b=>used(b,id));
  if(nativeCapture&&(!currentNative||backend.name!=='cinematic-world'||isolated||!args.window||args.scale>=1))fail('native subject capture is a bounded Cinematic World diagnostic only');
- if(!isolated&&manifest.isolated_development_policy==='isolated-first-v1'){
+ if(!isolated&&['isolated-first-v1','isolated-first-v2'].includes(manifest.isolated_development_policy)){
   const proof=await verifyIsolatedReceipt({root,plan,manifest,cast:beats.cast});
   for(const item of Object.values(proof))sources['scene-input-'+String(++n).padStart(4,'0')]={path:item.path,sha256:item.sha256};
  }

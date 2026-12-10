@@ -18,10 +18,26 @@ export function inspectPixels(file,{videoFrames=null}={}){
   const picks=[...new Set([0,Math.floor((videoFrames-1)/2),videoFrames-1])];n=picks.length;
   filter="select='"+picks.map(i=>'eq(n,'+i+')').join('+')+"',crop=iw:ih*0.68:0:ih*0.08,"+filter;
  }
- const r=spawnSync('ffmpeg',['-nostdin','-v','error','-i',file,'-an','-vf',filter,'-vsync','0','-frames:v',String(n),'-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1'],{timeout:60000,maxBuffer:SIZE*n+65536,windowsHide:true});
+ const r=spawnSync('ffmpeg',['-nostdin','-v','error','-i',file,'-an','-vf',filter,'-fps_mode','passthrough','-frames:v',String(n),'-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1'],{timeout:60000,maxBuffer:SIZE*n+65536,windowsHide:true});
  if(r.status!==0||r.stdout?.length!==SIZE*n)fail('could not decode actual samples: '+String(r.stderr??r.error??'').slice(0,300));
  for(let i=0;i<n;i++)if(!nonuniformRgb(r.stdout.subarray(i*SIZE,(i+1)*SIZE)))fail('uniform/blank decoded sample '+(i+1));
- return {samples:n,uniform:false};
+ const result={samples:n,uniform:false};
+ if(videoFrames!==null){
+  // Diagnostic only: changing captions or background can also change pixels.
+  // Compare a central crop; do not use arbitrary motion quotas for static evidence.
+  const first=r.stdout.subarray(0,SIZE);
+  result.sampleChanges=[];
+  for(let j=1;j<n;j++){
+   let different=0,total=0;
+   for(let i=0;i<SIZE;i+=3){
+    const d=Math.max(...[0,1,2].map(k=>Math.abs(first[i+k]-r.stdout[j*SIZE+i+k])));
+    if(d>=12)different++;
+    total++;
+   }
+   result.sampleChanges.push(different/total);
+  }
+ }
+ return result;
 }
 export async function localArtifact(root,prefix,p,expected,max=64*1024*1024){
  if(typeof p!=='string'||!p.startsWith(prefix)||p.includes('\\')||isAbsolute(p)||p.split('/').some(x=>!x||x==='.'||x==='..'))fail('invalid artifact path under '+prefix);
@@ -59,9 +75,30 @@ export async function verifyIsolatedReceipt({root,plan,manifest,cast}){
  if(ev.settings.style!==(shot.style??r.style)||r.style!==ev.settings.style)fail('isolated native style changed');
  const hashes=new Set(Object.values(ev.inputs??{}).map(x=>x.sha256));
  if(!Object.values(cast).some(c=>hashes.has(c.sha256)))fail('full film must reuse actual isolated cast source; recapture changed prototype');
- inspectPixels(v.path,{videoFrames:n});
+ const pixels=inspectPixels(v.path,{videoFrames:n});
+ let inspection=null;
+ if(manifest.isolated_development_policy==='isolated-first-v2'){
+  inspection=await localArtifact(root,'visual/','visual/isolated-inspection.json');
+  const q=JSON.parse(inspection.bytes),subjects=ev.plannedArtwork?.find(x=>x.shot===r.shot)?.objects?.map(o=>o.id)??[];
+  verifyIsolatedInspection(q,r,receipt.sha256,subjects);
+ }
  // Video remains a retained, reverified project dependency, not a duplicated source snapshot input.
- return {receipt,e};
+ return {receipt,e,...(inspection?{inspection}:{})};
+}
+export function verifyIsolatedInspection(q,r,receiptSha,subjects){
+ if(q?.schema!=='video-creator.isolated-inspection'||q.version!==1||q.status!=='declared-inspected'||
+    q.receiptSha256!==receiptSha||q.videoSha256!==r.video.sha256||q.evidenceSha256!==r.evidence.sha256||q.shot!==r.shot||
+    !['agent-video-view','human-video-view','agent-sampled-frames','human-sampled-frames'].includes(q.method)||
+    !Array.isArray(q.defects)||q.defects.length||!Array.isArray(q.subjects)||!subjects.length)
+  fail('inspect the current actual isolated clip and record its exact receipt/video/evidence hashes; never invent a pass');
+ if(q.subjects.some(x=>!x||typeof x.id!=='string'))fail('isolated inspection subject IDs must be explicit');
+ const ids=new Set(q.subjects.map(x=>x.id));
+ if(ids.size!==q.subjects.length||ids.size!==subjects.length||subjects.some(id=>!ids.has(id))||
+    q.subjects.some(x=>typeof x.observation!=='string'||x.observation.trim().length<20||x.visible!==true)||
+    typeof q.progression!=='string'||q.progression.trim().length<20||
+    typeof q.openingValue!=='string'||q.openingValue.trim().length<20)
+  fail('isolated inspection must identify each planned visible subject, actual progression and opening value');
+ return true;
 }
 export async function verifySpatialEvidence({root,id,c,plan,manifest,spec,topicSha,backend,usedShots,pixelCache=new Set()}){
  const r=c.nativeEvidence;

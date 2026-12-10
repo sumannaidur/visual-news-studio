@@ -1,3 +1,12 @@
+# RC.30.25-dev — actual isolated scene, coordinate and console corrections
+
+- Replace removed FFmpeg vsync with fps_mode passthrough and exercise actual encoded video sampling. Expose decoded sample differences as diagnostics, not motion approval.
+- Reject duplicate topic factory declarations; add placement-derived initial state helper and native contract diagnostics for absolute scene coordinates and typed state properties.
+- Measure actual bound SVG viewBox and viewport geometry in the Tech-core renderer before capture and during isolated windows. Refuse wholly outside contours and nonintersecting sampled subjects; this is not universal subject/occlusion recognition.
+- New projects require exact isolated media receipt plus subject-specific declared inspection before complete-source admission. Keep existing independent and final review. Reduce duplicate native entry lint and improve console repair direction.
+- Add narrow English whole-project cost/component guard and explicit existing plan challenge for quantity attribution and opening/payoff timing.
+- Focused regression fixtures reproduce the bridge defect classes, not the complete archived project. No Windows FFmpeg 9 run, end-to-end film, guaranteed credit saving or audience improvement claimed.
+
 # RC.30.24-dev — audience acquisition copy
 
 - Platform-specific editorial copy briefs in existing target selection; opening-line and duplicate-body advisories.

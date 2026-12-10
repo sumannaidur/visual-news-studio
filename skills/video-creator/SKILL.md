@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.24-dev
+  version: 3.0.0-rc.30.25-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -63,7 +63,11 @@ Use `python scripts/production.py invocation` once from the intended workspace (
 
 [Reference index](references/reference-index.md) maps stage owners and conditional native guides. Read relevant sections on demand, not all manuals at invocation. Historical release notes, old examples and tests are not active instructions. This file governs intent and autonomy; pinned executable contracts govern admission. When text conflicts with a validator, inspect the specific contract; never bypass it. Retain required evidence, not extra speculative paperwork. Existing projects keep pinned policies.
 
-## First-pass executable authoring (RC.30.22)
+## First-pass executable authoring (RC.30.25)
+
+Before authoring a measured state scene, read the installed native API and the concrete initial-world example in the authoring contract. For Tech-core SVG use ctx.motion.worldEntity(piece,{asset,units,properties}) to derive absolute pose from the actual P() placement; units are scene-plane dimensions, not SVG viewBox coordinates. Reuse the pinned vcSceneAssets factory; do not redeclare the same factory in the topic. Run an actual build probe if integration is uncertain, then capture the isolated clip. Fix the first concrete diagnostic in its owning source; never rewrite an action verb to avoid its implementation. Do not repeat unchanged failures or spend full-film resources on an unreviewed scene. New projects require a real isolated capture and a hash-bound actual inspection (visual/isolated-inspection.json, exact shape from authoring.py contract visual-production) before complete-source admission. Review all planned subjects in the captured shot, meaningful change or justified static evidence, and the opening's actual value. A pixel nonuniformity or bounds pass is not artistic proof. Preserve existing independent creative and whole-film review. Inspect whole-project versus component quantities, forecasts versus achieved outcomes and actual early value during existing script/plan review. No fixed pacing or arbitrary credit cap.
+
+
 
 Explicit owner topic: invoke production.py invocation --topic with the exact supplied topic; skip discovery and do not substitute another story. Initialize that same topic. Use authoring.py review-plan PROJECT to prepare exact plan and reserve review, not to invent verdicts. Use authoring.py prototype PROJECT --shot ID --source visual/prototypes/ID/topic.src.js --beats visual/prototypes/ID/beats.json (optional --manifest for explicit dependencies). Inspect playable native scene before expanding the film. New projects require an isolated receipt from actual encoded media before complete-source preflight. For standalone Cinematic World non-person cast, use authoring.py native-evidence PROJECT --shot ID --topic actual-assembled-topic.js; retain actual native capture, then inspect each subject and pin the inspection. Other casts retain genuine pose/state sheets; no handwritten replacement images or evidence. The old full-source prototype and final independent review still apply. Do not change requested style or state action merely to bypass a blocker.
 

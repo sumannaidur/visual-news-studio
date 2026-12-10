@@ -97,7 +97,8 @@ export async function loadApi(style, onLoaded=null){
  if(onLoaded)onLoaded(sandbox);
  const shared={craft:describe(createSceneCraft()),projection:describe(createSpatialProjection({width:100,height:100,eye:[0,0,0],target:[0,0,1]}))};
  return {schema:'video-creator.native-api',version:1,style,topicGlobal:spec.topic,files:spec.files,globals,shared,ctx:ctxKeys(engine,context),loadErrors:errors,
-  note:'Actual names loaded from the installed sources. Signatures are parameter lists only; read the source for semantics.'};
+  stateAuthoring:{initialEntity:{id:'actual-cast-id',asset:'actual-planned-asset',pose:[50,52,0,1],properties:{expanded:{kind:'boolean',value:false}}},compile:'ctx.beats.compile({cast,worldSpec:{entities:[...]}})',...(spec.engine==='tech-explainer/engine.js'?{placement:'ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}})',binding:'ctx.motion.bindWorld(piece.id,world,{units:[100,100],drawProperties:[...],draw: props => factory.draw(props)})',coordinateWarning:'Initial pose uses absolute scene-plane coordinates, not factory SVG viewBox or relative offsets. Derive it from P() placement.'}:{})},
+  note:'Actual names loaded from installed sources. Signatures are parameter lists only; read source for semantics and probe actual build with authoring.py prototype --probe-only.'};
 }
 
 const distance=(a,b)=>{const d=Array.from({length:a.length+1},(_,i)=>[i,...Array(b.length).fill(0)]);for(let j=1;j<=b.length;j++)d[0][j]=j;

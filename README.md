@@ -2,7 +2,7 @@
 
 A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is overlooked, verified and consequential real stories that deserve wider attention. Bare invocation searches India nationwide first, then worldwide, with no preference for any Indian city or state, and prioritizes current developments, and selects the language and voice for the researched audience. Explicit educational requests remain supported. Main is the only development branch.
 
-**Development version:** 3.0.0-rc.30.24-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.30.25-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 

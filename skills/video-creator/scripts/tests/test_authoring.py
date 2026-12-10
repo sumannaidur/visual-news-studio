@@ -39,6 +39,18 @@ class FirstPass(unittest.TestCase):
         d = {"cast": {}, "beats": [{"actions": [{"verb": "state", "effects": [{"entity": "x", "property": "visibility", "from": "initial", "to": "active"}]}]}]}
         self.assertIn("target pose", extra_findings(Path("."), {}, "visual-production", d)[0]["message"])
 
+    def test_project_cost_scope_regression(self):
+        from authoring import scope_findings
+        claims={"claims":[{"id":"c1","sources":[{"excerpt":"Approved a railway expansion including a new bridge, with total project cost."}],"context":{"quantities":[{"metric":"approved project cost","denominator":"project","population":"railway expansion","value":"5,451","unit":"Rs. crore"}]}}]}
+        bad={"locale":"en-IN","segments":[{"id":"s1","claims":["c1"],"text":"India approved a five thousand four hundred fifty one crore rupee railway bridge across the river."}]}
+        self.assertEqual(len(scope_findings(bad,claims)),1)
+        bad["segments"][0]["text"]="India approved a five thousand four hundred fifty one crore rupee railway expansion including a new bridge."
+        self.assertEqual(scope_findings(bad,claims),[])
+        bad["segments"][0]["text"]="The bridge is four tracks wide."
+        self.assertEqual(scope_findings(bad,claims),[])
+        bad["segments"][0]["text"]="Forty million tonnes of cargo reach the station."
+        self.assertEqual(scope_findings(bad,claims),[])
+
     def test_aligned_window(self):
         from authoring import aligned_window
         a, b = map(float, aligned_window({"start":{"sample":1001},"end":{"sample":360001}},30,24000).split(":"))

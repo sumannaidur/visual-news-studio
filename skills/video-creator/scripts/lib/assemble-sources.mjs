@@ -33,6 +33,14 @@ export function assembleSources(manifest,read){
   entries.push('vcSceneAssets['+JSON.stringify(name)+']=('+deps.join(',')+')=>{\n'+source.replace(declaration,'function '+name+'(')+'\nreturn '+name+';\n};\nvcSceneAssets['+JSON.stringify(name)+']=vcSceneAssets['+JSON.stringify(name)+']('+deps.map(dep=>'vcSceneAssets['+JSON.stringify(dep)+']').join(',')+');');
  }
  const topic=pinned(manifest.topic);
+ // Assembly exports are lexical registry entries, not top-level functions.
+ // Refuse accidental duplicate declarations in the
+ // common authored function form; this is deliberately not a complete JS parser.
+ for(const name of modules.keys()){
+  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  if(new RegExp('\\bfunction\\s+'+escaped+'\\s*\\(').test(topic))
+   fail('duplicate topic factory '+name+'; use vcSceneAssets.'+name+'(ctx) from the pinned module, not a second definition');
+ }
  const output='// Original editable scene source assembly. Inputs: '+JSON.stringify(pins).replace(/\u2028|\u2029/g,' ')+'\n(()=>{\nconst vcSceneAssets=Object.create(null);\n'+entries.join('\n')+'\nObject.freeze(vcSceneAssets);\n'+topic+'\n})();\n';
  return {output,pins};
 }

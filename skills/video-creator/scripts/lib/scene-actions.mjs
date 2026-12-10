@@ -28,12 +28,12 @@ export function compileSceneActions(spec,clock){
   return t;
  }
  for(const e of list(spec.entities,128,'entities')){
-  if(!obj(e)||!id(e.id)||!id(e.asset)||entities.has(e.id)||!pose(e.pose)||Object.hasOwn(e,'keys'))fail('invalid initial entity');
+  if(!obj(e)||!id(e.id)||!id(e.asset)||entities.has(e.id)||!pose(e.pose)||Object.hasOwn(e,'keys'))fail('invalid initial entity '+String(e?.id??'<missing>')+'; expected {id,asset,pose:[absoluteX,absoluteY,rotationDegrees,positiveScale],properties:{name:{kind,value}}}; no keys in initial entity');
   const properties=e.properties??{};
   if(!obj(properties)||Object.keys(properties).length>32)fail('invalid properties '+e.id);
   const tracks=Object.create(null);
   for(const [name,p] of Object.entries(properties)){
-   if(!id(name)||!obj(p)||!valid(p.kind,p.value)||Object.hasOwn(p,'keys'))fail('invalid initial property '+e.id+'/'+name);
+   if(!id(name)||!obj(p)||!valid(p.kind,p.value)||Object.hasOwn(p,'keys'))fail('invalid initial property '+e.id+'/'+name+'; expected {kind:number|boolean|enum,value:matching primitive}; no animation keys in initial property');
    tracks[name]={kind:p.kind,keys:[[0,p.value]]};
   }
   const {pose:initial,properties:unused,bindings,...rest}=e;

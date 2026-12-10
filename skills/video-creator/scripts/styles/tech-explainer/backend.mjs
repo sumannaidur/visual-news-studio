@@ -128,6 +128,25 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
           if(state.transition) { exempt.transition++; continue; }
           add('required-object-bounds',o.id,{box:rect(r),stage:rect(stage)});
         }
+        // Measure actual referenced SVG geometry, not just the outer CSS box.
+        // A bound contour can be nonempty yet entirely outside its viewBox.
+        const boundArtwork=[];
+        for(const id of techShots.boundArtwork??[]){
+          if(!scene.objects.some(o=>o.id===id))continue;
+          const el=document.getElementById(id),svg=el?.querySelector('svg.piece-art'),use=svg?.querySelector('use');
+          if(!el||!svg||!use||!shown(el)){boundArtwork.push({id,shown:false,visibleArea:0});continue;}
+          const vb=svg.viewBox.baseVal,b=use.getBBox(),m=use.getScreenCTM();
+          // Include a small conservative allowance for stroke-only geometry.
+          const x=Math.max(vb.x,b.x-.5),y=Math.max(vb.y,b.y-.5),x2=Math.min(vb.x+vb.width,b.x+b.width+.5),y2=Math.min(vb.y+vb.height,b.y+b.height+.5);
+          let area=0;
+          if(m&&x2>x&&y2>y){
+            const corners=[[x,y],[x2,y],[x2,y2],[x,y2]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m));
+            const left=Math.max(stage.left,0,Math.min(...corners.map(p=>p.x))),right=Math.min(stage.right,innerWidth,Math.max(...corners.map(p=>p.x)));
+            const top=Math.max(stage.top,0,Math.min(...corners.map(p=>p.y))),bottom=Math.min(stage.bottom,innerHeight,Math.max(...corners.map(p=>p.y)));
+            area=Math.max(0,right-left)*Math.max(0,bottom-top);
+          }
+          boundArtwork.push({id,shown:true,visibleArea:area,viewBox:[vb.x,vb.y,vb.width,vb.height],artBounds:[b.x,b.y,b.width,b.height]});
+        }
         for(const el of document.querySelectorAll('.story-stage *, footer')) {
           const s=el.style, bad=/NaN|Infinity/.test(s.transform+s.opacity+s.clipPath)||(s.opacity!==''&&!(Number(s.opacity)>=0&&Number(s.opacity)<=1));
           if(bad) add('invalid-transform',el.id||el.className,{transform:s.transform,opacity:s.opacity});
@@ -171,7 +190,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
         // P024.1B mechanism: declared ratios hold at this frame (relative tolerance; transforms serialise to ~6 digits)
         for(const m of techShots.checks.ratios??[]){ const a=m.a(${t}), b=m.b(${t}), tol=m.tol??1e-5;
           if(!(Math.abs(b-m.ratio*a)<=tol*Math.max(1,Math.abs(b)))) add('mechanism',m.label??'ratio',{reason:'mechanism ratio violated',expected:m.ratio*a,actual:b}); }
-        return {shot:state.shot, transition:state.transition, findings, exempt, zoom};
+        return {shot:state.shot, transition:state.transition, findings, exempt, zoom,boundArtwork};
       })()`),
       capture,
     };

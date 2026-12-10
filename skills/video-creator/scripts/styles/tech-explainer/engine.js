@@ -243,6 +243,16 @@
     }
     const motion = {
       key, N,
+      // Derive initial absolute world pose from the same authored piece placement.
+      worldEntity: (object,{asset,units=[100,100],properties={},rotation=0,scale=1}={}) => {
+        if(!object||!ID.test(object.id??'')||typeof asset!=='string'||!asset||!Array.isArray(units)||units.length!==2||!units.every(x=>isNum(x)&&x>0)||!isNum(object.position?.x)||!isNum(object.position?.y)||!isNum(rotation)||!isNum(scale)||scale<=0||!properties||typeof properties!=='object'||Array.isArray(properties))fail('worldEntity requires a P() piece, planned asset, scene units, primitive initial properties');
+        const typed=Object.fromEntries(Object.entries(properties).map(([k,value])=>{
+          const kind=typeof value==='boolean'?'boolean':isNum(value)?'number':typeof value==='string'&&value.length>0&&value.length<=80?'enum':null;
+          if(!kind)fail('worldEntity initial property must be finite number, boolean or short enum '+object.id+'/'+k);
+          return [k,{kind,value}];
+        }));
+        return {id:object.id,asset,pose:[object.position.x/100*units[0],object.position.y/100*units[1],rotation,scale],properties:typed};
+      },
       track: (id, keys) => { tracks[id] = keys; },
       // Draw current compiled absolute state directly into a named, authored SVG piece.
       // Units are the authored scene plane width/height; no automatic artwork or physics.
@@ -533,7 +543,7 @@
     const plannedArtwork=ctx.verifyPlannedArtwork?.(scenes,id=>shots.find(s=>s.id===id)?.scene,(shot,id)=>styleHooks.plannedArtwork?.(shot,id));
     const summary = shots.map(s => ({id: s.id, scene: s.scene, start: s.start, end: s.end, phrases: s.range, cameraTimes: s.camera.map(k => k[0]),
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
-    globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt};
+    globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt,boundArtwork:[...worldBindings.keys()]};
     renderAt(range?.start ?? 0);
     return {duration, shots: summary, captions, cues, checks, phrases, ...(plannedArtwork?{plannedArtwork}:{}), ...(constructionActions.length?{constructionActions}:{}), ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
   }

@@ -7,6 +7,7 @@ Check is diagnostic; canonical stage owners still decide admission.
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 import sys
 
@@ -142,6 +143,10 @@ def contract(root, data, stage):
                           cast={"kind": None, "module": None, "export": None, "sheet": None, "inspection": None},
                           state_effect={"entity": None, "properties": {}},
                           state_pose_effect={"entity": None, "pose": [None, None, None, None]},
+                          initial_world={"version": 1, "entities": [{"id": "ACTUAL_CAST_ID", "asset": "ACTUAL_PLAN_ASSET_ID", "pose": [50, 52, 0, 1], "properties": {"expanded": {"kind": "boolean", "value": False}}}]},
+                          world_binding="Tech-core SVG: define piece=ctx.P(id,symbol,50,52,width,layer); ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}}) derives the initial pose. Same units in ctx.motion.bindWorld. Units describe scene plane, not factory viewBox. Use vcSceneAssets.<export>(ctx), not a duplicate factory. Draw within symbol viewBox; state properties must actually drive drawing.",
+                          isolated_inspection={"path":"visual/isolated-inspection.json","schema":"video-creator.isolated-inspection","version":1,"status":"declared-inspected","receiptSha256":None,"videoSha256":None,"evidenceSha256":None,"shot":None,"method":"agent-sampled-frames","subjects":[{"id":None,"visible":True,"observation":None}],"progression":None,"openingValue":None,"defects":[]},
+                          inspection_rule="Inspect actual retained frame samples or playback. Record exact receipt/video/evidence hashes, all planned visible subjects, observed progression and opening value. Empty defects only after actual inspection. New projects require this same-context review before full production.",
                           cast_contract={"person": "factory(ctx) returns kind, actor/rig and cases with poses",
                                          "object": "factory(ctx) returns kind, draw(state) -> original SVG and explicit state cases",
                                          "environment": "same state case contract; use meaningful composition/state samples, not human pose cases"},
@@ -307,6 +312,32 @@ def shape_errors(stage, doc):
     return errors
 
 
+def scope_findings(script, claims):
+    """Narrow English project-cost/component attribution guard.
+    Not natural-language entailment; broader relationships require source review.
+    Only flag a currency-scaled component phrase linked to a whole-project cost.
+    """
+    if script.get("locale") != "en-IN":
+        return []
+    by_id = {c["id"]:c for c in claims.get("claims", [])}
+    out = []
+    component = re.compile(r"(?:\b(?:crore|lakh|million|billion|trillion)\s+(?:rupees?|dollars?|pounds?|euros?)\b|(?:₹|Rs\.?|INR|\$|£|€)\s*\d[\d,.]*\s*(?:crore|lakh|million|billion|trillion)\b)\s*(?:[-–—]\s*)?(?:[\w-]+\s+){0,4}(?:bridge|tunnel|station|terminal|dam|plant|runway|interchange)\b", re.I)
+    whole = re.compile(r"\b(?:project|programme|program|expansion|scheme|corridor|package|investment|overall|total)\b", re.I)
+    for i, seg in enumerate(script.get("segments", [])):
+        linked = [by_id[c] for c in seg.get("claims", []) if c in by_id]
+        project_costs = [(c,q) for c in linked for q in c.get("context",{}).get("quantities",[])
+                         if "cost" in str(q.get("metric","")).lower() and str(q.get("denominator","")).strip().lower() in ("project","whole project","entire project")]
+        for c,q in project_costs:
+            # Avoid inferring a component from a source that never describes a larger whole.
+            if not any(re.search(r"\b(?:including|includes|comprises|consists of)\b", str(src.get("excerpt","")), re.I) for src in c.get("sources",[])):
+                continue
+            for sentence in re.split(r"(?<=[.!?])\s+",seg.get("text","")):
+                if component.search(sentence) and not whole.search(sentence):
+                    out.append({"path":f"$.segments[{i}].text","message":f"{c['id']} declares a whole-project cost ({q.get('value')} {q.get('unit')}; {q.get('population')}). The currency phrase appears to modify a component. Attribute the amount explicitly to the whole project and name the component as included, rather than implying a separate component cost."})
+                    break
+    return out
+
+
 def extra_findings(root, data, stage, doc, *, shot=None, full_evidence=False):
     """Independent early diagnostics; never write evidence or replace canonical validation."""
     out = []
@@ -323,6 +354,9 @@ def extra_findings(root, data, stage, doc, *, shot=None, full_evidence=False):
                 add(path, e)
             else:
                 raise
+    if stage == "script" and data.get("isolated_development_policy") == "isolated-first-v2":
+        claims = read(root, registered(root, data, "research", "research/claims.json")["path"])
+        out.extend(scope_findings(doc, claims))
     if stage == "creative-plan":
         from plan import aggregate_plan_findings
         _, timeline = current_timeline(root, data)
@@ -430,8 +464,11 @@ def complete(root, data, stage):
 
 def assemble(root, data, a):
     ensure_draft(data, "visual-production")
-    if data.get("isolated_development_policy") == "isolated-first-v1" and not a.beats.startswith("visual/prototypes/") and not local(root, "visual/isolated-prototype.json").is_file():
-        raise LedgerError("capture an actual isolated native prototype before full assembly")
+    if data.get("isolated_development_policy") in ("isolated-first-v1", "isolated-first-v2") and not a.beats.startswith("visual/prototypes/"):
+        if not local(root, "visual/isolated-prototype.json").is_file():
+            raise LedgerError("capture an actual isolated native prototype before full assembly")
+        if data.get("isolated_development_policy") == "isolated-first-v2" and not local(root, "visual/isolated-inspection.json").is_file():
+            raise LedgerError("inspect the actual isolated clip and write visual/isolated-inspection.json before full assembly; use contract visual-production")
     manifest = read(root, a.manifest)
     for entry in manifest["assets"]:
         pin(root, entry, "path", "visual/cast/")
@@ -536,7 +573,9 @@ def prototype(root, data, a):
         raise LedgerError(json.dumps(findings, ensure_ascii=True))
     atomic_write(local(root, a.beats), doc)
     canonical_check(root, "visual-production", a.beats, a.shot)
-    run_operation(root, "native entry " + style, ["node", SCRIPTS / "native-api.mjs", style, "--entry", "--check", topic])
+    # Assembly already checked the exact entry in this attempt; avoid the duplicate lint.
+    if not (a.source or a.manifest):
+        run_operation(root, "native entry " + style, ["node", SCRIPTS / "native-api.mjs", style, "--entry", "--check", topic])
     cmd = ["node", SCRIPTS / "render.mjs", "--project", root, "--topic", a.topic,
            "--timeline", ref["timeline"], "--plan", plan_rel, "--style", style,
            "--isolated-shot", a.shot, "--prototype-beats", a.beats, "--window", a.window,
@@ -562,8 +601,11 @@ def prototype(root, data, a):
     ev = json.loads(evidence.read_text(encoding="utf-8"))
     if ev.get("failures") != [] or ev.get("media", {}).get("sha256") != sha(video):
         raise LedgerError("isolated render lacks successful matching encoded media evidence")
+    receipt = local(root, "visual/isolated-prototype.json")
     return {"status": "captured-not-reviewed", "video": video.relative_to(root).as_posix(),
             "evidence": evidence.relative_to(root).as_posix(), "shot": a.shot,
+            "video_sha256": sha(video), "evidence_sha256": sha(evidence), "receipt_sha256": sha(receipt) if receipt.is_file() else None, "decoded_samples": ev.get("decodedSamples"),
+            "planned_subjects": next((x["objects"] for x in ev.get("plannedArtwork", []) if x["shot"] == a.shot), []),
             "next": "Inspect the actual entry/change/result and correct defects before expanding original artwork; full-film gates remain mandatory."}
 
 

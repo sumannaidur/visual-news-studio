@@ -438,7 +438,7 @@ def cmd_init(a, *, inherited_legacy=False):
         data["prototype_policy"]="window-first-v1"
         data["authoring_workflow_policy"]="first-pass-v3"
         data["native_evidence_policy"]="capture-v1"
-        data["isolated_development_policy"]="isolated-first-v1"
+        data["isolated_development_policy"]="isolated-first-v2"
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):

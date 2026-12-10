@@ -500,7 +500,27 @@ export async function render(argv) {
         ...(session.inspectDom ? await domFindings() : [{check: 'dom', status: 'unsupported', reason: 'backend does not expose inspectDom'}])];
       evidence.validation = {status: findings.some(f => f.status !== 'unsupported') ? 'failed' : findings.length ? 'unsupported' : 'passed', findings};
       if (evidence.validation.status === 'failed') die('Pre-render validation failed: ' + findings.filter(f => f.status !== 'unsupported').map(f => `[${f.check}] ${f.reason}`).join('; '), 'validation');
-      if (args['validate-only']) { await writeFile(join(args.out, 'validation.json'), JSON.stringify(evidence.validation, null, 2) + '\n'); return evidence; }
+      // Probe actual bound SVG geometry before capturing hundreds of frames.
+      // It is not a paint/occlusion or semantic inspection.
+      if(args.isolatedScope&&manifest.isolated_development_policy==='isolated-first-v2'&&session.inspect){
+        const start=args.window[0],end=Math.max(start,args.window[1]-1/fps),probes=new Map();
+        for(const t of [...new Set([start,(start+end)/2,end])]){
+          const sample=await session.inspect(t);
+          for(const row of sample.boundArtwork??[]){
+            const old=probes.get(row.id)??{id:row.id,shown:0,visible:0,maxArea:0,last:row};
+            old.shown+=Number(row.shown);old.visible+=Number(row.visibleArea>0);old.maxArea=Math.max(old.maxArea,row.visibleArea);old.last=row;probes.set(row.id,old);
+            if(row.shown&&row.viewBox&&row.artBounds){
+              const [x,y,w,h]=row.viewBox,[a,b,c,d]=row.artBounds;
+              if(a+c<x-.5||a>x+w+.5||b+d<y-.5||b>y+h+.5)
+                die('bound artwork '+row.id+' entirely outside its SVG viewBox; actual art '+JSON.stringify(row.artBounds)+' vs viewBox '+JSON.stringify(row.viewBox)+'. Use factory-local coordinates.','prototype-artwork-bounds');
+            }
+          }
+        }
+        evidence.boundArtworkProbe={scope:'three native geometry samples; not pixel visibility or semantics',subjects:[...probes.values()]};
+        for(const r of probes.values())if(r.shown===3&&r.visible===0)
+          die('bound artwork '+r.id+' is outside the visible scene at all probe samples. Check absolute world pose, scene units, camera and viewBox; use ctx.motion.worldEntity(piece, options).','prototype-artwork-bounds');
+      }
+      if (args['validate-only']) { await writeFile(join(args.out, 'validation.json'), JSON.stringify({...evidence.validation,...(evidence.boundArtworkProbe?{boundArtworkProbe:evidence.boundArtworkProbe}:{})}, null, 2) + '\n'); return evidence; }
       const seconds = evidence.duration, seek = async t => {
         let state;
         for (let j=0;j<(args['capture-seeks'] ?? 1);j++) {
@@ -659,6 +679,7 @@ export async function render(argv) {
       evidence.checkpoint.freeBytesBefore=await ensureSpace(args.out,captureStorageEstimate({todo,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate,
         encodeFrames:batch===undefined&&!args['window-frames-only']?(range[1]-range[0])*(paired?2:1):0}));
       let cleanRendered=0;
+      const boundSamples=new Map();
       const log = join(framesDir, 'frames.jsonl');
       for (const i of todo) {
         await checkResources('before-frame');
@@ -668,6 +689,15 @@ export async function render(argv) {
           if(!session.inspect)die('native diagnostic requires native geometry inspection');
           const checked=await session.inspect(i/fps),shotId=args.isolatedScope?.shot??production.nativeSubjectCapture.shot;
           if(checked.shot!==shotId||checked.findings?.length)die('native diagnostic geometry at frame '+i+': '+JSON.stringify(checked.findings??[]),'prototype-geometry');
+          for(const row of checked.boundArtwork??[]){
+            const old=boundSamples.get(row.id)??{id:row.id,shown:0,visible:0,maxArea:0,last:row};
+            old.shown+=Number(row.shown);old.visible+=Number(row.visibleArea>0);old.maxArea=Math.max(old.maxArea,row.visibleArea);old.last=row;boundSamples.set(row.id,old);
+            if(manifest.isolated_development_policy==='isolated-first-v2'&&row.shown&&row.viewBox&&row.artBounds){
+              const [x,y,w,h]=row.viewBox,[a,b,c,d]=row.artBounds;
+              if(a+c<x-.5||a>x+w+.5||b+d<y-.5||b>y+h+.5)
+                die('bound artwork '+row.id+' entirely outside its declared SVG viewBox at frame '+i+'; actual art '+JSON.stringify(row.artBounds)+' vs viewBox '+JSON.stringify(row.viewBox)+'. Use local factory coordinates; do not change the planned subject.','prototype-artwork-bounds');
+            }
+          }
         }
         const state = await seek(i / fps);
         if (state.outside.length) throw new Error(`Frame ${i} bounds: ${state.outside.join(', ')}`);
@@ -689,6 +719,12 @@ export async function render(argv) {
           const entry={i,sha256:hash(clean),bytes:clean.length,shot:state.shot,caption:null,transition:state.transition};
           await appendFile(join(cleanFrames,'frames.jsonl'),JSON.stringify(entry)+'\n');cleanCheckpoint.valid.set(i,entry);cleanRendered++;
         }
+      }
+      if(boundSamples.size){
+        evidence.boundArtworkSamples={scope:'native SVG geometry on newly captured frames, not occlusion or actual subject recognition',subjects:[...boundSamples.values()]};
+        if(manifest.isolated_development_policy==='isolated-first-v2'&&todo.length===range[1]-range[0])
+          for(const r of boundSamples.values())if(r.shown>0&&r.visible===0)
+            die('bound artwork '+r.id+' never intersects the visible scene during capture. Correct world coordinates or camera.','prototype-artwork-bounds');
       }
       await checkResources('after-frames');
       if (batch !== undefined) {
@@ -793,8 +829,9 @@ export async function render(argv) {
     await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
     if(failures.length)throw new Error('Media checks failed: '+failures.join(', '));
     if(args.isolatedScope||production.nativeSubjectCapture){
-      inspectPixels(file,{videoFrames:count});
-      if(args.isolatedScope&&manifest.isolated_development_policy==='isolated-first-v1'){
+      evidence.decodedSamples=inspectPixels(file,{videoFrames:count});
+      await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
+      if(args.isolatedScope&&['isolated-first-v1','isolated-first-v2'].includes(manifest.isolated_development_policy)){
         const rel=p=>relative(args.project,p).split('\\').join('/');
         const receipt={schema:'video-creator.isolated-receipt',version:1,status:'captured-not-reviewed',shot:args.isolatedScope.shot,style:backend.name,evidence:{path:rel(evidenceFile),sha256:await hashFile(evidenceFile)},video:{path:rel(file),sha256:evidence.media.sha256}};
         const target=join(args.project,'visual','isolated-prototype.json');

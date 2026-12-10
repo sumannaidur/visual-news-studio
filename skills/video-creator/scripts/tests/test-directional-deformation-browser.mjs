@@ -49,6 +49,8 @@ const direct=await backend.open({width:540,height:960,locale:'en-IN'});
 try{
  const config={...opts,topicSource:worldSource,narrationData:{production}};
  const installed=await direct.install(config);
+ const measured=await direct.inspect(1);
+ assert.ok(measured.boundArtwork.find(r=>r.id==='part')?.visibleArea>0,JSON.stringify(measured.boundArtwork));
  assert.equal(installed.beatCoverage.rows[0].kind,'action');
  assert.equal((await runActionChecks(spec,plan,30,direct)).status,'passed');
  const take=async t=>{await direct.seek(t);return direct.capture({format:'png',scale:1});};
@@ -106,3 +108,21 @@ try{
  assert.ok(frame.length>100);
 }finally{await late.close();}
 console.log('Native hold-only scene preserves the preceding measured deformation in actual rendered geometry.');
+
+// Bridge defect class: real local artwork at a valid placement versus geometry
+// entirely outside the declared SVG viewBox. The helper derives absolute pose.
+const positioned=worldSource.replace("{id:'part',asset:'shape',pose:[30,44,0,1],properties:{width:{kind:'number',value:1}}}","ctx.motion.worldEntity(ctx.P('part','shape',30,44,18,2),{asset:'shape',properties:{width:1}})");
+const helper=await backend.open({width:540,height:960,locale:'en-IN'});
+try{
+ await helper.install({...opts,topicSource:positioned,narrationData:{production}});
+ assert.ok((await helper.inspect(1)).boundArtwork.find(r=>r.id==='part')?.visibleArea>0);
+}finally{await helper.close();}
+const shifted=contour.replace("M0 0 H","M0 710 H").replace(" 50 "," 760 ").replace(" 100 H0 Z"," 810 H0 Z");
+const outside=await backend.open({width:540,height:960,locale:'en-IN'});
+try{
+ await outside.install({...opts,topicSource:shifted,narrationData:{production}});
+ const row=(await outside.inspect(1)).boundArtwork.find(r=>r.id==='part');
+ assert.equal(row.visibleArea,0,JSON.stringify(row));
+ assert.ok(row.artBounds[1]>=row.viewBox[1]+row.viewBox[3]);
+}finally{await outside.close();}
+console.log('RC.30.25: actual placement-derived geometry and off-viewBox contour measured.');

@@ -68,6 +68,7 @@ assert.equal(verifyClaims(relationshipDoc([q1,q2],undefined),()=>relSource.excer
 console.log('P07.4 declared comparison compatibility, arithmetic and numeric-fragment regressions passed');
 const result=assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'globalThis.test=vcSceneAssets.unit()');
 assert.ok(result.output.includes('function unit()'));assert.equal(result.pins.length,2);
+assert.throws(()=>assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'function unit(){return 9}'),/duplicate topic factory/);
 console.log('Subject-neutral contracts passed');
 
 // Coverage must be transactional and must match timing and actual action IDs.
