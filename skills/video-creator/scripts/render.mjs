@@ -415,8 +415,8 @@ export async function render(argv) {
     const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
     const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: [],
       ...(args.isolatedScope?{isolatedPrototype:{...args.isolatedScope,status:'captured-not-reviewed',limitation:'One planned scene only; no whole-film admission, pose inspection, transition coverage or final acceptance.'}}:{})};
-    const manifest=await readFile(resolve(args.project,'project.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
-    const prototype=await verifyPrototype({project:args.project,manifest,args,plan,production,inputs,settings,hashFile});
+    const projectManifest=await readFile(resolve(args.project,'project.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
+    const prototype=await verifyPrototype({project:args.project,manifest:projectManifest,args,plan,production,inputs,settings,hashFile});
     if(prototype)evidence.prototypeReview=prototype;
     const metrics={schema:'video-creator.render-performance',version:1,seekCalls:0,captureCalls:0,cleanCaptureCalls:0,seekSeconds:0,captureSeconds:0,cleanCaptureSeconds:0,frameWriteSeconds:0,encodeSeconds:0,encoderThreads:args['encode-threads']??null,scope:'renderer process and awaited operations only; no browser process-tree RSS or host tokens'};
     evidence.performance=metrics;
@@ -461,7 +461,7 @@ export async function render(argv) {
         if (args['action-checks'] && (pre.checks?.['action-geometry']?.status !== 'passed' || pre.actionGeometry?.status !== 'passed' || !(pre.actionGeometry.samples > 0) || !pre.actionGeometry.checks?.length || pre.actionGeometry.checks.some(c => c.status !== 'passed'))) die('Action geometry evidence is missing or failed; rerun preflight with --action-checks', 'action-checks-failed');
         evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
-      const installData={timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})};
+      const installData={timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats,strictNativeAuthoring:projectManifest.release_hardening_policy==='rc3026-v1'}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})};
       Object.assign(evidence, await session.install(installData));
       if(plan) evidence.sceneDependencies=sceneDependencies({inputs,settings,browser:session.version,plan,hybridGroups:evidence.hybridGroups});
       requireBeatExecution(production,evidence);
@@ -502,7 +502,7 @@ export async function render(argv) {
       if (evidence.validation.status === 'failed') die('Pre-render validation failed: ' + findings.filter(f => f.status !== 'unsupported').map(f => `[${f.check}] ${f.reason}`).join('; '), 'validation');
       // Probe actual bound SVG geometry before capturing hundreds of frames.
       // It is not a paint/occlusion or semantic inspection.
-      if(args.isolatedScope&&manifest.isolated_development_policy==='isolated-first-v2'&&session.inspect){
+      if(args.isolatedScope&&projectManifest.isolated_development_policy==='isolated-first-v2'&&session.inspect){
         const start=args.window[0],end=Math.max(start,args.window[1]-1/fps),probes=new Map();
         for(const t of [...new Set([start,(start+end)/2,end])]){
           const sample=await session.inspect(t);
@@ -604,7 +604,7 @@ export async function render(argv) {
         execution:{timeline:installData.timeline,narrationData:installData.narrationData??null,captions:installData.captions??null,
           presentation:installData.presentation??null,claims:production.visualClaimContext??null},
         platform:process.platform+':'+process.arch,project:args.project}):null;
-      const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs,...(localScope?{localReuse:localScope}:{})};
+      const checkpointManifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs,...(localScope?{localReuse:localScope}:{})};
       if(args['local-reuse']){metrics.localStateChecks=0;metrics.localStateSeconds=0;}
       const visualStateHash=async()=>{
         metrics.localStateChecks++;
@@ -625,13 +625,13 @@ export async function render(argv) {
       const range = args.window ? [Math.round(args.window[0] * fps), Math.min(total, Math.ceil(args.window[1] * fps - 1e-6))] : [0, total];
       if (range[1] <= range[0]) die(`--window ${args.window.join(':')} has no frames inside 0–${seconds} s`);
       if (args.window) evidence.window = {seconds: args.window, frames: range, start: range[0] / fps, duration: (range[1] - range[0]) / fps};
-      const checkpoint = await openCheckpoint(framesDir, manifest, total, range, Boolean(args['refresh-window']));
+      const checkpoint = await openCheckpoint(framesDir, checkpointManifest, total, range, Boolean(args['refresh-window']));
       evidence.checkpoint = {...checkpoint.stats, configHash, rendered: 0,...(args['local-reuse']?{localReuse:{scope:localScope?'isolated-group-current-state-v1':'unavailable',eligibleGroups:localScope?.groups.filter(g=>g.eligible).length??0}}:{})};
       // No sample capture for the estimate: an extra capture changes raster history (P013.1 regression lesson).
       const estimate = checkpoint.averageBytes ?? args.output[0] * args.output[1] * .5;
       const batch = args['batch-frames'];
       if(paired){
-        cleanManifest={...manifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
+        cleanManifest={...checkpointManifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
         cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
       }
       // A batch is a cap on absolute positions handled, whether copied or
@@ -662,7 +662,7 @@ export async function render(argv) {
           if(await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
           await ensureSpace(args.out,captureStorageEstimate({todo:selected,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate}));
           const beforeCopy=()=>checkResources('before-frame');
-          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total,positions:selected,beforeCopy,local:localCheck});
+          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest:checkpointManifest,checkpoint,total,positions:selected,beforeCopy,local:localCheck});
           if(autoReuse)evidence.checkpoint.transfer.source='current-prototype';
           evidence.checkpoint.reused+=evidence.checkpoint.transfer.imported;
           if(paired){
@@ -692,7 +692,7 @@ export async function render(argv) {
           for(const row of checked.boundArtwork??[]){
             const old=boundSamples.get(row.id)??{id:row.id,shown:0,visible:0,maxArea:0,last:row};
             old.shown+=Number(row.shown);old.visible+=Number(row.visibleArea>0);old.maxArea=Math.max(old.maxArea,row.visibleArea);old.last=row;boundSamples.set(row.id,old);
-            if(manifest.isolated_development_policy==='isolated-first-v2'&&row.shown&&row.viewBox&&row.artBounds){
+            if(projectManifest.isolated_development_policy==='isolated-first-v2'&&row.shown&&row.viewBox&&row.artBounds){
               const [x,y,w,h]=row.viewBox,[a,b,c,d]=row.artBounds;
               if(a+c<x-.5||a>x+w+.5||b+d<y-.5||b>y+h+.5)
                 die('bound artwork '+row.id+' entirely outside its declared SVG viewBox at frame '+i+'; actual art '+JSON.stringify(row.artBounds)+' vs viewBox '+JSON.stringify(row.viewBox)+'. Use local factory coordinates; do not change the planned subject.','prototype-artwork-bounds');
@@ -722,7 +722,7 @@ export async function render(argv) {
       }
       if(boundSamples.size){
         evidence.boundArtworkSamples={scope:'native SVG geometry on newly captured frames, not occlusion or actual subject recognition',subjects:[...boundSamples.values()]};
-        if(manifest.isolated_development_policy==='isolated-first-v2'&&todo.length===range[1]-range[0])
+        if(projectManifest.isolated_development_policy==='isolated-first-v2'&&todo.length===range[1]-range[0])
           for(const r of boundSamples.values())if(r.shown>0&&r.visible===0)
             die('bound artwork '+r.id+' never intersects the visible scene during capture. Correct world coordinates or camera.','prototype-artwork-bounds');
       }
@@ -831,7 +831,7 @@ export async function render(argv) {
     if(args.isolatedScope||production.nativeSubjectCapture){
       evidence.decodedSamples=inspectPixels(file,{videoFrames:count});
       await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
-      if(args.isolatedScope&&['isolated-first-v1','isolated-first-v2'].includes(manifest.isolated_development_policy)){
+      if(args.isolatedScope&&['isolated-first-v1','isolated-first-v2'].includes(projectManifest.isolated_development_policy)){
         const rel=p=>relative(args.project,p).split('\\').join('/');
         const receipt={schema:'video-creator.isolated-receipt',version:1,status:'captured-not-reviewed',shot:args.isolatedScope.shot,style:backend.name,evidence:{path:rel(evidenceFile),sha256:await hashFile(evidenceFile)},video:{path:rel(file),sha256:evidence.media.sha256}};
         const target=join(args.project,'visual','isolated-prototype.json');
@@ -863,7 +863,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ? `${evidence.name}: ${evidence.window ? `${evidence.window.frames[1] - evidence.window.frames[0]} window frames from ${evidence.window.start.toFixed(3)} s` : `${evidence.frames} frames`},${Number(evidence.media.container.duration).toFixed(3)} s; reused ${c.reused}, rendered ${c.rendered}, corrupt ${c.corrupt}, missing ${c.missing}, invalidated ${c.invalidated}; ${evidence.renderWallSeconds.toFixed(1)} s wall`
       : `keyframes only: ${evidence.keyframes.length} keyframes, ${evidence.cueChecks.length} cue checks passed`);
   } catch (error) {
-    console.error((error.usage ? 'Usage error: ' : error.code && typeof error.code === 'string' ? `[${error.code}] ` : '') + error.message);
+    const frame=String(error.stack??'').split('\n')[1]??'';
+    const own=(error instanceof ReferenceError||error instanceof TypeError)&&/[/\\]scripts[/\\]render\.mjs:\d+:\d+/.test(frame);
+    const prefix=own?'[skill-runtime] ':error.usage?'Usage error: ':error.code&&typeof error.code==='string'?'['+error.code+'] ':'';
+    console.error(prefix+error.message+(own?'\n'+frame.trim():''));
+    if(own)console.error('Stop source retries. Preserve the project and report the exact installed skill version and renderer location.');
     process.exit(error.code === INTERRUPTED ? INTERRUPTED : error.code === RESOURCE_PAUSED ? RESOURCE_PAUSED : error.code === 'locked' ? LOCKED : error.usage ? 2 : 1);
   }
 }

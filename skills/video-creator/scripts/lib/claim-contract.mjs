@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
 const hash=b=>createHash('sha256').update(b).digest('hex');
-export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=false}={}){
+export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=false,sourceIdentityRequired=false}={}){
  const fail=m=>{throw Error('claims: '+m)},norm=s=>s.normalize('NFC').replace(/\s+/gu,' ').trim();
  if(doc?.schema!=='video-creator.claims'||doc.version!==1||!Array.isArray(doc.claims)||doc.claims.length>256)fail('invalid ledger');
  const seen=new Set();
@@ -22,7 +22,9 @@ export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=
    // Specific article URLs on the same hosts remain admissible; this is not online authentication.
    if((/(^|\.)pib\.gov\.in$/.test(host)&&/\/PressReleasePage\.aspx$/i.test(page)&&!/(?:^|&)PRID=\d+(?:&|$)/i.test(u[3]??''))||
       (/(^|\.)indianexpress\.com$/.test(host)&&/^\/section(?:\/[^/]+)*$/i.test(page))||
-      (/(^|\.)ddnews\.gov\.in$/.test(host)&&/^\/(?:[a-z]{2}\/)?(?:national|international|india|news)$/i.test(page)))fail('generic source landing page; retain the exact article URL');
+      (/(^|\.)ddnews\.gov\.in$/.test(host)&&/^\/(?:[a-z]{2}\/)?(?:national|international|india|news)$/i.test(page))||
+      (/(^|\.)atmosphere\.copernicus\.eu$/.test(host)&&/^\/(?:air-quality|news|publications|about-us)$/i.test(page))||
+      (/(^|\.)thehindu\.com$/.test(host)&&/^\/(?:sci-tech|news|business|opinion)(?:\/[a-z-]+){0,2}$/i.test(page)))fail('generic source landing page; retain the exact article URL');
    if(typeof s.title!=='string'||!s.title.trim()||typeof s.accessed!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s.accessed)||typeof s.excerpt!=='string'||!s.excerpt.trim()||s.excerpt.length>500||s.snapshot?.kind!=='text'||typeof s.snapshot.path!=='string'||!s.snapshot.path.startsWith('research/snapshots/')||!(/^[a-f0-9]{64}$/).test(s.snapshot.sha256??''))fail('accessed excerpt and snapshot required');
    // Conservative context safeguard, not a sentence parser or entailment test.
    // Short complete statements and numeric/table evidence remain possible.
@@ -33,6 +35,7 @@ export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=
    // Explicit source identity in a retained text must not contradict its ledger URL.
    // Legacy plain text remains admissible; this is not authentication or entailment.
    const header=text.split(/\r?\n/).slice(0,12).map(line=>line.match(/^\s*(?:source(?:\s+url)?|url)\s*:\s*(https?:\/\/\S+)\s*$/i)).find(Boolean);
+   if(sourceIdentityRequired&&c.status==='verified'&&!header)fail('verified source needs exact Source URL: <article URL> header in retained source text for '+c.id+'; copy actual passage, not an authored summary');
    if(header){
     const identity=x=>{const u=new URL(x);u.hash='';return u.href.replace(/\/$/,'')};
     if(identity(header[1])!==identity(s.url))fail('snapshot source URL differs from ledger URL for '+c.id+'; retain the actual cited article, not a mixed summary');
@@ -254,7 +257,7 @@ export async function loadResearchClaims(root,pin){
    paths.set(key,expected);snapshots.set(key,v.bytes.toString('utf8'));pinned.push({path:key,sha256:v.sha256});
   }
  }
- const claims=verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired,comparisonRequired});
+ const claims=verifyClaims(ledger,s=>snapshots.get(s.path),{contextRequired,comparisonRequired,sourceIdentityRequired:project.release_hardening_policy==='rc3026-v1'});
  const visualGrounding=await loadVisualGrounding(root,project,ledger,pin,pinned);
  return {claims,pins:pinned,ledger,...(visualGrounding?{visualGrounding}:{})};
 }

@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as d:
     notes=p/"research/sources.md"
     snap=p/"research/snapshots/source.txt"
     snap.parent.mkdir(parents=True,exist_ok=True)
-    snap.write_text("The object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
+    snap.write_text("Source URL: https://example.org/report/one\nThe object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
     notes.write_text("Actual context and limitations reviewed.",encoding="utf-8")
     source=dict(url="https://example.org/report/one",title="Test",accessed="2026-01-01",excerpt="The object’s weight is",snapshot=dict(kind="text",path="research/snapshots/source.txt",sha256=sha(snap)))
     doc=dict(schema="video-creator.claims",version=1,claims=[dict(id="c1",text="Weight is measured in newtons.",status="verified",sources=[source],context=dict(kind="direct",support="The source names newtons as the unit of weight.",qualifications="No numerical measurement is claimed.",quantities=[]))])
@@ -157,7 +157,7 @@ with tempfile.TemporaryDirectory() as d:
     snap.write_text("Changed source bytes.",encoding="utf-8")
     result=view()
     assert result.returncode==1 and "stale research output" in result.stderr,result.stderr
-    snap.write_text("The object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
+    snap.write_text("Source URL: https://example.org/report/one\nThe object’s weight is measured in newtons. A complete relevant statement.",encoding="utf-8")
     (p/"research/research-evidence.json").write_text('{"passed":true}',encoding="utf-8")
     result=view()
     assert result.returncode==1 and "stale research validation evidence" in result.stderr,result.stderr

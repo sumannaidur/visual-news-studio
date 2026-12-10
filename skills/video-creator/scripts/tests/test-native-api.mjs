@@ -38,6 +38,7 @@ assert.ok(problems.find(p=>p.name==='art.organc').suggestions.includes('organic'
 assert.ok(problems.find(p=>p.name==='ctx.cues').suggestions.includes('cue'));
 // A defaulted destructure of an optional member is not an error.
 assert.deepEqual(checkTopic(api,'const {missing = 1} = globalThis.fsKit;','ok.js'),[]);
+assert.ok(checkTopic(api,"function build(ctx){const {P}=ctx;return P('rect',{x:0,y:0});}").some(x=>x.name==='P'&&x.reason.includes('not an SVG')));
 console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styles loaded, 9 fixtures clean, guessed names reported');
 // Shared containment helper: detail is clipped by the host body's own shape.
 {

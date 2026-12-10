@@ -15,6 +15,10 @@ assert.throws(()=>resolveBeats({...spec,beats:[action,{...hold,hold:{type:'anyth
 const source={url:'https://example.org/report/one',title:'Test',accessed:'2026-01-01',excerpt:'A stored exact passage.',snapshot:{kind:'text',path:'research/snapshots/s.txt',sha256:h}};
 const doc={schema:'video-creator.claims',version:1,claims:[{id:'c1',text:'Test',status:'verified',sources:[source]}]};
 assert.equal(verifyClaims(doc,()=> 'A stored exact passage. More.')[0].matchingSources,1);
+assert.throws(()=>verifyClaims(doc,()=>source.excerpt,{sourceIdentityRequired:true}),/exact Source URL/);
+assert.equal(verifyClaims(doc,()=> 'Source URL: '+source.url+'\n'+source.excerpt,{sourceIdentityRequired:true})[0].matchingSources,1);
+for(const url of ['https://atmosphere.copernicus.eu/air-quality','https://www.thehindu.com/sci-tech/energy-and-environment/'])
+ assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,url}]}]},()=>source.excerpt),/generic source landing page/);
 assert.throws(()=>verifyClaims(doc,()=> 'different'),/excerpt absent/);
 assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,url:'https://example.org/'}]}]},()=>source.excerpt),/generic or invalid/);
 assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[]}]},()=>''),/no source/);

@@ -650,6 +650,8 @@ def reviewed_subject_neutral(project, a, pj):
             if result["dispatch"]:
                 from audience import project_timing
                 result["editorial_index"] = project_timing(project, timeline, resolved)
+                result["review_note_template"] = "\n".join(["# Creative decisions", *[f"{k}: {v}" for k,v in hashes.items()], "", "Retain actual independent review findings here; replace this instruction only with real observations.", "", "Final challenge: <actual verdict> | "+hashes["resolved_plan_sha256"]])
+                result["review_note_rule"] = "Use template hashes unchanged; write ready only after the independent reviewer actually returns ready for this exact draft. No automatic approval."
                 result["editorial_challenge"] = [
                     "Inspect the actual script text and planned images, not the role names. Does the opening provide concrete value before a long setup? Explain any late first useful reveal using the real story and duration.",
                     "For each quantity match its population, denominator, unit, period, forecast/actual status and exact source excerpt to spoken wording and visible labels; a project-wide cost is not the cost of one component.",

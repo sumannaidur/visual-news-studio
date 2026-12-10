@@ -51,6 +51,14 @@ class FirstPass(unittest.TestCase):
         bad["segments"][0]["text"]="Forty million tonnes of cargo reach the station."
         self.assertEqual(scope_findings(bad,claims),[])
 
+    def test_area_not_population(self):
+        from authoring import scope_findings
+        claims={"claims":[{"id":"c1","context":{"quantities":[{"unit":"%","denominator":"India land area","value":"70"}]}}]}
+        script={"locale":"en-IN","segments":[{"text":"Seventy percent of India is breathing toxic gas.","claims":["c1"]}]}
+        self.assertTrue(scope_findings(script,claims))
+        script["segments"][0]["text"]="Seventy percent of India's land area experienced elevated ozone."
+        self.assertEqual(scope_findings(script,claims),[])
+
     def test_aligned_window(self):
         from authoring import aligned_window
         a, b = map(float, aligned_window({"start":{"sample":1001},"end":{"sample":360001}},30,24000).split(":"))

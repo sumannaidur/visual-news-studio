@@ -220,7 +220,15 @@
       }
       return {v,deformation};
     }
-    const P = (id, art, x, y, width, layer, extra = {}) => ({id, art, position: {x, y, width}, layer, label: extra.label ?? null, ...extra});
+    const strictAuthoring=narrationData?.production?.strictNativeAuthoring===true;
+    const constructedPieces=new Set(),pieceUnits=new WeakMap();
+    const P = (id, art, x, y, width, layer, extra = {}) => {
+      if(typeof id!=='string'||!ID.test(id)||!(art==null||typeof art==='string')||![x,y,width].every(isNum)||width<=0||!Number.isInteger(layer)||layer<0||layer>=parallax.length||!extra||typeof extra!=='object'||Array.isArray(extra))
+        fail('[native-authoring] P(id, symbolIdOrNull, xPercent, yPercent, widthPercent, layer0to5, extra={}) returns a scene object, not an SVG/DOM element. Use ctx.art or SVG markup in symbols(), then return P pieces in scenes[id].objects. Invalid piece: '+String(id));
+      const piece={id,art,position:{x,y,width},layer,label:extra.label??null,...extra};
+      if(strictAuthoring)constructedPieces.add(id);
+      return piece;
+    };
     const plate = (id, art, layer, mode = 'cover') => P(id, art, 50, 50, 100, layer, {plate: mode});
     // Style-neutral authored actor artwork, driven by the same compiled action.
     // Keep the original static style layers separate; no baked subject assets.
@@ -251,7 +259,15 @@
           if(!kind)fail('worldEntity initial property must be finite number, boolean or short enum '+object.id+'/'+k);
           return [k,{kind,value}];
         }));
+        pieceUnits.set(object,units.slice());
         return {id:object.id,asset,pose:[object.position.x/100*units[0],object.position.y/100*units[1],rotation,scale],properties:typed};
+      },
+      bindPiece: (piece,world,options={}) => {
+        if(!piece||!ID.test(piece.id??'')||!piece.position)fail('[native-authoring] bindPiece requires the actual P() piece');
+        const units=pieceUnits.get(piece)??options.units??[100,100];
+        if(options.units&&JSON.stringify(options.units)!==JSON.stringify(units))fail('[native-authoring] bindPiece units differ from worldEntity for '+piece.id);
+        if(options.entity&&options.entity!==piece.id)fail('[native-authoring] bindPiece entity must use the same piece ID');
+        motion.bindWorld(piece.id,world,{...options,entity:piece.id,units});
       },
       track: (id, keys) => { tracks[id] = keys; },
       // Draw current compiled absolute state directly into a named, authored SVG piece.
@@ -318,6 +334,7 @@
     const objectIds = new Set();
     for (const [id, scene] of Object.entries(scenes)) {
       if (!Array.isArray(scene.objects)) fail(`scene ${id}: objects required`);
+      if(strictAuthoring&&(Object.hasOwn(scene,'root')||Object.hasOwn(scene,'update')))fail('[native-authoring] scene '+id+' contains unsupported root/update. Return actual SVG pieces in objects and use native motion/state bindings for animation; ignored callbacks do not render.');
       for (const o of scene.objects) {
         if (o.art && document.getElementById(o.art)?.localName !== 'symbol') fail(`scene ${id}: missing symbol ${o.art}`);
         if (o.plate && !['cover', 'exact'].includes(o.plate)) fail(`scene ${id}: plate mode must be cover or exact`);
@@ -327,6 +344,10 @@
         objectIds.add(o.id);
       }
       globalThis.techScenes[id] = {locale: locale || 'und', topic: '', beat: '', heading: '', narrationCaption: '', relationships: [], cues: [], ...scene};
+    }
+    if(strictAuthoring){
+      const missing=[...constructedPieces].filter(id=>!objectIds.has(id));
+      if(missing.length)fail('[native-authoring] constructed P() pieces not registered in scene.objects: '+missing.join(', '));
     }
     for (const shot of shots) {
       if (!scenes[shot.scene]) fail(`shot ${shot.id}: unknown scene ${shot.scene}`);

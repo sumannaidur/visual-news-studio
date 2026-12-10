@@ -97,7 +97,7 @@ export async function loadApi(style, onLoaded=null){
  if(onLoaded)onLoaded(sandbox);
  const shared={craft:describe(createSceneCraft()),projection:describe(createSpatialProjection({width:100,height:100,eye:[0,0,0],target:[0,0,1]}))};
  return {schema:'video-creator.native-api',version:1,style,topicGlobal:spec.topic,files:spec.files,globals,shared,ctx:ctxKeys(engine,context),loadErrors:errors,
-  stateAuthoring:{initialEntity:{id:'actual-cast-id',asset:'actual-planned-asset',pose:[50,52,0,1],properties:{expanded:{kind:'boolean',value:false}}},compile:'ctx.beats.compile({cast,worldSpec:{entities:[...]}})',...(spec.engine==='tech-explainer/engine.js'?{placement:'ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}})',binding:'ctx.motion.bindWorld(piece.id,world,{units:[100,100],drawProperties:[...],draw: props => factory.draw(props)})',coordinateWarning:'Initial pose uses absolute scene-plane coordinates, not factory SVG viewBox or relative offsets. Derive it from P() placement.'}:{})},
+  stateAuthoring:{initialEntity:{id:'actual-cast-id',asset:'actual-planned-asset',pose:[50,52,0,1],properties:{expanded:{kind:'boolean',value:false}}},compile:'ctx.beats.compile({cast,worldSpec:{entities:[...]}})',...(spec.engine==='tech-explainer/engine.js'?{placement:'ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}})',binding:'ctx.motion.bindPiece(piece,world,{drawProperties:[...],draw: props => factory.draw(props)})',coordinateWarning:'Initial pose uses absolute scene-plane coordinates, not factory SVG viewBox or relative offsets. Derive it from P() placement.'}:{})},
   note:'Actual names loaded from installed sources. Signatures are parameter lists only; read source for semantics and probe actual build with authoring.py prototype --probe-only.'};
 }
 
@@ -159,6 +159,11 @@ export function checkTopic(api,source,file='topic.js'){
  for(const m of code.matchAll(/(?<![\w$.])ctx\.([A-Za-z_$][\w$]*)/g)){
   const after=code.slice(m.index+m[0].length).match(/^\s*=(?!=)/);
   if(!api.ctx.includes(m[1])&&!after)problems.push({file,line:line(m.index),name:'ctx.'+m[1],reason:'not provided by the '+api.style+' scene context',suggestions:suggest(m[1],api.ctx)});
+ }
+ // Detect common incorrect SVG-constructor calls, not arbitrary JS types.
+ if(/\bctx\.P\b|\{\s*[^}]*\bP\b[^}]*\}\s*=\s*ctx\b/.test(code)){
+  for(const m of code.matchAll(/(?:\bctx\.P|(?<![\w$.])P)\s*\(\s*(['"])[^'"\n]+\1\s*,\s*\{/g))
+   problems.push({file,line:line(m.index),name:'P',reason:'P(id, symbolIdOrNull, xPercent, yPercent, widthPercent, layer, extra) is a scene descriptor, not an SVG element constructor. Use SVG symbols then register P() in scene.objects.'});
  }
  const seen=new Set();
  return problems.filter(p=>{const k=p.file+p.line+p.name;if(seen.has(k))return false;seen.add(k);return true;});

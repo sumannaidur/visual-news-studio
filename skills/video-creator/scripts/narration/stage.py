@@ -593,7 +593,11 @@ def run(a):
         measured = combined["audio"]["sample_count"] / combined["audio"]["sample_rate"]
         target = cfg.get("duration_seconds")
         deviation = (measured - target) / target if target else 0.0
-        within = abs(deviation) <= a.tolerance
+        nominal_within = abs(deviation) <= a.tolerance
+        # One output-frame (at most 50 ms) of boundary tolerance, only for new
+        # projects. No speech speed change or rounding of the actual audio clock.
+        frame_slack = min(0.05,1/max(1,cfg.get("fps",30))) if data.get("release_hardening_policy")=="rc3026-v1" else 0
+        within = nominal_within or bool(target and abs(measured-target)<=target*a.tolerance+frame_slack+1e-9)
         hist_file = project / "narration" / "duration-history.json"
         history = json.loads(hist_file.read_text(encoding="utf-8")) if hist_file.exists() else []
         attempt = len([h for h in history if not h["within"]]) + (0 if within else 1)
@@ -615,6 +619,7 @@ def run(a):
             and combined["audio"]["sha256"] == sha(project / out_wav)
         evidence = dict(stage="narration", passed=integrity and (within or accepted), integrity=integrity, timing_status=combined["validation"],
                         measured_seconds=round(measured, 3), target_seconds=target, tolerance=a.tolerance, deviation=round(deviation, 4), within_tolerance=within,
+                        nominal_within_tolerance=nominal_within, duration_boundary_slack_seconds=frame_slack,
                         accepted_deviation=a.accept_deviation if accepted else None, attempt=attempt, max_attempts=a.max_attempts,
                         revision_hints=hints, combined=dict(wav=out_wav, timeline=out_tl, sha256=combined["audio"]["sha256"], run_id=combined["run_id"]), **report)
         ev_path = project / "narration" / "narration-evidence.json"

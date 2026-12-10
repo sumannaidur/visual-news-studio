@@ -297,6 +297,8 @@ def run_operation(root,label,command):
                             encoding="utf-8",errors="replace")
         if done.returncode:
             detail="\n".join(x for x in (done.stderr.strip(), done.stdout.strip()) if x)[-12000:]
+            if "[skill-runtime]" in detail:
+                raise LedgerError(f"{label} stopped (exit {done.returncode}): installed skill runtime defect; stop editing project artwork, preserve evidence and report the exact location.\n{detail}")
             raise LedgerError(f"{label} stopped (exit {done.returncode}). Fix the first concrete diagnostic, not the contract or style. Re-run only the failed operation after changing the relevant input. Details:\n{detail}")
         return done.stdout
 

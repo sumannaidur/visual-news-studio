@@ -1,3 +1,12 @@
+# RC.30.26-dev — release hardening
+
+- Separate project policy and checkpoint manifests; fix RC.30.25 temporal dead zone and ensure per-frame policy checks use the project manifest.
+- Validate Tech-core P arguments and scene registration; reject ignored root/update callbacks for new projects. Pair worldEntity with bindPiece for a single coordinate convention.
+- Distinguish renderer-origin runtime defects from authored errors; avoid repeated identical deterministic render attempts.
+- Reject observed CAMS and Hindu landing URLs, require retained source identity header for new projects, and check area/population attribution. Source identity is not online authentication or semantic proof.
+- Print exact review-note template without manufacturing verdict. Accept one output-frame/50 ms maximum duration-boundary slack with actual measured narration unchanged.
+- Tests use synthetic defect reproductions. Full production, actual host review, source acquisition and credit improvement still require real-world validation.
+
 # RC.30.25-dev — actual isolated scene, coordinate and console corrections
 
 - CI compatibility correction (run 48473681662): probe actual FFmpeg option support once per process for video samples. Prefer `-fps_mode passthrough`, use `-vsync 0` only when that is the advertised legacy option, and omit sync flags for single-image decoding. No retry on genuine media errors and no bypass of exact decoded frame counts or blank-frame checks. Test modern-only, legacy-only, dual and unsupported capability surfaces.

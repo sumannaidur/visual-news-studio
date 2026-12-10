@@ -82,7 +82,7 @@ def contract(root, data, stage):
                       enums={"status": ["verified", "uncertain", "owner-supplied", "contradicted"],
                              "grounding": ["reconstruction", "illustrative", "evidence-led", "abstract"],
                              "relationship": ["independent", "contrast", "trend", "difference", "ratio", "percent-change"]},
-                      source_rule="Acquire the exact article and retain actual source text before writing claims. Do not save a producer summary as the source excerpt.")
+                      source_rule="Open the exact article, not a section/category page. For new projects prefix retained actual source text with Source URL: <exact article URL>. Copy supporting passages verbatim from the observed page; never write a summary into the snapshot to satisfy excerpt validation. If exact material cannot be acquired, select another accessible source or omit/qualify the claim. The header is an identity declaration, not proof of online authenticity.")
     elif stage == "script":
         claims = read(root, registered(root, data, "research", "research/claims.json")["path"])
         result.update(draft={"schema": "video-creator.script", "version": 1, "locale": cfg["locale"],
@@ -144,7 +144,7 @@ def contract(root, data, stage):
                           state_effect={"entity": None, "properties": {}},
                           state_pose_effect={"entity": None, "pose": [None, None, None, None]},
                           initial_world={"version": 1, "entities": [{"id": "ACTUAL_CAST_ID", "asset": "ACTUAL_PLAN_ASSET_ID", "pose": [50, 52, 0, 1], "properties": {"expanded": {"kind": "boolean", "value": False}}}]},
-                          world_binding="Tech-core SVG: define piece=ctx.P(id,symbol,50,52,width,layer); ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}}) derives the initial pose. Same units in ctx.motion.bindWorld. Units describe scene plane, not factory viewBox. Use vcSceneAssets.<export>(ctx), not a duplicate factory. Draw within symbol viewBox; state properties must actually drive drawing.",
+                          world_binding="Tech-core SVG: define piece=ctx.P(id,symbol,50,52,width,layer); ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}}) derives the initial pose. ctx.motion.bindPiece(piece,world,options) reuses the same ID and units. P() returns a scene descriptor, not SVG/DOM; use ctx.art/symbols() and register every piece in scene.objects. No root/update callbacks. Units describe scene plane, not factory viewBox. Use vcSceneAssets.<export>(ctx), not a duplicate factory. Draw within symbol viewBox; state properties must actually drive drawing.",
                           isolated_inspection={"path":"visual/isolated-inspection.json","schema":"video-creator.isolated-inspection","version":1,"status":"declared-inspected","receiptSha256":None,"videoSha256":None,"evidenceSha256":None,"shot":None,"method":"agent-sampled-frames","subjects":[{"id":None,"visible":True,"observation":None}],"progression":None,"openingValue":None,"defects":[]},
                           inspection_rule="Inspect actual retained frame samples or playback. Record exact receipt/video/evidence hashes, all planned visible subjects, observed progression and opening value. Empty defects only after actual inspection. New projects require this same-context review before full production.",
                           cast_contract={"person": "factory(ctx) returns kind, actor/rig and cases with poses",
@@ -335,6 +335,24 @@ def scope_findings(script, claims):
                 if component.search(sentence) and not whole.search(sentence):
                     out.append({"path":f"$.segments[{i}].text","message":f"{c['id']} declares a whole-project cost ({q.get('value')} {q.get('unit')}; {q.get('population')}). The currency phrase appears to modify a component. Attribute the amount explicitly to the whole project and name the component as included, rather than implying a separate component cost."})
                     break
+    # A geographical share cannot be restated as a share of people.
+    # Narrow English check for the archived defect, not general entailment.
+    area = re.compile(r"\b(?:land area|surface area|geographic(?:al)? area|territory|landmass)\b", re.I)
+    people = re.compile(r"\b(?:people|population|residents|inhabitants|citizens|breath(?:e|es|ing)|live|living)\b", re.I)
+    percent = re.compile(r"(?:%|\bpercent\b|\bper cent\b)", re.I)
+    for i, seg in enumerate(script.get("segments", [])):
+        linked = [by_id[c] for c in seg.get("claims", []) if c in by_id]
+        for c in linked:
+            quantities = c.get("context",{}).get("quantities",[])
+            if any(people.search(str(q.get("denominator",""))) and not area.search(str(q.get("denominator",""))) for q in quantities):
+                continue
+            for q in quantities:
+                if q.get("unit") not in ("%","percent","per cent") or not area.search(str(q.get("denominator",""))):
+                    continue
+                for sentence in re.split(r"(?<=[.!?])\s+",seg.get("text","")):
+                    if percent.search(sentence) and people.search(sentence) and not area.search(sentence):
+                        out.append({"path":f"$.segments[{i}].text","message":f"{c['id']} is an area share ({q['value']}% of {q['denominator']}), not a population-exposure estimate. State the geographical denominator explicitly; do not infer how many people breathe it."})
+                        break
     return out
 
 
@@ -593,7 +611,26 @@ def prototype(root, data, a):
         value = getattr(a, flag)
         if value is not None:
             cmd += ["--" + flag.replace("_", "-"), str(value)]
-    run_operation(root, "isolated actual scene build" if a.probe_only else "isolated actual scene capture", cmd)
+    # Avoid another browser run on identical deterministic failure, even
+    # when the controller generated a different attempt directory.
+    import hashlib
+    fingerprint = hashlib.sha256(json.dumps({"source":sha(topic), "beats":{k:v for k,v in doc.items() if k!="assemblies"}, "plan":sha(local(root,plan_rel)),
+        "window":a.window,"scale":a.scale,"probe":a.probe_only,"options":a.options and sha(local(root,a.options)),
+        "font":a.font,"chrome":a.chrome,"captions":a.captions}, sort_keys=True,ensure_ascii=True).encode()).hexdigest()
+    journal = local(root,"telemetry/isolated-failure.json")
+    previous = json.loads(journal.read_text(encoding="utf-8")) if journal.is_file() else {}
+    if previous.get("skill_bug") or previous.get("fingerprint")==fingerprint:
+        raise LedgerError("Previous isolated failure still applies. "+previous.get("diagnostic","")+"; repair the owning source or report the skill bug. Do not repeatedly render unchanged inputs.")
+    try:
+        run_operation(root, "isolated actual scene build" if a.probe_only else "isolated actual scene capture", cmd)
+    except LedgerError as error:
+        message=str(error)
+        if "[skill-runtime]" in message or "[native-authoring]" in message or "[prototype-artwork-bounds]" in message:
+            journal.parent.mkdir(parents=True,exist_ok=True)
+            atomic_write(journal,{"fingerprint":fingerprint,"skill_bug":"[skill-runtime]" in message,"diagnostic":message[:3000]})
+        raise
+    if journal.is_file():
+        journal.unlink()
     if a.probe_only:
         return {"status": "build-probed-not-captured", "validation": (out / "validation.json").relative_to(root).as_posix(), "next": "Capture and inspect actual isolated scene before full assembly."}
     video = out / "video.mp4"
