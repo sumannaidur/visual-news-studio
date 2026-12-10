@@ -61,6 +61,7 @@ SUITES = [
     ("test-preview-review.mjs", "node", ["node"], None),
     ("test-grounded-review.mjs", "node", ["node"], None),
     ("test-native-api.mjs", "node", ["node"], None),
+    ("test-native-evidence.mjs", "node", ["node", "ffmpeg"], None),
     ("test-frame-audit.mjs", "node", ["node", "ffmpeg"], None),
     ("test-event-status.mjs", "node", ["node"], None),
     ("test-review-packet.mjs", "node", ["node"], None),

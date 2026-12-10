@@ -318,7 +318,7 @@ def pronunciation_risks(script):
                 total=len(findings), findings=findings[:80], omitted=max(0,len(findings)-80))
 
 
-def speech_preflight(script, routes, default):
+def speech_preflight(script, routes, default, strict_spoken=False):
     """Conservative pre-synthesis diagnostics; never infer a number's spoken meaning."""
     findings = []
     for seg in script["segments"]:
@@ -329,10 +329,12 @@ def speech_preflight(script, routes, default):
             token = m.group()
             # The native mapper requires a lexical core for every whitespace token.
             # A mark alone is not a spoken word either.
+            if strict_spoken and selected["locale"] == "en-IN" and any(ch.isdecimal() for ch in token):
+                findings.append(dict(segment=seg["id"], token=token, offset=m.start(), reason="explicit-spoken-numeric-expression-required"))
             if not any(unicodedata.category(ch)[0] in "LN" for ch in token):
                 findings.append(dict(segment=seg["id"], token=token, offset=m.start(),
                                      reason="standalone-nonlexical-token"))
-    return dict(scope="Mithi lexical admission only; not pronunciation or timing verification",
+    return dict(scope="Mithi lexical admission and explicit spoken numbers for new en-IN projects; compound tokens remain advisory. Never infer a numeric reading; not pronunciation or timing verification",
                 passed=not findings, total=len(findings), findings=findings[:80],
                 omitted=max(0, len(findings)-80))
 
@@ -511,7 +513,7 @@ def run(a):
         pauses = authored_pauses(script["segments"], a.gap_ms)
     except ValueError as error:
         raise StageError("invalid-script", str(error)) from None
-    preflight = speech_preflight(script, speakers, r)
+    preflight = speech_preflight(script, speakers, r, data.get("authoring_workflow_policy") == "first-pass-v3")
     if not preflight["passed"]:
         raise StageError("speech-preflight", f"author locale-appropriate spoken wording or attach punctuation before synthesis: {preflight['findings'][:8]}")
     providers = sorted({speakers[seg["speaker"]]["provider"] for seg in script["segments"]} if speakers else {r["provider"]})
@@ -652,7 +654,7 @@ def main(argv):
         data, cfg = load_project(project)
         script, entry, r = validate_script(project, data, cfg, project / a.script)
         speakers = speaker_routes(script, r)
-        preflight = speech_preflight(script, speakers, r)
+        preflight = speech_preflight(script, speakers, r, data.get("authoring_workflow_policy") == "first-pass-v3")
         try:
             pauses = authored_pauses(script["segments"], a.gap_ms)
         except ValueError as error:

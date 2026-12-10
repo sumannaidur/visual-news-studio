@@ -111,8 +111,8 @@ def executable_stage_routes(root, name):
         "research": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("authoring.py", "complete-research", root)],
         "script": [py("authoring.py", "check", root, name), py("authoring.py", "complete-script", root)],
         "narration": [py("narration/stage.py", "validate", root), py("narration/stage.py", "run", root)],
-        "creative-plan": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("plan.py", "review-request", root, "--prepare"), py("plan.py", "resolve", root, "--review-note", "plan/creative-decisions.md")],
-        "visual-production": [py("authoring.py", "assemble", root, "--manifest", "<authored manifest>", "--topic", "<assembled topic>", "--beats", "<authored beats>", "--style", "<native style>"), py("authoring.py", "prototype", root, "--topic", "<isolated assembled topic>", "--beats", "<isolated beats>", "--shot", "<shot ID>", "--window", "<actual shot window>", "--out", "<fresh isolated output>")],
+        "creative-plan": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("authoring.py", "review-plan", root), py("plan.py", "resolve", root, "--review-note", "plan/creative-decisions.md")],
+        "visual-production": [py("authoring.py", "prototype", root, "--source", "<isolated topic source>", "--beats", "<isolated beats>", "--shot", "<shot ID>"), py("authoring.py", "assemble", root, "--manifest", "<authored manifest>", "--topic", "<assembled topic>", "--beats", "<authored beats>", "--style", "<native style>")],
     }
     return {"contract_argv": contract, "ordered_argv": rows.get(name, []),
             "boundary": "Author required inputs first; review/inspection remains real. Do not execute placeholders or repeat unchanged successful steps. Creative plan resolve with review-note follows actual independent challenge."}
@@ -242,6 +242,9 @@ def invocation(a):
     result["action"]="resolve-path-budget" if not result["path_budget"]["passed"] else (
         "explicit-topic" if a.topic else "resume-reserved-topic" if chosen else "discover")
     result["topic"]=a.topic or (chosen or {}).get("question")
+    if a.topic:
+        result["topic_constraint"]={"mode":"explicit","exact_topic":a.topic,"discovery_allowed":False,
+            "init_argv":[sys.executable,"-I",str(Path(__file__).resolve().parent/"project.py"),"init","--root",str(root),"--topic",a.topic,"--config","<checked config path>","--production","--subject-neutral"]}
     if a.runtime_inventory and result["action"]!="resolve-path-budget":
         disk=result["resources"]["disk"]
         if disk is None:
@@ -374,7 +377,7 @@ def capture_preview(root,a):
     if not a.preflight and pf.exists():
         raise LedgerError("preflight already exists; supply --preflight for exact native verification or use a fresh output")
     for style,topic in lint:
-        run_operation(root,"native lint "+style,["node",scripts/"native-api.mjs",style,"--check",topic])
+        run_operation(root,"native lint "+style,["node",scripts/"native-api.mjs",style,"--entry","--check",topic])
     if not a.preflight:
         run_operation(root,"visual preflight",["node",scripts/"preflight.mjs",*args])
     report=json.loads(pf.read_text(encoding="utf-8"))

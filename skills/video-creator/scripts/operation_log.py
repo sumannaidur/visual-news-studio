@@ -9,7 +9,7 @@ import sys
 import time
 
 
-def record(root, label, argv, started, elapsed, outcome, error_type=None, error_fingerprint=None):
+def record(root, label, argv, started, elapsed, outcome, error_type=None, error_fingerprint=None, error_message=None):
     # A compact append-only observation; no source text, paths, tokens or claims in the log.
     try:
         root = Path(root).resolve()
@@ -27,6 +27,8 @@ def record(root, label, argv, started, elapsed, outcome, error_type=None, error_
                    elapsed_seconds=round(elapsed, 6), outcome=outcome)
         if error_type:
             row.update(error_type=error_type, error_fingerprint=error_fingerprint)
+            if error_message:
+                row["error_message"] = error_message[:1200]
         payload = (json.dumps(row, ensure_ascii=True, separators=(",", ":")) + "\n").encode("utf-8")
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0), 0o600)
         try:
@@ -42,16 +44,17 @@ def operation(root, label, argv):
     started = datetime.now(timezone.utc).isoformat()
     tick = time.monotonic()
     outcome = "success"
-    error_type = error_fingerprint = None
+    error_type = error_fingerprint = error_message = None
     try:
         yield
     except BaseException as e:
         outcome = "failed"
         error_type = type(e).__name__
+        error_message = str(e).replace(str(Path(root).resolve()), "<project>")[:1200]
         error_fingerprint = hashlib.sha256(str(e).encode("utf-8", errors="replace")).hexdigest()
         raise
     finally:
-        record(root, label, argv, started, time.monotonic() - tick, outcome, error_type, error_fingerprint)
+        record(root, label, argv, started, time.monotonic() - tick, outcome, error_type, error_fingerprint, error_message)
 
 
 def cli_root(argv):

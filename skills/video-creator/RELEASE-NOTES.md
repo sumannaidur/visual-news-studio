@@ -1,3 +1,11 @@
+# RC.30.22-dev — actual capture checkpoints and spatial evidence
+
+- New productions require a real encoded isolated scene before full-source admission; the original complete-source window review remains mandatory.
+- Standalone Cinematic World non-person cast supports bounded full-source native scene evidence with current topic, beat schedule, plan, narration, backend pins and subject-specific inspection. SVG and person cases retain actual pose/state sheets. Decoded uniform samples and incomplete pose-runtime provenance are refused.
+- Native world positional argument errors now fail early. Numeric emissiveIntensity binding supports authored lamp transitions without mutating shared materials. Actual scene build probes and deterministic prototype preparation use the installed renderer.
+- Explicit topic routing instruction, context field contracts, spoken numeric preflight for new en-IN Mithi scripts, exact review reservation route and bounded local failure details.
+- This is a development candidate. These checks do not authenticate reviewer perception, online facts, or artistic quality. Native spatial evidence for mixed backends remains on the existing pose/state route. No end-to-end failed-project replay or credit saving is claimed.
+
 # RC.30.21-dev — native entry and first-pass diagnostics
 
 - Executable stage argv, expanded draft contracts and aggregated independent plan findings before reviewer reservation.

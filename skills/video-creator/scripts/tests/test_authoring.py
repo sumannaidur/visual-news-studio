@@ -39,6 +39,13 @@ class FirstPass(unittest.TestCase):
         d = {"cast": {}, "beats": [{"actions": [{"verb": "state", "effects": [{"entity": "x", "property": "visibility", "from": "initial", "to": "active"}]}]}]}
         self.assertIn("target pose", extra_findings(Path("."), {}, "visual-production", d)[0]["message"])
 
+    def test_aligned_window(self):
+        from authoring import aligned_window
+        a, b = map(float, aligned_window({"start":{"sample":1001},"end":{"sample":360001}},30,24000).split(":"))
+        self.assertGreaterEqual(a,1001/24000)
+        self.assertLessEqual(b-a,12.000000001)
+        self.assertLessEqual(b,360001/24000)
+
     def test_pin_no_silent_repin(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d).resolve()

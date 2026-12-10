@@ -6,6 +6,7 @@ Check is diagnostic; canonical stage owners still decide admission.
 """
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -74,7 +75,9 @@ def contract(root, data, stage):
                       source={"url": None, "title": None, "accessed": None, "excerpt": None,
                               "snapshot": {"kind": "text", "path": None}},
                       quantity={k: None for k in ("metric", "population", "period", "unit", "denominator", "value", "source_value", "source_index")},
-                      relationship={"kind": None, "quantities": [], "interpretation": None},
+                      relationship={"kind": None, "quantities": [0, 1], "interpretation": None},
+                      calculated_relationship={"kind": "difference", "quantities": [0, 1], "interpretation": None, "result": None, "unit": None, "precision": 0},
+                      context_rules=["Kind direct or derived; derived requires derivation. All text fields nonempty.", "Quantity fields are strings except zero-based integer source_index. Exact source_value occurs in selected excerpt. Direct value equals source_value.", "Two or more quantities need relationships covering every index; exactly two distinct zero-based integer indices per relationship. Independent/contrast do not declare result/unit/precision.", "Every numeric token in claim text must be covered by quantity value, population, period, unit, denominator or reviewed computed result."],
                       enums={"status": ["verified", "uncertain", "owner-supplied", "contradicted"],
                              "grounding": ["reconstruction", "illustrative", "evidence-led", "abstract"],
                              "relationship": ["independent", "contrast", "trend", "difference", "ratio", "percent-change"]},
@@ -141,7 +144,8 @@ def contract(root, data, stage):
                                          "object": "factory(ctx) returns kind, draw(state) -> original SVG and explicit state cases",
                                          "environment": "same state case contract; use meaningful composition/state samples, not human pose cases"},
                           native_entry="Assign globalThis.<nativeTopic> to object {shots:[{id,scene}], symbols(ctx) optional, build(ctx) returns {scenes}}; never a dispatcher function.",
-                          prototype_rule="Use separate native topic, beats and output below visual/prototypes/. Beats cover the entire selected resolved shot. Capture window <=12s; use actual captions.",
+                          prototype_rule="Use authoring.py prototype PROJECT --shot ID --source visual/prototypes/ID/topic.src.js --beats visual/prototypes/ID/beats.json. It prepares assembly, pins, captions, aligned window and fresh output. Optional --manifest supplies explicit dependencies. --probe-only executes actual build without media; it never admits full production.",
+                          native_spatial_evidence={"capture": "authoring.py native-evidence PROJECT --shot ID --topic visual/scenes/assembled.js", "cast": {"nativeEvidence": {"shot": None, "video": {"path": None, "sha256": None}, "evidence": {"path": None, "sha256": None}, "inspection": {"path": None, "sha256": None}}}, "inspection": {"status": "declared-inspected", "videoSha256": None, "subject": None, "method": None, "observation": None, "defects": []}, "rule": "Standalone cinematic-world non-person cast only. Actual planned object id must match cast id; inspect original scene. No manual evidence or generic SVG substitute."},
                           assembly={"schema": "video-creator.scene-source", "version": 1, "assets": [],
                                     "topic": {"path": None}},
                           assembly_asset={"path": None, "export": None, "dependsOn": []},
@@ -192,6 +196,10 @@ def prepare_document(root, data, stage, doc):
         shots = {s["id"]: s for s in plan["shots"]}
         for c in doc.get("cast", {}).values():
             pin(root, c, "module", "visual/cast/")
+            if isinstance(c.get("nativeEvidence"), dict):
+                for row in (c["nativeEvidence"].get(k) for k in ("video", "evidence", "inspection")):
+                    if isinstance(row, dict) and row.get("path"):
+                        pin(root, row, "path", "visual/native-evidence/")
         for b in doc.get("beats", []):
             if b.get("span") == {"shot_bounds": True}:
                 s = shots.get(b.get("shot"))
@@ -318,6 +326,7 @@ def extra_findings(root, data, stage, doc, *, shot=None, full_evidence=False):
         _, timeline = current_timeline(root, data)
         return aggregate_plan_findings(doc, timeline, list(read_registry()))
     if stage == "visual-production":
+        spatial = bool(full_evidence and data.get("native_evidence_policy") == "capture-v1" and current_plan(root, data)[1].get("style") == "cinematic-world")
         for key, cast in (doc.get("cast") or {}).items():
             path = "$.cast." + key
             if not isinstance(cast, dict):
@@ -331,7 +340,15 @@ def extra_findings(root, data, stage, doc, *, shot=None, full_evidence=False):
                     if any(mark in content for mark in ("â‚", "â€", "\ufffd")):
                         raise ValueError("possible UTF-8 corruption in original artwork; inspect and correct source, not output")
                 attempt(path + ".module", check_source)
-            if full_evidence:
+            if spatial and cast.get("kind") != "person":
+                evidence = cast.get("nativeEvidence") or {}
+                for field in ("video", "evidence", "inspection"):
+                    row = evidence.get(field) or {}
+                    if not isinstance(row.get("path"), str) or not row["path"].startswith("visual/native-evidence/") or not isinstance(row.get("sha256"), str):
+                        add(path + ".nativeEvidence." + field, "capture and inspect actual native scene, then pin artifact")
+                    else:
+                        attempt(path + ".nativeEvidence." + field, lambda row=row: local(root, row["path"]).read_bytes())
+            elif full_evidence:
                 for field in ("sheet", "inspection"):
                     rel = cast.get(field)
                     if not isinstance(rel, str) or not rel.startswith("visual/pose-sheets/"):
@@ -409,6 +426,8 @@ def complete(root, data, stage):
 
 def assemble(root, data, a):
     ensure_draft(data, "visual-production")
+    if data.get("isolated_development_policy") == "isolated-first-v1" and not a.beats.startswith("visual/prototypes/") and not local(root, "visual/isolated-prototype.json").is_file():
+        raise LedgerError("capture an actual isolated native prototype before full assembly")
     manifest = read(root, a.manifest)
     for entry in manifest["assets"]:
         pin(root, entry, "path", "visual/cast/")
@@ -434,7 +453,28 @@ def assemble(root, data, a):
             "status": "assembled-not-rendered", "next": "Inspect an actual isolated scene; no artwork or artistic verdict was generated."}
 
 
+def aligned_window(shot, fps, rate):
+    start = math.ceil(shot["start"]["sample"] * fps / rate - 1e-9)
+    end = min(math.floor(shot["end"]["sample"] * fps / rate + 1e-9), start + 12 * fps)
+    if end <= start:
+        raise LedgerError("selected shot has no complete frame window")
+    return f"{start/fps:.9f}:{end/fps:.9f}"
+
+
+def prepare_caption_artifact(root, cfg, rel):
+    if cfg["captions"]["enabled"] and cfg["captions"]["burn_in"]:
+        if not local(root, rel).is_file():
+            if rel != "captions/captions.json":
+                raise LedgerError("custom caption path must be authored explicitly")
+            run_operation(root, "build current captions", [sys.executable, "-I", SCRIPTS / "captions.py", "build", root])
+        else:
+            run_operation(root, "check current captions", [sys.executable, "-I", SCRIPTS / "captions.py", "check", root, "--captions", rel])
+        return ["--captions", rel]
+    return ["--no-captions"]
+
+
 def prototype(root, data, a):
+    ledger(["ensure", str(root), "visual-production"])
     operation_project(root, "visual-production")
     plan_rel, plan = current_plan(root, data)
     shot = next((s for s in plan["shots"] if s["id"] == a.shot), None)
@@ -442,11 +482,44 @@ def prototype(root, data, a):
         raise LedgerError("unknown resolved shot")
     style = shot.get("style", plan["style"])
     cfg = data["config"]["effective"]
-    ref, _ = current_timeline(root, data)
+    ref, timeline = current_timeline(root, data)
     from qa import HEIGHT
     w, h = HEIGHT[cfg["orientation"]](cfg["resolution"])
     if not 0 < a.scale < 1 or any(x * a.scale % 2 for x in (w, h)):
         raise LedgerError("prototype scale must produce even whole pixels below native resolution")
+    attempt = __import__("uuid").uuid4().hex[:8]
+    base = "visual/prototypes/" + a.shot + "/" + attempt
+    a.topic = a.topic or base + "/assembled.js"
+    a.out = a.out or base + "/capture"
+    if not all(x.startswith("visual/prototypes/") for x in (a.topic, a.beats, a.out)):
+        raise LedgerError("isolated source, beats and output belong under visual/prototypes/")
+    a.window = a.window or aligned_window(shot, cfg["fps"], timeline["audio"]["sample_rate"])
+    if a.source or a.manifest:
+        original = read(root, a.beats)
+        # Assembly entries are derived from this exact isolated attempt, not creative edits.
+        original["assemblies"] = []
+        a.beats = base + "/beats.json"
+        local(root, a.beats).parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(local(root, a.beats), original)
+        if not a.manifest:
+            if not a.source.startswith("visual/prototypes/"):
+                raise LedgerError("isolated source must live below visual/prototypes/")
+            a.manifest = Path(a.topic).with_name("assembly.json").as_posix()
+            doc = read(root, a.beats)
+            unique = {}
+            for c in doc["cast"].values():
+                entry = {"path": c["module"], "export": c["export"], "dependsOn": c.get("dependsOn", [])}
+                if c["export"] in unique and unique[c["export"]] != entry:
+                    raise LedgerError("conflicting cast factory; author explicit manifest")
+                unique[c["export"]] = entry
+            path = local(root, a.manifest)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                atomic_write(path, {"schema": "video-creator.scene-source", "version": 1, "assets": list(unique.values()), "topic": {"path": a.source}})
+            elif read(root, a.manifest).get("topic", {}).get("path") != a.source:
+                raise LedgerError("existing isolated manifest has another source; choose fresh topic path")
+        a.style = style
+        assemble(root, data, a)
     if not all(x.startswith("visual/prototypes/") for x in (a.topic, a.beats, a.out)):
         raise LedgerError("isolated topic, beats and output belong under visual/prototypes/")
     topic = local(root, a.topic)
@@ -465,11 +538,9 @@ def prototype(root, data, a):
            "--isolated-shot", a.shot, "--prototype-beats", a.beats, "--window", a.window,
            "--out", a.out, "--width", str(w), "--height", str(h), "--fps", str(cfg["fps"]),
            "--scale", str(a.scale), "--locale", cfg["locale"]]
-    if cfg["captions"]["enabled"] and cfg["captions"]["burn_in"]:
-        local(root, a.captions)
-        cmd += ["--captions", a.captions]
-    else:
-        cmd += ["--no-captions"]
+    cmd += prepare_caption_artifact(root, cfg, a.captions)
+    if a.probe_only:
+        cmd += ["--validate-only"]
     if a.options:
         options = read(root, a.options)
         if not isinstance(options, dict):
@@ -479,7 +550,9 @@ def prototype(root, data, a):
         value = getattr(a, flag)
         if value is not None:
             cmd += ["--" + flag.replace("_", "-"), str(value)]
-    run_operation(root, "isolated actual scene capture", cmd)
+    run_operation(root, "isolated actual scene build" if a.probe_only else "isolated actual scene capture", cmd)
+    if a.probe_only:
+        return {"status": "build-probed-not-captured", "validation": (out / "validation.json").relative_to(root).as_posix(), "next": "Capture and inspect actual isolated scene before full assembly."}
     video = out / "video.mp4"
     evidence = out / "video-evidence.json"
     ev = json.loads(evidence.read_text(encoding="utf-8"))
@@ -488,6 +561,43 @@ def prototype(root, data, a):
     return {"status": "captured-not-reviewed", "video": video.relative_to(root).as_posix(),
             "evidence": evidence.relative_to(root).as_posix(), "shot": a.shot,
             "next": "Inspect the actual entry/change/result and correct defects before expanding original artwork; full-film gates remain mandatory."}
+
+
+def native_evidence(root, data, a):
+    operation_project(root, "visual-production")
+    plan_rel, plan = current_plan(root, data)
+    if plan["style"] != "cinematic-world":
+        raise LedgerError("native spatial evidence route currently supports standalone Cinematic World")
+    shot = next((s for s in plan["shots"] if s["id"] == a.shot), None)
+    if not shot:
+        raise LedgerError("unknown resolved shot")
+    cfg = data["config"]["effective"]
+    ref, timeline = current_timeline(root, data)
+    from qa import HEIGHT
+    w, h = HEIGHT[cfg["orientation"]](cfg["resolution"])
+    a.out = a.out or "visual/native-evidence/" + a.shot + "/" + __import__("uuid").uuid4().hex[:8]
+    if not a.out.startswith("visual/native-evidence/"):
+        raise LedgerError("native evidence output must live below visual/native-evidence/")
+    out = operation_output(root, a.out, ("visual",))
+    if (out / "video.mp4").exists():
+        raise LedgerError("retain previous capture; choose a fresh output")
+    window = a.window or aligned_window(shot, cfg["fps"], timeline["audio"]["sample_rate"])
+    cmd = ["node", SCRIPTS / "render.mjs", "--project", root, "--topic", a.topic,
+           "--timeline", ref["timeline"], "--plan", plan_rel, "--style", "cinematic-world",
+           "--native-evidence-shot", a.shot, "--window", window, "--out", a.out,
+           "--width", str(w), "--height", str(h), "--fps", str(cfg["fps"]), "--scale", ".5", "--locale", cfg["locale"]]
+    cmd += prepare_caption_artifact(root, cfg, a.captions)
+    if a.options:
+        cmd += ["--options", json.dumps(read(root, a.options), ensure_ascii=True)]
+    run_operation(root, "native spatial scene capture", cmd)
+    video, evidence = out / "video.mp4", out / "video-evidence.json"
+    ev = json.loads(evidence.read_text(encoding="utf-8"))
+    if ev.get("failures") != [] or ev.get("media", {}).get("sha256") != sha(video):
+        raise LedgerError("native spatial capture has no matching successful media")
+    return {"status": "captured-not-reviewed", "shot": a.shot, "subjects": ev["nativeSubjectCapture"]["subjects"],
+            "video": {"path": video.relative_to(root).as_posix(), "sha256": sha(video)},
+            "evidence": {"path": evidence.relative_to(root).as_posix(), "sha256": sha(evidence)},
+            "next": "Inspect actual subject in the clip and record separate subject-specific inspection. Do not invent a pass or generate SVG substitute."}
 
 
 def main(argv=None):
@@ -509,12 +619,24 @@ def main(argv=None):
         q.add_argument("--" + k, required=True)
     q = sub.add_parser("prototype")
     q.add_argument("project")
-    for k in ("topic", "beats", "shot", "window", "out"):
+    for k in ("beats", "shot"):
         q.add_argument("--" + k, required=True)
+    for k in ("topic", "source", "manifest", "window", "out"):
+        q.add_argument("--" + k)
+    q.add_argument("--probe-only", action="store_true")
     q.add_argument("--scale", type=float, default=.5)
     q.add_argument("--captions", default="captions/captions.json")
     for k in ("options", "font", "chrome", "min-free-memory-mib", "min-free-disk-mib"):
         q.add_argument("--" + k)
+    q = sub.add_parser("native-evidence")
+    q.add_argument("project")
+    for k in ("topic", "shot"):
+        q.add_argument("--" + k, required=True)
+    for k in ("window", "out", "options"):
+        q.add_argument("--" + k)
+    q.add_argument("--captions", default="captions/captions.json")
+    q = sub.add_parser("review-plan")
+    q.add_argument("project")
     a = ap.parse_args(argv)
     root = Path(a.project).resolve()
     try:
@@ -542,6 +664,14 @@ def main(argv=None):
                 result = complete(root, data, a.command.removeprefix("complete-"))
             elif a.command == "assemble":
                 result = assemble(root, data, a)
+            elif a.command == "native-evidence":
+                result = native_evidence(root, data, a)
+            elif a.command == "review-plan":
+                ledger(["ensure", str(root), "creative-plan"])
+                doc = prepare_document(root, data, "creative-plan", read(root, DEFAULTS["creative-plan"]))
+                atomic_write(local(root, DEFAULTS["creative-plan"]), doc)
+                result = json.loads(run_operation(root, "reserve actual plan review", [sys.executable, "-I", SCRIPTS / "plan.py", "review-request", root, "--prepare"]))
+                result["required_note"] = "plan/creative-decisions.md: cite exact three printed hashes and exactly one Final challenge: ready | <resolved_plan_sha256> only after actual independent ready verdict; retain real response."
             else:
                 result = prototype(root, data, a)
             print(json.dumps(result, ensure_ascii=True, indent=2))

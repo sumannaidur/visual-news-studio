@@ -16,6 +16,7 @@ import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mj
 import { runActionChecks } from './lib/action-checks.mjs';
 import {loadNarrationData} from './lib/narration-data.mjs';
 import {productionInputs,requireBeatExecution} from './lib/production-contract.mjs';
+import {observeCli} from './lib/operation-log.mjs';
 
 export const INCOMPLETE = 6;
 // Checks every backend is asked about. A backend that does not perform one gets it reported as unsupported, never passed.
@@ -154,7 +155,7 @@ export async function preflight(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const r = await preflight(process.argv.slice(2));
+    const r = await observeCli('preflight',process.argv.slice(2),()=>preflight(process.argv.slice(2)),r=>r.status==='passed');
     console.log(`preflight ${r.status}: ${r.frames.inspected} frames, ${r.defects.length} defect(s), ${Object.values(r.checks).filter(c => c.status === 'unsupported').length} unsupported check(s); ${r.wallSeconds} s`);
     process.exit(r.status === 'passed' ? 0 : r.status === 'incomplete' ? INCOMPLETE : 1);
   } catch (error) {

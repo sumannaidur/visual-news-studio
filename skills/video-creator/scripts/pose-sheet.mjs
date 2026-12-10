@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {Script} from 'node:vm';
 import {backend} from './styles/paper-explainer/backend.mjs';
+import {inspectPixels} from './lib/native-evidence.mjs';
 const fail=m=>{throw Error('pose-sheet: '+m)};
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const here=dirname(fileURLToPath(import.meta.url)),pkg=await realpath(resolve(here,'..'));
@@ -29,7 +30,7 @@ if(source.sha256!==spec.sha256)fail('cast SHA-256 mismatch');
 const token='export function '+spec.export+'(',raw=source.bytes.toString('utf8');
 if(raw.split(token).length!==2)fail('one named factory export required');
 const helperPath=join(here,'lib','pose-sheet-contract.mjs'),helper=await readFile(helperPath);
-const sourcePaths=[...new Set([...backend.sources,helperPath,fileURLToPath(import.meta.url)])];
+const sourcePaths=[...new Set([...backend.sources,helperPath,join(here,'lib','native-evidence.mjs'),fileURLToPath(import.meta.url)])];
 const runtimePins=await Promise.all(sourcePaths.map(async p=>({path:relative(pkg,p),sha256:sha(await readFile(p))})));
 const width=480,height=540,maxCases=12;
 const topicSource='(()=>{\n'+raw.replace(token,'function '+spec.export+'(')+'\n'+helper.toString('utf8').replace('export function poseCells(','function poseCells(')+'\n'+
@@ -51,7 +52,7 @@ try{
   const state=await session.seek(i+.5);
   if(state.outside?.length)fail('sample outside stage '+row.id);
   const png=await session.capture({format:'png',scale:1}),name=row.id+'.png';
-  await writeFile(join(out,name),png,{flag:'wx'});frames.push({...row,file:name,sha256:sha(png)});
+  await writeFile(join(out,name),png,{flag:'wx'});inspectPixels(join(out,name));frames.push({...row,file:name,sha256:sha(png)});
  }
 }finally{await session.close()}
 const cols=Math.min(3,frames.length);
@@ -62,6 +63,7 @@ const ff=spawnSync('ffmpeg',['-v','error','-threads','1',...inputs,...(frames.le
 if(ff.status!==0)fail('contact sheet composition failed: '+(ff.stderr??ff.error?.message??'unknown'));
 if(sha(await readFile(source.actual))!==source.sha256)fail('cast changed during capture');
 for(const pin of runtimePins)if(sha(await readFile(resolve(pkg,pin.path)))!==pin.sha256)fail('runtime changed during capture');
-const evidence={schema:'video-creator.pose-sheet-evidence',version:1,status:'captured-not-reviewed',id:spec.id,kind:review.kind,source:{path:spec.path,sha256:source.sha256,export:spec.export},manifestSha256:manifest.sha256,runtimePins,missing:review.missing,frames,sheet:{file:'sheet.png',sha256:sha(await readFile(sheet))},scope:review.scope};
+inspectPixels(sheet);
+const evidence={schema:'video-creator.pose-sheet-evidence',version:1,status:'captured-not-reviewed',id:spec.id,kind:review.kind,source:{path:spec.path,sha256:source.sha256,export:spec.export},manifestPath:relative(project,manifest.actual).split(sep).join('/'),manifestSha256:manifest.sha256,capture:{method:'native-pose-sheet-v1'},runtimePins,missing:review.missing,frames,sheet:{file:'sheet.png',sha256:sha(await readFile(sheet))},scope:review.scope};
 await writeFile(join(out,'evidence.json'),JSON.stringify(evidence,null,2)+'\n',{flag:'wx'});
 console.log(JSON.stringify({status:evidence.status,path:relative(project,out),missing:evidence.missing,cases:frames.length}));

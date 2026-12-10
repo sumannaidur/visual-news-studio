@@ -474,7 +474,7 @@ def load_inputs(project, plan_rel):
     timeline = json.loads(tl_path.read_text(encoding="utf-8"))
     validate_timeline(timeline, project)
     styles = [k for k in json.loads((SCRIPTS / "styles" / "registry.json").read_text(encoding="utf-8")) if not k.startswith("_")]
-    if pj.get("authoring_workflow_policy") == "first-pass-v2":
+    if pj.get("authoring_workflow_policy") in ("first-pass-v2", "first-pass-v3"):
         findings = aggregate_plan_findings(plan, timeline, styles)
         if findings:
             raise PlanError("draft-findings", json.dumps(findings, ensure_ascii=True))

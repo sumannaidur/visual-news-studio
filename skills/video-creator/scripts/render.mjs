@@ -44,6 +44,8 @@ import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
 import {loadNarrationData,narrationDataSource} from './lib/narration-data.mjs';
 import {productionInputs,productionSources,requireBeatExecution} from './lib/production-contract.mjs';
+import {inspectPixels} from './lib/native-evidence.mjs';
+import {observeCli} from './lib/operation-log.mjs';
 
 export const INTERRUPTED = 75, LOCKED = 3, RESOURCE_PAUSED = 76;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -66,7 +68,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'isolated-shot', 'prototype-beats', 'local-reuse'];
+    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'isolated-shot', 'prototype-beats', 'local-reuse', 'native-evidence-shot'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -139,7 +141,7 @@ export function parseArgs(argv) {
     if(!/^[a-z][a-z0-9-]{0,63}$/.test(args['isolated-shot']??'')||!args['prototype-beats']||
        !args.plan||!args.window||!(args.scale<1)||args.window[1]-args.window[0]>12+1e-8||
        args.backend||['adaptive-hybrid','3d-explainer'].includes(args.style)||
-       ['preflight','action-checks','preview-review','review-packet','review-unavailable','keys-only','validate-only',
+       ['preflight','action-checks','preview-review','review-packet','review-unavailable','keys-only',
         'clean-frames','paired-clean','batch-frames','stop-after','window-frames-only','reuse-from','refresh-window'].some(k=>args[k]!==undefined))
       die('isolated prototype requires a native style, --plan, --isolated-shot, --prototype-beats and lower-scale encoded --window of at most 12 seconds; no delivery, batch or reuse flags');
     if(!args.captions&&!args['no-captions'])die('isolated prototype needs explicit caption mode');
@@ -147,6 +149,10 @@ export function parseArgs(argv) {
     const under=p=>{const q=relative(prefix,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+(process.platform==='win32'?'\\':'/'))};
     if(!under(args.out)||!under(at(args['prototype-beats']))||!under(args.topic))die('isolated prototype topic, beats and output must live below visual/prototypes/');
     args['prototype-beats']=at(args['prototype-beats']);
+  }
+  if(args['native-evidence-shot']){
+    const q=relative(resolve(args.project,'visual','native-evidence'),args.out);
+    if(args.style!=='cinematic-world'||args.backend||!args.plan||!args.window||args.window[1]-args.window[0]>12+1e-8||args.scale>=1||!q||isAbsolute(q)||q.startsWith('..')||['isolated-shot','keys-only','validate-only','window-frames-only','stop-after','batch-frames','reuse-from','review-packet','preview-review'].some(k=>args[k]!==undefined))die('native evidence requires a bounded encoded Cinematic World window below visual/native-evidence/');
   }
   return args;
 }
@@ -459,6 +465,7 @@ export async function render(argv) {
       Object.assign(evidence, await session.install(installData));
       if(plan) evidence.sceneDependencies=sceneDependencies({inputs,settings,browser:session.version,plan,hybridGroups:evidence.hybridGroups});
       requireBeatExecution(production,evidence);
+      if(production.nativeSubjectCapture)evidence.nativeSubjectCapture=production.nativeSubjectCapture;
       if(production.visualClaimContext) evidence.visualClaimContext=production.visualClaimContext;
       if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));
       if (plan) {
@@ -657,10 +664,10 @@ export async function render(argv) {
         await checkResources('before-frame');
         if (args['stop-after'] !== undefined && evidence.checkpoint.rendered >= args['stop-after'])
           throw Object.assign(new Error(`Stopped after ${evidence.checkpoint.rendered} new frames (simulated interruption)`), {code: INTERRUPTED});
-        if(args.isolatedScope){
-          if(!session.inspect)die('isolated prototype requires native geometry inspection');
-          const checked=await session.inspect(i/fps);
-          if(checked.shot!==args.isolatedScope.shot||checked.findings?.length)die('isolated prototype geometry at frame '+i+': '+JSON.stringify(checked.findings??[]),'prototype-geometry');
+        if(args.isolatedScope||production.nativeSubjectCapture){
+          if(!session.inspect)die('native diagnostic requires native geometry inspection');
+          const checked=await session.inspect(i/fps),shotId=args.isolatedScope?.shot??production.nativeSubjectCapture.shot;
+          if(checked.shot!==shotId||checked.findings?.length)die('native diagnostic geometry at frame '+i+': '+JSON.stringify(checked.findings??[]),'prototype-geometry');
         }
         const state = await seek(i / fps);
         if (state.outside.length) throw new Error(`Frame ${i} bounds: ${state.outside.join(', ')}`);
@@ -785,6 +792,15 @@ export async function render(argv) {
     const evidenceFile=join(args.out,basename(args.name,'.mp4')+'-evidence.json');
     await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
     if(failures.length)throw new Error('Media checks failed: '+failures.join(', '));
+    if(args.isolatedScope||production.nativeSubjectCapture){
+      inspectPixels(file,{videoFrames:count});
+      if(args.isolatedScope&&manifest.isolated_development_policy==='isolated-first-v1'){
+        const rel=p=>relative(args.project,p).split('\\').join('/');
+        const receipt={schema:'video-creator.isolated-receipt',version:1,status:'captured-not-reviewed',shot:args.isolatedScope.shot,style:backend.name,evidence:{path:rel(evidenceFile),sha256:await hashFile(evidenceFile)},video:{path:rel(file),sha256:evidence.media.sha256}};
+        const target=join(args.project,'visual','isolated-prototype.json');
+        await writeFile(target+'.tmp',JSON.stringify(receipt,null,2)+'\n');await rename(target+'.tmp',target);
+      }
+    }
     if(args['clean-frames']){
       if(await realpath(framesDir)!==join(await realpath(args.out),'frames'))throw Error('noncanonical checkpoint cleanup directory');
       const cleanup={files:0,bytes:0};
@@ -803,7 +819,7 @@ export async function render(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const evidence = await render(process.argv.slice(2));
+    const evidence = await observeCli('render',process.argv.slice(2),()=>render(process.argv.slice(2)));
     const c = evidence.checkpoint;
     console.log(evidence.windowCapture ? JSON.stringify(evidence.windowCapture) : evidence.batch ? JSON.stringify(evidence.batch) : evidence.validation && !evidence.cueChecks ? `validation ${evidence.validation.status}: ${evidence.validation.findings.length} findings`
       : evidence.media

@@ -6,10 +6,11 @@ import {createHash} from 'node:crypto';
 import {assembleSources} from './assemble-sources.mjs';
 import {resolveBeats,verifyVisualIntent,visualStyleRoutes} from './beat-contract.mjs';
 import {loadResearchClaims,validateShotGrounding} from './claim-contract.mjs';
+import {inspectPixels,verifyIsolatedReceipt,verifySpatialEvidence,scheduleIdentity} from './native-evidence.mjs';
 const pkg=fileURLToPath(new URL('../..',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex'),inside=(root,p)=>{const q=relative(root,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+sep)};
 const fail=m=>{throw Error('subject-neutral production: '+m)};
-export const productionSources=['production-contract.mjs','assemble-sources.mjs','beat-contract.mjs','claim-contract.mjs'].map(x=>fileURLToPath(new URL(x,import.meta.url)));
+export const productionSources=['production-contract.mjs','assemble-sources.mjs','beat-contract.mjs','claim-contract.mjs','native-evidence.mjs'].map(x=>fileURLToPath(new URL(x,import.meta.url)));
 // All captured cases still need source, geometry, hash and inspection checks.
 // Only the minimum required person cases vary with the actual measured actions.
 export function requiredPersonCases(id,rows){
@@ -125,8 +126,19 @@ export async function productionInputs({args,timeline,plan,backend}){
   for(const id of ids){const c=beats.cast[id];if(!assembly.assets.some(a=>a.path===c.module&&a.sha256===c.sha256&&a.export===c.export))fail('cast absent from assembled topic '+id);}
   if(g.assets?.manifest){const a=await json(relative(root,resolve(root,g.assets.manifest)),g.assets.sha256);for(const asset of a.assets??[])for(const id of asset.claimIds??[])if(statuses.get(id)!=='verified')fail('evidence claim is not verified '+id);}
  }
+ const nativeCapture=args['native-evidence-shot']??null,pixelCache=new Set();
+ const currentNative=manifest.native_evidence_policy==='capture-v1';
+ const used=(b,id)=>(b.kind==='hold'?b.hold.subjects:b.actions.flatMap(a=>a.subjects)).includes(id);
+ const useSpatial=(id,c)=>currentNative&&backend.name==='cinematic-world'&&c.kind!=='person'&&beats.rows.some(b=>used(b,id));
+ if(nativeCapture&&(!currentNative||backend.name!=='cinematic-world'||isolated||!args.window||args.scale>=1))fail('native subject capture is a bounded Cinematic World diagnostic only');
+ if(!isolated&&manifest.isolated_development_policy==='isolated-first-v1'){
+  const proof=await verifyIsolatedReceipt({root,plan,manifest,cast:beats.cast});
+  for(const item of Object.values(proof))sources['scene-input-'+String(++n).padStart(4,'0')]={path:item.path,sha256:item.sha256};
+ }
+ const nativeSubjectCapture=nativeCapture?{shot:nativeCapture,scheduleSha256:scheduleIdentity(spec),subjects:Object.entries(beats.cast).filter(([id,c])=>useSpatial(id,c)&&plan.shots.find(s=>s.id===nativeCapture)?.objects?.some(o=>o.id===id)&&beats.rows.some(b=>b.shot===nativeCapture&&used(b,id))).map(([id])=>id)}:null;
+ if(nativeSubjectCapture&&(!nativeSubjectCapture.subjects.length||!plan.shots.some(s=>s.id===nativeCapture&&args.window[0]>=s.start.seconds-1e-8&&args.window[1]<=s.end.seconds+1e-8)))fail('native evidence window must stay inside selected shot with actual planned spatial subjects');
  if(!isolated){
-  const missing=Object.entries(beats.cast).flatMap(([id,c])=>['sheet','inspection'].filter(k=>typeof c[k]!=='string'||!c[k].startsWith('visual/pose-sheets/')).map(k=>id+'.'+k));
+  const missing=Object.entries(beats.cast).filter(([id,c])=>!useSpatial(id,c)).flatMap(([id,c])=>['sheet','inspection'].filter(k=>typeof c[k]!=='string'||!c[k].startsWith('visual/pose-sheets/')).map(k=>id+'.'+k));
   if(missing.length)fail('cast or sheet path / inspection missing: '+missing.join(', ')+'; isolated prototype first, then subject-appropriate actual state or pose samples');
  }
  for(const [id,c] of Object.entries(beats.cast)){
@@ -135,6 +147,13 @@ export async function productionInputs({args,timeline,plan,backend}){
   // Early visual diagnostics need actual authored cast and state binding, not a completed pose package.
   // Ordinary window, preflight and full-film admission still require every existing pose check.
   if(isolated)continue;
+  if(useSpatial(id,c)){
+   if(nativeCapture)continue;
+   const usedShots=[...new Set(beats.rows.filter(b=>used(b,id)).map(b=>b.shot))];
+   const proof=await verifySpatialEvidence({root,id,c,plan,manifest,spec,topicSha:hash(await readFile(args.topic)),backend,usedShots,pixelCache});
+   for(const item of Object.values(proof))sources['scene-input-'+String(++n).padStart(4,'0')]={path:item.path,sha256:item.sha256};
+   continue;
+  }
   if(typeof c.sheet!=='string'||!c.sheet.startsWith('visual/pose-sheets/'))fail('cast or sheet path '+id);
   const ev=await json(c.sheet),dir=dirname(c.sheet);
   if(ev.schema!=='video-creator.pose-sheet-evidence'||ev.version!==1||ev.status!=='captured-not-reviewed'||ev.kind!==c.kind||ev.source?.path!==c.module||ev.source?.export!==c.export||ev.source?.sha256!==c.sha256||!Array.isArray(ev.frames)||!ev.frames.length||ev.frames.length>12||!Array.isArray(ev.missing))fail('missing/stale pose cases '+id);
@@ -148,7 +167,17 @@ export async function productionInputs({args,timeline,plan,backend}){
   const sheet=await pin(dir+'/'+ev.sheet.file,ev.sheet.sha256,16*1024*1024),review=await json(c.inspection);
   if(review.status!=='declared-inspected'||review.sheetSha256!==sheet.sha256||review.sourceSha256!==c.sha256||!Array.isArray(review.defects)||review.defects.length||!['agent-image-view','human-image-view'].includes(review.method))fail('current declared inspection required '+id);
   const cases=new Set(ev.frames.map(f=>f.id));if(cases.size!==ev.frames.length||!Array.isArray(review.cases)||review.cases.length!==cases.size||review.cases.some(x=>!cases.delete(x))||cases.size)fail('case mismatch');
-  for(const f of ev.frames){if(!/^[a-z][a-z0-9-]{0,63}$/.test(f.id)||f.file!==f.id+'.png'||!(/^[a-f0-9]{64}$/).test(f.sha256??''))fail('invalid frame pin');await pin(dir+'/'+f.file,f.sha256,8*1024*1024)}
+  for(const f of ev.frames){if(!/^[a-z][a-z0-9-]{0,63}$/.test(f.id)||f.file!==f.id+'.png'||!(/^[a-f0-9]{64}$/).test(f.sha256??''))fail('invalid frame pin');const image=await pin(dir+'/'+f.file,f.sha256,8*1024*1024);if(currentNative){if(image.bytes.length<33||image.bytes.readUInt32BE(16)!==480||image.bytes.readUInt32BE(20)!==540)fail('pose sample must have actual native capture dimensions '+id);inspectPixels(image.path)}}
+  if(currentNative){
+   if(ev.id!==id||ev.capture?.method!=='native-pose-sheet-v1'||typeof ev.manifestPath!=='string'||!(/^[a-f0-9]{64}$/).test(ev.manifestSha256??''))fail('use actual pose-sheet.mjs capture for '+id);
+   const m=await json(ev.manifestPath,ev.manifestSha256);
+   if(m.id!==id||m.path!==c.module||m.export!==c.export||m.sha256!==c.sha256)fail('pose capture manifest differs from cast '+id);
+   inspectPixels(sheet.path);
+   const {backend:paper}=await import('../styles/paper-explainer/backend.mjs');
+   const required=new Set([...paper.sources,resolve(pkg,'scripts/lib/pose-sheet-contract.mjs'),resolve(pkg,'scripts/pose-sheet.mjs'),resolve(pkg,'scripts/lib/native-evidence.mjs')].map(f=>relative(pkg,f).split(sep).join('/')));
+   const actual=new Set((ev.runtimePins??[]).map(p=>p.path.split('\\').join('/')));
+   if(required.size!==actual.size||[...required].some(p=>!actual.has(p)))fail('incomplete actual pose capture runtime pins '+id);
+  }
   if(!Array.isArray(ev.runtimePins)||!ev.runtimePins.length||ev.runtimePins.length>64)fail('missing runtime pins');
   for(const p of ev.runtimePins){const f=await realpath(resolve(pkg,p.path));if(!inside(pkg,f)||hash(await readFile(f))!==p.sha256)fail('pose runtime changed; recapture '+id);}
  }
@@ -161,7 +190,7 @@ export async function productionInputs({args,timeline,plan,backend}){
   const script=await json(scriptPin.path,scriptPin.sha256);
   if(Array.isArray(timeline.segments))visual.narrationLinks=narrationClaimLinks(script,timeline,beats.rows,ledger);
  }
- return {sources,beats,claims,visualClaimContext:visual,...(plan.implementationPolicy?{plannedArtwork:plan.shots.map(s=>({shot:s.id,objects:s.objects}))}:{})};
+ return {sources,beats,claims,visualClaimContext:visual,...(nativeSubjectCapture?{nativeSubjectCapture}:{}),...(plan.implementationPolicy?{plannedArtwork:plan.shots.map(s=>({shot:s.id,objects:s.objects}))}:{})};
 }
 export function requirePlannedArtwork(production,installed){
  const expected=production.plannedArtwork;
