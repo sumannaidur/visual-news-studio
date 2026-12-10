@@ -115,6 +115,26 @@ def read_profile(path):
     return p
 
 
+COPY_BRIEF = {
+    "instagram": "Lead with a specific viewer consequence, surprising fact or question. Make the next line explain why watching is worthwhile. Use short paragraphs, a genuine share/save reason where appropriate, and an optional relevant discussion prompt.",
+    "youtube_shorts": "Write a curiosity-led searchable title with the actual subject early. Description opens with a specific discovery or viewer benefit, then accurate context and sources. Do not imply titles guarantee Shorts-feed distribution.",
+    "youtube": "Match the viewer's natural-language question in the title and description. Lead with concrete value and distinctive evidence; use verified chapter times only where useful.",
+    "facebook": "Lead with the concrete community or human consequence and provide context worth sharing.",
+    "tiktok": "Lead with an unexpected verified fact or specific question in natural short-form language.",
+    "x": "Lead with the verified finding and significance; preserve essential qualifications and sources.",
+    "linkedin": "Lead with a concrete professional, engineering, science or public-interest insight appropriate to the subject."
+}
+
+def acquisition_brief(platforms):
+    return {"platforms":{p:COPY_BRIEF[p] for p in platforms},
+            "authoring_order":["Identify the actual viewer and promise fulfilled by the finished film.",
+                               "When search is available, inspect natural-language queries and related content; never invent search volumes.",
+                               "Compare two concise opening/title approaches: specific curiosity and direct relevance. Choose the strongest truthful one.",
+                               "Use relevant natural keywords; avoid unrelated trends, keyword stuffing, fake urgency and fabricated engagement.",
+                               "Retain source qualifications, synthetic/reconstruction disclosures and rights credits.",
+                               "Write distinct platform copy once in existing publication-input.json and inspect with the actual cover and opening."],
+            "scope":"Editorial guidance only; no automated SEO score or guarantee of impressions."}
+
 def upload_description(m, row, audio_credits=()):
     return "\n\n".join(x for x in [row["copy"], " ".join(row["hashtags"]),
         "Sources:\n"+"\n".join(m["sources"]) if m["sources"] else "", m["disclosures"],
@@ -147,6 +167,17 @@ def youtube_upload_details(m, row, platform, video, cover, thumbnail, subtitles,
     ])
 
 
+def write_upload_copy(dest, m, row, platform, audio_credits=()):
+    """Plain paste-ready fields; no internal labels, paths or review checklists."""
+    body_kind = "description" if platform in ("youtube", "youtube_shorts") else "caption"
+    names = {"title_text": platform+"-title.txt", "body_text": platform+"-"+body_kind+".txt",
+             "comment_text": platform+"-comment.txt", "keywords_text": platform+"-keywords.txt"}
+    for key, content in (("title_text", row["title"]), ("body_text", upload_description(m,row,audio_credits)),
+                         ("comment_text", row["pinned_comment"]), ("keywords_text", ", ".join(row["keywords"]))):
+        (dest/names[key]).write_text(content.strip()+"\n",encoding="utf-8")
+    return names
+
+
 def copy_diagnostics(m, audio_credits=()):
     """Local preflight mirrors the existing uploader contract, not live platform policy."""
     rows={}
@@ -163,7 +194,12 @@ def copy_diagnostics(m, audio_credits=()):
             if len(row["hashtags"])>5: notes.append("Consider fewer precise hashtags; no ranking claim or hard threshold.")
             if len(row["title"])>75: notes.append("Inspect title truncation in phone feed; keep key subject and consequence early.")
             notes.append("Inspect first sentence, title and source qualifications together; do not imply enacted law from a proposal or forecast as outcome.")
-        rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),"editorial_advisories":notes,
+        opening=next((line.strip() for line in row["copy"].splitlines() if line.strip()), "")
+        if re.match(r"^(welcome back|hello everyone|hi guys|in this video|watch till the end|you won.t believe)\b",opening,re.I):
+            notes.append("Generic opening detected; consider leading with the specific truthful viewer benefit. English-only advisory, not a semantic judgment.")
+        if any(other!=platform and " ".join(v["copy"].casefold().split())==" ".join(row["copy"].casefold().split()) for other,v in m["platforms"].items()):
+            notes.append("Identical body copy across platforms: consider adapting the opening and viewer context where useful.")
+        rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),"opening_line":opening[:300],"editorial_advisories":notes,
                         "errors":errors,"scope":"local uploader copy contract" if platform in ("youtube","youtube_shorts") else "local package schema only; verify at upload"}
     return rows
 
@@ -385,8 +421,9 @@ def publication_targets(root, profile, requested=None):
         media["duration"]=cfg["duration_seconds"]
     p = read_profile(profile) if profile.exists() else None
     enabled = p if p and p["enabled"] else None
+    targets=select_platforms(media, enabled, requested)
     return dict(project=ledger["id"], orientation=orientation,
-                platforms=select_platforms(media, enabled, requested),
+                platforms=targets, acquisition_brief=acquisition_brief(targets),
                 selection="explicit" if requested is not None else "owner-profile" if enabled else "orientation-default",
                 eligibility="verify against actual canonical media and platform at upload",
                 note="Use exactly these platform keys in publication-copy; build independently checks actual media.")
@@ -502,6 +539,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
         chosen=youtube_thumb if platform=="youtube" and youtube_thumb is not None else thumbnail
         platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", **({"thumbnail": chosen["file"]} if chosen.get("file") else {}), "subtitles": [name for _, name in subtitles]}
+        platform_deliverables[platform].update(write_upload_copy(dest,m,row,platform,audio_credits))
         if platform in ("youtube","youtube_shorts"):
             name=platform+"-upload-details.txt"
             (dest/name).write_text(youtube_upload_details(m,row,platform,video_name,"cover-frame.png",
@@ -560,6 +598,8 @@ def package_inventory(root, manifest, expected_manifest_sha):
         required.update([item["video"],item["copy"],item["cover"],*item["subtitles"]])
         if item.get("thumbnail"): required.add(item["thumbnail"])
         if item.get("upload_details"): required.add(item["upload_details"])
+        for key in ("title_text","body_text","comment_text","keywords_text"):
+            if item.get(key): required.add(item[key])
     if not required<=inventory.keys():
         raise ValueError("publication inventory incomplete")
     return path,m,inventory

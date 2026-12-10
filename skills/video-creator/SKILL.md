@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.23-dev
+  version: 3.0.0-rc.30.24-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -31,6 +31,8 @@ Narration is performance: natural thoughts, pronunciation, pace, meaningful paus
 ## Audience experience and editorial feedback (RC.30.23)
 
 Use the existing audience, story-role map, creative plan and independent review rather than another review loop. For a short social film, make the actual first visible subject personally relevant or intrinsically surprising, deliver a useful verified reveal early (often within 3–8 seconds), then earn the full answer. This is a heuristic, not a duration gate; respect explicit duration and complex explanations. Put human consequences where meaningful; do not fabricate emotions, dialogue or danger. Compare phone-sized focal scale, composition, meaningful motion, actual voice/sound and ending in the existing preview/final review. Use the existing publication package for distinct platform copy and subject-dominant covers; maintain accurate status and disclosures. The local `scripts/audience.py record OBSERVATION.json` tool accepts owner-supplied metrics, and invocation reads a compact separate-platform history if available. Treat single-post demographics and retention as hypotheses, not channel-wide facts. Optional `script.editorial` maps actual segment IDs to hook, early value and payoff; the same plan review exposes measured windows, without new gates. Do not alter the requested topic or claim a guaranteed distribution result. See [audience and publishing](references/audience-publishing.md#local-audience-feedback).
+
+Before publishing use the existing `publish.py targets` acquisition brief: compare specific curiosity versus direct relevance, select an honest searchable title, compelling first caption/description line and relevant keywords for each platform. Make the promise match the finished film; retain accurate status and disclosures. The package includes clean paste-ready title, caption/description, comment and keyword files separately from upload instructions. No extra critic, paid SEO tool, fabricated trend or guarantee of reach.
 
 ## Editorial direction — reality before explanation
 

@@ -1,3 +1,9 @@
+# RC.30.24-dev — audience acquisition copy
+
+- Platform-specific editorial copy briefs in existing target selection; opening-line and duplicate-body advisories.
+- Separate paste-ready titles, descriptions/captions, comments and keywords with sources, disclosures and audio credits, included in package inventory.
+- No additional reviewer, paid SEO service or ranking guarantee.
+
 # RC.30.23-dev — audience experience and local feedback
 
 - Owner-supplied, local-only observation history with explicit denominators, idempotent snapshot import and separate platform/post summaries surfaced at new-project invocation.
