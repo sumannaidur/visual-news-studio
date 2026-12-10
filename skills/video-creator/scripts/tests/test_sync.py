@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # never write caches into the (immutable) Skill package
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audio"))
-from mix_audio import sync_check  # noqa: E402
+from mix_audio import sync_check, limiter_filter, native_limiter_latency  # noqa: E402
 
 narration, music = sys.argv[1], sys.argv[2]
 tmp = Path(tempfile.mkdtemp(prefix="sync-test-"))
@@ -49,7 +49,13 @@ case("mix with narration delayed 40 ms", False,
      make("bed2", f"{bed}", [narration, music]))
 # Diagnostics: the limiter's look-ahead delays the signal unless latency compensation is enabled.
 case("alimiter default (diagnostic)", False, make("lim", f"{nar},alimiter=limit=0.84:level=disabled", [narration]))
-case("alimiter latency=1 (diagnostic)", True, make("limc", f"{nar},alimiter=limit=0.84:level=disabled:latency=1", [narration]))
+# Exercise the exact production route, and the measured fallback even on a
+# newer FFmpeg. Neither route can waive the 2 ms synchronization threshold.
+import math
+tp = 20 * math.log10(.84)
+case("alimiter production compensation (native=%s)" % native_limiter_latency(), True,
+     make("limc", f"{nar},{limiter_filter(tp)}", [narration]))
+case("alimiter measured fallback", True, make("limfallback", f"{nar},{limiter_filter(tp, native_latency=False)}", [narration]))
 
 for c in cases:
     print(f"{'PASS' if c['ok'] else 'FAIL'} {c['case']}: lag {c['lag_ms']} ms, corr {c['correlation']}, sync_passed={c['passed']}")

@@ -1,3 +1,10 @@
+# RC.30.27 verification follow-up
+
+- The expanded offline run caught a legacy synchronization test unconditionally requesting the FFmpeg alimiter latency option. Exercise the existing capability-aware compensation route and measured fallback instead; maintain negative delay tests and the existing synchronization thresholds.
+- Bound audio mux duration explicitly by the source video stream clock, with microsecond ceiling, rather than relying on -shortest. Keep stream-copy identity and decode checks; add explicit measured stream-duration alignment. A 125-frame synthetic mux was checked locally with FFmpeg 7.1; full CI verification remains required.
+- Preserve the complete failed QA check details instead of crashing on a failure-list value. The original browser QA failure's exact media mismatch was not retained by its truncated diagnostic, so the duration correction is a preventative fix for the identified mux risk, not proof of its original cause.
+- No suites removed, no quality threshold relaxed, no production claims from synthetic tests.
+
 # RC.30.27-dev — contract alignment and release-wide verification
 
 - Share source field constraints from the canonical JavaScript validator to the authoring contract. Report all malformed source fields with their indexed paths, actual excerpt length and expected values, before opening snapshots. Preserve the existing source integrity, identity, context and factual review gates.
