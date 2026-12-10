@@ -26,6 +26,19 @@ class FirstPass(unittest.TestCase):
                                                       "kind": "hold", "claims": [], "hold": {"subjects": ["thing"]}}]})
         self.assertIn("$.beats[0].hold.type", {x["path"] for x in findings})
 
+    def test_executable_handoff(self):
+        from production import executable_stage_routes
+        root = Path("/project")
+        rows = executable_stage_routes(root, "narration")["ordered_argv"]
+        self.assertTrue(rows[0][2].endswith("narration/stage.py") or rows[0][2].endswith("narration\\stage.py"))
+        self.assertEqual(rows[0][3], "validate")
+        self.assertEqual(rows[1][3], "run")
+
+    def test_failed_state_descriptor(self):
+        from authoring import extra_findings
+        d = {"cast": {}, "beats": [{"actions": [{"verb": "state", "effects": [{"entity": "x", "property": "visibility", "from": "initial", "to": "active"}]}]}]}
+        self.assertIn("target pose", extra_findings(Path("."), {}, "visual-production", d)[0]["message"])
+
     def test_pin_no_silent_repin(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d).resolve()

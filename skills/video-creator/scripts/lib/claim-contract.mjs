@@ -30,6 +30,13 @@ export function verifyClaims(doc,load,{contextRequired=false,comparisonRequired=
    if(c.status==='verified'&&Array.from(excerpt).length<32&&!/[.!?।॥。！？]$/u.test(excerpt)&&!/\p{N}/u.test(excerpt))
     fail('short contextless excerpt for '+c.id+'; retain the supporting statement or relevant table context');
    const text=load(s.snapshot);if(typeof text!=='string'||!norm(text).includes(norm(s.excerpt)))fail('excerpt absent from snapshot');
+   // Explicit source identity in a retained text must not contradict its ledger URL.
+   // Legacy plain text remains admissible; this is not authentication or entailment.
+   const header=text.split(/\r?\n/).slice(0,12).map(line=>line.match(/^\s*(?:source(?:\s+url)?|url)\s*:\s*(https?:\/\/\S+)\s*$/i)).find(Boolean);
+   if(header){
+    const identity=x=>{const u=new URL(x);u.hash='';return u.href.replace(/\/$/,'')};
+    if(identity(header[1])!==identity(s.url))fail('snapshot source URL differs from ledger URL for '+c.id+'; retain the actual cited article, not a mixed summary');
+   }
   }
   if(c.status==='verified'&&!c.sources.length)fail('verified claim has no source');
   const context=(contextRequired||comparisonRequired)&&c.status==='verified'?verifyContext(c,fail,norm,comparisonRequired):null;

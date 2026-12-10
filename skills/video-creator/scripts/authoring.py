@@ -16,6 +16,7 @@ from project import LedgerError, atomic_write, main as ledger, sha
 from production import (read_current, package_identity, local, run_operation,
                         operation_project, operation_output)
 from operation_log import operation
+from plan import ASSET_KINDS, NATIVE_ID, Resolver, validate_direction, validate_planned_artwork, validate_style_review
 
 DIRECTIONS = ("action", "environment", "composition", "viewpoint", "lighting",
               "performance", "sound", "continuity", "technique")
@@ -103,7 +104,28 @@ def contract(root, data, stage):
                                 "visual_intent": {"mode": None, "subject": None, "reason": None},
                                 "objects": [], "cues": [], "camera": []},
                           asset={"id": None, "kind": None, "description": None},
-                          object={"id": None, "asset": None}, anchor_example={"segment": "ACTUAL_SEGMENT_ID", "at": None},
+                          asset_kinds=sorted(ASSET_KINDS),
+                          style_option={"style": None, "reason": None},
+                          style_review_modes=["auto", "explicit (requires constraint)"],
+                          story_item={"segment": None, "role": None}, roles=ROLES,
+                          motif={"id": None, "stands_for": None},
+                          object={"id": None, "asset": None},
+                          visual_intent_modes={"action": ["subject", "reason", "before", "change", "after"],
+                                               "comparison": ["subject", "reason", "hold_reason"],
+                                               "evidence": ["subject", "reason", "hold_reason"],
+                                               "continuity": ["subject", "reason", "hold_reason"]},
+                          anchor_examples=[{"at": "narration-start"}, {"at": "narration-end"},
+                                           {"segment": timeline["segments"][0]["id"], "edge": "start"},
+                                           {"phrase_index": 0, "edge": "start"},
+                                           {"word": "ACTUAL_WORD", "segment": "ACTUAL_SEGMENT_ID", "occurrence": 1},
+                                           {"shot": "ACTUAL_SHOT_ID", "offset_ms": 0}],
+                          cue={"id": None, "object": None, "action": None, "at": None},
+                          camera_key={"at": None}, transition={"type": None, "reason": None},
+                          native_id="lowercase ASCII letter followed by up to 63 lowercase letters/digits/hyphens",
+                          rules=["Auto style requires at least two unique native options per shot including chosen style; explicit needs actual constraint.",
+                                 "First shot starts at narration start; later shots require start anchor. All cue/camera times ordered and inside shot.",
+                                 "direction.assets equals mapped planned object assets; grounding.references are research visual-reference IDs, not claim IDs.",
+                                 "Action intent requires distinct before/change/after; static modes need meaningful hold reason. Omit direction only via {omit: reason} where permitted."],
                           native_styles=[k for k in read_registry() if k != "3d-explainer"])
         else:
             plan_rel, plan = current_plan(root, data)
@@ -113,6 +135,13 @@ def contract(root, data, stage):
                           action={"id": None, "shot": None, "span": {}, "kind": "action", "claims": [],
                                   "actions": [{"id": None, "verb": None, "subjects": []}]},
                           cast={"kind": None, "module": None, "export": None, "sheet": None, "inspection": None},
+                          state_effect={"entity": None, "properties": {}},
+                          state_pose_effect={"entity": None, "pose": [None, None, None, None]},
+                          cast_contract={"person": "factory(ctx) returns kind, actor/rig and cases with poses",
+                                         "object": "factory(ctx) returns kind, draw(state) -> original SVG and explicit state cases",
+                                         "environment": "same state case contract; use meaningful composition/state samples, not human pose cases"},
+                          native_entry="Assign globalThis.<nativeTopic> to object {shots:[{id,scene}], symbols(ctx) optional, build(ctx) returns {scenes}}; never a dispatcher function.",
+                          prototype_rule="Use separate native topic, beats and output below visual/prototypes/. Beats cover the entire selected resolved shot. Capture window <=12s; use actual captions.",
                           assembly={"schema": "video-creator.scene-source", "version": 1, "assets": [],
                                     "topic": {"path": None}},
                           assembly_asset={"path": None, "export": None, "dependsOn": []},
@@ -120,6 +149,9 @@ def contract(root, data, stage):
                           shots=[{"id": s["id"], "start_sample": s["start"]["sample"], "end_sample": s["end"]["sample"],
                                   "style": s.get("style", plan["style"]), "objects": s.get("objects", [])} for s in plan["shots"]],
                           instruction="Use the selected native API before authoring. For isolated proof, author one actual shot, its cast and beats; compile and render before expanding the film.")
+    if stage == "narration":
+        result.update(commands=["narration/stage.py validate PROJECT", "narration/stage.py run PROJECT"],
+                      inputs=["script/script.json"], instruction="Use the canonical stage runner, not narration.py or provider-specific guesses. Inspect duration_preflight and speech_preflight before synthesis.")
     return result
 
 
@@ -265,6 +297,59 @@ def shape_errors(stage, doc):
     return errors
 
 
+def extra_findings(root, data, stage, doc, *, shot=None, full_evidence=False):
+    """Independent early diagnostics; never write evidence or replace canonical validation."""
+    out = []
+    def add(path, message):
+        out.append({"path": path, "message": str(message)})
+    def attempt(path, fn):
+        try:
+            fn()
+        except (ValueError, KeyError, TypeError, AttributeError, LedgerError, OSError) as e:
+            add(path, e)
+        except Exception as e:
+            from plan import PlanError
+            if isinstance(e, PlanError):
+                add(path, e)
+            else:
+                raise
+    if stage == "creative-plan":
+        from plan import aggregate_plan_findings
+        _, timeline = current_timeline(root, data)
+        return aggregate_plan_findings(doc, timeline, list(read_registry()))
+    if stage == "visual-production":
+        for key, cast in (doc.get("cast") or {}).items():
+            path = "$.cast." + key
+            if not isinstance(cast, dict):
+                continue
+            module, export = cast.get("module"), cast.get("export")
+            if isinstance(module, str) and isinstance(export, str):
+                def check_source():
+                    content = local(root, module).read_text(encoding="utf-8-sig")
+                    if content.count("export function " + export + "(") != 1:
+                        raise ValueError("expected exactly one named factory export; do not use whole-shot dispatcher as a cast factory")
+                    if any(mark in content for mark in ("â‚", "â€", "\ufffd")):
+                        raise ValueError("possible UTF-8 corruption in original artwork; inspect and correct source, not output")
+                attempt(path + ".module", check_source)
+            if full_evidence:
+                for field in ("sheet", "inspection"):
+                    rel = cast.get(field)
+                    if not isinstance(rel, str) or not rel.startswith("visual/pose-sheets/"):
+                        add(path + "." + field, "required current cast state/pose evidence; use isolated prototype first")
+                    else:
+                        attempt(path + "." + field, lambda rel=rel: local(root, rel).read_bytes())
+        for i, b in enumerate(doc.get("beats") or []):
+            if not isinstance(b, dict):
+                continue
+            for j, a in enumerate(b.get("actions") or []):
+                if not isinstance(a, dict) or a.get("verb") != "state":
+                    continue
+                for k, e in enumerate(a.get("effects") or []):
+                    if not isinstance(e, dict) or not ("pose" in e or isinstance(e.get("properties"), dict) and e["properties"]):
+                        add(f"$.beats[{i}].actions[{j}].effects[{k}]", "state effect needs entity and actual target pose or nonempty properties; property/from/to descriptors are not executable")
+    return out
+
+
 def canonical_check(root, stage, rel, shot=None):
     if stage == "research":
         if rel != DEFAULTS[stage]:
@@ -291,6 +376,8 @@ def complete(root, data, stage):
     rel = DEFAULTS[stage]
     doc = read(root, rel)
     errors = shape_errors(stage, doc)
+    if not errors:
+        errors += extra_findings(root, data, stage, doc)
     if errors:
         raise LedgerError(json.dumps(errors, ensure_ascii=False))
     report = canonical_check(root, stage, rel)
@@ -340,6 +427,9 @@ def assemble(root, data, a):
     if not old:
         entries.append(row)
     atomic_write(local(root, a.beats), beats)
+    findings = shape_errors("visual-production", beats) + extra_findings(root, data, "visual-production", beats)
+    if findings:
+        raise LedgerError(json.dumps(findings, ensure_ascii=True))
     return {"topic": a.topic, "sha256": sha(topic), "assembly": row,
             "status": "assembled-not-rendered", "next": "Inspect an actual isolated scene; no artwork or artistic verdict was generated."}
 
@@ -363,6 +453,11 @@ def prototype(root, data, a):
     out = operation_output(root, a.out, ("visual",))
     if (out / "video.mp4").exists() or (out / "video-evidence.json").exists():
         raise LedgerError("existing diagnostic; inspect it or choose a fresh output after source repair")
+    doc = prepare_document(root, data, "visual-production", read(root, a.beats))
+    findings = shape_errors("visual-production", doc) + extra_findings(root, data, "visual-production", doc, shot=a.shot)
+    if findings:
+        raise LedgerError(json.dumps(findings, ensure_ascii=True))
+    atomic_write(local(root, a.beats), doc)
     canonical_check(root, "visual-production", a.beats, a.shot)
     run_operation(root, "native entry " + style, ["node", SCRIPTS / "native-api.mjs", style, "--entry", "--check", topic])
     cmd = ["node", SCRIPTS / "render.mjs", "--project", root, "--topic", a.topic,
@@ -438,6 +533,8 @@ def main(argv=None):
                     result = {"file": rel, "status": "mechanical-fields-prepared", "findings": shape_errors(a.stage, updated)}
                 else:
                     findings = shape_errors(a.stage, doc)
+                    if not findings:
+                        findings += extra_findings(root, data, a.stage, doc, shot=a.shot, full_evidence=a.stage == "visual-production" and not a.shot)
                     if findings:
                         raise LedgerError(json.dumps(findings, ensure_ascii=False))
                     result = canonical_check(root, a.stage, rel, a.shot)
@@ -447,7 +544,7 @@ def main(argv=None):
                 result = assemble(root, data, a)
             else:
                 result = prototype(root, data, a)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+            print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0
     except (LedgerError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print("[authoring] " + str(e), file=sys.stderr)

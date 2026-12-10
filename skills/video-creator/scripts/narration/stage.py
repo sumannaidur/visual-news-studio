@@ -337,12 +337,25 @@ def speech_preflight(script, routes, default):
                 omitted=max(0, len(findings)-80))
 
 
-def duration_preflight(script, speakers, default, pauses, target):
+def duration_preflight(script, speakers, default, pauses, target, project=None):
     """Measured per-voice estimates only; unknown rates remain unknown."""
     estimates, unknown = [], []
+    cached = {}
+    if project is not None:
+        for seg, selected, text, name in segment_jobs(script, speakers, default):
+            try:
+                item = json.loads((project / "narration" / "segments" / f"{name}.timeline.json").read_text(encoding="utf-8"))
+                if not segment_issues(item, text, selected, f"narration/segments/{name}.wav", project):
+                    cached[seg["id"]] = item["audio"]["sample_count"] / item["audio"]["sample_rate"]
+            except (OSError, ValueError, KeyError, TypeError, StageError):
+                pass
     for seg in script["segments"]:
         selected = speakers[seg["speaker"]] if speakers else default
         voice = selected["provider"] + "/" + selected["voice"]
+        if seg["id"] in cached:
+            estimates.append({"id": seg["id"], "voice": voice, "seconds": cached[seg["id"]],
+                              "confidence": "measured-exact-cache", "heldout_error": 0})
+            continue
         try:
             row = estimate([dict(seg, pause_after_ms=0)], voice, 0, locale=selected["locale"])
             estimates.append({"id": seg["id"], "voice": voice, "seconds": row["estimated_seconds"],
@@ -351,6 +364,7 @@ def duration_preflight(script, speakers, default, pauses, target):
             unknown.append({"id": seg["id"], "voice": voice})
     total = round(sum(x["seconds"] for x in estimates) + sum(pauses) / 1000, 2) if not unknown else None
     return {"segments": estimates, "unmeasured": unknown, "estimated_seconds": total,
+            "outside_default_tolerance": abs(total / target - 1) > .10 if total is not None and target else None,
             "target_seconds": target, "deviation": round(total / target - 1, 3) if total is not None and target else None,
             "scope": "Advisory estimate before synthesis; actual measured duration decides. Author spoken numbers, symbols and punctuation explicitly; never guess expansions."}
 
@@ -643,7 +657,7 @@ def main(argv):
             pauses = authored_pauses(script["segments"], a.gap_ms)
         except ValueError as error:
             raise StageError("invalid-script", str(error)) from None
-        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, duration_preflight=duration_preflight(script, speakers, r, pauses, cfg.get("duration_seconds")), **r), (0 if preflight["passed"] else 1)
+        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, duration_preflight=duration_preflight(script, speakers, r, pauses, cfg.get("duration_seconds"), project), **r), (0 if preflight["passed"] else 1)
     return run(a)
 
 

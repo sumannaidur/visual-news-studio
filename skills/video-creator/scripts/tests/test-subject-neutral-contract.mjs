@@ -359,3 +359,13 @@ console.log('O04 isolated shot clock, missing cast and complete-film separation 
 }
 console.log('O04 selected assembly admission without other scenes or pose files, stale source refusal passed');
 }
+
+ // RC.30.21: mismatched source identity and non-executable state descriptors.
+ assert.throws(()=>verifyClaims(doc,()=> 'Source URL: https://example.org/other\n'+source.excerpt),/snapshot source URL differs/);
+ {
+  const descriptor={...action,actions:[{...action.actions[0],effects:[{entity:'unit',property:'visibility',from:'initial',to:'active'}]}]};
+  // Exercise canonical validator through the existing fixture rather than relying on descriptor text.
+  const clock={audio:{sample_rate:1000,sample_count:1000},records:[{kind:'phrase',start:0,end:1000}]};
+  const spec={schema:'video-creator.beats',version:1,cast:{unit:{kind:'object',module:'visual/cast/unit.js',export:'unit',sha256:'a'.repeat(64)}},beats:[descriptor]};
+  assert.throws(()=>resolveBeats(spec,clock,[{id:'one',start:{sample:0},end:{sample:1000}}]),/target pose or nonempty properties/);
+ }

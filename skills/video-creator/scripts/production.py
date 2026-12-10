@@ -101,6 +101,23 @@ def handoff(root):
     return stage_handoff(root, data)
 
 
+def executable_stage_routes(root, name):
+    """Exact argv for installed stage owners; placeholders are only authored paths/values."""
+    scripts = Path(__file__).resolve().parent
+    def py(file, *args):
+        return [sys.executable, "-I", str(scripts / file), *map(str, args)]
+    contract = py("authoring.py", "contract", root, name) if name else None
+    rows = {
+        "research": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("authoring.py", "complete-research", root)],
+        "script": [py("authoring.py", "check", root, name), py("authoring.py", "complete-script", root)],
+        "narration": [py("narration/stage.py", "validate", root), py("narration/stage.py", "run", root)],
+        "creative-plan": [py("authoring.py", "prepare", root, name), py("authoring.py", "check", root, name), py("plan.py", "review-request", root, "--prepare"), py("plan.py", "resolve", root, "--review-note", "plan/creative-decisions.md")],
+        "visual-production": [py("authoring.py", "assemble", root, "--manifest", "<authored manifest>", "--topic", "<assembled topic>", "--beats", "<authored beats>", "--style", "<native style>"), py("authoring.py", "prototype", root, "--topic", "<isolated assembled topic>", "--beats", "<isolated beats>", "--shot", "<shot ID>", "--window", "<actual shot window>", "--out", "<fresh isolated output>")],
+    }
+    return {"contract_argv": contract, "ordered_argv": rows.get(name, []),
+            "boundary": "Author required inputs first; review/inspection remains real. Do not execute placeholders or repeat unchanged successful steps. Creative plan resolve with review-note follows actual independent challenge."}
+
+
 def stage_handoff(root, data):
     nxt = next_stage(data, root)
     name = nxt["stage"]
@@ -115,6 +132,7 @@ def stage_handoff(root, data):
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
                 upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,
                 authoring_contract=("python scripts/authoring.py contract PROJECT " + name) if name else None,
+                executable_routes=executable_stage_routes(root, name),
                 limitation="Index of verified upstream artifacts and current stage only; inspect relevant original evidence and running workers; no creative approval or automatic repair.")
 
 
@@ -270,7 +288,7 @@ def run_operation(root,label,command):
         done=subprocess.run([str(x) for x in command],cwd=root,capture_output=True,text=True,
                             encoding="utf-8",errors="replace")
         if done.returncode:
-            detail=(done.stderr.strip() or done.stdout.strip())[-12000:]
+            detail="\n".join(x for x in (done.stderr.strip(), done.stdout.strip()) if x)[-12000:]
             raise LedgerError(f"{label} stopped (exit {done.returncode}): {detail}")
         return done.stdout
 

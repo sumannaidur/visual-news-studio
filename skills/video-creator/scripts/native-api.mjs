@@ -77,7 +77,7 @@ export function ctxKeys(engineSource,contextSource){
  for(const src of [engineSource,contextSource])for(const m of src.matchAll(/\bctx\.([A-Za-z_$][\w$]*)\s*=(?!=)/g))keys.add(m[1]);
  return [...keys].sort();
 }
-export async function loadApi(style){
+export async function loadApi(style, onLoaded=null){
  const spec=STYLES[style];
  if(!spec)throw Object.assign(new Error('unknown style '+style+'; styles: '+Object.keys(STYLES).join(', ')),{usage:true});
  const sandbox={console:{log(){},warn(){},error(){}},Math,JSON,Object,Array,Number,String,Boolean,Map,Set,WeakMap,Symbol,Error,TypeError,RangeError,Proxy,Reflect,Promise,Date,RegExp,Uint8Array,Float32Array,Float64Array,
@@ -94,6 +94,7 @@ export async function loadApi(style){
  const globals={};
  for(const k of Object.keys(sandbox))if(!before.has(k))globals[k]=describe(sandbox[k]);
  const engine=await readFile(join(styles,spec.engine),'utf8'),context=await readFile(join(styles,'shared/scene-context.mjs'),'utf8');
+ if(onLoaded)onLoaded(sandbox);
  const shared={craft:describe(createSceneCraft()),projection:describe(createSpatialProjection({width:100,height:100,eye:[0,0,0],target:[0,0,1]}))};
  return {schema:'video-creator.native-api',version:1,style,topicGlobal:spec.topic,files:spec.files,globals,shared,ctx:ctxKeys(engine,context),loadErrors:errors,
   note:'Actual names loaded from the installed sources. Signatures are parameter lists only; read the source for semantics.'};
@@ -169,10 +170,26 @@ export function checkTopicEntry(api,source,file='topic.js'){
  const code=source.replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|[^:\\])\/\/.*$/gm,'$1');
  const name=api.topicGlobal;
  const entry=new RegExp('(?:globalThis|window)\\s*(?:\\.\\s*'+name+'\\b|\\[\\s*[\\x27\\x22]'+name+'[\\x27\\x22]\\s*\\])\\s*=(?!=)');
- if(!entry.test(code))problems.push({file,line:1,name:'globalThis.'+name,reason:'assembled native entry must assign the installed topic global; a descriptor/export is not a native topic'});
+ const match=entry.exec(code);
+ if(!match)problems.push({file,line:1,name:'globalThis.'+name,reason:'assembled native entry must assign the installed topic global; a descriptor/export is not a native topic'});
+ else if(/^\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/.test(code.slice(match.index+match[0].length)))problems.push({file,line:1,name:'globalThis.'+name,reason:'native topic must be an object with shots array and build(ctx), not a function'});
  return problems;
 }
 
+// Local declaration probe in the same native kit context as the API inventory.
+// Not a sandbox security boundary, rendering proof or artistic approval.
+export function probeTopicEntry(api,source,sandbox,file='topic.js'){
+ const problems=checkTopicEntry(api,source,file);
+ if(problems.length)return problems;
+ try{
+  const name=JSON.stringify(api.topicGlobal);
+  if(api.style==='cinematic-world'&&!sandbox.THREE)sandbox.THREE=stub();
+  vm.runInContext('delete globalThis['+name+'];\n'+source,sandbox,{filename:file,timeout:2000});
+  const result=vm.runInContext('(()=>{const t=globalThis['+name+'];return {object:!!t&&typeof t==="object"&&!Array.isArray(t),shots:Array.isArray(t?.shots)&&t.shots.length>0&&t.shots.every(s=>s&&typeof s.id==="string"&&typeof s.scene==="string"),build:typeof t?.build==="function",symbols:t?.symbols===undefined||typeof t.symbols==="function"}})()',sandbox,{timeout:1000});
+  for(const [key,ok] of Object.entries(result))if(!ok)problems.push({file,line:1,name:'topic.'+key,reason:'native entry requires an object, nonempty shots [{id,scene}], build(ctx), and optional symbols(ctx)'});
+ }catch(e){problems.push({file,line:1,name:'topic entry probe',reason:e.message+'; defer DOM-dependent work to build(ctx) or inspect actual native API'});}
+ return problems;
+}
 function card(api){
  const lines=[`# Native API — ${api.style}`,'',`Topic global: globalThis.${api.topicGlobal}`,'',`ctx: ${api.ctx.join(', ')}`,''];
  const walk=(name,d,indent)=>{
@@ -205,7 +222,7 @@ export async function main(argv){
  }
  if(!checks.length){console.log(json?JSON.stringify(api,null,2):card(api));return 0;}
  const problems=[];
- for(const f of checks){const source=await readFile(f,'utf8');problems.push(...checkTopic(api,source,f));if(entry)problems.push(...checkTopicEntry(api,source,f));}
+ for(const f of checks){const source=await readFile(f,'utf8');problems.push(...checkTopic(api,source,f));if(entry){let context;await loadApi(style,c=>{context=c});problems.push(...probeTopicEntry(api,source,context,f));}}
  if(json)console.log(JSON.stringify({style,checked:checks,problems},null,2));
  else if(!problems.length)console.log(`native API check passed for ${checks.length} file(s) against ${style} (static names only; still run preflight).`);
  else for(const p of problems)console.log(`${p.file}:${p.line} ${p.name}: ${p.reason}${p.suggestions?.length?` (did you mean ${p.suggestions.join(', ')}?)`:''}`);

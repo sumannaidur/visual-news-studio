@@ -1,3 +1,11 @@
+# RC.30.21-dev — native entry and first-pass diagnostics
+
+- Executable stage argv, expanded draft contracts and aggregated independent plan findings before reviewer reservation.
+- Native entry declaration probe checks object/shot/build shape; exact executable state target required. Actual native compilation, state binding, geometry and visual acceptance remain mandatory.
+- Isolated authoring preparation, grouped cast-evidence diagnostics, explicit snapshot header identity consistency, UTF-8 artwork diagnostics, exact cached narration durations and repeated failure fingerprints.
+- Retain all existing object/person/environment evidence and quality gates. Alternative in-scene-only evidence is not admitted by this change; no completed film or credit saving is claimed.
+- Regression cases reproduce the invalid RC.30.19 and RC.30.20 topic declarations, descriptor effects and inconsistent source headers without importing failed production artwork.
+
 # Release notes — current development baseline
 
 ## 3.0.0-rc.30.20-dev — First-pass authoring controller (F01–F08)

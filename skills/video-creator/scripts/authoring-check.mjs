@@ -28,7 +28,8 @@ try{
  if(shotId&&shots.length!==1)throw Error('unknown isolated shot');
  const scope=shotId?{start:shots[0].start.sample,end:shots[0].end.sample}:null;
  const beats=resolveBeats(spec,timeline,shots,scope);
- // Full visual intent / action geometry and pose checks remain the renderer's job.
+ verifyVisualIntent(beats,shots,null,project.config?.effective?.fps??30);
+ // Actual action geometry and pose checks remain the renderer's job.
  console.log(JSON.stringify({passed:true,beats:beats.rows.length,cast:Object.keys(beats.cast),
   scope:shotId?'isolated schedule only':'full schedule only',limitation:'No geometry, native rendering, semantic or artistic acceptance.'},null,2));
 }catch(e){console.error(e.message);process.exitCode=1;}

@@ -117,3 +117,16 @@ console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styl
  assert.throws(()=>checkAuthoring({...doc,entities:['absent']}),/invalid probe entity filter/);
  console.log('P03 runtime-derived shared API checks and compact action/contact probes passed');
 }
+
+ // RC.30.21: both failed-project entry shapes must fail before browser capture.
+ {
+  const {probeTopicEntry}=await import('../native-api.mjs');
+  for(const style of ['flat-science','data-storytelling']){
+   let context;const a=await loadApi(style,c=>{context=c});
+   const g='globalThis.'+a.topicGlobal;
+   assert.ok(probeTopicEntry(a,g+' = function(ctx){return {};}',context).length);
+   assert.ok(probeTopicEntry(a,g+' = {shots:[],build(ctx){return {};}};',context).length);
+   assert.ok(probeTopicEntry(a,g+' = {shots:[{id:"one",scene:"one"}]};',context).length);
+   assert.deepEqual(probeTopicEntry(a,g+' = {shots:[{id:"one",scene:"one"}],build(ctx){return {scenes:{}};}};',context),[]);
+  }
+ }

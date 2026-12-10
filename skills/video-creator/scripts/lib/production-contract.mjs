@@ -125,6 +125,10 @@ export async function productionInputs({args,timeline,plan,backend}){
   for(const id of ids){const c=beats.cast[id];if(!assembly.assets.some(a=>a.path===c.module&&a.sha256===c.sha256&&a.export===c.export))fail('cast absent from assembled topic '+id);}
   if(g.assets?.manifest){const a=await json(relative(root,resolve(root,g.assets.manifest)),g.assets.sha256);for(const asset of a.assets??[])for(const id of asset.claimIds??[])if(statuses.get(id)!=='verified')fail('evidence claim is not verified '+id);}
  }
+ if(!isolated){
+  const missing=Object.entries(beats.cast).flatMap(([id,c])=>['sheet','inspection'].filter(k=>typeof c[k]!=='string'||!c[k].startsWith('visual/pose-sheets/')).map(k=>id+'.'+k));
+  if(missing.length)fail('cast or sheet path / inspection missing: '+missing.join(', ')+'; isolated prototype first, then subject-appropriate actual state or pose samples');
+ }
  for(const [id,c] of Object.entries(beats.cast)){
   const source=await pin(c.module,c.sha256,262144);
   if(!inside(resolve(root,'visual/cast'),source.path))fail('cast path '+id);

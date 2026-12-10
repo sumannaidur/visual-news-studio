@@ -436,7 +436,7 @@ def cmd_init(a, *, inherited_legacy=False):
         data["state_artwork_policy"]="state-artwork-v1"
         data["plan_implementation_policy"]="planned-artwork-v1"
         data["prototype_policy"]="window-first-v1"
-        data["authoring_workflow_policy"]="first-pass-v1"
+        data["authoring_workflow_policy"]="first-pass-v2"
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
@@ -723,7 +723,7 @@ def main(argv, *, inherited_legacy=False, completion_authority=None):
             if a.command == "ensure":
                 return dict(project=str(root), stage=name, state="running", attempts=s["attempts"], action="started")
         elif a.command == "complete":
-            if (d.get("authoring_workflow_policy") == "first-pass-v1" and name in ("script", "narration", "creative-plan")
+            if (d.get("authoring_workflow_policy") in ("first-pass-v1", "first-pass-v2") and name in ("script", "narration", "creative-plan")
                     and s["state"] != "completed" and completion_authority != name):
                 route = {"script": "authoring.py complete-script", "narration": "narration/stage.py run",
                          "creative-plan": "plan.py resolve --review-note"}[name]

@@ -26,6 +26,7 @@ export function resolveBeats(spec,timeline,shots,scope=null){
     actions.add(x.id);
     if(x.verb==='state'){
      if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!e||!x.subjects.includes(e.entity)))fail('state effects need named subjects');
+     for(const e of x.effects)if(!Object.hasOwn(e,'pose')&&(!e.properties||typeof e.properties!=='object'||Array.isArray(e.properties)||!Object.keys(e.properties).length))fail('state effect requires actual target pose or nonempty properties: '+x.id+' / '+e.entity+'; property/from/to descriptors are not executable');
      for(const e of x.effects)if(e.responses!==undefined&&(!Array.isArray(e.responses)||e.responses.some(r=>!r||!x.subjects.includes(r.entity))))fail('causal responses need named subjects');
      if(x.window!==undefined){
       const w=x.window;

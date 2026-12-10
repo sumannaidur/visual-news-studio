@@ -361,6 +361,97 @@ def pre_review_cut_checks(resolved):
                 raise PlanError("cue-near-style-cut", f"shot {shot['id']} cue {cue.get('id', cue.get('object'))}: reveal visibility check crosses the native-style cut; revise the actual cue or shot boundary")
 
 
+def aggregate_plan_findings(plan, timeline, styles):
+    """Independent canonical checks on one draft before reserving a reviewer."""
+    errors = []
+    def attempt(path, fn):
+        try:
+            fn()
+        except (PlanError, ValueError, KeyError, TypeError, AttributeError) as e:
+            errors.append({"path": path, "message": str(e)})
+    def issue(path, message):
+        errors.append({"path": path, "message": message})
+    if not isinstance(plan, dict):
+        return [{"path": "$", "message": "plan must be an object"}]
+    if plan.get("style") not in styles or plan.get("style") == "3d-explainer":
+        issue("$.style", "select a supported production style")
+    if plan.get("cinematic") is not True:
+        issue("$.cinematic", "production requires cinematic:true")
+    assets = {}
+    for i, a in enumerate(plan.get("assets") or []):
+        if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not a.get("id") or a["id"] in assets or a.get("kind") not in ASSET_KINDS or not a.get("description"):
+            issue(f"$.assets[{i}]", "unique id, description and kind in " + ", ".join(sorted(ASSET_KINDS)))
+            continue
+        assets[a["id"]] = a
+        if a["kind"] in ("licensed", "public-domain", "user-supplied") and not (a.get("source") and a.get("license")):
+            issue(f"$.assets[{i}]", "source and license required")
+    shots = plan.get("shots")
+    if not isinstance(shots, list) or not shots:
+        issue("$.shots", "nonempty shot list required")
+        return errors
+    r = Resolver(timeline)
+    starts, seen, cue_ids = {}, set(), set()
+    for i, shot in enumerate(shots):
+        w = f"$.shots[{i}]"
+        if not isinstance(shot, dict):
+            issue(w, "shot must be an object")
+            continue
+        sid = shot.get("id")
+        if not isinstance(sid, str) or not NATIVE_ID.fullmatch(sid) or sid in seen:
+            issue(w + ".id", "unique lowercase native ID required")
+            continue
+        seen.add(sid)
+        chosen = shot.get("style") if plan.get("style") == "adaptive-hybrid" else plan.get("style")
+        attempt(w + ".style_options", lambda: validate_style_review(dict(plan, style=chosen, shots=[shot]), styles, required=True))
+        attempt(w + ".direction", lambda: validate_direction(shot, assets, True))
+        attempt(w + ".objects", lambda: validate_planned_artwork({"shots": [shot]}))
+        v = shot.get("visual_intent") or {}
+        mode = v.get("mode") if isinstance(v, dict) else None
+        if mode not in ("action", "comparison", "evidence", "continuity"):
+            issue(w + ".visual_intent.mode", "action, comparison, evidence or continuity")
+        else:
+            fields = ["subject", "reason"] + (["before", "change", "after"] if mode == "action" else ["hold_reason"])
+            for key in fields:
+                if not isinstance(v.get(key), str) or not 12 <= len(v[key].strip()) <= 2000:
+                    issue(w + ".visual_intent." + key, "specific authored intent, 12–2000 characters")
+            if mode == "action" and all(isinstance(v.get(k), str) for k in ("before", "change", "after")) and len({v[k].strip() for k in ("before", "change", "after")}) != 3:
+                issue(w + ".visual_intent", "distinct before/change/after required")
+        try:
+            start = r.anchor(shot.get("start", {} if i == 0 else None), w + ".start")["sample"]
+            if i == 0 and start != 0:
+                issue(w + ".start", "first shot must begin at narration start")
+            if starts and start <= list(starts.values())[-1]:
+                issue(w + ".start", "shot starts must increase")
+            starts[sid] = start
+        except (PlanError, ValueError, KeyError, TypeError) as e:
+            issue(w + ".start", str(e))
+        objs = {o.get("id") for o in shot.get("objects", []) if isinstance(o, dict) and isinstance(o.get("id"), str)}
+        for key in ("cues", "camera"):
+            last = -1
+            for j, item in enumerate(shot.get(key) or []):
+                q = f"{w}.{key}[{j}]"
+                if not isinstance(item, dict):
+                    issue(q, "must be an object")
+                    continue
+                if key == "cues":
+                    if item.get("object") not in objs or not item.get("action"):
+                        issue(q, "cue needs a planned object ID and action")
+                    cid = item.get("id")
+                    if cid is not None:
+                        if not isinstance(cid, str) or not NATIVE_ID.fullmatch(cid) or cid in cue_ids:
+                            issue(q + ".id", "unique native cue ID required")
+                        else:
+                            cue_ids.add(cid)
+                try:
+                    at = r.anchor(item.get("at"), q, starts)["sample"]
+                    if at < last or at < starts.get(sid, 0):
+                        issue(q + ".at", "anchor must be ordered and inside shot")
+                    last = at
+                except (PlanError, ValueError, KeyError, TypeError) as e:
+                    issue(q + ".at", str(e))
+    return errors
+
+
 def load_inputs(project, plan_rel):
     pj = json.loads((project / "project.json").read_text(encoding="utf-8"))
     try:
@@ -383,6 +474,10 @@ def load_inputs(project, plan_rel):
     timeline = json.loads(tl_path.read_text(encoding="utf-8"))
     validate_timeline(timeline, project)
     styles = [k for k in json.loads((SCRIPTS / "styles" / "registry.json").read_text(encoding="utf-8")) if not k.startswith("_")]
+    if pj.get("authoring_workflow_policy") == "first-pass-v2":
+        findings = aggregate_plan_findings(plan, timeline, styles)
+        if findings:
+            raise PlanError("draft-findings", json.dumps(findings, ensure_ascii=True))
     validate_style_review(plan, styles, required=pj.get("style_review_policy") == "audience-v1")
     if pj.get("scene_contract") == "subject-neutral-v1":
         def native_id(value, where):
