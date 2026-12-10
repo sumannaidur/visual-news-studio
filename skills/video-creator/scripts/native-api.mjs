@@ -97,7 +97,7 @@ export async function loadApi(style, onLoaded=null){
  if(onLoaded)onLoaded(sandbox);
  const shared={craft:describe(createSceneCraft()),projection:describe(createSpatialProjection({width:100,height:100,eye:[0,0,0],target:[0,0,1]}))};
  return {schema:'video-creator.native-api',version:1,style,topicGlobal:spec.topic,files:spec.files,globals,shared,ctx:ctxKeys(engine,context),loadErrors:errors,
-  stateAuthoring:{initialEntity:{id:'actual-cast-id',asset:'actual-planned-asset',pose:[50,52,0,1],properties:{expanded:{kind:'boolean',value:false}}},compile:'ctx.beats.compile({cast,worldSpec:{entities:[...]}})',...(spec.engine==='tech-explainer/engine.js'?{placement:'ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}})',binding:'ctx.motion.bindPiece(piece,world,{drawProperties:[...],draw: props => factory.draw(props)})',coordinateWarning:'Initial pose uses absolute scene-plane coordinates, not factory SVG viewBox or relative offsets. Derive it from P() placement.'}:{})},
+  stateAuthoring:{initialEntity:{id:'actual-cast-id',asset:'actual-planned-asset',pose:[50,52,0,1],properties:{expanded:{kind:'boolean',value:false}}},compile:'ctx.beats.compile({cast,worldSpec:{entities:[...]}})',...(spec.engine==='tech-explainer/engine.js'?{placement:'ctx.motion.worldEntity(piece,{asset,units:[100,100],properties:{expanded:false}})',binding:'ctx.motion.bindPiece(piece,world,{drawProperties:[...],draw: props => factory.draw(props)})',coordinateWarning:'Initial pose uses absolute scene-plane coordinates, not factory SVG viewBox or relative offsets. Derive it from P() placement.',camera:'ctx.motion.cameraKey(t,{xPercent:0,yPercent:-10,zoom:1.04,curve:"inOut"}); raw key(t,[cx,cy,zoom]) uses stage fractions, not percent or pixels',composition:'ctx.art.group(originalSvg,{x,y,scale,rotate,opacity}) composes original layered local artwork; ctx.P places the finished symbol in the scene'}:{})},
   note:'Actual names loaded from installed sources. Signatures are parameter lists only; read source for semantics and probe actual build with authoring.py prototype --probe-only.'};
 }
 
@@ -208,6 +208,7 @@ function card(api){
  for(const [k,v] of Object.entries(api.globals))walk('globalThis.'+k,v,'');
  for(const [k,v] of Object.entries(api.shared??{}))walk('ctx.scene.'+k+'(...)',v,'');
  if(api.loadErrors.length)lines.push('','Load warnings (stubbed DOM):',...api.loadErrors.map(e=>'- '+e));
+ if(api.stateAuthoring?.camera)lines.push('','Native camera: '+api.stateAuthoring.camera,'Original artwork composition: '+api.stateAuthoring.composition);
  lines.push('',api.note);
  return lines.join('\n');
 }

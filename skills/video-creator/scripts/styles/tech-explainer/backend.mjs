@@ -130,11 +130,20 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
         }
         // Measure actual referenced SVG geometry, not just the outer CSS box.
         // A bound contour can be nonempty yet entirely outside its viewBox.
-        const boundArtwork=[];
-        for(const id of techShots.boundArtwork??[]){
+        const planned=techShots.plannedArtwork?.find(p=>p.shot===shot.id)?.objects??[];
+        // For native-piece-only scenes, measure the actual SVG contour after
+        // the camera and piece transforms, not only the required CSS box.
+        // Plates, annotations, spatial and shared world carriers are not
+        // treated as independent visible foreground art.
+        const nativeForeground=planned.length&&planned.every(p=>p.carrier==='native-piece')
+          ?scene.objects.filter(o=>o.art&&!o.plate&&planned.some(p=>p.id===o.id)).map(o=>o.id):[];
+        const boundArtwork=[],plannedForeground=[];
+        const boundIds=new Set(techShots.boundArtwork??[]);
+        for(const id of new Set([...boundIds,...(techShots.strictAuthoring?nativeForeground:[])])){
           if(!scene.objects.some(o=>o.id===id))continue;
           const el=document.getElementById(id),svg=el?.querySelector('svg.piece-art'),use=svg?.querySelector('use');
-          if(!el||!svg||!use||!shown(el)){boundArtwork.push({id,shown:false,visibleArea:0});continue;}
+          const report=row=>{if(boundIds.has(id))boundArtwork.push(row);if(nativeForeground.includes(id))plannedForeground.push(row);};
+          if(!el||!svg||!use||!shown(el)){report({id,shown:false,visibleArea:0});continue;}
           const vb=svg.viewBox.baseVal,b=use.getBBox(),m=use.getScreenCTM();
           // Include a small conservative allowance for stroke-only geometry.
           const x=Math.max(vb.x,b.x-.5),y=Math.max(vb.y,b.y-.5),x2=Math.min(vb.x+vb.width,b.x+b.width+.5),y2=Math.min(vb.y+vb.height,b.y+b.height+.5);
@@ -145,8 +154,15 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
             const top=Math.max(stage.top,0,Math.min(...corners.map(p=>p.y))),bottom=Math.min(stage.bottom,innerHeight,Math.max(...corners.map(p=>p.y)));
             area=Math.max(0,right-left)*Math.max(0,bottom-top);
           }
-          boundArtwork.push({id,shown:true,visibleArea:area,viewBox:[vb.x,vb.y,vb.width,vb.height],artBounds:[b.x,b.y,b.width,b.height]});
+          report({id,shown:true,visibleArea:area,viewBox:[vb.x,vb.y,vb.width,vb.height],artBounds:[b.x,b.y,b.width,b.height]});
         }
+        // A camera must not displace every drawn planned foreground subject.
+        // Allow intentional individual crops, hidden entrances, and cuts.
+        // This is a geometry check, not occlusion or pixel-quality scoring.
+        const [cx,cy,z]=state.camera??[0,0,1],drawn=plannedForeground.filter(r=>r.shown);
+        if(techShots.strictAuthoring&&!state.transition&&(Math.abs(cx)>1e-6||Math.abs(cy)>1e-6||Math.abs(z-1)>1e-6)
+          &&drawn.length&&drawn.every(r=>r.visibleArea<=0))
+          add('visibility-requirement','camera-subject-loss',{reason:'camera leaves all drawn planned foreground artwork outside the visible stage; use ctx.motion.cameraKey(t,{xPercent,yPercent,zoom}) or correct fractional raw camera offsets',camera:[cx,cy,z],subjects:drawn.map(r=>r.id)});
         for(const el of document.querySelectorAll('.story-stage *, footer')) {
           const s=el.style, bad=/NaN|Infinity/.test(s.transform+s.opacity+s.clipPath)||(s.opacity!==''&&!(Number(s.opacity)>=0&&Number(s.opacity)<=1));
           if(bad) add('invalid-transform',el.id||el.className,{transform:s.transform,opacity:s.opacity});
@@ -190,7 +206,7 @@ export function createShotBackend({name, dir = here, host = 'host.html', kit = '
         // P024.1B mechanism: declared ratios hold at this frame (relative tolerance; transforms serialise to ~6 digits)
         for(const m of techShots.checks.ratios??[]){ const a=m.a(${t}), b=m.b(${t}), tol=m.tol??1e-5;
           if(!(Math.abs(b-m.ratio*a)<=tol*Math.max(1,Math.abs(b)))) add('mechanism',m.label??'ratio',{reason:'mechanism ratio violated',expected:m.ratio*a,actual:b}); }
-        return {shot:state.shot, transition:state.transition, findings, exempt, zoom,boundArtwork};
+        return {shot:state.shot, transition:state.transition, findings, exempt, zoom,boundArtwork,plannedForeground};
       })()`),
       capture,
     };

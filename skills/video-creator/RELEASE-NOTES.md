@@ -1,3 +1,11 @@
+# RC.30.28-dev — visual quality recovery
+
+- Preserve the RC.30.27 runtime, research, narration, sound, QA, delivery and release-wide regression coverage.
+- Tech-core percent-based camera key and local SVG grouping helpers make scene composition explicit without changing old raw keys or injecting stock artwork.
+- Inspect actual planned native foreground geometry after camera transforms; flag total drawn-subject loss when the camera moves, including unbound artwork, in the existing preflight and isolated probe/capture. Exempt intentional individual crops, transitions and hidden entrances. Mixed spatial/shared-world carrier scenes retain their existing checks; geometry is not a paint/occlusion or aesthetic score.
+- Existing plan challenge and independent preview review prioritize recognizable subjects, relevant environment, visible explanatory change, readability and actual prior accepted quality when available. No additional review artifact or stage, no fixed art complexity or forced realism.
+- Real browser regression reproduces the percent/fraction camera defect and verifies the explicit helper. The artistic quality of a real new production and comparison to the owner's previous film remain unverified; no claim of full quality recovery from synthetic fixtures.
+
 # RC.30.27 verification follow-up
 
 - The expanded offline run caught a legacy synchronization test unconditionally requesting the FFmpeg alimiter latency option. Exercise the existing capability-aware compensation route and measured fallback instead; maintain negative delay tests and the existing synchronization thresholds.

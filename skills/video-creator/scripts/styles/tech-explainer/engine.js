@@ -19,7 +19,15 @@
     return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k];
   }));
   const sym = (id, viewBox, body) => `<symbol id="${id}" viewBox="${viewBox}">${body}</symbol>`;
-  globalThis.techShotArt = {f, rnd, mid, smooth, blob, sym};
+  // Compose original subject contours, set layers and material details in
+  // factory-local coordinates. No stock artwork or forced visual treatment.
+  const group = (body,{x=0,y=0,scale=1,rotate=0,opacity=1}={}) => {
+    const values=[x,y,scale,rotate,opacity];
+    if(typeof body!=='string'||!values.every(Number.isFinite)||scale<=0||opacity<0||opacity>1)
+      throw Error('art.group: original SVG markup, finite local x/y, positive scale, rotation in degrees and opacity 0..1 required');
+    return `<g transform="translate(${x} ${y}) rotate(${rotate}) scale(${scale})" opacity="${opacity}">${body}</g>`;
+  };
+  globalThis.techShotArt = {f, rnd, mid, smooth, blob, sym, group};
 
   // ---------- motion primitives ----------
   const N = [0, 0, 0, 1, 1];
@@ -251,6 +259,13 @@
     }
     const motion = {
       key, N,
+      // Human-scale percent controls, converted once to the native fractional
+      // camera convention. Existing raw camera keys retain their meaning.
+      cameraKey: (t,{xPercent=0,yPercent=0,zoom=1,curve='smooth'}={}) => {
+        if(![t,xPercent,yPercent,zoom].every(isNum)||zoom<=0||!ease[curve])
+          fail('cameraKey: seconds, finite xPercent/yPercent, positive zoom and supported curve required');
+        return key(t,[xPercent/100,yPercent/100,zoom],curve);
+      },
       // Derive initial absolute world pose from the same authored piece placement.
       worldEntity: (object,{asset,units=[100,100],properties={},rotation=0,scale=1}={}) => {
         if(!object||!ID.test(object.id??'')||typeof asset!=='string'||!asset||!Array.isArray(units)||units.length!==2||!units.every(x=>isNum(x)&&x>0)||!isNum(object.position?.x)||!isNum(object.position?.y)||!isNum(rotation)||!isNum(scale)||scale<=0||!properties||typeof properties!=='object'||Array.isArray(properties))fail('worldEntity requires a P() piece, planned asset, scene units, primitive initial properties');
@@ -564,7 +579,7 @@
     const plannedArtwork=ctx.verifyPlannedArtwork?.(scenes,id=>shots.find(s=>s.id===id)?.scene,(shot,id)=>styleHooks.plannedArtwork?.(shot,id));
     const summary = shots.map(s => ({id: s.id, scene: s.scene, start: s.start, end: s.end, phrases: s.range, cameraTimes: s.camera.map(k => k[0]),
       transition: s.transition ? {type: s.transition.type, at: s.transition.at, from: s.transition.from, to: s.transition.to} : null}));
-    globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt,boundArtwork:[...worldBindings.keys()]};
+    globalThis.techShots = {duration, shots: summary, captions, cues, checks, renderAt,boundArtwork:[...worldBindings.keys()],plannedArtwork:plannedArtwork??[],strictAuthoring};
     renderAt(range?.start ?? 0);
     return {duration, shots: summary, captions, cues, checks, phrases, ...(plannedArtwork?{plannedArtwork}:{}), ...(constructionActions.length?{constructionActions}:{}), ...(ctx.beatCoverage?{beatCoverage:ctx.beatCoverage()}:{}), ...(ctx.sceneSoundEvents?{sceneSoundEvents:ctx.sceneSoundEvents()}:{}), ...(plan ? {planCuesUsed: [...planCuesUsed]} : {}), ...(pres ? {presentation: pres.summary} : {})};
   }

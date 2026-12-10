@@ -506,6 +506,8 @@ export async function render(argv) {
         const start=args.window[0],end=Math.max(start,args.window[1]-1/fps),probes=new Map();
         for(const t of [...new Set([start,(start+end)/2,end])]){
           const sample=await session.inspect(t);
+          const lost=(sample.findings??[]).find(x=>x.object==='camera-subject-loss');
+          if(lost)die('planned foreground lost at '+t.toFixed(3)+'s: '+JSON.stringify(lost.evidence),'prototype-geometry');
           for(const row of sample.boundArtwork??[]){
             const old=probes.get(row.id)??{id:row.id,shown:0,visible:0,maxArea:0,last:row};
             old.shown+=Number(row.shown);old.visible+=Number(row.visibleArea>0);old.maxArea=Math.max(old.maxArea,row.visibleArea);old.last=row;probes.set(row.id,old);

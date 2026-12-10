@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.27-dev
+  version: 3.0.0-rc.30.28-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -41,6 +41,10 @@ Honor explicit topic, geography, format and style; educational topics remain sup
 ## Creative direction — show the complete story
 
 Use [narrative](references/narrative.md) to direct a connected story before the script, then [creative direction](references/creative-direction.md) for measured causal scenes and independent plan challenge. A concise decision in existing story-role map and creative-decisions note is enough where contracts permit. Reuse rationales across related shots; do not write parallel plans or reviews to repeat settled decisions. Keep required shot directions, alternatives, object and beat fields. Native guides and executable validators determine implementation requirements.
+
+## Visual quality is the primary objective
+
+Maintain or improve the craftsmanship of previously accepted owner output. Technical correctness, evidence files and low retry counts are supporting requirements, not the artistic target. Start with the actual subject in a coherent, readable composition: relevant environment, functional details, perspective, material/light, human scale when appropriate, and a visible causal action/result. Make the explanation understandable through images even without captions; use labels to clarify, not replace, the visual. For data, abstract science or documentary evidence use the strongest honest visual treatment, not universal realism. Compare prior accepted output only when actually accessible; never invent a benchmark or lower the bar to pass. The first isolated shot must be representative finished artwork of the chosen treatment, not a gauge/icon placeholder that sets the quality of the entire film. Use existing plan and media reviews to identify and repair material visual regressions before full rendering. Keep original subject details and continuity; simplify mechanical work, not artwork. Do not force a style switch, animation, complexity count, or new report merely for compliance.
 
 ## Execution control — one invocation to delivery
 

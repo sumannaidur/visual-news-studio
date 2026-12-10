@@ -210,3 +210,28 @@ console.log('RC.30.25: actual placement-derived geometry and off-viewBox contour
   console.log('RC.30.26 isolated CLI: real geometry probe, 30-frame encoded capture, receipt and inspection admission, full-source pose gate, malformed P and units refusals passed.');
  }finally{await rm(root,{recursive:true,force:true});}
 }
+
+
+// RC.30.28: the actual camera regression was a percent value used as a
+// fractional translation. Measure planned foreground SVGs, including
+// non-world-bound subjects, after camera transforms. No new style template.
+{
+ const planned={...plan,implementationPolicy:'planned-artwork-v1',shots:plan.shots.map(shot=>({...shot,objects:[{id:'part',asset:'shape'},{id:'reference',asset:'ref'}]}))};
+ const base=topicSource.replace("return {scenes:{'scene-one'","return {cameras:{'shot-one':CAMERA},scenes:{'scene-one'").replace("symbols(){const {sym}=globalThis.techShotArt;","symbols(){const {sym,group}=globalThis.techShotArt;").replace("'<rect width=\"100\" height=\"100\" fill=\"#ffb238\"/>'","group('<rect width=\"90\" height=\"90\" fill=\"#ffb238\"/>',{x:5,y:5})");
+ assert.notEqual(base,topicSource);
+ const variants=[
+  {keys:"[ctx.motion.key(0,[0,0,1]),ctx.motion.key(1,[0,-10,1.04])]",loss:true},
+  {keys:"[ctx.motion.cameraKey(0),ctx.motion.cameraKey(1,{yPercent:-10,zoom:1.04})]",loss:false}
+ ];
+ for(const v of variants){
+  const browser=await backend.open({width:540,height:960,locale:'en-IN'});
+  try{
+   await browser.install({...opts,plan:planned,topicSource:base.replace('CAMERA',v.keys),narrationData:{production:{strictNativeAuthoring:true}}});
+   const first=await browser.inspect(0),later=await browser.inspect(1.5);
+   assert.equal(first.plannedForeground.length,2);assert.ok(first.plannedForeground.every(r=>r.visibleArea>0),JSON.stringify(first.plannedForeground));
+   assert.equal(later.findings.some(r=>r.object==='camera-subject-loss'),v.loss,JSON.stringify(later));
+   if(!v.loss)assert.ok(later.plannedForeground.some(r=>r.visibleArea>0));
+  }finally{await browser.close();}
+ }
+ console.log('RC.30.28: real browser camera subject loss detected; percent camera helper keeps original artwork visible.');
+}
