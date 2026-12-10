@@ -32,6 +32,7 @@ PY, NODE = [sys.executable, "-I"], "node"
 # (file, category, requirements, runtime provider argument)
 SUITES = [
     ("test_authoring.py", "core", [], None),
+    ("test_audience.py", "core", [], None),
     ("test_artifact_inventory.py", "core", [], None),
     ("test_cleanup_plan.py", "core", [], None),
     ("test_cleanup_purge.py", "core", [], None),

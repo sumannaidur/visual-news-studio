@@ -88,7 +88,9 @@ def contract(root, data, stage):
                              "target_seconds": cfg["duration_seconds"], "segments": []},
                       segment={"id": None, "role": None, "text": None, "claims": []},
                       roles=ROLES, claim_ids=[c["id"] for c in claims["claims"] if c["status"] != "contradicted"],
-                      narration=cfg["narration"], required_note="script/story-role-map.md")
+                      narration=cfg["narration"], required_note="script/story-role-map.md",
+                          optional_editorial={"hook_segment": None, "early_value_segment": None, "payoff_segment": None},
+                          editorial_rule="Optional script.editorial maps these to actual segment IDs; first useful reveal is not necessarily final answer. Use existing story-role map; no new file or timing quota.")
     elif stage in ("creative-plan", "visual-production"):
         ref, timeline = current_timeline(root, data)
         result["clock"] = {"narration": ref, "audio": {k: timeline["audio"][k] for k in ("sample_rate", "sample_count")},
@@ -412,8 +414,10 @@ def complete(root, data, stage):
                              [sys.executable, "-I", SCRIPTS / "narration/stage.py", "claim-context", root, "--script", rel]))
         if context["script_sha256"] != sha(local(root, rel)):
             raise LedgerError("script changed during validation")
+        from audience import timing_report
         ev = local(root, "script/script-evidence.json")
         atomic_write(ev, {"passed": True, "validation": report, "claim_context": context,
+                          "editorial_index": timing_report(doc),
                           "scope": "Technical script validation and retained source context; not editorial approval."})
         outputs = [rel, "script/story-role-map.md"]
         evidence = ["--evidence", str(ev)]

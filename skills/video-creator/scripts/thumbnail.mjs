@@ -24,7 +24,7 @@ export function page({frame, headline, width, height, lang = 'en', accent = '#ff
   const side=headlineSide==='auto'?(portrait?'bottom':'left'):headlineSide;
   const horizontal=side==='left'||side==='right';
   const placement=horizontal?side+':5.5%;width:42%;top:50%;transform:translateY(-50%)':'left:6%;right:6%;'+side+':5%';
-  const panel=horizontal?'width:48%;'+(side==='left'?'left:52%;right:0':'right:52%;left:0'):'height:55%;'+(side==='top'?'top:45%;bottom:0':'bottom:45%;top:0');
+  const panel=horizontal?'width:48%;'+(side==='left'?'left:52%;right:0':'right:52%;left:0'):'height:'+(portrait?'70%':'55%')+';'+(side==='top'?(portrait?'top:30%;bottom:0':'top:45%;bottom:0'):(portrait?'bottom:30%;top:0':'bottom:45%;top:0'));
   return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><style>
   html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:#000}
   .bg{position:absolute;inset:0;background:url("${frame}") center/cover no-repeat}
@@ -44,7 +44,7 @@ export async function thumbnail({frame, headline, out, width = 1280, height = 72
   if (!(width >= 320 && width <= 3840 && height >= 320 && height <= 3840)) throw Object.assign(new Error('size must be 320..3840'), {usage: true});
   if(headlineSide!==null&&!['auto','left','right','top','bottom'].includes(headlineSide))throw Error('invalid headline side');
   const side=headlineSide==='auto'?(height>width?'bottom':'left'):headlineSide;
-  const maxHeight=side?(['top','bottom'].includes(side)?.35:.78):(height>width?.42:.78);
+  const maxHeight=side?(['top','bottom'].includes(side)?(height>width?.23:.35):.78):(height>width?.42:.78);
   const html = page({frame: await dataUrl(frame), headline: headline.trim(), width, height, lang, accent, mark: mark ? await dataUrl(mark) : null, headlineSide});
   const b = await launch({chrome: findChrome(chrome), width, height});
   try {

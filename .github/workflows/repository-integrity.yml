@@ -46,6 +46,7 @@ jobs:
           node tests/test-native-api.mjs
           node tests/test-native-evidence.mjs
           python -I tests/test_authoring.py
+          python -I tests/test_audience.py
           node tests/test-render-batch.mjs
           python -I tests/test_render_benchmark.py
           node tests/test-event-status.mjs

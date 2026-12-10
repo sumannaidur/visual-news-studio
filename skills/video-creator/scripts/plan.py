@@ -647,6 +647,9 @@ def reviewed_subject_neutral(project, a, pj):
             result["phrase_review_count"] = sum(r["kind"] == "phrase" for r in timeline["records"])
             if result["dispatch"] and result["request"] == 1:
                 result["phrase_review_index"] = draft_review_inputs(resolved, timeline)
+            if result["dispatch"]:
+                from audience import project_timing
+                result["editorial_index"] = project_timing(project, timeline, resolved)
         return result, code
     if not a.review_note:
         if pj["stages"]["creative-plan"]["state"] == "completed":

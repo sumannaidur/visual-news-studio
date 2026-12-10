@@ -139,7 +139,7 @@ def youtube_upload_details(m, row, platform, video, cover, thumbnail, subtitles,
         "Paid promotion: confirm actual sponsorship or paid relationship.",
         "Playlist, age restriction, license/distribution, comments/remixing, caption certification: review and choose.",
         "Recording date/location: enter only if accurate and applicable; a reconstruction is not a location recording.",
-        ("Shorts video elements: select a suitable actual frame/cover in the supported YouTube interface; add a related video if eligible. Do not rely on long-form end screens." if platform == "youtube_shorts" else "Video elements: add subtitles and eligible cards/end screens if appropriate; if classified as a Short, use the applicable Shorts controls."),
+        ("Shorts video elements: select a suitable actual frame/cover in the supported YouTube interface; add a related video if eligible. Do not rely on long-form end screens. After publishing verify actual Shorts classification, visibility, Restrictions/claims, Shown in feed, traffic sources and engaged views; distribution is not the same as retention." if platform == "youtube_shorts" else "Video elements: add subtitles and eligible cards/end screens if appropriate; if classified as a Short, use the applicable Shorts controls."),
         "Visibility: private suggested for review; owner chooses public/unlisted/private or schedule and time zone.",
         "Review copyright checks, actual video and rights before publishing. No upload or publication approval performed.",
         "Current Studio instructions: https://support.google.com/youtube/answer/57407",
@@ -158,7 +158,12 @@ def copy_diagnostics(m, audio_credits=()):
                 errors.append("YouTube title/description limit or unsupported characters")
             if sum(len(x)+3 for x in row["keywords"])>500:
                 errors.append("YouTube tags exceed conservative limit")
-        rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),
+        notes=[]
+        if platform in SHORT_PLATFORMS:
+            if len(row["hashtags"])>5: notes.append("Consider fewer precise hashtags; no ranking claim or hard threshold.")
+            if len(row["title"])>75: notes.append("Inspect title truncation in phone feed; keep key subject and consequence early.")
+            notes.append("Inspect first sentence, title and source qualifications together; do not imply enacted law from a proposal or forecast as outcome.")
+        rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),"editorial_advisories":notes,
                         "errors":errors,"scope":"local uploader copy contract" if platform in ("youtube","youtube_shorts") else "local package schema only; verify at upload"}
     return rows
 
@@ -511,6 +516,8 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         "- [ ] Inspect watermark (if present) over the lightest and darkest scenes, caption and cover placement at phone size and in each platform's upload preview; manifest.json records the measured watermark protection.\n"
         "- [ ] Check factual claims, direct sources, rights and synthetic/reconstruction disclosures.\n"
         "- [ ] Review native-language platform copy; edit only truthfully. Verify format/platform eligibility at upload time.\n"
+        "- [ ] At phone size inspect subject-dominant cover, first frame, early viewer benefit, accurate title/qualifiers and natural closing. Do not assume the thumbnail controls Shorts-feed distribution.\n"
+        "- [ ] After actual publication, optionally record owner-provided platform snapshots using scripts/audience.py record; use comparable windows and preserve unknown metrics as unknown.\n"
         "- [ ] Obtain human approval. No upload performed; no guaranteed reach or audience metrics.\n\n"
         "Compatible platform mappings share one checked immutable MP4. Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\nCover frame is extracted from the actual video; headline in metadata is suggested copy, not embedded design.\n", encoding="utf-8")
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:

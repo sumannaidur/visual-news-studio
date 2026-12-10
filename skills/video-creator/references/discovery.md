@@ -107,3 +107,8 @@ Default `next`/`reserve` still resumes active work; the response includes all ac
 ## Compact startup navigation O02
 
 Use production.py invocation for the compact queue snapshot and active project routing; full discovery.py list remains available when actual candidate evidence is needed. Counts and bounded summaries are not complete duplicate or source checks. Continue fresh live India-first discovery, explicit topic precedence, actual candidate verification and the existing atomic reservation/linking operations. Missing queue storage is not created by startup; ordinary queue operations manage it as before.
+
+
+## Audience evidence from publication
+
+When invocation has owner-supplied local audience history, use it alongside current external audience signals and verified public value. Form a concrete viewer-need hypothesis in the existing candidate's audience.need and rationale; retain geography/freshness/evidence priorities and duplicate checks. One demographic snapshot or high-performing post never dictates all topics, locales or treatments. Honor explicit topics; adapt perspective and storytelling where appropriate. Do not put private analytics into public source URLs or pretend that owner metrics establish undercoverage. See [local audience feedback](audience-publishing.md#local-audience-feedback).

@@ -1,3 +1,11 @@
+# RC.30.23-dev — audience experience and local feedback
+
+- Owner-supplied, local-only observation history with explicit denominators, idempotent snapshot import and separate platform/post summaries surfaced at new-project invocation.
+- Optional editorial markers and measured timing index inside existing plan challenge; stage-specific audience direction without extra review rounds or mandatory schemas.
+- Subject-dominant portrait thumbnail panel, copy advisories and post-publication distribution checks.
+- Integrates audience relevance, first-frame design, useful early reveal, mobile composition, meaningful human consequences, sound and natural ending into existing review. No changes to native rendering admission, independent review or quality gates.
+- Audience improvement requires comparable published trials; no guaranteed reach, retention or credit saving.
+
 # RC.30.22-dev — actual capture checkpoints and spatial evidence
 
 - New productions require a real encoded isolated scene before full-source admission; the original complete-source window review remains mandatory.

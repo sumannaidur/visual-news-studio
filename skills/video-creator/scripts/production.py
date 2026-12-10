@@ -127,7 +127,9 @@ def stage_handoff(root, data):
         validation = row.get("validation") or {}
         upstream.append(dict(stage=stage, outputs=[o["path"] for o in row["outputs"]],
                              evidence=validation.get("evidence")))
+    from audience import FOCUS
     return dict(schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
+                audience_focus=FOCUS.get(name),
                 effective=data["config"]["effective"], topic=data["topic"]["path"],
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
                 upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,
@@ -181,6 +183,7 @@ def invocation(a):
     import preferences
     import discovery
     import publish
+    import audience
     from resource_probe import snapshot
     actual=skill_provenance(PACKAGE)
     review=review_route(a.review_visual,a.review_audio,a.independent_review)
@@ -242,6 +245,8 @@ def invocation(a):
     result["action"]="resolve-path-budget" if not result["path_budget"]["passed"] else (
         "explicit-topic" if a.topic else "resume-reserved-topic" if chosen else "discover")
     result["topic"]=a.topic or (chosen or {}).get("question")
+    result["audience_history"]=audience.summary(Path(a.db).resolve().with_name("audience.sqlite3") if a.db else None, limit=3)
+    result["audience_focus"]=audience.FOCUS["research"]
     if a.topic:
         result["topic_constraint"]={"mode":"explicit","exact_topic":a.topic,"discovery_allowed":False,
             "init_argv":[sys.executable,"-I",str(Path(__file__).resolve().parent/"project.py"),"init","--root",str(root),"--topic",a.topic,"--config","<checked config path>","--production","--subject-neutral"]}
