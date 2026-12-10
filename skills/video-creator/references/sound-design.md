@@ -10,7 +10,7 @@ For short-form films, make the first audible moment support the actual subject o
 
 ## Environment sets (RC.21)
 
-When no rights-cleared recording is available, choose only matching procedural sources via [O09 demand preparation](#o09-demand-driven-audio-preparation), or the legacy generator with `--ambience-seconds N --environment SET --only NAME ...`. Available environment sets (provenance retains environment, diegetic flag and note):
+When no rights-cleared recording is available, `python scripts/audio/make_procedural_assets.py <out> --ambience-seconds N --environment <set>` generates a matching procedural set with provenance (environment, diegetic flag and note per file in `assets-manifest.json`):
 
 | Set | Files |
 |---|---|
@@ -65,9 +65,7 @@ Do not relabel procedural or generated recordings as real-world recordings.
 Every path in a spec is relative to the spec file. Outputs and generated assets must live in the project, **outside** the Skill package. Existing outputs are kept unless you pass `--overwrite`.
 
 ```
-python -I scripts/audio/prepare_assets.py PROJECT --request audio/demand.json --out audio/selected-assets-v1.json
-# Legacy explicit selection, only when needed:
-python scripts/audio/make_procedural_assets.py PROJECT/audio/assets --only metal-contact --foley
+python scripts/audio/make_procedural_assets.py <project>/audio/assets [--music-seconds 70] [--overwrite]
 python -I scripts/audio/profile_audio.py <asset.wav> [--detailed] [--window-seconds 0.25]
 python -I scripts/audio/analyze_mix.py <project>/audio/mix-spec.json [--intent <project>/audio/intent.json]
 python scripts/audio/mix_audio.py <project>/audio/mix-spec.json [--overwrite]
@@ -152,19 +150,19 @@ For listener-relative positions and explicit material/event matching from shared
 
 ## Environmental ambience and spatial positioning (P035.3)
 
-Select optional original beds through O09 demand preparation with the needed length per bed (0.1–600 seconds), or legacy `make_procedural_assets.py OUT --ambience-seconds N --only room-tone` if room tone is the chosen source. The synthetic room-tone, wind, rain and machine-hum assets have recorded hashes and commands, not realistic field-recording provenance. Choose only sources the scene needs.
+Generate optional original beds with `make_procedural_assets.py <out_dir> --music-seconds 70 --ambience-seconds 70` (0.1–600 seconds). The four new synthetic assets are room-tone, wind, rain and machine-hum; their manifest hashes and commands establish procedural provenance, not realistic field recordings. Choose only sources the scene needs.
 
 Add an optional `ambience` list to the mix spec, e.g. `[{"file":"assets/wind.wav","start":0,"end":8,"gain_db":-24,"fade_in":0.3,"fade_out":0.5,"positions":[[0,-0.6,2],[4,0,1],[8,0.6,2]]}]`. Each source begins at its own audio sample zero. Start/end are absolute narration seconds rounded to 48 kHz samples; position keys are source-local seconds, pan (-1 left to +1 right), distance (relative units 1–100). First key must start at zero; keys interpolate linearly, last holds. Defaults: full duration, -24 dB, centered at distance 1, short fades. Sources are folded to mono, then equal-power panned and attenuated by inverse distance. No looping, resampling of narration beyond the existing mixer, propagation delay, Doppler, HRTF, reflections or automatic camera coupling. Author listener-relative positions from scene state; do not claim 3D acoustics. Sources must cover the requested interval and pass existing provenance checks. All ambience is included in the bed stem, separation, loudness and sync validation. Evidence records authored positions and sample intervals. Listening review remains mandatory.
 
 ## Action-synchronized Foley (P035.4)
 
-Generate optional original one-shots through O09 demand preparation or legacy `make_procedural_assets.py OUT --foley --only NAME ...`. Original procedural sounds include: step-wood, step-stone, cloth-rustle, paper-rustle, wood-impact, metal-contact and gear-click. Choose appropriate sounds for the actual action and material; these are stylized synthetic sounds, not field recordings.
+Generate optional original one-shots with `make_procedural_assets.py <out_dir> --foley`. Seven procedural sounds: step-wood, step-stone, cloth-rustle, paper-rustle, wood-impact, metal-contact and gear-click. Choose appropriate sounds for the actual action and material; these are stylized synthetic sounds, not field recordings.
 
 Derive events from the same pure scene state that drives animation (e.g. a foot changing from swing to planted, a grasp attachment transition, a mechanism crossing a tooth boundary). Use analytical boundaries when available; otherwise report sampling resolution and verify the visible contact. Do not trigger every planted frame or independently guess event timestamps. Export the action source hash and events into the mix spec, for example `{"foley":{"schema":"video-creator.foley","version":1,"source_sha256":"<64 hex characters>","sample_rate":24000,"events":[{"id":"step-1","sample":24001,"action":"foot plant","material":"wood","file":"assets/step-wood.wav","gain_db":-24,"pan":-0.3,"distance":1}]}}`. Up to 64 unique events per mix, nonnegative integer samples on the narration clock. Onsets round to the nearest 48 kHz output sample. Gain -80..0 dB, pan -1..1, distance 1..100. One-shots may overlap and are trimmed at narration end; repeated assets share a decoded input. Foley requires a hashed/licensed manifest entry of kind foley. Existing narration, loudness, sync and bed separation gates apply unchanged. Evidence records the supplied source hash and resolved events; the mixer validates hash syntax, not actual scene bytes or event causality. Verify source hash and action contact correspondence in the production review. No automatic collision detector, duration-dependent friction synthesis, or general-purpose event extractor is implemented. Listening and rendered contact synchronization remain review gates.
 
 ## Narrative-driven original score (P035.5)
 
-When music serves the story, author an original score rather than always choosing the legacy pad. Use `python scripts/audio/compose_music.py <score.json> <new asset directory>`; no models or downloads. The score v1 contract is `{"schema":"video-creator.score","version":1,"seconds":12,"sections":[{"start":0,"end":12,"intent":"curiosity to discovery","intensity":0.4,"notes":[{"at":0,"duration":3,"instrument":"pad","midi":60,"velocity":0.5,"pan":0}]}]}`. Sections use absolute seconds, notes use section-local seconds. Sections must be ordered and nonoverlapping; gaps are silent. Choose original harmony, motif, bass, rhythm, rests and a resolved ending in response to the narrative; intent is descriptive, not an automatic emotion classifier. Four synthetic instruments (pad, bass, pluck, pulse), MIDI pitch 24–96, velocity/intensity 0–1, pan -1..1. Shape energy with notes, section intensity and envelopes. Bounds: 1–600 seconds, 64 sections, 4096 notes, 2400 summed note-seconds; one-second render blocks keep PCM working memory bounded. Output is stereo PCM16 at 48 kHz, deterministic on the same runtime, with copied source and hash-bearing manifest. Silent or clipped scores are refused; existing outputs never overwritten. Use a new asset directory for each revision. If also using ambience/Foley, use O09 demand preparation to generate the score and selected sources together or reference an existing verified score manifest without copying audio. Preserve hashes/licenses; the mixer matches hashes, not filenames. Use the existing music ducking, fade, loudness and intelligibility checks. The composer does not automatically infer musical intent, orchestrate, perform adaptive gain correction or guarantee aesthetic quality. Listen to the whole score with dialogue and correct weak transitions or masking within budget.
+When music serves the story, author an original score rather than always choosing the legacy pad. Use `python scripts/audio/compose_music.py <score.json> <new asset directory>`; no models or downloads. The score v1 contract is `{"schema":"video-creator.score","version":1,"seconds":12,"sections":[{"start":0,"end":12,"intent":"curiosity to discovery","intensity":0.4,"notes":[{"at":0,"duration":3,"instrument":"pad","midi":60,"velocity":0.5,"pan":0}]}]}`. Sections use absolute seconds, notes use section-local seconds. Sections must be ordered and nonoverlapping; gaps are silent. Choose original harmony, motif, bass, rhythm, rests and a resolved ending in response to the narrative; intent is descriptive, not an automatic emotion classifier. Four synthetic instruments (pad, bass, pluck, pulse), MIDI pitch 24–96, velocity/intensity 0–1, pan -1..1. Shape energy with notes, section intensity and envelopes. Bounds: 1–600 seconds, 64 sections, 4096 notes, 2400 summed note-seconds; one-second render blocks keep PCM working memory bounded. Output is stereo PCM16 at 48 kHz, deterministic on the same runtime, with copied source and hash-bearing manifest. Silent or clipped scores are refused; existing outputs never overwritten. Use a new asset directory for each revision. If also using ambience/Foley, explicitly merge their verified manifest entries into a project-local manifest (preserve hashes/licenses; mixer matches hashes, not filenames). Use the existing music ducking, fade, loudness and intelligibility checks. The composer does not automatically infer musical intent, orchestrate, perform adaptive gain correction or guarantee aesthetic quality. Listen to the whole score with dialogue and correct weak transitions or masking within budget.
 
 ## Scene-first background conversation
 
@@ -185,7 +183,7 @@ For compiled Paper actions, including Paper groups in Adaptive Hybrid, the rende
 ]}
 ```
 
-Supported contacts: footstep (wood/stone), grasp (cloth), set-down (wood/metal). Unmapped contacts are omitted and reported. Do not add sound to a silent gesture. Use only selected matching original procedural Foley assets through O09 demand preparation or `make_procedural_assets.py --foley --only NAME ...` and their existing manifest. Use a mix spec without an existing Foley block and with the same narration and video as the inspected render. Compile a new spec in the same directory, then run the existing mixer:
+Supported contacts: footstep (wood/stone), grasp (cloth), set-down (wood/metal). Unmapped contacts are omitted and reported. Do not add sound to a silent gesture. Use original procedural Foley assets from `make_procedural_assets.py --foley` and their existing manifest. Use a mix spec without an existing Foley block and with the same narration and video as the inspected render. Compile a new spec in the same directory, then run the existing mixer:
 
 ```powershell
 python scripts/audio/action_foley.py --video <render.mp4> --evidence <render-evidence.json> --timeline <timeline.json> --mix-spec <base-mix.json> --policy <material-policy.json> --out <new-mix.json>
@@ -204,38 +202,3 @@ For generated scene contacts use the existing scene-event compiler with explicit
 ## TP2-D.6: optional speech-sensitive ambience
 
 An authored ambience track may include `duck: {threshold:0.01,ratio:8,attack_ms:20,release_ms:200}` using the actual narration waveform as the compressor key. This is optional, independent of music ducking, and preserves the existing sample-clock onset, pan/distance interpolation and fades. Delayed ambience is padded on the output clock before compression; settings are retained in mix evidence. Use only when the environment masks speech, not as automatic atmosphere or a substitute for relevant sound selection and listening. Existing unducked tracks remain unchanged.
-
-
-## O09 demand-driven audio preparation
-
-Use the existing scene sound plan and the current rendered contact evidence to decide which sources actually contribute. Prefer appropriate rights-cleared recordings when available, retain their exact license/source/edits, and use procedural approximations where appropriate. Do not generate every environment/foley/music asset in advance. Prepare explicit selections using a project-local JSON document, for example:
-
-```json
-{
-  "schema": "video-creator.audio-demand",
-  "version": 1,
-  "assets": [
-    {"name": "actual-contact", "procedural": "metal-contact"},
-    {"name": "selected-setting", "procedural": "distant-road", "seconds": 8.5},
-    {"name": "original-score", "score": "audio/score.json"},
-    {"name": "verified-recording", "manifest": "audio/recordings/assets-manifest.json", "asset": "actual-recording-id"}
-  ]
-}
-```
-
-Example names and times are illustrative, not requirements. Select only appropriate sounds. Empty assets is valid for an intentional narration-only mix. The command does not infer settings or event sounds. Use names from the existing procedural catalog; variable sustained sources (ambience, music-pad, space-drone) require their actual needed duration, 0.1–600 seconds. Fixed one-shots retain their native duration and must omit seconds. For a continuous sound spanning cuts use one bed sized for the actual continuous interval, not one per shot. Music must still cover the narration where required by the mixer; do not trim a selected original score to save space. Write an original score with the existing composer plan as needed. Existing manifest entries must have current matching bytes, license, kind and duration; preserve recording attribution.
-
-```sh
-python -I scripts/audio/prepare_assets.py PROJECT --request audio/demand.json --out audio/selected-assets-v1.json
-```
-
-Paths in the request are project-relative and output is a fresh audio/ JSON file outside audio/generated/. The result uses the ordinary assets manifest schema; choose that manifest in the base mix, action_foley policy and mixer. Each asset file is relative to the output manifest directory; use the appropriate relative path in the actual mixer spec. Different selections may reference the same original file. No copies of existing recordings or score WAVs are needed.
-
-Original generated recipes are retained at audio/generated/<recipe-sha256>/asset.wav and recipe.json. Recipe identity includes the actual synthesis command and metadata, generator hash and FFmpeg runtime or authored score hash and Python runtime. Same-project subsequent demands reuse a recipe only after checking its metadata, WAV hash, PCM16 stereo 48 kHz and length. Distinct durations/score edits are new recipes. Keep original score/demand/recipe pins and prior manifests intact. Corrupted entries refuse rather than silently replacing earlier evidence. New cache recipes may remain after a later failed request; inspect and preserve rather than blindly delete. No cross-project caching, automatic deletion, hardlinks, new acceptance gate or paid tools. Existing make_procedural_assets.py --only and compose_music.py remain available. Do not run both paths for the same score/sound unless deliberately comparing output.
-
-Profile only the selected sources, compile actual event policy, mix, analyze, listen and perform existing acceptance checks. Generated assets are still approximations or original synthesized compositions, not recordings or evidence of realism. The command reports generated/reused/referenced counts and unique logical asset bytes, not an artistic verdict or measured model-credit savings.
-
-
-## Short-form audience experience
-
-Use the opening's real environment/action sound or meaningful silence to establish the situation immediately; avoid a compulsory sting or attention-grabbing effect. Direct voice emphasis around the useful reveal, leave breathing/reading time, and motivate sound transitions by what changes on screen. Sound should make the world and explanation clearer, not fill every pause. End the thought and its sonic consequence before optional concise channel identity. Review actual mixed playback in the existing audio review; no extra loudness, effect count, speed or retention target.

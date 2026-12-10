@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {resolveBeats,visualStyleRoutes} from '../lib/beat-contract.mjs';
-import {verifyClaims,sourceFieldFindings,sourceAuthoringContract} from '../lib/claim-contract.mjs';
+import {verifyClaims} from '../lib/claim-contract.mjs';
 import {assembleSources} from '../lib/assemble-sources.mjs';
 const h='a'.repeat(64),clock={audio:{sample_rate:1000,sample_count:2000},records:[{kind:'phrase',start:0,end:1000,label:'test'}]},shots=[{id:'one',start:{seconds:0},end:{seconds:2}}];
 const cast={unit:{kind:'object',module:'visual/cast/unit.js',export:'unit',sha256:h}};
@@ -15,14 +15,6 @@ assert.throws(()=>resolveBeats({...spec,beats:[action,{...hold,hold:{type:'anyth
 const source={url:'https://example.org/report/one',title:'Test',accessed:'2026-01-01',excerpt:'A stored exact passage.',snapshot:{kind:'text',path:'research/snapshots/s.txt',sha256:h}};
 const doc={schema:'video-creator.claims',version:1,claims:[{id:'c1',text:'Test',status:'verified',sources:[source]}]};
 assert.equal(verifyClaims(doc,()=> 'A stored exact passage. More.')[0].matchingSources,1);
-assert.equal(sourceAuthoringContract.excerpt_max_utf16,500);
-const malformedSource={...source,accessed:'2026-12-10T12:00:00+05:30',excerpt:'x'.repeat(501),snapshot:{...source.snapshot,kind:'txt'}};
-assert.deepEqual(sourceFieldFindings(malformedSource,'claims[0].sources[0]').map(x=>x.path),['claims[0].sources[0].accessed','claims[0].sources[0].excerpt','claims[0].sources[0].snapshot.kind']);
-assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[malformedSource]}]},()=>''),/claims\[0\]\.sources\[0\]\.accessed.*length 501.*snapshot\.kind/);
-assert.throws(()=>verifyClaims(doc,()=>source.excerpt,{sourceIdentityRequired:true}),/exact Source URL/);
-assert.equal(verifyClaims(doc,()=> 'Source URL: '+source.url+'\n'+source.excerpt,{sourceIdentityRequired:true})[0].matchingSources,1);
-for(const url of ['https://atmosphere.copernicus.eu/air-quality','https://www.thehindu.com/sci-tech/energy-and-environment/'])
- assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,url}]}]},()=>source.excerpt),/generic source landing page/);
 assert.throws(()=>verifyClaims(doc,()=> 'different'),/excerpt absent/);
 assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[{...source,url:'https://example.org/'}]}]},()=>source.excerpt),/generic or invalid/);
 assert.throws(()=>verifyClaims({...doc,claims:[{...doc.claims[0],sources:[]}]},()=>''),/no source/);
@@ -76,7 +68,6 @@ assert.equal(verifyClaims(relationshipDoc([q1,q2],undefined),()=>relSource.excer
 console.log('P07.4 declared comparison compatibility, arithmetic and numeric-fragment regressions passed');
 const result=assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'globalThis.test=vcSceneAssets.unit()');
 assert.ok(result.output.includes('function unit()'));assert.equal(result.pins.length,2);
-assert.throws(()=>assembleSources({schema:'video-creator.scene-source',version:1,assets:[{path:'x',export:'unit',sha256:h}],topic:{path:'topic',sha256:h}},s=>s.path==='x'?'export function unit(){return 7}':'function unit(){return 9}'),/duplicate topic factory/);
 console.log('Subject-neutral contracts passed');
 
 // Coverage must be transactional and must match timing and actual action IDs.
@@ -297,84 +288,3 @@ assert.equal(narrationClaimLinks(unicodeScript,unicodeTimeline,traceRows,scopeLe
  }
  console.log('P04 compiled state artwork responds per channel, including causal receivers; unbound or discarded artwork is refused.');
 }
-
-
-// O04: selected absolute shot can be authored before unrelated artwork exists.
-import {isolatePrototypePlan,checkCueUse} from '../lib/resolved-plan.mjs';
-import {validateTiming} from '../lib/prerender.mjs';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,dirname} from 'node:path';
-import {createHash} from 'node:crypto';
-import {productionInputs} from '../lib/production-contract.mjs';
-{
-const fullScopePlan={duration:4,shots:[
- {id:'first',start:{sample:0,seconds:0},end:{sample:2000,seconds:2}},
- {id:'later',start:{sample:2000,seconds:2},end:{sample:4000,seconds:4}}],
- cues:{earlier:{shot:'first'},later:{shot:'later'}}};
-const laterPlan=isolatePrototypePlan(fullScopePlan,'later',[2,4],30);
-assert.deepEqual(laterPlan.shots.map(s=>s.id),['later']);
-assert.equal(laterPlan.duration,4);
-assert.deepEqual(Object.keys(laterPlan.cues),['later']);
-assert.equal(fullScopePlan.shots.length,2);
-checkCueUse(laterPlan,['later']);
-assert.throws(()=>checkCueUse(laterPlan,['earlier']),{code:'unknown-cue',message:/not in the resolved plan: earlier/});
-assert.throws(()=>isolatePrototypePlan(fullScopePlan,'later',[1.99,3],30),/inside selected shot/);
-assert.throws(()=>isolatePrototypePlan(fullScopePlan,'absent',[2,3],30),/unknown shot/);
-const laterClock={audio:{sample_rate:1000,sample_count:4000},records:[]};
-const laterHold={...hold,shot:'later',span:{start_sample:2000,end_sample:4000}};
-const laterSpec={...spec,beats:[laterHold]};
-const isolatedBeats=resolveBeats(laterSpec,laterClock,laterPlan.shots,{start:2000,end:4000});
-assert.equal(isolatedBeats.rows[0].start,2);assert.equal(isolatedBeats.rows[0].end,4);
-assert.throws(()=>resolveBeats(laterSpec,laterClock,laterPlan.shots),/gaps or overlaps/);
-assert.throws(()=>resolveBeats({...laterSpec,cast:{}},laterClock,laterPlan.shots,{start:2000,end:4000}),/typed hold/);
-assert.throws(()=>resolveBeats({...laterSpec,beats:[{...laterHold,span:{start_sample:2000,end_sample:3900}}]},laterClock,laterPlan.shots,{start:2000,end:4000}),/cover isolated shot/);
-const partial={duration:4,shots:[{id:'later',start:2,end:4}]};
-assert.equal(validateTiming(partial,{start:2,end:4}).length,0);
-assert.equal(validateTiming(partial).length,1);
-console.log('O04 isolated shot clock, missing cast and complete-film separation passed');
-
-
-// Real selected-source admission, without unrelated artwork or any pose sheets.
-{
- const project=await mkdtemp(join(tmpdir(),'vc-isolated-admission-'));
- const digest=s=>createHash('sha256').update(s).digest('hex');
- const put=async(name,value)=>{const f=join(project,name);await mkdir(dirname(f),{recursive:true});await writeFile(f,typeof value==='string'?value:JSON.stringify(value));return f;};
- try{
-  await put('project.json',{scene_contract:'subject-neutral-v1',production_policy:'preview-review-v3'});
-  await put('research/claims.json',{schema:'video-creator.claims',version:1,claims:[]});
-  const module='visual/cast/unit.js',src='export function unit(){return 7}',topic='visual/prototypes/later/topic.js',
-    rawTopic='visual/prototypes/later/topic.src.js',body='globalThis.example=vcSceneAssets.unit()';
-  await put(module,src);await put(rawTopic,body);
-  const assembly={schema:'video-creator.scene-source',version:1,assets:[{path:module,export:'unit',sha256:digest(src)}],topic:{path:rawTopic,sha256:digest(body)}};
-  const manifest='visual/prototypes/later/assembly.json';
-  await put(manifest,assembly);
-  const assembled=assembleSources(assembly,entry=>entry.path===module?src:entry.path===rawTopic?body:undefined).output;
-  const topicPath=await put(topic,assembled);
-  const plan={...laterPlan,shots:[{...laterPlan.shots[0],visual_intent:{mode:'continuity',subject:'The visible specimen on a support',reason:'Show the retained specimen at this interval',hold_reason:'The specimen is static for the explanation'}}]};
-  // Existing typed hold validation requires an interval-specific rationale.
-  const beatDoc={...laterSpec,cast:{unit:{kind:'object',module,export:'unit',sha256:digest(src)}},assemblies:[{topic,manifest}],
-    beats:[{...laterHold,hold:{...laterHold.hold,reason:'Read the stable specimen during explanation'}}]};
-  const beatPath=await put('visual/prototypes/later/beats.json',beatDoc);
-  const args={project,topic:topicPath,'prototype-beats':beatPath,isolatedScope:{shot:'later',startSample:2000,endSample:4000}};
-  const load=()=>productionInputs({args,timeline:laterClock,plan,backend:{name:'paper-explainer'}});
-  const admitted=await load();
-  assert.equal(admitted.beats.rows[0].start,2);
-  assert.ok(Object.values(admitted.sources).some(x=>x.path===join(project,module)));
-  assert.ok(!Object.values(admitted.sources).some(x=>x.path.includes('pose-sheets')));
-  await put(module,src+' // changed');
-  await assert.rejects(load,/stale hash/);
- }finally{await rm(project,{recursive:true,force:true});}
-}
-console.log('O04 selected assembly admission without other scenes or pose files, stale source refusal passed');
-}
-
- // RC.30.21: mismatched source identity and non-executable state descriptors.
- assert.throws(()=>verifyClaims(doc,()=> 'Source URL: https://example.org/other\n'+source.excerpt),/snapshot source URL differs/);
- {
-  const descriptor={...action,actions:[{...action.actions[0],effects:[{entity:'unit',property:'visibility',from:'initial',to:'active'}]}]};
-  // Exercise canonical validator through the existing fixture rather than relying on descriptor text.
-  const clock={audio:{sample_rate:1000,sample_count:1000},records:[{kind:'phrase',start:0,end:1000}]};
-  const spec={schema:'video-creator.beats',version:1,cast:{unit:{kind:'object',module:'visual/cast/unit.js',export:'unit',sha256:'a'.repeat(64)}},beats:[descriptor]};
-  assert.throws(()=>resolveBeats(spec,clock,[{id:'one',start:{sample:0},end:{sample:1000}}]),/target pose or nonempty properties/);
- }

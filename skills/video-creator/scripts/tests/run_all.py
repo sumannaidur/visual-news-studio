@@ -31,8 +31,6 @@ import runtimes  # noqa: E402
 PY, NODE = [sys.executable, "-I"], "node"
 # (file, category, requirements, runtime provider argument)
 SUITES = [
-    ("test_authoring.py", "core", [], None),
-    ("test_audience.py", "core", [], None),
     ("test_artifact_inventory.py", "core", [], None),
     ("test_cleanup_plan.py", "core", [], None),
     ("test_cleanup_purge.py", "core", [], None),
@@ -62,7 +60,6 @@ SUITES = [
     ("test-preview-review.mjs", "node", ["node"], None),
     ("test-grounded-review.mjs", "node", ["node"], None),
     ("test-native-api.mjs", "node", ["node"], None),
-    ("test-native-evidence.mjs", "node", ["node", "ffmpeg"], None),
     ("test-frame-audit.mjs", "node", ["node", "ffmpeg"], None),
     ("test-event-status.mjs", "node", ["node"], None),
     ("test-review-packet.mjs", "node", ["node"], None),
@@ -89,7 +86,7 @@ SUITES = [
     ("test-adaptive-hybrid-browser.mjs", "browser", ["node", "browser"], None),
     ("test-action-checks.mjs", "node", ["node"], None),
     ("test-action-checks-browser.mjs", "browser", ["node", "browser"], None),
-    ("test-directional-deformation-browser.mjs", "browser", ["node", "browser", "ffmpeg"], None),
+    ("test-directional-deformation-browser.mjs", "browser", ["node", "browser"], None),
     ("test-carry-browser.mjs", "browser", ["node", "browser"], None),
     ("test-relocate-browser.mjs", "browser", ["node", "browser"], None),
     ("test-shared-performance-browser.mjs", "browser", ["node", "browser"], None),

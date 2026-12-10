@@ -113,14 +113,3 @@ These suites write `test-*-results.json` next to themselves, so run them only in
 | Python 3, standard library only | Narration front end, timeline, combining, mixer |
 | FFmpeg and FFprobe | Encoding, mixing, validation |
 | User-supplied Kokoro runtime: a Python environment with `kokoro-onnx` 0.6.1, `onnxruntime`, `soundfile`, `phonemizer`, `espeakng-loader` and `numpy`, plus the pinned model files | Hindi narration provider only |
-
-
-## RC.30.27 release-wide regression
-
-The CI workflow runs the four offline categories (core, node, ffmpeg, browser) in parallel and retains category reports. Runtime-specific tests require the owner's installed models and are not part of that offline claim. The directional-deformation browser test includes actual encoded isolated renderer CLI capture and requires FFmpeg/FFprobe. A local developer checkout can run all offline suites with one command:
-
-```powershell
-python -I skills/video-creator/scripts/tests/run_all.py --only core,node,browser,ffmpeg --json "$env:TEMP/vc-offline-verification.json"
-```
-
-Do not treat skipped legacy fixture or runtime coverage as successful. No real channel topic, owner analytics or existing project is used for synthetic release fixtures.

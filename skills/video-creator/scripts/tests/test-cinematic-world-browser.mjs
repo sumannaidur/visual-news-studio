@@ -36,7 +36,6 @@ try {
     const W=globalThis.vcWorld,C=W.construct,{mat,part,cam}=W;
     globalThis.worldTopic={presentation:{mode:'full-bleed'},shots:[{id:'front',scene:'front',phrases:[0,0],transition:{type:'dip'}},{id:'high',scene:'high',phrases:[1,1]}],css:W.css,symbols:()=>'',build(ctx){
       const w=W.create(ctx);
-      for(const f of [()=>part.box({w:1,h:1,d:1}),()=>mat.metal({color:'#333'}),()=>part.group([part.box(1,1,1,mat.paint('#333'))])]){let rejected=false;try{f()}catch(e){rejected=true}if(!rejected)throw Error('invalid native arguments accepted');}
       w.subject('sample',()=>{
         const wall=C.wall({width:5,height:3,depth:.25,openings:[[.6,.8,1.3,1.5],[3,.8,1.3,1.5]],material:C.surface({kind:'plaster',color:'#b7ad96'}),frameMaterial:mat.paint('#5a493b'),infillMaterial:mat.glass()});
         const g=part.group(wall);
@@ -55,15 +54,6 @@ try {
       if(Math.abs(set.get('sample').rotation.y-10*Math.PI/180)>1e-9)throw Error('spatial binding did not apply actual rotation');
       set.apply(0);
       if(Math.abs(set.get('sample').rotation.y)>1e-9)throw Error('spatial binding seek was not deterministic');
-      const lampMesh=part.box(.3,.3,.3,mat.emissive('#ffbe55',0));
-      set.add('emissive-probe',lampMesh);
-      const oldMaterial=lampMesh.material;
-      const emission={at:t=>({properties:()=>({intensity:t*2})})};
-      ctx.compiledBeatWorld=()=>emission;
-      set.bindState('emissive-probe',{properties:{intensity:{channel:'material.emissiveIntensity'}}});
-      set.apply(1);if(lampMesh.material===oldMaterial||lampMesh.material.emissiveIntensity!==2)throw Error('emissive binding failed');
-      set.apply(0);if(lampMesh.material.emissiveIntensity!==0)throw Error('emissive seek not deterministic');
-      ctx.compiledBeatWorld=()=>state;
       set.add('paving',C.strip({from:[-4,3],to:[4,3],width:3,depth:.15,material:C.surface({kind:'asphalt',color:'#686967'})}));
       const frame=[.08,.08,.92,.82];
       set.add('hidden-part',part.box(1,1,1,mat.paint('#ff0000'),[0,1,0]));

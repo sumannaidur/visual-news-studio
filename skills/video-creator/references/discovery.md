@@ -103,15 +103,3 @@ Use `python scripts/discovery.py project-status PROJECT` to locate the queue rec
 ## TP2-E.4–E.5 independent production reservations
 
 Default `next`/`reserve` still resumes active work; the response includes all active reservations in deterministic order. For an explicitly separate production, use `reserve --independent --topic-id TOPIC_ID` (or omit the ID to select the highest ranked fresh queued candidate). `next --independent` is read-only. Explicit `track` can associate another distinct project even when older work is active. SQLite removes the obsolete global one-active index while retaining concept and project path uniqueness; command transactions serialize reservations. Project IDs are also checked against existing associations, including copied ledgers; retry revalidates the exact linked question and identity. Existing duplicates are not bypassed, and no active project is silently abandoned or completed. No concurrent rendering is required.
-
-## Compact startup navigation O02
-
-Use production.py invocation for the compact queue snapshot and active project routing; full discovery.py list remains available when actual candidate evidence is needed. Counts and bounded summaries are not complete duplicate or source checks. Continue fresh live India-first discovery, explicit topic precedence, actual candidate verification and the existing atomic reservation/linking operations. Missing queue storage is not created by startup; ordinary queue operations manage it as before.
-
-
-## Audience evidence from publication
-
-When invocation has owner-supplied local audience history, use it alongside current external audience signals and verified public value. Form a concrete viewer-need hypothesis in the existing candidate's audience.need and rationale; retain geography/freshness/evidence priorities and duplicate checks. One demographic snapshot or high-performing post never dictates all topics, locales or treatments. Honor explicit topics; adapt perspective and storytelling where appropriate. Do not put private analytics into public source URLs or pretend that owner metrics establish undercoverage. See [local audience feedback](audience-publishing.md#local-audience-feedback).
-
-
-RC.30.27: platform discovery_terms is a nonempty string or a list of nonempty actual search-term strings (maximum 50 items); a list is normalized to semicolon-delimited text under the existing 2,000-character bound. An invalid list reports the exact platform field path. The existing check command checks duplicate identity, not full candidate validity; add validates and stores the candidate transactionally. Never substitute invented evidence.

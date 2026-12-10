@@ -77,32 +77,3 @@ Use `ctx.scene.craft().openingPanel({id,origin,size,opening,color,colors?,yaw?})
 ## P06 focal composition
 
 For shared 2D scenes use the existing composeView and composeSequence with project-authored subject and context bounds. In addition to minSubjectHeight, the optional minSubjectWidth and minSubjectArea express the desired normalized focal width and area (each 0–1). The result reports projected subject width, height, area and whether each objective is met. requireFocal:true refuses a composition that cannot meet the authored objectives within the requested context, frame and zoom constraints. This is opt-in; historical calls retain their behavior. Use these objectives for the actual detail or action, not a universal percentage. If framing fails, rethink the authored shot (e.g., establish the whole site, then show the necessary detail) rather than stretching artwork or cropping required evidence. For movement, use directedCamera and auditCamera with actual authored bounds at the frame cadence. Use existing projected surfaces, colored lighting, receiver-contained shadows and atmospheric depth for scene appearance. None of these geometric measurements determine visual contrast, occlusion or artistic quality; inspect decoded frames with captions.
-
-
-## O06 reusable authored solid and rig geometry
-
-Use existing ctx.scene.craft() rather than copying projection math into every shot. For a dimensioned solid that is not a rectangular box, profileSolid({id,profile,stations,color,capColors,sideColors}) creates outward-wound convex planar faces for projectedSet. The original profile is an ordered strictly convex polygon of 3–32 [x,z] vertices (either winding). Stations are 2–32 strictly increasing {y,scale:1,offset:[0,0]} entries, with positive uniform scale and authored x/z displacement; omit optional defaults. End caps use capColors:{start,end}; sideColors, if supplied, has one color per original profile edge. Otherwise use color. Every face gets a stable ID (id-start, id-s0-0 etc., id-end). Total is limited to 256 faces, including caps; the complete projected scene still has its existing 256-face limit. Choose useful detail for actual camera size. This is a piecewise planar solid, not a smooth mesh, hollow pipe, concave section, arbitrary twist, boolean solid, physics or material simulation. Construct apertures or concave forms from meaningful separate parts, or choose native Cinematic World for required depth-buffer geometry. Do not represent a hollow mechanism as a filled block merely because the helper is available.
-
-Generic technique (dimensions and colors are illustrative, not a production subject):
-
-```js
-const craft = ctx.scene.craft();
-const faces = craft.profileSolid({
-  id: 'authored-part',
-  profile: [[-1,-.5],[1,-.5],[1,.5],[-1,.5]],
-  stations: [{y:0},{y:1.8,scale:.75,offset:[.1,0]}],
-  color: '#788b98', capColors: {end:'#b2bec5'}
-});
-const move = craft.rigidPlacement({
-  axis:[0,1,0], angle:35, pivot:[0,0,0], translation:[2,0,0]
-});
-const actualFaces = move.surfaces(faces);
-const actualGrip = move.point([.75,1.8,0]);
-const rendered = craft.projectedSet({projection,faces:actualFaces});
-```
-
-Choose actual authored landmark values, surface color, camera, light, proportions and materials from references. rigidPlacement({axis,angle,pivot,translation}) applies a proper right-handed axis-angle rotation (degrees) about an authored world pivot, then translation. point(p) transforms one point; surfaces(rows) returns independent point arrays with transformed points, preserving IDs, color and other metadata. It works on faces or planar material details; use the same transform for actual contact landmarks and shadow caster points. Receiving plane definitions and world-space lights remain separate and must be supplied correctly; do not rotate a static floor with a moving prop or transform only its visible surface and leave contact points behind. Geometry stays dimensionally rigid. For moving parts evaluate from the same actual measured state each time, not cumulative rotations. Keep fixed geometry in a project module, use different cameras/lights or transforms per required shot and combine with existing materialDetail/surfacePattern. Inspect real depth order, clipping, edge continuity and rendered material appearance.
-
-For a drawn person use paperKit.art.rigLimb(actor.evaluate(solvedPose), {side:'left',limb:'arm',widths:[w0,w1,w2],fill,stroke,strokeWidth}). It returns {svg,points,scale}; points are the actual rig's root, joint and wrist/ankle in stage coordinates, and widths/line weight follow the current pelvis scale. Insert svg in the appropriate authored layer in the same stage coordinates (not another transformed joint group). The same evaluated rig must drive hands, shoes, sleeves, props and contacts; choose front/profile geometry and layer order explicitly. Widths, outlines, clothing, visible skin, head/face, fingers, footwear and expressions remain original project artwork; this is a continuous outline, not a character generator or occlusion solver. Extremely folded limbs need separate authored occlusion and still refuse the one-outline route. Use pose and actual motion review; verify that hands and supports remain aligned and clothing does not look like disconnected sticks. See [parametric construction](parametric-construction.md).
-
-No additional mandatory artifact or review. Use these capabilities where they improve the actual scene and reduce duplicate authoring; do not force them into unrelated stories. Prototype first and keep full production gates unchanged.

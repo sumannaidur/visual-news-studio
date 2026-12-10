@@ -48,7 +48,7 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
   for(const b of checks){
    const audited=[];
    for(const a of b.actions.filter(a=>a.verb==='state')){
-    if(!world)fail('state artwork requires compiled world '+a.id+'; inside native build(ctx) call ctx.beats.compile({cast,worldSpec:{entities:[...]}}) before binding exact artwork. Cinematic World supports set.bindState with numeric channels. Do not change state actions into human verbs to bypass compilation.');
+    if(!world)fail('state artwork requires compiled world '+a.id);
     const start=a.window?a.window.start_sample/rate:b.start,end=a.window?a.window.end_sample/rate:b.end;
     const times=Array.from({length:5},(_,i)=>start+(end-start)*i/4),states=times.map(t=>world.at(t));
     const targets=new Map();

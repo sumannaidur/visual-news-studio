@@ -61,9 +61,9 @@ subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lav
                 "-af", "bandpass=f=900:width_type=h:w=1600,volume='0.15+0.85*abs(sin(PI*4.3*t))':eval=frame,volume=enable='between(t,2.6,3.2)+between(t,5.7,6.3)':volume=0,loudnorm=I=-18:TP=-2:LRA=11",
                 "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(speech)], check=True)
 
-# 4. Actual synchronization tests, including both capability-aware limiter routes.
+# 4. The eight P013.5.1 synchronization tests, from the installed copy.
 r = py(installed / "scripts" / "tests" / "test_sync.py", speech, assets / "music-pad.wav")
-check("nine synchronization regression tests", r.returncode == 0 and r.stdout.count("PASS") == 9, out=r.stdout.strip().splitlines() if r.stdout else r.stderr[-1200:])
+check("eight synchronization regression tests", r.returncode == 0 and r.stdout.count("PASS") == 8, out=r.stdout.strip().splitlines()[-1:] if r.stdout else r.stderr[-200:])
 
 # 5. Short mix + video mux smoke test (music, two effects, ducking, loudness, peak, sync, stream copy).
 narration = project / "narration.wav"

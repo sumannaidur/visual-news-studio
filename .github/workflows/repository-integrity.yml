@@ -44,9 +44,6 @@ jobs:
           node tests/test-grounded-review.mjs
           node tests/test-frame-audit.mjs
           node tests/test-native-api.mjs
-          node tests/test-native-evidence.mjs
-          python -I tests/test_authoring.py
-          python -I tests/test_audience.py
           node tests/test-render-batch.mjs
           python -I tests/test_render_benchmark.py
           node tests/test-event-status.mjs
@@ -139,47 +136,6 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'install-skill.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
-
-  release-wide:
-    name: Release-wide offline tests (${{ matrix.category }})
-    runs-on: ubuntu-22.04
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        category: [core, node, ffmpeg, browser]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Verify media and browser prerequisites
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
-          if ! command -v google-chrome >/dev/null && ! command -v chromium >/dev/null; then
-            curl --fail --location --silent --show-error https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/vc-chrome.deb
-            sudo apt-get install -y /tmp/vc-chrome.deb
-          fi
-          node --input-type=module -e "import {findChrome} from './skills/video-creator/scripts/lib/chrome.mjs'; console.log(findChrome())"
-      - name: Run registered suites
-        env:
-          CATEGORY: ${{ matrix.category }}
-        run: |
-          python -I skills/video-creator/scripts/tests/run_all.py --only "$CATEGORY" --json "$RUNNER_TEMP/vc-$CATEGORY.json"
-          python -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8"))["suites"]; assert r and all(x["status"]=="passed" for x in r),r' "$RUNNER_TEMP/vc-$CATEGORY.json"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: release-wide-${{ matrix.category }}
-          path: ${{ runner.temp }}/vc-${{ matrix.category }}.json
-          if-no-files-found: warn
-          retention-days: 7
 
   installation:
     runs-on: windows-latest

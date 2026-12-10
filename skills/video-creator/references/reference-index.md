@@ -4,7 +4,7 @@ Read the current stage owner and only the conditional sections needed for the tr
 
 | When | Reference |
 | --- | --- |
-| Setup/resume | [unified invocation](production-controller.md#unified-invocation-o02), then applicable [capabilities](capabilities.md), [preferences](preferences.md), [projects](projects.md), [resources](resources.md) |
+| Setup/resume | [capabilities](capabilities.md), [preferences](preferences.md), [projects](projects.md), [resources](resources.md) |
 | Undercovered topics, audience research and persistent queue | [Discovery](discovery.md) |
 | Channel news discovery and editorial identity | [Visual News](visual-news.md) |
 | Research/script | [research](research.md), [narrative](narrative.md) |

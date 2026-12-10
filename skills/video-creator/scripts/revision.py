@@ -109,7 +109,7 @@ def create_revision(parent,request,proposal,authorization,destination):
         if data.get("scene_contract") == "subject-neutral-v1":
             manifest = child / "project.json"
             current = ledger.load(manifest)
-            for key in ("scene_direction_policy", "pose_case_policy", "claim_review_policy", "style_review_policy", "review_evidence_policy", "inspection_method_policy", "plan_review_budget_policy", "preview_admission_policy", "visual_grounding_policy", "state_artwork_policy", "plan_implementation_policy", "prototype_policy", "authoring_workflow_policy", "native_evidence_policy", "isolated_development_policy", "release_hardening_policy"):
+            for key in ("scene_direction_policy", "pose_case_policy", "claim_review_policy", "style_review_policy", "review_evidence_policy", "inspection_method_policy", "plan_review_budget_policy", "preview_admission_policy", "visual_grounding_policy", "state_artwork_policy", "plan_implementation_policy", "prototype_policy"):
                 if key in data:
                     current[key] = data[key]
                 else:
@@ -142,7 +142,7 @@ def create_revision(parent,request,proposal,authorization,destination):
                 raise ValueError("revision stage fingerprint mismatch: "+stage)
             args=["complete",str(child),stage,"--evidence",str(child/s["validation"]["evidence"])]
             for o in s["outputs"]:args+=["--output",str(child/o["path"])]
-            ledger.main(args, completion_authority=stage)
+            ledger.main(args)
             reused.append(stage)
         if inv.inventory(parent)!=snap:
             raise ValueError("parent changed during revision creation")

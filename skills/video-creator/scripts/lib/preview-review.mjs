@@ -303,7 +303,6 @@ export async function verifyPrototype({project,manifest,args,plan,production,inp
   if(createHash('sha256').update(raw).digest('hex')!==r.evidence.sha256||await hashFile(vf)!==r.video.sha256)
     fail('stale prototype evidence or video');
   const ev=JSON.parse(raw.toString('utf8')),w=ev.window,fps=settings.fps,span=w?.frames;
-  if(ev.isolatedPrototype||ev.settings?.isolatedPrototype)fail('isolated art-development prototype cannot replace current complete-source prototype review');
   if(!(ev.settings?.scale>0&&ev.settings.scale<1)||ev.media?.sha256!==r.video.sha256||
      !Array.isArray(ev.failures)||ev.failures.length||ev.media.decodeErrors!==null||
      ev.media.video?.codec_name!=='h264'||!Array.isArray(span)||span.length!==2||

@@ -81,7 +81,3 @@ For limited disk/RAM, the renderer's --batch-frames N limit includes copied chec
 ## O01 requirement-driven effort
 
 Quality is primary and credits matter: spend only the effort the actual film requires. No fixed token quota, equal per-film allowance, mandated percentage reduction or quality downgrade. Use the checked resolver's own Doctor evidence; a separate matching Doctor invocation is optional, unless a distinct capability selection/diagnostic or changed runtime justifies it. Reuse valid stage handoff and actual current artifacts, consolidate repairs, and use focused diagnostics before expensive renders. A maximum review/repair budget is not a minimum. Do not repeat a successful unchanged operation merely to satisfy an informal checklist. Retain existing executable review and quality gates; this phase changes production direction only. Measure actual credit/time savings in matched runs rather than infer them from document size.
-
-## Unified startup snapshot O02
-
-The invocation command obtains the target-volume resource snapshot using the existing resource_probe implementation and estimates the proposed project path including the generated ID. It does not reserve disk/memory or determine a safe final workload. Recheck headroom at actual capture/mixing as required. Runtime inventory is optional when selecting a route, not a replacement for the final checked configuration. Review capability is separate from hardware/runtime readiness; declare the actual authorized inspection route or unknown, and keep existing evidence gates intact.

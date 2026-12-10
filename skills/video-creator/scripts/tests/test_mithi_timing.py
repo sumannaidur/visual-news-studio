@@ -308,41 +308,6 @@ try:
 except MappingError:
     rejected = True
 check("frontend mismatches rejected before audio inference", rejected)
-# O05: no real model needed to verify bounded grouping and failure behavior.
-from stage import segment_jobs, pending_group, synthesize_group
-from unittest.mock import patch, Mock
-test_script={"segments":[{"id":f"s{i}","text":f"Sentence {i}.","speaker":"a"} for i in range(10)]}
-jobs=segment_jobs(test_script,{"a":selected},selected)
-check("O05 preserves existing cache identity",
-      jobs[0][3]=="s0-"+hashlib.sha256(json.dumps(["Sentence 0.","en-IN","mithi","anirban",MITHI_EDGE_REVISION],ensure_ascii=False).encode()).hexdigest()[:10])
-with patch("stage.segment_ok",return_value=None):
-    check("O05 bounded native batches preserve script order",pending_group(P1,jobs,0)==jobs[:8]
-          and pending_group(P1,jobs,8)==jobs[8:] and pending_group(P1,jobs,0,True)==jobs[:1])
-    other=(jobs[2][0],{**selected,"voice":"charvi"},jobs[2][2],jobs[2][3])
-    check("O05 does not cross a different speaker route",pending_group(P1,[*jobs[:2],other,*jobs[3:]],0)==jobs[:2])
-with patch("stage.segment_ok",side_effect=[None, candidate]):
-    check("O05 stops before reusable segment",pending_group(P1,jobs,0)==jobs[:2])
-with patch("stage.segment_ok",side_effect=StageError("segment-unmapped","fixture")):
-    check("O05 does not retry rejected lookahead",pending_group(P1,jobs,0)==jobs[:1])
-lock=Mock()
-child=Mock(pid=123,returncode=0)
-child.communicate.return_value=("{}", "")
-with patch("stage.subprocess.Popen",return_value=child) as launch:
-    size=synthesize_group(P1,jobs[:3],{"mithi":"runtime.json"},lock)
-    cmd=launch.call_args.args[0]
-    request=json.loads(Path(cmd[cmd.index("--batch-file")+1]).read_text(encoding="utf-8"))
-    check("O05 uses one actual batch command for three unchanged text inputs",
-          size==3 and launch.call_count==1 and "batch" in cmd and [r["id"] for r in request]==[j[3] for j in jobs[:3]]
-          and all((P1/r["text_file"]).read_text(encoding="utf-8").strip()==j[2] for r,j in zip(request,jobs)))
-child.returncode=1
-child.communicate.return_value=("", "fixture native failure")
-with patch("stage.subprocess.Popen",return_value=child) as launch:
-    try:
-        synthesize_group(P1,jobs[:3],{"mithi":"runtime.json"},lock)
-        failed=False
-    except StageError as error:
-        failed=error.code=="synthesis-failed" and "fixture native failure" in str(error)
-    check("O05 partial failure does not silently rerun or overwrite speech",failed and launch.call_count==1)
 from onset_repair import inspect as inspect_onset, repair as repair_onset
 rate=24000
 sample=[0]*2400

@@ -19,7 +19,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import unicodedata
 
 sys.dont_write_bytecode = True
@@ -31,7 +30,7 @@ import runtimes as launchers  # noqa: E402  (runtime-file discovery, P026.3)
 from narrate import NarrationError, registry, route  # noqa: E402
 from timeline import MITHI_EDGE_REVISION, validate as validate_timeline  # noqa: E402
 from project import pid_alive  # noqa: E402
-from estimate import authored_pauses, estimate  # noqa: E402
+from estimate import authored_pauses  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.script", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
@@ -55,15 +54,6 @@ def py(*args):
 
 
 def ledger(project, *args):
-    if args[:2] == ("complete", "narration"):
-        from project import main as ledger_main, LedgerError
-        from operation_log import operation
-        argv = [args[0], str(project), *map(str, args[1:])]
-        with operation(project, "ledger:complete:narration", argv):
-            try:
-                return ledger_main(argv, completion_authority="narration")
-            except LedgerError as error:
-                raise StageError("ledger-refused", str(error)) from None
     done = py(SCRIPTS / "project.py", *args[:1], project, *args[1:])
     if done.returncode:
         raise StageError("ledger-refused", done.stderr.strip())
@@ -318,7 +308,7 @@ def pronunciation_risks(script):
                 total=len(findings), findings=findings[:80], omitted=max(0,len(findings)-80))
 
 
-def speech_preflight(script, routes, default, strict_spoken=False):
+def speech_preflight(script, routes, default):
     """Conservative pre-synthesis diagnostics; never infer a number's spoken meaning."""
     findings = []
     for seg in script["segments"]:
@@ -329,46 +319,12 @@ def speech_preflight(script, routes, default, strict_spoken=False):
             token = m.group()
             # The native mapper requires a lexical core for every whitespace token.
             # A mark alone is not a spoken word either.
-            if strict_spoken and selected["locale"] == "en-IN" and any(ch.isdecimal() for ch in token):
-                findings.append(dict(segment=seg["id"], token=token, offset=m.start(), reason="explicit-spoken-numeric-expression-required"))
             if not any(unicodedata.category(ch)[0] in "LN" for ch in token):
                 findings.append(dict(segment=seg["id"], token=token, offset=m.start(),
                                      reason="standalone-nonlexical-token"))
-    return dict(scope="Mithi lexical admission and explicit spoken numbers for new en-IN projects; compound tokens remain advisory. Never infer a numeric reading; not pronunciation or timing verification",
+    return dict(scope="Mithi lexical admission only; not pronunciation or timing verification",
                 passed=not findings, total=len(findings), findings=findings[:80],
                 omitted=max(0, len(findings)-80))
-
-
-def duration_preflight(script, speakers, default, pauses, target, project=None):
-    """Measured per-voice estimates only; unknown rates remain unknown."""
-    estimates, unknown = [], []
-    cached = {}
-    if project is not None:
-        for seg, selected, text, name in segment_jobs(script, speakers, default):
-            try:
-                item = json.loads((project / "narration" / "segments" / f"{name}.timeline.json").read_text(encoding="utf-8"))
-                if not segment_issues(item, text, selected, f"narration/segments/{name}.wav", project):
-                    cached[seg["id"]] = item["audio"]["sample_count"] / item["audio"]["sample_rate"]
-            except (OSError, ValueError, KeyError, TypeError, StageError):
-                pass
-    for seg in script["segments"]:
-        selected = speakers[seg["speaker"]] if speakers else default
-        voice = selected["provider"] + "/" + selected["voice"]
-        if seg["id"] in cached:
-            estimates.append({"id": seg["id"], "voice": voice, "seconds": cached[seg["id"]],
-                              "confidence": "measured-exact-cache", "heldout_error": 0})
-            continue
-        try:
-            row = estimate([dict(seg, pause_after_ms=0)], voice, 0, locale=selected["locale"])
-            estimates.append({"id": seg["id"], "voice": voice, "seconds": row["estimated_seconds"],
-                              "confidence": row["rate"]["confidence"], "heldout_error": row["rate"]["heldout_segment_error"]})
-        except (LookupError, ValueError):
-            unknown.append({"id": seg["id"], "voice": voice})
-    total = round(sum(x["seconds"] for x in estimates) + sum(pauses) / 1000, 2) if not unknown else None
-    return {"segments": estimates, "unmeasured": unknown, "estimated_seconds": total,
-            "outside_default_tolerance": abs(total / target - 1) > .10 if total is not None and target else None,
-            "target_seconds": target, "deviation": round(total / target - 1, 3) if total is not None and target else None,
-            "scope": "Advisory estimate before synthesis; actual measured duration decides. Author spoken numbers, symbols and punctuation explicitly; never guess expansions."}
 
 
 def mapping_failure_detail(project, name):
@@ -432,73 +388,6 @@ def segment_ok(project, name, text, selected):
         return None
 
 
-def segment_jobs(script, speakers, default):
-    """Retain the existing exact per-segment cache identity and script order."""
-    jobs = []
-    for seg in script["segments"]:
-        selected = speakers[seg["speaker"]] if speakers else default
-        text = " ".join(seg["text"].split())
-        cache_inputs = [text, selected["locale"], selected["provider"], selected["voice"]]
-        if selected["provider"] == "mithi":
-            cache_inputs.append(MITHI_EDGE_REVISION)
-        key = hashlib.sha256(json.dumps(cache_inputs, ensure_ascii=False).encode()).hexdigest()[:10]
-        jobs.append((seg, selected, text, f"{seg['id']}-{key}"))
-    return jobs
-
-
-def pending_group(project, jobs, index, single=False):
-    """Batch only contiguous missing Mithi segments of the exact same route."""
-    first = jobs[index]
-    group = [first]
-    if single or first[1]["provider"] != "mithi":
-        return group
-    for job in jobs[index+1:index+8]:
-        _, selected, text, name = job
-        if selected != first[1]:
-            break
-        try:
-            if segment_ok(project, name, text, selected) is not None:
-                break
-        except StageError:
-            # Do not synthesize an already rejected candidate, or skip over it.
-            break
-        group.append(job)
-    return group
-
-
-def synthesize_group(project, group, runtimes, lock):
-    """One existing native provider process; never retry silently on partial failure."""
-    selected = group[0][1]
-    segs_dir = project / "narration" / "segments"
-    rows = []
-    for _, _, text, name in group:
-        text_file = segs_dir / f"{name}.txt"
-        text_file.write_text(text + "\n", encoding="utf-8")
-        rows.append(dict(id=name, text_file=text_file.relative_to(project).as_posix()))
-    cmd = [sys.executable, "-I", str(HERE / "narrate.py"), "batch" if len(rows)>1 else "synth",
-           "--project", str(project), "--provider", selected["provider"], "--locale", selected["locale"],
-           "--voice", selected["voice"], "--runtime", runtimes[selected["provider"]], "--out-dir", "narration/segments"]
-    if len(rows)>1:
-        # Retain a small uniquely named request for interrupted-run diagnosis.
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
-                                         prefix="batch-request-", dir=segs_dir, delete=False) as request:
-            json.dump(rows, request, ensure_ascii=False)
-        cmd += ["--batch-file", request.name]
-    else:
-        cmd += ["--text-file", rows[0]["text_file"], "--id", rows[0]["id"]]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
-    lock.child(proc.pid)
-    out, err = proc.communicate()
-    if proc.returncode:
-        details = [f"{seg['id']}{detail}" for seg, _, _, name in group
-                   if (detail := mapping_failure_detail(project, name))]
-        reason = (err.strip() or out.strip())[-600:]
-        if details:
-            reason += "; " + "; ".join(details)[:1200]
-        raise StageError("synthesis-failed", f"segments {[job[0]['id'] for job in group]}: {reason}; retain valid prefix and repair only the affected segment")
-    return len(rows)
-
-
 def run(a):
     project = Path(a.project).resolve()
     data, cfg = load_project(project)
@@ -513,7 +402,7 @@ def run(a):
         pauses = authored_pauses(script["segments"], a.gap_ms)
     except ValueError as error:
         raise StageError("invalid-script", str(error)) from None
-    preflight = speech_preflight(script, speakers, r, data.get("authoring_workflow_policy") == "first-pass-v3")
+    preflight = speech_preflight(script, speakers, r)
     if not preflight["passed"]:
         raise StageError("speech-preflight", f"author locale-appropriate spoken wording or attach punctuation before synthesis: {preflight['findings'][:8]}")
     providers = sorted({speakers[seg["speaker"]]["provider"] for seg in script["segments"]} if speakers else {r["provider"]})
@@ -529,29 +418,33 @@ def run(a):
         report = dict(run_at=now(), provider=r["provider"], voice=r["voice"], locale=r["locale"], segments=[], pronunciation_risks=pronunciation_risks(script))
         if speakers:
             report["speakers"] = speakers
-        jobs = segment_jobs(script, speakers, r)
-        synthesized = set()
-        report["synthesis_processes"] = 0
-        report["batch_sizes"] = []
-        for index, (seg, selected, text, name) in enumerate(jobs):
+        for seg in script["segments"]:
+            selected = speakers[seg["speaker"]] if speakers else r
+            text = " ".join(seg["text"].split())
+            cache_inputs = [text, selected["locale"], selected["provider"], selected["voice"]]
+            if selected["provider"] == "mithi":
+                cache_inputs.append(MITHI_EDGE_REVISION)
+            key = hashlib.sha256(json.dumps(cache_inputs, ensure_ascii=False).encode()).hexdigest()[:10]
+            name = f"{seg['id']}-{key}"
             try:
                 item = segment_ok(project, name, text, selected)
-                reused = item is not None and name not in synthesized
-                if item is None:
-                    if name in synthesized:
-                        raise StageError("segment-invalid", f"{seg['id']}: previously returned batch output is missing or invalid; inspect retained evidence before recovery")
-                    group = pending_group(project, jobs, index, a.single_segments)
-                    size = synthesize_group(project, group, runtimes, lock)
-                    report["synthesis_processes"] += 1
-                    report["batch_sizes"].append(size)
-                    synthesized.update(job[3] for job in group)
-                    # Validate the new artifact, not a provider's success assertion.
-                    item = json.loads((segs_dir / f"{name}.timeline.json").read_text(encoding="utf-8"))
-            except (StageError, OSError, ValueError, KeyError, TypeError) as error:
+            except StageError as error:
                 ledger(project, "fail", "narration", "--reason", str(error))
-                if isinstance(error, StageError):
-                    raise
-                raise StageError("segment-invalid", f"{seg['id']}: {error}") from None
+                raise
+            reused = item is not None
+            if not reused:
+                text_file = segs_dir / f"{name}.txt"
+                text_file.write_text(text + "\n", encoding="utf-8")
+                proc = subprocess.Popen([sys.executable, "-I", str(HERE / "narrate.py"), "synth", "--project", str(project), "--provider", selected["provider"],
+                                         "--locale", selected["locale"], "--voice", selected["voice"], "--runtime", runtimes[selected["provider"]],
+                                         "--text-file", text_file.relative_to(project).as_posix(), "--id", name, "--out-dir", "narration/segments"],
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+                lock.child(proc.pid)
+                out, err = proc.communicate()
+                if proc.returncode:
+                    ledger(project, "fail", "narration", "--reason", f"synthesis failed for {seg['id']}: {err.strip()[-300:]}")
+                    raise StageError("synthesis-failed", f"{seg['id']}: {err.strip()[-300:]}")
+                item = json.loads((segs_dir / f"{name}.timeline.json").read_text(encoding="utf-8"))
             try:
                 missing = segment_issues(item, text, selected, f"narration/segments/{name}.wav", project)
             except (ValueError, KeyError, TypeError, OSError) as error:
@@ -593,11 +486,7 @@ def run(a):
         measured = combined["audio"]["sample_count"] / combined["audio"]["sample_rate"]
         target = cfg.get("duration_seconds")
         deviation = (measured - target) / target if target else 0.0
-        nominal_within = abs(deviation) <= a.tolerance
-        # One output-frame (at most 50 ms) of boundary tolerance, only for new
-        # projects. No speech speed change or rounding of the actual audio clock.
-        frame_slack = min(0.05,1/max(1,cfg.get("fps",30))) if data.get("release_hardening_policy")=="rc3026-v1" else 0
-        within = nominal_within or bool(target and abs(measured-target)<=target*a.tolerance+frame_slack+1e-9)
+        within = abs(deviation) <= a.tolerance
         hist_file = project / "narration" / "duration-history.json"
         history = json.loads(hist_file.read_text(encoding="utf-8")) if hist_file.exists() else []
         attempt = len([h for h in history if not h["within"]]) + (0 if within else 1)
@@ -619,7 +508,6 @@ def run(a):
             and combined["audio"]["sha256"] == sha(project / out_wav)
         evidence = dict(stage="narration", passed=integrity and (within or accepted), integrity=integrity, timing_status=combined["validation"],
                         measured_seconds=round(measured, 3), target_seconds=target, tolerance=a.tolerance, deviation=round(deviation, 4), within_tolerance=within,
-                        nominal_within_tolerance=nominal_within, duration_boundary_slack_seconds=frame_slack,
                         accepted_deviation=a.accept_deviation if accepted else None, attempt=attempt, max_attempts=a.max_attempts,
                         revision_hints=hints, combined=dict(wav=out_wav, timeline=out_tl, sha256=combined["audio"]["sha256"], run_id=combined["run_id"]), **report)
         ev_path = project / "narration" / "narration-evidence.json"
@@ -647,7 +535,6 @@ def main(argv):
     ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--gap-ms", type=int, default=200)
     ap.add_argument("--accept-deviation")
-    ap.add_argument("--single-segments", action="store_true", help="diagnostic: disable Mithi batch reuse of the loaded model")
     a = ap.parse_args(argv)
     project = Path(a.project).resolve()
     if project.is_relative_to(PACKAGE):
@@ -659,27 +546,20 @@ def main(argv):
         data, cfg = load_project(project)
         script, entry, r = validate_script(project, data, cfg, project / a.script)
         speakers = speaker_routes(script, r)
-        preflight = speech_preflight(script, speakers, r, data.get("authoring_workflow_policy") == "first-pass-v3")
+        preflight = speech_preflight(script, speakers, r)
         try:
             pauses = authored_pauses(script["segments"], a.gap_ms)
         except ValueError as error:
             raise StageError("invalid-script", str(error)) from None
-        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, duration_preflight=duration_preflight(script, speakers, r, pauses, cfg.get("duration_seconds"), project), **r), (0 if preflight["passed"] else 1)
+        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
     return run(a)
 
 
 if __name__ == "__main__":
     try:
-        from operation_log import operation, cli_root
-        from contextlib import nullcontext
-        argv = sys.argv[1:]
-        root = cli_root(argv)
-        with operation(root, "narration:" + argv[0], argv) if root else nullcontext():
-            result, code = main(argv)
-            print(json.dumps(result, ensure_ascii=True, indent=2))
-            if code:
-                sys.exit(code)
-        sys.exit(0)
+        result, code = main(sys.argv[1:])
+        print(json.dumps(result, ensure_ascii=True, indent=2))
+        sys.exit(code)
     except StageError as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

@@ -436,10 +436,6 @@ def cmd_init(a, *, inherited_legacy=False):
         data["state_artwork_policy"]="state-artwork-v1"
         data["plan_implementation_policy"]="planned-artwork-v1"
         data["prototype_policy"]="window-first-v1"
-        data["authoring_workflow_policy"]="first-pass-v3"
-        data["native_evidence_policy"]="capture-v1"
-        data["isolated_development_policy"]="isolated-first-v2"
-        data["release_hardening_policy"]="rc3026-v1"
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
@@ -668,7 +664,7 @@ def compact_status(data, root):
                 detail_source="project.json; use show for the complete reconciled ledger")
 
 
-def main(argv, *, inherited_legacy=False, completion_authority=None):
+def main(argv, *, inherited_legacy=False):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["init", "show", "status", "next", "start", "ensure", "complete", "fail", "block", "reconfigure", "verify", "approve"])
     ap.add_argument("args", nargs="*")
@@ -726,11 +722,6 @@ def main(argv, *, inherited_legacy=False, completion_authority=None):
             if a.command == "ensure":
                 return dict(project=str(root), stage=name, state="running", attempts=s["attempts"], action="started")
         elif a.command == "complete":
-            if (d.get("authoring_workflow_policy") in ("first-pass-v1", "first-pass-v2", "first-pass-v3") and name in ("script", "narration", "creative-plan")
-                    and s["state"] != "completed" and completion_authority != name):
-                route = {"script": "authoring.py complete-script", "narration": "narration/stage.py run",
-                         "creative-plan": "plan.py resolve --review-note"}[name]
-                raise LedgerError("use the canonical completion route: " + route)
             if s["state"] == "completed":
                 requested = {inside(f, root) for f in a.output}
                 saved = {o["path"] for o in s["outputs"]}
@@ -818,17 +809,8 @@ def main(argv, *, inherited_legacy=False, completion_authority=None):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from operation_log import operation, cli_root
-    from contextlib import nullcontext
-    argv = sys.argv[1:]
-    root = cli_root(argv)
-    label = "ledger:" + (argv[0] if argv else "unknown")
-    if len(argv) > 2 and argv[2] in STAGES:
-        label += ":" + argv[2]
     try:
-        with operation(root, label, argv) if root and argv[0] in ("start", "ensure", "complete", "fail", "block", "reconfigure") else nullcontext():
-            print(json.dumps(main(argv), ensure_ascii=True, indent=2))
+        print(json.dumps(main(sys.argv[1:]), ensure_ascii=True, indent=2))
     except LedgerError as error:
         print(f"[project] {error}", file=sys.stderr)
         sys.exit(1)

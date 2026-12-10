@@ -286,31 +286,3 @@ A full-range --batch-frames N render with --reuse-from now selects at most N mis
 For an ordinary lower-scale full preview in a window-first-v1 project, if the current approved prototype's separate render directory retains its frames/manifest.json and frames/frames.jsonl, the renderer automatically considers it for exact checkpoint transfer when no --reuse-from is supplied. Keep prototype and preview as distinct sibling output directories. A same-directory continuation with a different media name can reuse its own exact checkpoint without copying. The same configuration, total frames, browser identity, frame byte count and hash checks still apply. Missing or corrupt source JPEGs are captured instead. A mismatched checkpoint is not reused. Paired-clean capture retains its distinct configuration identity; it does not automatically import an ordinary prototype. Do not turn off paired clean or required clean evidence simply to increase reuse. No cross-revision or resolution conversion is authorized.
 
 Continue to use compact stage handoff, scoped native API inspection, existing resource probes and the existing post-delivery cleanup procedure. Do not remove the pinned prototype MP4/evidence or review artifacts. No savings benchmark is implied by the regression tests.
-
-## O03 compound preview capture
-
-For the usual current subject-neutral full preview use [capture-preview](production-controller.md#compound-production-operations-o03). It calls the same lint/preflight/render implementations with pinned native settings; it does not bypass the prototype, resource guard, complete sequence checks or change final quality. Use original commands for bounded prototype, keyframes, specialized diagnostics and final capture. A current passed preflight may be supplied only subject to normal renderer binding checks.
-
-## O04 isolated diagnostic capture
-
-See [isolated native scene prototype](visual-production.md#o04-isolated-native-scene-prototype). The --isolated-shot and --prototype-beats options are restricted to an encoded lower-scale native window within one verified shot and separate visual/prototypes/ paths. The actual timeline remains global. Only selected source assembly and cast are needed; complete pose and full-sequence preflight/review admission are unchanged. Scoped settings prevent exact checkpoint reuse with the full film, and isolated evidence is refused by the current full-source prototype gate. No isolated preflight CLI or full-scale render.
-
-
-## O08 isolated group preview reuse
-
-The normal checkpoint identity remains global; scene-dependencies.json is diagnostic only. For a suitable Adaptive Hybrid film with independently installed Paper/Tech groups, an optional lower-scale preview route can verify unchanged group interiors across artwork edits:
-
-```sh
-# Baseline: ordinary full-range lower-scale preview with actual current preflight
-node scripts/render.mjs ... --local-reuse --out visual/preview-v1
-# Corrected source: rerun the normal current prototype/preflight first
-node scripts/render.mjs ... --local-reuse --reuse-from visual/preview-v1 --out visual/preview-v2
-```
-
-Use actual standard native flags, not the literal ellipsis. Both captures need --plan, --preflight, explicit caption mode and the same lower scale, dimensions, FPS, JPEG quality, settings and browser. Keep the old frame checkpoint immutable. The route is opt-in; use it only when large unchanged groups make additional comparison worthwhile. It does not apply to paired-clean, batch, custom backend, window or native final capture. Ordinary exact-configuration reuse remains available for those supported routes. A single native JS topic still invalidates globally after source changes because its scenes may share arbitrary state; never split a story or select a style only for reuse.
-
-The local checkpoint binds the exact actual global execution payload (including the complete cast/beat state, narration clock, plan, captions, claims), all nonvisual input pins, backend/runtime files, platform, browser and group topology. Assembled group source must match byte-for-byte. A changed cast/beat binding or other global input disables reuse, even if an individual scene appears similar. Only self-contained native SVG/HTML Paper/Tech groups without external media can be considered. Their browser state fingerprint covers actual current DOM, pinned stylesheet identity/available CSSOM, viewport and focus; active animations, external resources, unsupported media, external fonts and large/unavailable snapshots refuse the fingerprint. The baseline records a state only if equal before and after the actual JPEG capture.
-
-The renderer opens and validates the current complete film normally. Candidate groups have two fresh frames on either side of each group cut and require three distinct current raster probes equal byte-for-byte to retained JPEGs. For every other imported position it still seeks the current actual scene, checks bounds, exact current state fingerprint, shot/caption/transition metadata and the original JPEG bytes/hash before making an independent copy. Failed probes exclude a group, mismatched/absent frame state or invalid bytes exclude a frame, and global changes disable the local route. Actual renderer exceptions remain failures; there is no hidden repair or acceptance. All missing frames are captured normally and the complete sequence is encoded and validated as before. This is conservative evidence for deterministic isolated SVG previews, not a proof of arbitrary browser pixel equivalence or an artistic verdict. Always inspect actual preview and cuts. Final native-resolution capture remains unchanged. Existing full-source prototype, preflight and independent review admission remain mandatory.
-
-The checkpoint transfer report identifies local group indices, imported frames, failed probes and state refusals; renderer metrics include actual fresh probe captures and seek work. There is no fixed credit quota or guaranteed speed gain; large DOM comparison can cost more than recapture. If a scene or style is unsuitable, leave the flag off. Use a new directory for changed source, retain prior evidence and use ordinary exact-configuration resume for interrupted work.

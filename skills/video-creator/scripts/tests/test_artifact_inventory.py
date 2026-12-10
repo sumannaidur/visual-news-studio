@@ -124,23 +124,6 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.portable(p)
 
-    def test_duplicate_report_is_read_only_and_preserves_references(self):
-        self.write("audio/score.wav", b"same")
-        self.write("audio/repeated.wav", b"same")
-        self.write("audio/other.wav", b"other")
-        self.output("sound","audio/score.wav")
-        self.save()
-        snapshot=m.inventory(self.root)
-        result=m.duplicate_report(snapshot)
-        self.assertEqual(result["duplicate_groups"],1)
-        self.assertEqual(result["duplicate_logical_bytes"],4)
-        self.assertEqual(result["actual_reclaimed_bytes"],0)
-        self.assertFalse(result["cleanup_authorized"])
-        self.assertEqual(result["groups"][0]["paths"],[
-            {"path":"audio/repeated.wav","referenced":False},
-            {"path":"audio/score.wav","referenced":True}])
-        self.assertEqual(snapshot,m.inventory(self.root))
-
     def test_repository_refused(self):
         (self.root/".git").mkdir()
         with self.assertRaises(ValueError):

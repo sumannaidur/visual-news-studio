@@ -422,38 +422,16 @@ def main():
                                 for t, start, end, gain, fi, fo, keys in ambient]
     if spec.get("video"):
         v = spec["video"]; src, dst = base / v["input"], base / v["output"]
-        # Bound audio to the actual video stream clock, not container duration
-        # (which may include AAC padding). Older FFmpeg -shortest can leave
-        # the padded audio running beyond the copied video. Never retime video.
-        source_probe = json.loads(run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                                      "stream=duration,duration_ts,time_base,r_frame_rate", "-of", "json", str(src)]))
-        from fractions import Fraction
-        stream = source_probe["streams"][0]
-        try:
-            clock = int(stream["duration_ts"]) * Fraction(stream["time_base"])
-        except (KeyError, ValueError, TypeError, ZeroDivisionError):
-            clock = Fraction(stream["duration"])
-        if clock <= 0:
-            raise ValueError("source video needs a positive measured duration")
-        # Round upward to a whole microsecond so a fractional last frame is retained.
-        bound_us = math.ceil(clock * 1000000)
-        bound = f"{bound_us // 1000000}.{bound_us % 1000000:06d}"
         run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-i", str(out), "-map", "0:v", "-map", "1:a",
-             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-af", "apad", "-t", bound, "-movflags", "+faststart", str(dst)])
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-af", "apad", "-shortest", "-movflags", "+faststart", str(dst)])
+        # apad + -shortest: the video length decides, so the copied video stream is never truncated when the render ends
+        # up to one frame after the narration (the renderer rounds frame counts up); the audio tail is padded with silence.
         md5 = lambda p: run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(p), "-map", "0:v", "-c", "copy", "-f", "md5", "-"]).strip()
         probe = json.loads(run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,duration,sample_rate,channels,nb_frames", "-of", "json", str(dst)]))
         decode = run(["ffmpeg", "-hide_banner", "-v", "error", "-i", str(dst), "-f", "null", "-"]).strip()
         checks["video_stream_copied_unchanged"] = md5(src) == md5(dst)
         checks["mp4_decodes"] = not decode
-        video_stream = next((s for s in probe["streams"] if s["codec_type"] == "video"), {})
-        audio_stream = next((s for s in probe["streams"] if s["codec_type"] == "audio"), {})
-        frame_seconds = 1 / float(Fraction(stream["r_frame_rate"]))
-        duration_difference = abs(float(video_stream.get("duration", 0)) - float(audio_stream.get("duration", 0)))
-        checks["mux_stream_durations_aligned"] = (
-            abs(float(video_stream.get("duration", 0)) - float(clock)) <= 0.000002
-            and bool(audio_stream) and duration_difference <= frame_seconds + .03)
-        evidence["video"] = dict(input=v["input"], output=v["output"], sha256=sha256(dst), streams=probe["streams"],
-                                 source_video_seconds=float(clock), mux_bound_seconds=bound, stream_duration_difference_seconds=duration_difference)
+        evidence["video"] = dict(input=v["input"], output=v["output"], sha256=sha256(dst), streams=probe["streams"])
     evidence["passed"] = all(checks.values())
     out.with_suffix(".evidence.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(dict(passed=evidence["passed"], checks=checks, lufs=mixed, speech_over_bed_lu=round(nar_level - bed_level, 1),

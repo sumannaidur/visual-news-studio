@@ -121,7 +121,7 @@
   const cache = new Map(), once = (k, f) => cache.has(k) ? cache.get(k) : (cache.set(k, f()), cache.get(k));
   const mat = {
     paint: (color = '#e8e6e1', {rough = .55, metal = 0} = {}) => new (TH().MeshStandardMaterial)({color, roughness: rough, metalness: metal}),
-    metal: (color = '#b9bec4', rough = .35) => {if(!(typeof color==='string'||typeof color==='number'||color?.isColor)||!Number.isFinite(rough)||rough<0||rough>1)fail('mat.metal(color,roughness) requires a color and numeric roughness 0..1');return new (TH().MeshStandardMaterial)({color,roughness:rough,metalness:1});},
+    metal: (color = '#b9bec4', rough = .35) => new (TH().MeshStandardMaterial)({color, roughness: rough, metalness: 1}),
     steel: () => mat.metal('#9aa3ab', .4),
     aluminum: () => mat.metal('#c9cdd2', .3),
     plastic: (color = '#222', rough = .45) => mat.paint(color, {rough}),
@@ -160,13 +160,12 @@
   };
 
   // ---------------------------------------------------------------- parts (metres in a subject's local frame)
-  const positive=(name,values)=>{if(values.some(v=>!Number.isFinite(v)||v<=0))fail(name+' requires positive finite positional dimensions; see actual native API');};
   const part = {
-    group: (...kids) => { const g = new (TH().Group)(); if(kids.some(k=>!k?.isObject3D))fail('part.group expects spread Three.js Object3D children, not an array or descriptor');kids.forEach(k=>g.add(k)); return g; },
+    group: (...kids) => { const g = new (TH().Group)(); kids.forEach(k => g.add(k)); return g; },
     mesh: (geo, m, at = [0, 0, 0], rot = [0, 0, 0]) => { const T = TH(), o = new T.Mesh(geo, m); o.position.set(...at); o.rotation.set(...rot.map(r => r * D2R)); o.castShadow = o.receiveShadow = true; return o; },
-    box: (w, h, d, m, at, rot) => {positive('part.box(w,h,d,material,position,rotation)',[w,h,d]);return part.mesh(new (TH().BoxGeometry)(w,h,d),m,at,rot);},
-    cyl: (rTop, rBot, h, m, at, rot, seg = 32, open = false) => {if(![rTop,rBot].every(v=>Number.isFinite(v)&&v>=0)||rTop+rBot<=0)fail('part.cyl requires numeric radii, height, material, position, rotation');positive('part.cyl',[h]);return part.mesh(new (TH().CylinderGeometry)(rTop,rBot,h,seg,1,open),m,at,rot);},
-    sphere: (r, m, at, seg = 32) => {positive('part.sphere(radius,material,position)',[r]);return part.mesh(new (TH().SphereGeometry)(r,seg,Math.max(8,seg>>1)),m,at);},
+    box: (w, h, d, m, at, rot) => part.mesh(new (TH().BoxGeometry)(w, h, d), m, at, rot),
+    cyl: (rTop, rBot, h, m, at, rot, seg = 32, open = false) => part.mesh(new (TH().CylinderGeometry)(rTop, rBot, h, seg, 1, open), m, at, rot),
+    sphere: (r, m, at, seg = 32) => part.mesh(new (TH().SphereGeometry)(r, seg, Math.max(8, seg >> 1)), m, at),
     torus: (r, tube, m, at, rot, seg = 48) => part.mesh(new (TH().TorusGeometry)(r, tube, 12, seg), m, at, rot),
     // Profile [[radius, y], ...] revolved about Y (pots, nozzles, dishes, wheels).
     lathe: (profile, m, at, rot, seg = 48) => part.mesh(new (TH().LatheGeometry)(profile.map(([r, y]) => new (TH().Vector2)(r, y)), seg), m, at, rot),
@@ -746,7 +745,8 @@
              !Object.keys(properties).length||Object.keys(properties).length>32)fail('invalid compiled spatial state binding '+oid);
           const channels=new Set(),bindings=[];
           for(const [key,spec] of Object.entries(properties)){
-            if(!spec||typeof spec!=='object'||!(/^(position|rotation|scale)\.[xyz]$/.test(spec.channel??'')||spec.channel==='material.emissiveIntensity')||!Number.isFinite(spec.factor??1)||(spec.factor??1)===0||!Number.isFinite(spec.offset??0))fail('invalid spatial state channel '+key);
+            if(!spec||typeof spec!=='object'||!['position','rotation','scale'].includes(spec.channel?.split('.')[0])||
+               !/^(position|rotation|scale)\.[xyz]$/.test(spec.channel)||!Number.isFinite(spec.factor??1)||(spec.factor??1)===0||!Number.isFinite(spec.offset??0))fail('invalid spatial state channel '+key);
             const nodes=[];
             if(spec.part===undefined)nodes.push(rec.o);else rec.o.traverse(o=>{if(o.name===spec.part)nodes.push(o);});
             if(nodes.length!==1)fail('spatial state part must identify exactly one object '+key);
@@ -755,10 +755,6 @@
             if(!mesh||channels.has(token))fail('spatial state requires unique drawable transform '+key);
             channels.add(token);
             const [kind,axis]=spec.channel.split('.');
-            if(kind==='material'){
-              if(!target.isMesh||Array.isArray(target.material)||!target.material?.emissive?.isColor||!Number.isFinite(target.material.emissiveIntensity))fail('emissive binding requires one named mesh with emissive material '+key);
-              if(!target.userData.vcStateMaterial){target.material=target.material.clone();target.userData.vcStateMaterial=true;}
-            }
             bindings.push({key,target,kind,axis,factor:spec.factor??1,offset:spec.offset??0});
           }
           const values=state=>{
@@ -767,7 +763,7 @@
               const v=p[b.key];
               if(!Number.isFinite(v))fail('spatial state needs numeric property '+entity+'/'+b.key);
               const x=v*b.factor+b.offset;
-              if(!Number.isFinite(x)||b.kind==='scale'&&x<=0||b.kind==='material'&&x<0)fail('invalid spatial state transform '+b.key);
+              if(!Number.isFinite(x)||b.kind==='scale'&&x<=0)fail('invalid spatial state transform '+b.key);
               return b.kind==='rotation'?x*D2R:x;
             });
           };

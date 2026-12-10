@@ -245,39 +245,12 @@ def inventory(project):
                 "No file is declared removable."])
 
 
-def duplicate_report(snapshot, limit=100):
-    """Exact byte duplicates, not a deletion or dependency-equivalence proposal."""
-    if type(limit) is not int or not 1 <= limit <= 1000:
-        raise ValueError("duplicate report limit must be 1..1000")
-    groups = {}
-    for item in snapshot["files"]:
-        if item["bytes"] > 0:
-            groups.setdefault((item["sha256"], item["bytes"]), []).append(item)
-    rows = []
-    for (digest, size), items in groups.items():
-        if len(items) < 2:
-            continue
-        rows.append(dict(sha256=digest, bytes_per_file=size, copies=len(items),
-                         duplicate_logical_bytes=(len(items)-1)*size,
-                         paths=[dict(path=f["path"], referenced=bool(f["references"])) for f in items]))
-    rows.sort(key=lambda r: (-r["duplicate_logical_bytes"], r["sha256"]))
-    return dict(schema="video-creator.duplicate-inventory", version=1,
-                project_id=snapshot["project_id"], ledger_sha256=snapshot["ledger_sha256"],
-                duplicate_groups=len(rows), duplicate_logical_bytes=sum(r["duplicate_logical_bytes"] for r in rows),
-                groups=rows[:limit], omitted_groups=max(0, len(rows)-limit),
-                inventory_issues=len(snapshot["issues"]), excluded_paths=len(snapshot["excluded"]),
-                actual_reclaimed_bytes=0, cleanup_authorized=False,
-                limitation="Identical bytes only; paths, licenses, dependency roles and retention may differ. No file is safe to remove on this basis.")
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("project")
-    p.add_argument("--duplicates", action="store_true", help="report exact duplicate bytes without deletion")
     a = p.parse_args()
     try:
-        snapshot = inventory(a.project)
-        print(json.dumps(duplicate_report(snapshot) if a.duplicates else snapshot, ensure_ascii=True, indent=2))
+        print(json.dumps(inventory(a.project), ensure_ascii=True, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print("inventory refused: "+str(exc), file=sys.stderr)

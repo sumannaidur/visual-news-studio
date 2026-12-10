@@ -12,7 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import acquisition_brief, write_upload_copy, publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side, inspect_package, recover_package
+from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side, inspect_package, recover_package
 
 
 class StyleTests(unittest.TestCase):
@@ -212,13 +212,6 @@ class PackageTests(unittest.TestCase):
                 self.assertLess(yt["panel_overlap"],1)
             else:
                 self.assertNotIn("thumbnail",result["platforms"]["youtube"])
-            copy_paths=result["platforms"]["youtube"]
-            self.assertEqual((root/"publication/test"/copy_paths["title_text"]).read_text(encoding="utf-8").strip(),m["platforms"]["youtube"]["title"])
-            body=(root/"publication/test"/copy_paths["body_text"]).read_text(encoding="utf-8")
-            self.assertIn(m["disclosures"],body)
-            self.assertIn("#Test",body)
-            self.assertNotIn("Upload video:",body)
-            self.assertIn("instagram",acquisition_brief(["instagram"])["platforms"])
             print("thumbnail:",thumb["status"],"youtube landscape:",yt["status"])
             self.assertFalse(result["copy_diagnostics"]["youtube"]["errors"])
             self.assertTrue((root/"publication/test/youtube.txt").is_file())

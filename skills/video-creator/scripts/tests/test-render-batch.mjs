@@ -7,8 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import {capturePositions,captureStorageEstimate,importCheckpoint} from '../render.mjs';
-import {localGroupScope,localReuseRanges} from '../lib/scene-dependencies.mjs';
+import {capturePositions,captureStorageEstimate} from '../render.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const work=await mkdtemp(join(tmpdir(),'vc-batch-'));
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -71,44 +70,6 @@ try {
   for(const extra of [['--batch-frames','0'],['--batch-frames','2','--window','0:1'],['--batch-frames','2','--clean-frames']]){
     assert.equal(run(extra).status,2);
   }
-  // O08 scope refuses global changes and groups without exact source identity.
-  const settings={style:'adaptive-hybrid',scale:.5,fps:10},project=join(work,'visual','project');
-  const g=[{style:'paper-explainer',shots:['s0'],start:0,end:1,assetsSha256:null,topicSha256:sha('a')},
-           {style:'tech-explainer',shots:['s1'],start:1,end:2,assetsSha256:null,topicSha256:sha('b')}];
-  const inputs={topic:{path:join(project,'visual/hybrid.json'),sha256:sha('manifest')},
-    'backend:0':{path:join(project,'visual/a.js'),sha256:sha('a')},
-    'backend:1':{path:join(project,'visual/b.js'),sha256:sha('b')},
-    'scene-input-0001':{path:join(project,'research/claims.json'),sha256:sha('claims')},
-    renderer:{path:join(work,'renderer.mjs'),sha256:sha('runtime')}};
-  const scope={inputs,settings,browser:'fixture',plan:{duration:2,shots:['s0','s1']},groups:g,
-    topicPaths:[inputs['backend:0'].path,inputs['backend:1'].path],execution:{captions:'same'},platform:'fixture',project};
-  const before=localGroupScope(scope),changedGroup=g.map((v,i)=>i===1?{...v,topicSha256:sha('repair')}:v);
-  const after=localGroupScope({...scope,groups:changedGroup,inputs:{...inputs,'backend:1':{...inputs['backend:1'],sha256:sha('repair')}}});
-  assert.deepEqual(localReuseRanges(before,after,10,20),[{group:0,from:2,to:8,probes:[2,4,7]}]);
-  for(const change of [{execution:{captions:'changed'}},{browser:'other'},{platform:'other'},
-      {inputs:{...inputs,renderer:{...inputs.renderer,sha256:sha('other runtime')}}},
-      {inputs:{...inputs,'scene-input-0001':{...inputs['scene-input-0001'],sha256:sha('other claims')}}}]){
-    assert.deepEqual(localReuseRanges(before,localGroupScope({...scope,...change}),10,20),[]);
-  }
-  // Real checkpoint bytes: independent current comparison callbacks must
-  // refuse mismatched frames, failed probes and absent state pins.
-  const oldDir=join(work,'local-fixture'),newDir=join(work,'local-dest');
-  await mkdir(oldDir);await mkdir(newDir);
-  const oldManifest={version:1,configHash:sha('old'),frames:20,settings,browser:'fixture',inputs,localReuse:before};
-  const newManifest={...oldManifest,configHash:sha('new'),inputs:{...inputs,'backend:1':{...inputs['backend:1'],sha256:sha('repair')}},localReuse:after};
-  await writeFile(join(oldDir,'manifest.json'),JSON.stringify(oldManifest));
-  const jpeg=await readFile(frame),stateHash=sha('state');
-  const entries=Array.from({length:20},(_,i)=>({i,bytes:jpeg.length,sha256:sha(jpeg),visualStateSha256:stateHash}));
-  for(const e of entries)await writeFile(join(oldDir,String(e.i).padStart(6,'0')+'.jpg'),jpeg);
-  await writeFile(join(oldDir,'frames.jsonl'),entries.map(e=>JSON.stringify(e)).join('\n')+'\n');
-  const localCP=()=>({todo:Array.from({length:20},(_,i)=>i),valid:new Map()});
-  const runLocal=(local,checkpoint=localCP())=>importCheckpoint({source:oldDir,dest:newDir,manifest:newManifest,checkpoint,total:20,local});
-  assert.equal((await runLocal(null)).imported,0);
-  const blocked=await runLocal({probe:async()=>false,verify:async()=>true});assert.equal(blocked.imported,0);assert.equal(blocked.probeRejected,1);
-  const cp=localCP(),part=await runLocal({probe:async()=>true,verify:async i=>i!==3},cp);
-  assert.equal(part.imported,5);assert.equal(part.stateRejected,1);assert.deepEqual([...cp.valid.keys()],[2,4,5,6,7]);
-  assert.equal(sha(await readFile(join(oldDir,'000002.jpg'))),sha(jpeg));
-  assert.equal(run(['--local-reuse']).status,2);
   const deliveryCopy=join(work,'delivery-copy');
   const reusedDelivery=run(['--out',deliveryCopy,'--reuse-from',out]);
   assert.equal(reusedDelivery.status,0,reusedDelivery.stderr);

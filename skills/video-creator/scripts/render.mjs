@@ -33,19 +33,17 @@ import { existsSync, createReadStream } from 'node:fs';
 import { appendFile, mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile, realpath, lstat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { RENDER_PLAN, checkCueUse, loadRenderPlan, isolatePrototypePlan } from './lib/resolved-plan.mjs';
+import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mjs';
 import { CAPTIONS, HIDDEN, loadCaptions } from './lib/captions.mjs';
 import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
-import { sceneDependencies, localGroupScope, localReuseRanges } from './lib/scene-dependencies.mjs';
+import { sceneDependencies } from './lib/scene-dependencies.mjs';
 import { verifyPreviewReview, requireProductionPreview, verifyPrototype } from './lib/preview-review.mjs';
 import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
 import {loadNarrationData,narrationDataSource} from './lib/narration-data.mjs';
 import {productionInputs,productionSources,requireBeatExecution} from './lib/production-contract.mjs';
-import {inspectPixels} from './lib/native-evidence.mjs';
-import {observeCli} from './lib/operation-log.mjs';
 
 export const INTERRUPTED = 75, LOCKED = 3, RESOURCE_PAUSED = 76;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,7 +56,7 @@ export async function hashFile(file) {
 const die = (message, code = 'usage') => { throw Object.assign(new Error(message), {usage: code === 'usage', code}); };
 
 export function parseArgs(argv) {
-  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only', 'local-reuse']);
+  const flags = new Set(['keys-only', 'clean-frames', 'no-captions', 'validate-only', 'paired-clean', 'refresh-window', 'window-frames-only']);
   const args = {name: 'video.mp4', width: 1080, height: 1920, scale: 1, fps: 30, quality: 95, crf: 18, style: 'paper-explainer'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
@@ -68,7 +66,7 @@ export function parseArgs(argv) {
     args[key] = argv[++i];
   }
   const known = ['topic', 'timeline', 'out', 'project', 'style', 'backend', 'locale', 'font', 'name', 'width', 'height', 'scale', 'fps',
-    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from', 'isolated-shot', 'prototype-beats', 'local-reuse', 'native-evidence-shot'];
+    'quality', 'crf', 'encode-threads', 'capture-seeks', 'keys-only', 'key-names', 'validate-only', 'window', 'stop-after', 'batch-frames', 'min-free-memory-mib', 'min-free-disk-mib', 'options', 'chrome', 'clean-frames', 'plan', 'preflight', 'preview-review', 'review-packet', 'review-unavailable', 'captions', 'no-captions', 'action-checks', 'paired-clean', 'refresh-window', 'window-frames-only', 'reuse-from'];
   for (const key of Object.keys(args)) if (!known.includes(key)) die(`Unknown option --${key}`);
   for (const key of ['topic', 'timeline', 'out']) if (!args[key]) die(`--${key} is required`);
   const num = (key, ok) => { const v = Number(args[key]); if (!Number.isFinite(v) || !ok(v)) die(`Invalid --${key}: ${args[key]}`); args[key] = v; };
@@ -127,9 +125,6 @@ export function parseArgs(argv) {
     if (!args.plan || !['flat-science','adaptive-hybrid'].includes(args.style) || args.backend || !/\.json$/i.test(args['action-checks']) || !existsSync(args['action-checks'])) die('--action-checks requires a JSON file, --plan and the packaged flat-science backend');
   }
   if(args['paired-clean']&&(!(args.scale<1)||!args.captions||!args.preflight||args.backend||['keys-only','validate-only','window','stop-after','clean-frames'].some(k=>args[k]!==undefined)))die('--paired-clean requires packaged full-range lower-scale captioned preview with preflight; no window, keyframe, interruption or cleanup flags');
-  if(args['local-reuse']&&(!(args.scale<1)||args.style!=='adaptive-hybrid'||args.backend||!args.plan||!args.preflight||
-     ['window','keys-only','validate-only','paired-clean','batch-frames','stop-after','clean-frames','isolated-shot'].some(k=>args[k]!==undefined)))
-    die('--local-reuse requires ordinary complete lower-scale Adaptive Hybrid capture with current plan/preflight; no paired, batch, diagnostic or final capture');
   if(args['reuse-from']!==undefined){
     if(['keys-only','validate-only','window','refresh-window','clean-frames'].some(k=>args[k]!==undefined))die('--reuse-from requires a full-range render checkpoint, not a diagnostic or cleanup');
     args['reuse-from']=at(args['reuse-from']);
@@ -137,23 +132,6 @@ export function parseArgs(argv) {
     if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||args['reuse-from']===args.out)die('--reuse-from must be a different render directory inside the project');
   }
   if (args.options !== undefined) { try { args.options = JSON.parse(args.options); } catch { die('--options must be JSON'); } }
-  if(args['isolated-shot']!==undefined||args['prototype-beats']!==undefined){
-    if(!/^[a-z][a-z0-9-]{0,63}$/.test(args['isolated-shot']??'')||!args['prototype-beats']||
-       !args.plan||!args.window||!(args.scale<1)||args.window[1]-args.window[0]>12+1e-8||
-       args.backend||['adaptive-hybrid','3d-explainer'].includes(args.style)||
-       ['preflight','action-checks','preview-review','review-packet','review-unavailable','keys-only',
-        'clean-frames','paired-clean','batch-frames','stop-after','window-frames-only','reuse-from','refresh-window'].some(k=>args[k]!==undefined))
-      die('isolated prototype requires a native style, --plan, --isolated-shot, --prototype-beats and lower-scale encoded --window of at most 12 seconds; no delivery, batch or reuse flags');
-    if(!args.captions&&!args['no-captions'])die('isolated prototype needs explicit caption mode');
-    const prefix=resolve(args.project,'visual','prototypes');
-    const under=p=>{const q=relative(prefix,p);return !!q&&!isAbsolute(q)&&q!=='..'&&!q.startsWith('..'+(process.platform==='win32'?'\\':'/'))};
-    if(!under(args.out)||!under(at(args['prototype-beats']))||!under(args.topic))die('isolated prototype topic, beats and output must live below visual/prototypes/');
-    args['prototype-beats']=at(args['prototype-beats']);
-  }
-  if(args['native-evidence-shot']){
-    const q=relative(resolve(args.project,'visual','native-evidence'),args.out);
-    if(args.style!=='cinematic-world'||args.backend||!args.plan||!args.window||args.window[1]-args.window[0]>12+1e-8||args.scale>=1||!q||isAbsolute(q)||q.startsWith('..')||['isolated-shot','keys-only','validate-only','window-frames-only','stop-after','batch-frames','reuse-from','review-packet','preview-review'].some(k=>args[k]!==undefined))die('native evidence requires a bounded encoded Cinematic World window below visual/native-evidence/');
-  }
   return args;
 }
 
@@ -234,64 +212,35 @@ async function openCheckpoint(dir, manifest, total, [from, to] = [0, total], ref
   return {stats, valid, todo, averageBytes: stats.reused ? bytes / stats.reused : null};
 }
 
-// Copy verified frames from a separate quiescent render. Default is exact
-// configuration only. The opt-in isolated group path additionally verifies
-// actual current raster probes, per-frame state, and the complete runtime scope.
-export async function importCheckpoint({source,dest,manifest,checkpoint,total,positions=null,beforeCopy=async()=>{},local=null}){
+// Copy exact-configuration verified frames from a separate quiescent render.
+ // No hard links: repairs must not mutate another revision. No local shot identity
+ // can authorize reuse after arbitrary JS or timing changes.
+export async function importCheckpoint({source,dest,manifest,checkpoint,total,positions=null,beforeCopy=async()=>{}}){
   const sourceManifest=JSON.parse(await readFile(join(source,'manifest.json'),'utf8'));
-  if(sourceManifest.version!==1||sourceManifest.frames!==total||
-     JSON.stringify(sourceManifest.settings)!==JSON.stringify(manifest.settings)||sourceManifest.browser!==manifest.browser)
+  if(sourceManifest.version!==1||sourceManifest.configHash!==manifest.configHash||sourceManifest.frames!==total||
+     JSON.stringify(sourceManifest.settings)!==JSON.stringify(manifest.settings)||sourceManifest.browser!==manifest.browser||
+     JSON.stringify(Object.fromEntries(Object.entries(sourceManifest.inputs??{}).map(([k,v])=>[k,v.sha256])))!==JSON.stringify(Object.fromEntries(Object.entries(manifest.inputs??{}).map(([k,v])=>[k,v.sha256]))))
     return {imported:0,reason:'configuration-mismatch'};
-  const exact=sourceManifest.configHash===manifest.configHash&&
-     JSON.stringify(Object.fromEntries(Object.entries(sourceManifest.inputs??{}).map(([k,v])=>[k,v.sha256])))===JSON.stringify(Object.fromEntries(Object.entries(manifest.inputs??{}).map(([k,v])=>[k,v.sha256])));
-  let ranges=[];
-  if(!exact){
-    if(!local||manifest.settings.style!=='adaptive-hybrid'||!(manifest.settings.scale>0&&manifest.settings.scale<1)||
-       typeof local.probe!=='function'||typeof local.verify!=='function')return {imported:0,reason:'configuration-mismatch'};
-    ranges=localReuseRanges(sourceManifest.localReuse,manifest.localReuse,manifest.settings.fps,total);
-    if(!ranges.length)return {imported:0,reason:'local-dependency-mismatch'};
-  }
   const rows=new Map();
   for(const line of (await readFile(join(source,'frames.jsonl'),'utf8')).split('\n')){
     try{const e=JSON.parse(line);if(Number.isInteger(e.i)&&e.i>=0&&e.i<total)rows.set(e.i,e);}catch{}
   }
-  let imported=0,invalid=0,bytesCopied=0,probeRejected=0,stateRejected=0;
+  let imported=0,invalid=0,bytesCopied=0;
   const missing=[];
   const allowed=positions===null?null:new Set(positions);
-  const sourceFrame=async i=>{
-    const e=rows.get(i);if(!e)return null;
-    try{
-      const f=join(source,frameName(i)),info=await lstat(f);
-      if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024*1024)return null;
-      const bytes=await readFile(f);
-      return isJpeg(bytes)&&e.sha256===hash(bytes)&&e.bytes===bytes.length?{e,bytes}:null;
-    }catch{return null;}
-  };
-  if(!exact){
-    const approved=[];
-    for(const r of ranges){
-      if(!checkpoint.todo.some(i=>i>=r.from&&i<r.to))continue;
-      let passed=true;
-      for(const i of r.probes){
-        const frame=await sourceFrame(i);
-        if(!frame||!(/^[a-f0-9]{64}$/.test(frame.e.visualStateSha256??''))){passed=false;break;}
-        await beforeCopy();
-        if(!await local.probe(i,frame.e,frame.bytes)){passed=false;break;}
-      }
-      if(passed)approved.push(r);else probeRejected++;
-    }
-    ranges=approved;
-  }
   for(const i of checkpoint.todo){
-    if(allowed&&!allowed.has(i)||!exact&&!ranges.some(r=>i>=r.from&&i<r.to)){missing.push(i);continue;}
-    if(!rows.has(i)){missing.push(i);continue;}
-    const frame=await sourceFrame(i);
-    if(!frame){invalid++;missing.push(i);continue;}
-    const {e,bytes}=frame;
+    if(allowed&&!allowed.has(i)){missing.push(i);continue;}
+    const e=rows.get(i);
+    if(!e){missing.push(i);continue;}
+    const f=join(source,frameName(i));
+    let bytes;
+    try{
+      const info=await lstat(f);
+      if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024*1024)throw Error('unsafe frame');
+      bytes=await readFile(f);
+    }catch{invalid++;missing.push(i);continue;}
+    if(!isJpeg(bytes)||e.sha256!==hash(bytes)||e.bytes!==bytes.length){invalid++;missing.push(i);continue;}
     await beforeCopy();
-    if(!exact&&(!/^[a-f0-9]{64}$/.test(e.visualStateSha256??'')||!await local.verify(i,e))){
-      stateRejected++;missing.push(i);continue;
-    }
     const target=join(dest,frameName(i));
     await writeFile(target+'.tmp',bytes);await rename(target+'.tmp',target);
     bytesCopied+=bytes.length;
@@ -299,7 +248,7 @@ export async function importCheckpoint({source,dest,manifest,checkpoint,total,po
     checkpoint.valid.set(i,e);imported++;
   }
   checkpoint.todo=missing;
-  return {imported,invalid,bytesCopied,reason:exact?'exact-configuration':'isolated-group-current-state',...(!exact?{probeRejected,stateRejected,groups:ranges.map(r=>r.group)}:{})};
+  return {imported,invalid,bytesCopied,reason:'exact-configuration'};
 }
 
 // Select at most N absolute time positions, not N captioned frames: a clean-only
@@ -361,7 +310,6 @@ export async function configuration({args, backend, audioFile, presentation = nu
   if (args['capture-seeks'] === 3 && (backend.name !== 'paper-explainer' || args.backend)) die('Triple seek is experimental and restricted to the packaged Paper Explainer backend');
   const settings = {style: backend.name, width: args.width, height: args.height, scale: args.scale, fps: args.fps, quality: args.quality,
     ...(args['capture-seeks'] === 3 ? {captureSeeks: 3} : {}),
-    ...(args.isolatedScope?{isolatedPrototype:args.isolatedScope}:{}),
     options: args.options ?? null, locale: args.locale ?? null, font: args.font ?? null, ...backend.settings,
     ...(args.captions ? {captions: 'artifact'} : args['no-captions'] ? {captions: 'off'} : {}), ...(presentation ? {presentation} : {})};
   return {inputs, settings};
@@ -384,25 +332,7 @@ export async function render(argv) {
   if (await hashFile(audioFile) !== timeline.audio.sha256) die('Audio does not match the timeline SHA-256');
   const {backend, file: backendFile} = await loadBackend(args);
   // A resolved creative plan is validated (ledger, plan and narration hashes) before anything is rendered.
-  let plan = args.plan ? await loadRenderPlan({planFile: args.plan, project: args.project, timelineFile: args.timeline, timeline}) : null;
-  if(args['isolated-shot']){
-    const manifest=JSON.parse(await readFile(resolve(args.project,'project.json'),'utf8'));
-    if(manifest.scene_contract!=='subject-neutral-v1'||manifest.production_policy!=='preview-review-v3'||
-       manifest.stages?.['visual-production']?.state!=='running')die('isolated prototype needs an entered current subject-neutral visual-production stage');
-    const resolved=JSON.parse(await readFile(args.plan,'utf8'));
-    const selected=plan.shots.find(s=>s.id===args['isolated-shot']);
-    if((resolved.style==='adaptive-hybrid'?selected?.style:resolved.style)!==args.style)die('isolated style must match selected resolved shot');
-    const root=await realpath(args.project),prefix=join(root,'visual','prototypes');
-    for(const f of [args.topic,args['prototype-beats']])if(await realpath(f)!==f)die('isolated input must be a canonical project file');
-    for(let p=args.out;p!==root;p=dirname(p)){
-      if(existsSync(p)&&await realpath(p)!==p)die('isolated output must not traverse links');
-      if(dirname(p)===p)die('isolated output outside project');
-    }
-    if(await realpath(prefix)!==prefix)die('isolated prototype root must be canonical');
-    if(existsSync(join(args.out,args.name))||existsSync(join(args.out,basename(args.name,'.mp4')+'-evidence.json')))die('retain prior prototype; choose a fresh output');
-    plan=isolatePrototypePlan(plan,args['isolated-shot'],args.window,args.fps);
-    args.isolatedScope={shot:args['isolated-shot'],startSample:plan.shots[0].start.sample,endSample:plan.shots[0].end.sample};
-  }
+  const plan = args.plan ? await loadRenderPlan({planFile: args.plan, project: args.project, timelineFile: args.timeline, timeline}) : null;
   if (backend.name === 'adaptive-hybrid' && !args['keys-only'] && !args['validate-only'] && backend.hasFlatScience && !args['action-checks']) die('hybrid Flat Science requires --action-checks', 'action-checks-required');
   if (plan && !backend.plans?.includes(RENDER_PLAN)) die(`Backend ${backend.name} does not declare support for ${RENDER_PLAN}`, 'plan-unsupported');
   const captions = await captionsFor({args, backend, timeline});
@@ -413,10 +343,9 @@ export async function render(argv) {
     const narration=await loadNarrationData({args,timeline});
     const production=await productionInputs({args,timeline,plan,backend});
     const {inputs, settings} = await configuration({args, backend, audioFile, presentation,narration,production});
-    const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: [],
-      ...(args.isolatedScope?{isolatedPrototype:{...args.isolatedScope,status:'captured-not-reviewed',limitation:'One planned scene only; no whole-film admission, pose inspection, transition coverage or final acceptance.'}}:{})};
-    const projectManifest=await readFile(resolve(args.project,'project.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
-    const prototype=await verifyPrototype({project:args.project,manifest:projectManifest,args,plan,production,inputs,settings,hashFile});
+    const evidence = {name: args.name, backend: backendFile, settings, inputs, output: args.output, keyframes: []};
+    const manifest=await readFile(resolve(args.project,'project.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
+    const prototype=await verifyPrototype({project:args.project,manifest,args,plan,production,inputs,settings,hashFile});
     if(prototype)evidence.prototypeReview=prototype;
     const metrics={schema:'video-creator.render-performance',version:1,seekCalls:0,captureCalls:0,cleanCaptureCalls:0,seekSeconds:0,captureSeconds:0,cleanCaptureSeconds:0,frameWriteSeconds:0,encodeSeconds:0,encoderThreads:args['encode-threads']??null,scope:'renderer process and awaited operations only; no browser process-tree RSS or host tokens'};
     evidence.performance=metrics;
@@ -461,11 +390,9 @@ export async function render(argv) {
         if (args['action-checks'] && (pre.checks?.['action-geometry']?.status !== 'passed' || pre.actionGeometry?.status !== 'passed' || !(pre.actionGeometry.samples > 0) || !pre.actionGeometry.checks?.length || pre.actionGeometry.checks.some(c => c.status !== 'passed'))) die('Action geometry evidence is missing or failed; rerun preflight with --action-checks', 'action-checks-failed');
         evidence.preflight = {path: args.preflight, binding, ...(args['action-checks'] ? {actionGeometry: 'passed'} : {})};
       }
-      const installData={timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats,strictNativeAuthoring:production.strictNativeAuthoring}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})};
-      Object.assign(evidence, await session.install(installData));
+      Object.assign(evidence, await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource, topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})}));
       if(plan) evidence.sceneDependencies=sceneDependencies({inputs,settings,browser:session.version,plan,hybridGroups:evidence.hybridGroups});
       requireBeatExecution(production,evidence);
-      if(production.nativeSubjectCapture)evidence.nativeSubjectCapture=production.nativeSubjectCapture;
       if(production.visualClaimContext) evidence.visualClaimContext=production.visualClaimContext;
       if(production.beats) evidence.actionBeats=production.beats.rows.filter(b=>b.kind==='action').map(b=>({id:b.id,start:b.start,end:b.end}));
       if (plan) {
@@ -489,40 +416,11 @@ export async function render(argv) {
           for (const f of await session.inspectDom(args.width, args.height)) { const k = f.check + ':' + (f.id ?? ''); if (!seen.has(k)) seen.set(k, {...f, shots: []}); seen.get(k).shots.push(s.id); }
         }
         return [...seen.values()]; };
-      if(args.isolatedScope){
-        const {start,end}=plan.hybridRange,mid=(start+end)/2;
-        evidence.checks={...evidence.checks,keyframes:evidence.checks.keyframes.filter(([,t])=>t>=start&&t<=end),
-          repeatAt:evidence.checks.repeatAt>=start&&evidence.checks.repeatAt<=end?evidence.checks.repeatAt:mid};
-        if(!evidence.checks.keyframes.length)evidence.checks.keyframes=[['prototype-midpoint',mid]];
-        if(evidence.composition)evidence.composition=Object.fromEntries(Object.entries(evidence.composition).filter(([id])=>evidence.checks.keyframes.some(([k])=>k===id)));
-      }
-      const findings = [...validatePaths({project: args.project, timeline}), ...validateTiming(evidence,args.isolatedScope?plan.hybridRange:null),
+      const findings = [...validatePaths({project: args.project, timeline}), ...validateTiming(evidence),
         ...(session.inspectDom ? await domFindings() : [{check: 'dom', status: 'unsupported', reason: 'backend does not expose inspectDom'}])];
       evidence.validation = {status: findings.some(f => f.status !== 'unsupported') ? 'failed' : findings.length ? 'unsupported' : 'passed', findings};
       if (evidence.validation.status === 'failed') die('Pre-render validation failed: ' + findings.filter(f => f.status !== 'unsupported').map(f => `[${f.check}] ${f.reason}`).join('; '), 'validation');
-      // Probe actual bound SVG geometry before capturing hundreds of frames.
-      // It is not a paint/occlusion or semantic inspection.
-      if(args.isolatedScope&&projectManifest.isolated_development_policy==='isolated-first-v2'&&session.inspect){
-        const start=args.window[0],end=Math.max(start,args.window[1]-1/fps),probes=new Map();
-        for(const t of [...new Set([start,(start+end)/2,end])]){
-          const sample=await session.inspect(t);
-          const lost=(sample.findings??[]).find(x=>x.object==='camera-subject-loss');
-          if(lost)die('planned foreground lost at '+t.toFixed(3)+'s: '+JSON.stringify(lost.evidence),'prototype-geometry');
-          for(const row of sample.boundArtwork??[]){
-            const old=probes.get(row.id)??{id:row.id,shown:0,visible:0,maxArea:0,last:row};
-            old.shown+=Number(row.shown);old.visible+=Number(row.visibleArea>0);old.maxArea=Math.max(old.maxArea,row.visibleArea);old.last=row;probes.set(row.id,old);
-            if(row.shown&&row.viewBox&&row.artBounds){
-              const [x,y,w,h]=row.viewBox,[a,b,c,d]=row.artBounds;
-              if(a+c<x-.5||a>x+w+.5||b+d<y-.5||b>y+h+.5)
-                die('bound artwork '+row.id+' entirely outside its SVG viewBox; actual art '+JSON.stringify(row.artBounds)+' vs viewBox '+JSON.stringify(row.viewBox)+'. Use factory-local coordinates.','prototype-artwork-bounds');
-            }
-          }
-        }
-        evidence.boundArtworkProbe={scope:'three native geometry samples; not pixel visibility or semantics',subjects:[...probes.values()]};
-        for(const r of probes.values())if(r.shown===3&&r.visible===0)
-          die('bound artwork '+r.id+' is outside the visible scene at all probe samples. Check absolute world pose, scene units, camera and viewBox; use ctx.motion.worldEntity(piece, options).','prototype-artwork-bounds');
-      }
-      if (args['validate-only']) { await writeFile(join(args.out, 'validation.json'), JSON.stringify({...evidence.validation,...(evidence.boundArtworkProbe?{boundArtworkProbe:evidence.boundArtworkProbe}:{})}, null, 2) + '\n'); return evidence; }
+      if (args['validate-only']) { await writeFile(join(args.out, 'validation.json'), JSON.stringify(evidence.validation, null, 2) + '\n'); return evidence; }
       const seconds = evidence.duration, seek = async t => {
         let state;
         for (let j=0;j<(args['capture-seeks'] ?? 1);j++) {
@@ -601,39 +499,17 @@ export async function render(argv) {
       evidence.frames = total;
       if(paired&&((await session.describe?.())?.presentation!=='full-bleed'||typeof session.captureClean!=='function'))die('paired clean capture requires supported native full-bleed overlay; use separate clean preview','paired-clean-unsupported');
       const configHash = hash(JSON.stringify({inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.sha256])), settings, browser: evidence.browser, total,...(paired?{pairedClean:'same-frame-overlay-v1'}:{})}));
-      const localScope=args['local-reuse']&&typeof session.visualState==='function'?localGroupScope({inputs,settings,browser:evidence.browser,plan,
-        groups:evidence.hybridGroups,topicPaths:backend.localTopicPaths,
-        execution:{timeline:installData.timeline,narrationData:installData.narrationData??null,captions:installData.captions??null,
-          presentation:installData.presentation??null,claims:production.visualClaimContext??null},
-        platform:process.platform+':'+process.arch,project:args.project}):null;
-      const checkpointManifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs,...(localScope?{localReuse:localScope}:{})};
-      if(args['local-reuse']){metrics.localStateChecks=0;metrics.localStateSeconds=0;}
-      const visualStateHash=async()=>{
-        metrics.localStateChecks++;
-        const v=await timed('localStateSeconds',()=>session.visualState());
-        return typeof v==='string'?hash(v):null;
-      };
-      const localCheck=localScope?{
-        verify:async(i,e)=>{
-          const s=await seek(i/fps);
-          if(s.outside.length)throw Error('Frame '+i+' bounds: '+s.outside.join(', '));
-          return s.shot===e.shot&&s.captionId===e.caption&&s.transition===e.transition&&await visualStateHash()===e.visualStateSha256;
-        },
-        probe:async(i,e,bytes)=>{
-          if(!await localCheck.verify(i,e))return false;
-          return hash(await shot('jpeg'))===hash(bytes)&&await visualStateHash()===e.visualStateSha256;
-        }
-      }:null;
+      const manifest = {version: 1, configHash, created: new Date().toISOString(), frames: total, settings, browser: evidence.browser, inputs};
       const range = args.window ? [Math.round(args.window[0] * fps), Math.min(total, Math.ceil(args.window[1] * fps - 1e-6))] : [0, total];
       if (range[1] <= range[0]) die(`--window ${args.window.join(':')} has no frames inside 0–${seconds} s`);
       if (args.window) evidence.window = {seconds: args.window, frames: range, start: range[0] / fps, duration: (range[1] - range[0]) / fps};
-      const checkpoint = await openCheckpoint(framesDir, checkpointManifest, total, range, Boolean(args['refresh-window']));
-      evidence.checkpoint = {...checkpoint.stats, configHash, rendered: 0,...(args['local-reuse']?{localReuse:{scope:localScope?'isolated-group-current-state-v1':'unavailable',eligibleGroups:localScope?.groups.filter(g=>g.eligible).length??0}}:{})};
+      const checkpoint = await openCheckpoint(framesDir, manifest, total, range, Boolean(args['refresh-window']));
+      evidence.checkpoint = {...checkpoint.stats, configHash, rendered: 0};
       // No sample capture for the estimate: an extra capture changes raster history (P013.1 regression lesson).
       const estimate = checkpoint.averageBytes ?? args.output[0] * args.output[1] * .5;
       const batch = args['batch-frames'];
       if(paired){
-        cleanManifest={...checkpointManifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
+        cleanManifest={...manifest,configHash:hash(JSON.stringify({configHash,kind:'same-frame-overlay-v1'}))};
         cleanCheckpoint=await openCheckpoint(cleanFrames,cleanManifest,total,range);
       }
       // A batch is a cap on absolute positions handled, whether copied or
@@ -664,7 +540,7 @@ export async function render(argv) {
           if(await realpath(srcFrames)!==srcFrames)die('noncanonical reuse frame directory');
           await ensureSpace(args.out,captureStorageEstimate({todo:selected,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate}));
           const beforeCopy=()=>checkResources('before-frame');
-          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest:checkpointManifest,checkpoint,total,positions:selected,beforeCopy,local:localCheck});
+          evidence.checkpoint.transfer=await importCheckpoint({source:srcFrames,dest:framesDir,manifest,checkpoint,total,positions:selected,beforeCopy});
           if(autoReuse)evidence.checkpoint.transfer.source='current-prototype';
           evidence.checkpoint.reused+=evidence.checkpoint.transfer.imported;
           if(paired){
@@ -681,36 +557,19 @@ export async function render(argv) {
       evidence.checkpoint.freeBytesBefore=await ensureSpace(args.out,captureStorageEstimate({todo,primary:checkpoint.todo,clean:cleanCheckpoint?.todo??[],estimate,
         encodeFrames:batch===undefined&&!args['window-frames-only']?(range[1]-range[0])*(paired?2:1):0}));
       let cleanRendered=0;
-      const boundSamples=new Map();
       const log = join(framesDir, 'frames.jsonl');
       for (const i of todo) {
         await checkResources('before-frame');
         if (args['stop-after'] !== undefined && evidence.checkpoint.rendered >= args['stop-after'])
           throw Object.assign(new Error(`Stopped after ${evidence.checkpoint.rendered} new frames (simulated interruption)`), {code: INTERRUPTED});
-        if(args.isolatedScope||production.nativeSubjectCapture){
-          if(!session.inspect)die('native diagnostic requires native geometry inspection');
-          const checked=await session.inspect(i/fps),shotId=args.isolatedScope?.shot??production.nativeSubjectCapture.shot;
-          if(checked.shot!==shotId||checked.findings?.length)die('native diagnostic geometry at frame '+i+': '+JSON.stringify(checked.findings??[]),'prototype-geometry');
-          for(const row of checked.boundArtwork??[]){
-            const old=boundSamples.get(row.id)??{id:row.id,shown:0,visible:0,maxArea:0,last:row};
-            old.shown+=Number(row.shown);old.visible+=Number(row.visibleArea>0);old.maxArea=Math.max(old.maxArea,row.visibleArea);old.last=row;boundSamples.set(row.id,old);
-            if(projectManifest.isolated_development_policy==='isolated-first-v2'&&row.shown&&row.viewBox&&row.artBounds){
-              const [x,y,w,h]=row.viewBox,[a,b,c,d]=row.artBounds;
-              if(a+c<x-.5||a>x+w+.5||b+d<y-.5||b>y+h+.5)
-                die('bound artwork '+row.id+' entirely outside its declared SVG viewBox at frame '+i+'; actual art '+JSON.stringify(row.artBounds)+' vs viewBox '+JSON.stringify(row.viewBox)+'. Use local factory coordinates; do not change the planned subject.','prototype-artwork-bounds');
-            }
-          }
-        }
         const state = await seek(i / fps);
         if (state.outside.length) throw new Error(`Frame ${i} bounds: ${state.outside.join(', ')}`);
         let jpeg=null;
         if(!checkpoint.valid.has(i)){
-          const beforeState=localScope?await visualStateHash():null;
           jpeg=await shot('jpeg');
           const file=join(framesDir,frameName(i));
           await timed('frameWriteSeconds',async()=>{await writeFile(file+'.tmp',jpeg);await rename(file+'.tmp',file);});
-          const visualStateSha256=beforeState&&await visualStateHash()===beforeState?beforeState:null;
-          const entry={i,sha256:hash(jpeg),bytes:jpeg.length,shot:state.shot,caption:state.captionId,transition:state.transition,...(visualStateSha256?{visualStateSha256}:{})};
+          const entry={i,sha256:hash(jpeg),bytes:jpeg.length,shot:state.shot,caption:state.captionId,transition:state.transition};
           await appendFile(log,JSON.stringify(entry)+'\n');checkpoint.valid.set(i,entry);evidence.checkpoint.rendered++;
         }
         if(paired&&!cleanCheckpoint.valid.has(i)){
@@ -721,12 +580,6 @@ export async function render(argv) {
           const entry={i,sha256:hash(clean),bytes:clean.length,shot:state.shot,caption:null,transition:state.transition};
           await appendFile(join(cleanFrames,'frames.jsonl'),JSON.stringify(entry)+'\n');cleanCheckpoint.valid.set(i,entry);cleanRendered++;
         }
-      }
-      if(boundSamples.size){
-        evidence.boundArtworkSamples={scope:'native SVG geometry on newly captured frames, not occlusion or actual subject recognition',subjects:[...boundSamples.values()]};
-        if(projectManifest.isolated_development_policy==='isolated-first-v2'&&todo.length===range[1]-range[0])
-          for(const r of boundSamples.values())if(r.shown>0&&r.visible===0)
-            die('bound artwork '+r.id+' never intersects the visible scene during capture. Correct world coordinates or camera.','prototype-artwork-bounds');
       }
       await checkResources('after-frames');
       if (batch !== undefined) {
@@ -830,16 +683,6 @@ export async function render(argv) {
     const evidenceFile=join(args.out,basename(args.name,'.mp4')+'-evidence.json');
     await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
     if(failures.length)throw new Error('Media checks failed: '+failures.join(', '));
-    if(args.isolatedScope||production.nativeSubjectCapture){
-      evidence.decodedSamples=inspectPixels(file,{videoFrames:count});
-      await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
-      if(args.isolatedScope&&['isolated-first-v1','isolated-first-v2'].includes(projectManifest.isolated_development_policy)){
-        const rel=p=>relative(args.project,p).split('\\').join('/');
-        const receipt={schema:'video-creator.isolated-receipt',version:1,status:'captured-not-reviewed',shot:args.isolatedScope.shot,style:backend.name,evidence:{path:rel(evidenceFile),sha256:await hashFile(evidenceFile)},video:{path:rel(file),sha256:evidence.media.sha256}};
-        const target=join(args.project,'visual','isolated-prototype.json');
-        await writeFile(target+'.tmp',JSON.stringify(receipt,null,2)+'\n');await rename(target+'.tmp',target);
-      }
-    }
     if(args['clean-frames']){
       if(await realpath(framesDir)!==join(await realpath(args.out),'frames'))throw Error('noncanonical checkpoint cleanup directory');
       const cleanup={files:0,bytes:0};
@@ -858,18 +701,14 @@ export async function render(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const evidence = await observeCli('render',process.argv.slice(2),()=>render(process.argv.slice(2)));
+    const evidence = await render(process.argv.slice(2));
     const c = evidence.checkpoint;
     console.log(evidence.windowCapture ? JSON.stringify(evidence.windowCapture) : evidence.batch ? JSON.stringify(evidence.batch) : evidence.validation && !evidence.cueChecks ? `validation ${evidence.validation.status}: ${evidence.validation.findings.length} findings`
       : evidence.media
       ? `${evidence.name}: ${evidence.window ? `${evidence.window.frames[1] - evidence.window.frames[0]} window frames from ${evidence.window.start.toFixed(3)} s` : `${evidence.frames} frames`},${Number(evidence.media.container.duration).toFixed(3)} s; reused ${c.reused}, rendered ${c.rendered}, corrupt ${c.corrupt}, missing ${c.missing}, invalidated ${c.invalidated}; ${evidence.renderWallSeconds.toFixed(1)} s wall`
       : `keyframes only: ${evidence.keyframes.length} keyframes, ${evidence.cueChecks.length} cue checks passed`);
   } catch (error) {
-    const frame=String(error.stack??'').split('\n')[1]??'';
-    const own=(error instanceof ReferenceError||error instanceof TypeError)&&/[/\\]scripts[/\\]render\.mjs:\d+:\d+/.test(frame);
-    const prefix=own?'[skill-runtime] ':error.usage?'Usage error: ':error.code&&typeof error.code==='string'?'['+error.code+'] ':'';
-    console.error(prefix+error.message+(own?'\n'+frame.trim():''));
-    if(own)console.error('Stop source retries. Preserve the project and report the exact installed skill version and renderer location.');
+    console.error((error.usage ? 'Usage error: ' : error.code && typeof error.code === 'string' ? `[${error.code}] ` : '') + error.message);
     process.exit(error.code === INTERRUPTED ? INTERRUPTED : error.code === RESOURCE_PAUSED ? RESOURCE_PAUSED : error.code === 'locked' ? LOCKED : error.usage ? 2 : 1);
   }
 }

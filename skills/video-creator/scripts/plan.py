@@ -361,97 +361,6 @@ def pre_review_cut_checks(resolved):
                 raise PlanError("cue-near-style-cut", f"shot {shot['id']} cue {cue.get('id', cue.get('object'))}: reveal visibility check crosses the native-style cut; revise the actual cue or shot boundary")
 
 
-def aggregate_plan_findings(plan, timeline, styles):
-    """Independent canonical checks on one draft before reserving a reviewer."""
-    errors = []
-    def attempt(path, fn):
-        try:
-            fn()
-        except (PlanError, ValueError, KeyError, TypeError, AttributeError) as e:
-            errors.append({"path": path, "message": str(e)})
-    def issue(path, message):
-        errors.append({"path": path, "message": message})
-    if not isinstance(plan, dict):
-        return [{"path": "$", "message": "plan must be an object"}]
-    if plan.get("style") not in styles or plan.get("style") == "3d-explainer":
-        issue("$.style", "select a supported production style")
-    if plan.get("cinematic") is not True:
-        issue("$.cinematic", "production requires cinematic:true")
-    assets = {}
-    for i, a in enumerate(plan.get("assets") or []):
-        if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not a.get("id") or a["id"] in assets or a.get("kind") not in ASSET_KINDS or not a.get("description"):
-            issue(f"$.assets[{i}]", "unique id, description and kind in " + ", ".join(sorted(ASSET_KINDS)))
-            continue
-        assets[a["id"]] = a
-        if a["kind"] in ("licensed", "public-domain", "user-supplied") and not (a.get("source") and a.get("license")):
-            issue(f"$.assets[{i}]", "source and license required")
-    shots = plan.get("shots")
-    if not isinstance(shots, list) or not shots:
-        issue("$.shots", "nonempty shot list required")
-        return errors
-    r = Resolver(timeline)
-    starts, seen, cue_ids = {}, set(), set()
-    for i, shot in enumerate(shots):
-        w = f"$.shots[{i}]"
-        if not isinstance(shot, dict):
-            issue(w, "shot must be an object")
-            continue
-        sid = shot.get("id")
-        if not isinstance(sid, str) or not NATIVE_ID.fullmatch(sid) or sid in seen:
-            issue(w + ".id", "unique lowercase native ID required")
-            continue
-        seen.add(sid)
-        chosen = shot.get("style") if plan.get("style") == "adaptive-hybrid" else plan.get("style")
-        attempt(w + ".style_options", lambda: validate_style_review(dict(plan, style=chosen, shots=[shot]), styles, required=True))
-        attempt(w + ".direction", lambda: validate_direction(shot, assets, True))
-        attempt(w + ".objects", lambda: validate_planned_artwork({"shots": [shot]}))
-        v = shot.get("visual_intent") or {}
-        mode = v.get("mode") if isinstance(v, dict) else None
-        if mode not in ("action", "comparison", "evidence", "continuity"):
-            issue(w + ".visual_intent.mode", "action, comparison, evidence or continuity")
-        else:
-            fields = ["subject", "reason"] + (["before", "change", "after"] if mode == "action" else ["hold_reason"])
-            for key in fields:
-                if not isinstance(v.get(key), str) or not 12 <= len(v[key].strip()) <= 2000:
-                    issue(w + ".visual_intent." + key, "specific authored intent, 12–2000 characters")
-            if mode == "action" and all(isinstance(v.get(k), str) for k in ("before", "change", "after")) and len({v[k].strip() for k in ("before", "change", "after")}) != 3:
-                issue(w + ".visual_intent", "distinct before/change/after required")
-        try:
-            start = r.anchor(shot.get("start", {} if i == 0 else None), w + ".start")["sample"]
-            if i == 0 and start != 0:
-                issue(w + ".start", "first shot must begin at narration start")
-            if starts and start <= list(starts.values())[-1]:
-                issue(w + ".start", "shot starts must increase")
-            starts[sid] = start
-        except (PlanError, ValueError, KeyError, TypeError) as e:
-            issue(w + ".start", str(e))
-        objs = {o.get("id") for o in shot.get("objects", []) if isinstance(o, dict) and isinstance(o.get("id"), str)}
-        for key in ("cues", "camera"):
-            last = -1
-            for j, item in enumerate(shot.get(key) or []):
-                q = f"{w}.{key}[{j}]"
-                if not isinstance(item, dict):
-                    issue(q, "must be an object")
-                    continue
-                if key == "cues":
-                    if item.get("object") not in objs or not item.get("action"):
-                        issue(q, "cue needs a planned object ID and action")
-                    cid = item.get("id")
-                    if cid is not None:
-                        if not isinstance(cid, str) or not NATIVE_ID.fullmatch(cid) or cid in cue_ids:
-                            issue(q + ".id", "unique native cue ID required")
-                        else:
-                            cue_ids.add(cid)
-                try:
-                    at = r.anchor(item.get("at"), q, starts)["sample"]
-                    if at < last or at < starts.get(sid, 0):
-                        issue(q + ".at", "anchor must be ordered and inside shot")
-                    last = at
-                except (PlanError, ValueError, KeyError, TypeError) as e:
-                    issue(q + ".at", str(e))
-    return errors
-
-
 def load_inputs(project, plan_rel):
     pj = json.loads((project / "project.json").read_text(encoding="utf-8"))
     try:
@@ -474,10 +383,6 @@ def load_inputs(project, plan_rel):
     timeline = json.loads(tl_path.read_text(encoding="utf-8"))
     validate_timeline(timeline, project)
     styles = [k for k in json.loads((SCRIPTS / "styles" / "registry.json").read_text(encoding="utf-8")) if not k.startswith("_")]
-    if pj.get("authoring_workflow_policy") in ("first-pass-v2", "first-pass-v3"):
-        findings = aggregate_plan_findings(plan, timeline, styles)
-        if findings:
-            raise PlanError("draft-findings", json.dumps(findings, ensure_ascii=True))
     validate_style_review(plan, styles, required=pj.get("style_review_policy") == "audience-v1")
     if pj.get("scene_contract") == "subject-neutral-v1":
         def native_id(value, where):
@@ -520,15 +425,6 @@ def load_inputs(project, plan_rel):
 
 
 def ledger(project, *args):
-    if args[:2] == ("complete", "creative-plan"):
-        from project import main as ledger_main
-        from operation_log import operation
-        argv = [args[0], str(project), *map(str, args[1:])]
-        with operation(project, "ledger:complete:creative-plan", argv):
-            try:
-                return ledger_main(argv, completion_authority="creative-plan")
-            except LedgerError as error:
-                raise PlanError("ledger-refused", str(error)) from None
     done = subprocess.run([sys.executable, "-I", str(SCRIPTS / "project.py"), args[0], str(project), *map(str, args[1:])],
                           capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
@@ -594,10 +490,7 @@ def reserve_plan_review(project, a, hashes, paths, encoded):
         problem = input_problem(p.data, "creative-plan", project)
         if problem:
             raise PlanError("review-stage", problem)
-        if sha(plan_path) != hashes["creative_plan_sha256"] or sha(timeline_path) != hashes["timeline_sha256"]:
-            raise PlanError("stale-review-draft", "source plan or timeline changed before reserving review")
-        current = out.is_file() and out.read_bytes() == encoded
-        if not current and not a.prepare:
+        if sha(plan_path) != hashes["creative_plan_sha256"] or sha(timeline_path) != hashes["timeline_sha256"] or not out.is_file() or out.read_bytes() != encoded:
             raise PlanError("stale-review-draft", "resolve the actual current draft before reserving review")
         prior = plan_review_requests(p.data)
         limit = prior[0]["max_requests"] if prior else 1 + (a.max_repairs if a.max_repairs is not None else 3)
@@ -605,16 +498,10 @@ def reserve_plan_review(project, a, hashes, paths, encoded):
             raise PlanError("review-budget", "the registered review budget cannot change during this planning cycle")
         matching = next((event for event in reversed(prior) if event["hashes"] == hashes), None) if p.data.get("plan_review_budget_policy") == "bounded-v2" else (prior[-1] if prior and prior[-1]["hashes"] == hashes else None)
         if matching:
-            if not current:
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(encoded)
-            return dict(dispatch=False, request=matching["request"], **hashes, **plan_review_budget(p.data),
+            return dict(dispatch=False, request=matching["request"], **plan_review_budget(p.data),
                         next_action="Use the already reserved challenge and its actual response, or resume that same reviewer work if interrupted. Do not launch another independent review for these identical bytes."), 0
         if len(prior) >= limit:
             raise PlanError("review-budget", "planning challenge budget exhausted; retain the best valid draft, record unresolved findings and stop honestly rather than dispatch another critic or declare ready")
-        if not current:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(encoded)
         number = len(prior)+1
         p.save(dict(event="plan-review-request", stage="creative-plan", request=number, max_requests=limit, hashes=hashes))
         return dict(dispatch=True, request=number, **plan_review_budget(p.data), **hashes,
@@ -641,25 +528,7 @@ def reviewed_subject_neutral(project, a, pj):
     evidence = dict(passed=True, shots=len(resolved["shots"]), cues=sum(len(s.get("cues", [])) for s in resolved["shots"]),
                     camera_keys=sum(len(s.get("camera", [])) for s in resolved["shots"]), **resolved["resolution"])
     if a.command == "review-request":
-        result, code = reserve_plan_review(project, a, hashes, (plan_path, out, timeline_path), encoded)
-        if a.prepare:
-            timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
-            result["phrase_review_count"] = sum(r["kind"] == "phrase" for r in timeline["records"])
-            if result["dispatch"] and result["request"] == 1:
-                result["phrase_review_index"] = draft_review_inputs(resolved, timeline)
-            if result["dispatch"]:
-                from audience import project_timing
-                result["editorial_index"] = project_timing(project, timeline, resolved)
-                result["review_note_template"] = "\n".join(["# Creative decisions", *[f"{k}: {v}" for k,v in hashes.items()], "", "Retain actual independent review findings here; replace this instruction only with real observations.", "", "Final challenge: <actual verdict> | "+hashes["resolved_plan_sha256"]])
-                result["review_note_rule"] = "Use template hashes unchanged; write ready only after the independent reviewer actually returns ready for this exact draft. No automatic approval."
-                result["editorial_challenge"] = [
-                    "Quality first: imagine the film with captions and labels removed. Does the actual proposed scene explain the mechanism, event or consequence through recognizable subjects, relevant surroundings, physical relationships and a visible change/result? Reject placeholder icons, repeated panels or Boolean highlighting in place of a promised scene. Purposeful diagrams, evidence and typography remain valid when they explain the proposition better than reconstruction.",
-                    "Choose the strongest treatment for each narrative sequence, using a coherent native style or justified hybrid. Spend creative effort on the hero composition, functional detail, staging, materials, light and motion; never choose a simpler treatment merely to satisfy validators. Reuse original geometry rather than reduce detail. Use the previous accepted channel video as a visual-quality floor when available, not a fixed style or a numerical score.",
-                    "Inspect the actual script text and planned images, not the role names. Does the opening provide concrete value before a long setup? Explain any late first useful reveal using the real story and duration.",
-                    "For each quantity match its population, denominator, unit, period, forecast/actual status and exact source excerpt to spoken wording and visible labels; a project-wide cost is not the cost of one component.",
-                    "Do not give ready merely because timing and hashes match; consolidate specific factual or pacing repairs in this same independent challenge."
-                ]
-        return result, code
+        return reserve_plan_review(project, a, hashes, (plan_path, out, timeline_path), encoded)
     if not a.review_note:
         if pj["stages"]["creative-plan"]["state"] == "completed":
             # An approved or legacy completed plan is not silently reopened.
@@ -716,12 +585,9 @@ def main(argv):
     ap.add_argument("--plan", default="plan/creative-plan.json")
     ap.add_argument("--out", default="plan/resolved-plan.json")
     ap.add_argument("--compact", action="store_true", help="draft resolution: summarize phrase coverage without echoing narration; use ordinary resolve for the full index")
-    ap.add_argument("--prepare", action="store_true", help="resolve current draft and reserve its review in one operation")
     ap.add_argument("--review-note", help="finalize a subject-neutral draft using its reviewed creative-decisions.md")
     ap.add_argument("--max-repairs", type=int, choices=range(0, 21), help="only for the first review-request, and only when owner explicitly specifies a different budget")
     a = ap.parse_args(argv)
-    if a.prepare and a.command != "review-request":
-        raise PlanError("invalid-review-mode", "--prepare is only for review-request")
     if a.compact and (a.command != "resolve" or a.review_note):
         raise PlanError("invalid-review-mode", "--compact is only for draft resolution")
     if a.max_repairs is not None and a.command != "review-request":
@@ -761,16 +627,9 @@ def main(argv):
 
 if __name__ == "__main__":
     try:
-        from operation_log import operation, cli_root
-        from contextlib import nullcontext
-        argv = sys.argv[1:]
-        root = cli_root(argv)
-        with operation(root, "plan:" + argv[0], argv) if root else nullcontext():
-            result, code = main(argv)
-            print(json.dumps(result, ensure_ascii=True, indent=2))
-            if code:
-                sys.exit(code)
-        sys.exit(0)
+        result, code = main(sys.argv[1:])
+        print(json.dumps(result, ensure_ascii=True, indent=2))
+        sys.exit(code)
     except (PlanError, LedgerError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

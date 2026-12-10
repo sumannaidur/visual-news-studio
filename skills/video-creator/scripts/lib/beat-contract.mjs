@@ -1,12 +1,10 @@
 // Measured sample clock and explicit semantic actions. Geometry and meaning remain project authored.
-export function resolveBeats(spec,timeline,shots,scope=null){
+export function resolveBeats(spec,timeline,shots){
  const fail=m=>{throw Error('beats: '+m)},id=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(v);
  const {sample_rate:rate,sample_count:count}=timeline.audio,cast=spec?.cast;
  if(!Number.isSafeInteger(rate)||rate<=0||!Number.isSafeInteger(count)||count<=0||spec?.schema!=='video-creator.beats'||spec.version!==1||!Array.isArray(spec.beats)||!spec.beats.length||spec.beats.length>512||!cast||typeof cast!=='object'||Array.isArray(cast)||Object.keys(cast).length>32)fail('invalid schedule');
  for(const [k,c] of Object.entries(cast))if(!id(k)||!['person','object','environment'].includes(c?.kind)||typeof c.module!=='string'||!c.module.startsWith('visual/cast/')||typeof c.export!=='string'||!(/^[a-f0-9]{64}$/).test(c.sha256??''))fail('invalid cast '+k);
- if(scope&&(!Number.isSafeInteger(scope.start)||!Number.isSafeInteger(scope.end)||scope.start<0||scope.end<=scope.start||scope.end>count||
-    shots.length!==1||(shots[0].start.sample??Math.round(shots[0].start.seconds*rate))!==scope.start||(shots[0].end.sample??Math.round(shots[0].end.seconds*rate))!==scope.end))fail('invalid isolated beat scope');
- const phrases=timeline.records.filter(r=>r.kind==='phrase'),seen=new Set(),actions=new Set();let cursor=scope?.start??0;
+ const phrases=timeline.records.filter(r=>r.kind==='phrase'),seen=new Set(),actions=new Set();let cursor=0;
  const rows=spec.beats.map(row=>{
   if(!row||!id(row.id)||seen.has(row.id)||!id(row.shot))fail('invalid beat');seen.add(row.id);
   const span=row.span??{};
@@ -16,17 +14,16 @@ export function resolveBeats(spec,timeline,shots,scope=null){
   const a=p?p.start:span.start_sample,z=p?p.end:span.end_sample;
   if(!Number.isSafeInteger(a)||!Number.isSafeInteger(z)||a!==cursor||z<=a||z>count)fail('gaps or overlaps in measured beats');
   const s=shots.find(s=>s.id===row.shot);
-  if(!s||a<(s.start.sample??Math.round(s.start.seconds*rate))||z>(s.end.sample??Math.round(s.end.seconds*rate)))fail('beat crosses shot');
+  if(!s||a/rate<s.start.seconds-1e-8||z/rate>s.end.seconds+1e-8)fail('beat crosses shot');
   const subjects=x=>Array.isArray(x)&&x.length>0&&new Set(x).size===x.length&&x.every(k=>Object.hasOwn(cast,k));
   if(!Array.isArray(row.claims)||row.claims.some(c=>!id(c)))fail('claim list required');
   if(row.kind==='action'){
    if(!Array.isArray(row.actions)||!row.actions.length||row.actions.length>16)fail('missing actions');
    for(const x of row.actions){
-    if(!id(x?.id)||actions.has(x.id)||!['walk','carry','relocate','transfer','conversation','reach','seat-transition','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action in '+row.id+'/'+String(x?.id??'<missing>')+'; expected unique id, verb walk|carry|relocate|transfer|conversation|reach|seat-transition|state, and subjects naming declared cast IDs');
+    if(!id(x?.id)||actions.has(x.id)||!['walk','carry','relocate','transfer','conversation','reach','seat-transition','state'].includes(x.verb)||!subjects(x.subjects))fail('invalid action');
     actions.add(x.id);
     if(x.verb==='state'){
      if(!Array.isArray(x.effects)||!x.effects.length||x.effects.some(e=>!e||!x.subjects.includes(e.entity)))fail('state effects need named subjects');
-     for(const e of x.effects)if(!Object.hasOwn(e,'pose')&&(!e.properties||typeof e.properties!=='object'||Array.isArray(e.properties)||!Object.keys(e.properties).length))fail('state effect requires actual target pose or nonempty properties: '+x.id+' / '+e.entity+'; property/from/to descriptors are not executable');
      for(const e of x.effects)if(e.responses!==undefined&&(!Array.isArray(e.responses)||e.responses.some(r=>!r||!x.subjects.includes(r.entity))))fail('causal responses need named subjects');
      if(x.window!==undefined){
       const w=x.window;
@@ -36,14 +33,10 @@ export function resolveBeats(spec,timeline,shots,scope=null){
     }
     else if(!p||!x.subjects.some(k=>cast[k].kind==='person'))fail('human action needs measured phrase and person');
    }
-  }else{
-   if(row.kind!=='hold')fail('beat '+row.id+' needs kind action or hold');
-   if(!['establishing','evidence-read','data-compare','continuity','explanation'].includes(row.hold?.type))fail('beat '+row.id+' typed hold needs hold.type: establishing, evidence-read, data-compare, continuity or explanation');
-   if(!subjects(row.hold.subjects))fail('beat '+row.id+' typed hold needs subjects naming declared cast');
-  }
+  }else if(row.kind!=='hold'||!['establishing','evidence-read','data-compare','continuity','explanation'].includes(row.hold?.type)||!subjects(row.hold.subjects))fail('typed hold needs subjects');
   cursor=z;return {...row,start:a/rate,end:z/rate,phraseIndex:p?span.phrase_index:null};
  });
- if(cursor!==(scope?.end??count))fail(scope?'beats do not cover isolated shot':'beats do not cover narration');
+ if(cursor!==count)fail('beats do not cover narration');
  const stateWindows=new Map();
  for(const row of rows)for(const x of row.actions??[])if(x.verb==='state')stateWindows.set(x.id,{start:x.window?x.window.start_sample/rate:row.start,end:x.window?x.window.end_sample/rate:row.end,shot:row.shot,after:x.after??[]});
  // Cross-group dependencies are checked on the common narration clock before native compilation.

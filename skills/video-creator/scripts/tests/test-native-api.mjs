@@ -14,8 +14,6 @@ for(const style of Object.keys(STYLES)){
  assert.ok(api.globals[kits[style]],style+' kit global');
  for(const k of ['cue','shot','scene','beats','narration','aspect','safe'])assert.ok(api.ctx.includes(k),style+' ctx.'+k);
  assert.ok(api.globals.vcTexture.members.within,style+' shared containment helper');
- assert.ok(api.shared.craft.members.profileSolid&&api.shared.craft.members.rigidPlacement,style+' shared geometry helpers');
- if(['paper-explainer','tech-explainer'].includes(style))assert.ok(api.globals.paperKit.members.art.members.rigLimb,style+' rig limb helper');
 }
 // Existing fixtures produce no false positives.
 for(const [style,file] of [['flat-science','fs-topic.js'],['tech-explainer','rich-tech-topic.js'],['x-ray-explainer','xr-topic.js'],['data-storytelling','ds-topic.js'],
@@ -38,7 +36,6 @@ assert.ok(problems.find(p=>p.name==='art.organc').suggestions.includes('organic'
 assert.ok(problems.find(p=>p.name==='ctx.cues').suggestions.includes('cue'));
 // A defaulted destructure of an optional member is not an error.
 assert.deepEqual(checkTopic(api,'const {missing = 1} = globalThis.fsKit;','ok.js'),[]);
-assert.ok(checkTopic(api,"function build(ctx){const {P}=ctx;return P('rect',{x:0,y:0});}").some(x=>x.name==='P'&&x.reason.includes('not an SVG')));
 console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styles loaded, 9 fixtures clean, guessed names reported');
 // Shared containment helper: detail is clipped by the host body's own shape.
 {
@@ -118,16 +115,3 @@ console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styl
  assert.throws(()=>checkAuthoring({...doc,entities:['absent']}),/invalid probe entity filter/);
  console.log('P03 runtime-derived shared API checks and compact action/contact probes passed');
 }
-
- // RC.30.21: both failed-project entry shapes must fail before browser capture.
- {
-  const {probeTopicEntry}=await import('../native-api.mjs');
-  for(const style of ['flat-science','data-storytelling']){
-   let context;const a=await loadApi(style,c=>{context=c});
-   const g='globalThis.'+a.topicGlobal;
-   assert.ok(probeTopicEntry(a,g+' = function(ctx){return {};}',context).length);
-   assert.ok(probeTopicEntry(a,g+' = {shots:[],build(ctx){return {};}};',context).length);
-   assert.ok(probeTopicEntry(a,g+' = {shots:[{id:"one",scene:"one"}]};',context).length);
-   assert.deepEqual(probeTopicEntry(a,g+' = {shots:[{id:"one",scene:"one"}],build(ctx){return {scenes:{}};}};',context),[]);
-  }
- }

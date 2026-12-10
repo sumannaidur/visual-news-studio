@@ -16,7 +16,6 @@ import { RENDER_PLAN, checkCueUse, loadRenderPlan } from './lib/resolved-plan.mj
 import { runActionChecks } from './lib/action-checks.mjs';
 import {loadNarrationData} from './lib/narration-data.mjs';
 import {productionInputs,requireBeatExecution} from './lib/production-contract.mjs';
-import {observeCli} from './lib/operation-log.mjs';
 
 export const INCOMPLETE = 6;
 // Checks every backend is asked about. A backend that does not perform one gets it reported as unsupported, never passed.
@@ -29,7 +28,6 @@ async function writeAtomic(file, text) { await writeFile(file + '.tmp', text); a
 export async function preflight(argv) {
   const started = performance.now();
   const args = parseArgs(argv);
-  if(args['isolated-shot'])throw Error('isolated prototype geometry is inspected during its diagnostic capture; complete production preflight requires the complete native topic');
   const timeline = JSON.parse(await readFile(args.timeline, 'utf8'));
   const audioFile = resolve(args.project, timeline?.audio?.path ?? '');
   if (!existsSync(audioFile) || sha(await readFile(audioFile)) !== timeline.audio.sha256) throw Object.assign(new Error('Timeline audio missing or not matching its SHA-256'), {code: 'stale-narration'});
@@ -49,7 +47,7 @@ export async function preflight(argv) {
   const session = await backend.open({chrome: args.chrome, width: args.width, height: args.height, locale: args.locale, font: args.font});
   let installed, actionGeometry, browser = session.version, frames = 0, transitionFrames = 0, cameraRange = [Infinity, -Infinity];
   try {
-    installed = await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats,strictNativeAuthoring:production.strictNativeAuthoring}}:narration.data, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
+    installed = await session.install({timeline,narrationData:production.beats?{...narration.data,production:{beats:production.beats}}:narration.data, topicSource: await readFile(args.topic, 'utf8'), topicOptions: args.options, ...(plan ? {plan} : {}), ...(captions ? {captions} : {}), ...(presentation ? {presentation} : {})});
     requireBeatExecution(production,installed);
     if (plan) checkCueUse(plan, installed.planCuesUsed);
     const fps = args.fps, total = Math.ceil(installed.duration * fps);
@@ -155,7 +153,7 @@ export async function preflight(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const r = await observeCli('preflight',process.argv.slice(2),()=>preflight(process.argv.slice(2)),r=>r.status==='passed');
+    const r = await preflight(process.argv.slice(2));
     console.log(`preflight ${r.status}: ${r.frames.inspected} frames, ${r.defects.length} defect(s), ${Object.values(r.checks).filter(c => c.status === 'unsupported').length} unsupported check(s); ${r.wallSeconds} s`);
     process.exit(r.status === 'passed' ? 0 : r.status === 'incomplete' ? INCOMPLETE : 1);
   } catch (error) {
