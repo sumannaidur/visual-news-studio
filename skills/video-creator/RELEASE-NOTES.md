@@ -1,5 +1,10 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.31.2-dev — narration-only sound graph
+
+- Use a direct graph for narration-only audio and split narration for ducking only when a track consumes it. This removes an FFmpeg 7 abort seen in the real retention fixture without changing sync, loudness, stream-copy or review requirements.
+- Confirm narration-only export and MP4 mux through the existing audio regression suite.
+
 ## 3.0.0-rc.31.1-dev — compact delivery candidate and editable restore
 
 - Add a separate compact publication + edit-input export with one exact upload MP4, a hard 50,000,000-byte folder cap including the manifest, and byte-verified restoration into a new work area.

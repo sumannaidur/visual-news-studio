@@ -93,6 +93,14 @@ r = py(audio / "mix_audio.py", project / "only-spec.json")
 ev = json.loads((project / "audio/narration-only.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
 check("narration-only mix passes loudness, peak and sync", r.returncode == 0 and ev.get("passed") and not ev.get("provenance"),
       checks=ev.get("checks"), sync=ev.get("sync"), err=r.stderr[-200:])
+only_mux = {**only, "output": "audio/narration-only-mux.wav",
+            "video": {"input": "preview.mp4", "output": "narration-only.mp4"}}
+(project / "only-mux-spec.json").write_text(json.dumps(only_mux), encoding="utf-8")
+r = py(audio / "mix_audio.py", project / "only-mux-spec.json")
+mx = json.loads((project / "audio/narration-only-mux.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
+check("narration-only video mux keeps the original video stream and narration alignment",
+      r.returncode == 0 and mx["checks"]["video_stream_copied_unchanged"] and mx["sync"]["passed"],
+      checks=mx.get("checks"), err=r.stderr[-200:])
 
 # 7. Provenance: a hash-mismatched file and an unlicensed manifest entry are both refused.
 bad = project / "audio/assets/pop-edited.wav"

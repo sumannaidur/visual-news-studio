@@ -221,9 +221,19 @@ def build_graph(spec, base, total, narration_gain=1.0):
     """Return (inputs, filter_complex) mixing narration, ducked music and delayed SFX into [mix]."""
     inputs, chains, mix = [str(base / spec["narration"])], [], []
     ambient = list(ambience_tracks(spec,total))
+    events = foley_events(spec, total)
+    if not (spec.get("music") or spec.get("sfx") or ambient or events):
+        # One stream needs no sidechain split or summing. FFmpeg 7 can abort
+        # when a lone input is routed through both amix and a discarded key.
+        return inputs, (
+            f"[0:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"volume={narration_gain},atrim=0:{total}[mix]"
+        )
     duck_indices = [k for k,row in enumerate(ambient) if row[0].get("duck") is not None]
-    keys = "[nar][key]" + "".join(f"[ambkey{k}]" for k in duck_indices)
-    chains.append(f"[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit={2+len(duck_indices)}{keys}")
+    music_ducks = bool((spec.get("music") or {}).get("duck"))
+    keys = ["[nar]"] + (["[key]"] if music_ducks else []) + [f"[ambkey{k}]" for k in duck_indices]
+    split = f",asplit={len(keys)}" if len(keys) > 1 else ""
+    chains.append("[0:a]aresample=48000,aformat=channel_layouts=stereo" + split + "".join(keys))
     mix.append(f"[nar]volume={narration_gain}[narv]")
     if spec.get("music"):
         m = spec["music"]; inputs.append(str(base / m["file"])); i = len(inputs) - 1
@@ -235,9 +245,9 @@ def build_graph(spec, base, total, narration_gain=1.0):
             chains.append(f"[mus][key]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack_ms']}:release={d['release_ms']}[musd]")
             music_label = "[musd]"
         else:
-            chains.append("[key]anullsink"); music_label = "[mus]"
+            music_label = "[mus]"
     else:
-        chains.append("[key]anullsink"); music_label = None
+        music_label = None
     sfx_labels = []
     for k, sfx in enumerate(spec.get("sfx", [])):
         inputs.append(str(base / sfx["file"])); i = len(inputs) - 1
@@ -270,7 +280,7 @@ def build_graph(spec, base, total, narration_gain=1.0):
     foley_labels = []
     # Reuse a single decoded source per asset, then split for repeated events.
     groups = {}
-    for k, event in enumerate(foley_events(spec, total)):
+    for k, event in enumerate(events):
         groups.setdefault(event["file"], []).append((k, event))
     for file, group in groups.items():
         inputs.append(str(base / file)); i = len(inputs) - 1
