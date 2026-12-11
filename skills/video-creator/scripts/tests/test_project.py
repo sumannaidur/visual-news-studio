@@ -366,7 +366,7 @@ C = run("init", "--root", projects, "--topic", "Controller fixture", "--config",
 rc, nav, er = control("next", C)
 check("controller chooses first pending stage", rc == 0 and nav["next"]["stage"] == "research", err=er)
 rc, hand, er = control("handoff", C)
-check("P06 compact handoff exposes only current guides",rc==0 and hand["guides"]==["references/research.md","references/narrative.md"] and not hand["upstream"],err=er)
+check("P06 compact handoff exposes only current guides, including early audience direction",rc==0 and hand["guides"]==["references/research.md","references/narrative.md","references/audience-publishing.md"] and not hand["upstream"],err=er)
 check("controller starts only earliest pending stage",
       control("enter", C)[0] == 0 and control("enter", C)[0] == 1
       and state(C)["stages"]["research"]["attempts"] == 1)
