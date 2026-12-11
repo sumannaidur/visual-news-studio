@@ -631,6 +631,8 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
       if(await hashFile(final)!==r.finalReview.videoSha256)fail('final mixed video changed');
       const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8'));
       if(manifest.stages?.sound?.state!=='completed'||!manifest.stages.sound.outputs.some(o=>o.path===rel(root,final)&&o.sha256===r.finalReview.videoSha256))fail('final review must bind the completed sound-stage video');
+      // Store the exact validated ledger-relative path, not the caller's spelling.
+      r.finalReview={...r.finalReview,video:rel(root,final)};
     }
   }
   const keyFile = p.files.find(f => f.role === 'answer-key'), key = keyFile ? JSON.parse(await readFile(join(dir, keyFile.path), 'utf8')).key : [];

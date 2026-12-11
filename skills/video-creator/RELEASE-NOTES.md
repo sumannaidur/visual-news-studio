@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.10.2-dev — consolidated Shorts/Reels delivery audit
+
+- Resolve explicit targets early; route audience guidance to research/script and visual review. Clarify autonomous script review and existing owner-authorized YouTube scheduling.
+- Check assembled Instagram caption size, local hashtag policy and duplicate Shorts/Reels bodies before export. Manifest maps actual paste-ready files separately from notes; covers and timing status are explicit. Invalid or stale advice becomes unavailable, not a production blocker. Fresh metadata/cover package rebuild preserves canonical media and QA.
+- Canonicalize reviewed final-video path after sound-ledger/hash verification; QA recognizes equivalent paths without relaxing identity or listening/playback requirements.
+- Add focused publication and path-regression tests. Preserve rendering engines, narration, review requirements and existing seven stages. CI and real-film acceptance remain separate.
+
 ## 3.0.0-rc.30.10.1-dev — platform-first publication direction
 
 - Based directly on restored RC.30.10. Topic-specific public audience research, truthful subject-first hook, progressive visual explanation, mobile overlay-aware composition and distinct Shorts/Reels metadata in existing stages.

@@ -81,11 +81,11 @@ def navigation(root):
 
 
 STAGE_GUIDES = {
-    "research": ("research.md", "narrative.md"),
-    "script": ("narrative.md", "research.md"),
+    "research": ("research.md", "narrative.md", "audience-publishing.md"),
+    "script": ("narrative.md", "research.md", "audience-publishing.md"),
     "narration": ("narration.md", "captions.md"),
     "creative-plan": ("creative-direction.md", "scene-first.md"),
-    "visual-production": ("visual-production.md", "rendering.md"),
+    "visual-production": ("visual-production.md", "rendering.md", "audience-publishing.md"),
     "sound": ("sound-design.md",),
     "review-delivery": ("quality-review.md", "audience-publishing.md"),
 }
@@ -177,10 +177,17 @@ def delivery(root, manifest=None, no_package_reason=None):
         for row in doc["platforms"].values():
             for name in [row["video"], row["copy"], row["cover"], *row["subtitles"],
                          *([row["thumbnail"]] if row.get("thumbnail") else []),
-                         *([row["upload_details"]] if row.get("upload_details") else [])]:
+                         *([row["upload_details"]] if row.get("upload_details") else []),
+                         *([row["notes"]] if row.get("notes") else [])]:
                 if name not in seen:
                     raise LedgerError("publication artifact not inventoried: " + name)
-        package = dict(path=manifest, sha256=sha(m), platforms=sorted(doc["platforms"]))
+        if doc.get("posting_plan") and doc["posting_plan"] not in seen:
+            raise LedgerError("posting plan not inventoried")
+        package = dict(path=manifest, sha256=sha(m), platforms=sorted(doc["platforms"]),
+                       posting_plan=(m.parent.relative_to(root)/doc["posting_plan"]).as_posix() if doc.get("posting_plan") else None,
+                       posting_advice=doc.get("posting_advice"),
+                       cover_status={k: {"status": row.get("cover_status", "made" if row.get("thumbnail") else "not-made"),
+                                         "reason": row.get("cover_reason")} for k,row in doc["platforms"].items()})
     elif len(no_package_reason.strip()) < 12:
         raise LedgerError("record the explicit owner decision declining packaging")
     return dict(schema="video-creator.delivery-admission", version=1, project=data["id"],
@@ -229,7 +236,7 @@ def finish(root, manifest=None, no_package_reason=None, authorized=False, offlin
     if manifest:
         m=local(root,manifest);doc=json.loads(m.read_text(encoding="utf-8"))
         result["uploads"]={k:{field:(m.parent.relative_to(root)/row[field]).as_posix()
-            for field in ("video","copy","upload_details","thumbnail","cover") if row.get(field)}
+            for field in ("video","copy","notes","upload_details","thumbnail","cover") if row.get(field)}
             for k,row in doc["platforms"].items()}
     if not authorized:
         result["cleanup"]["reason"]="no standing owner authorization supplied for generated frame deletion"

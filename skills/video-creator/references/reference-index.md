@@ -16,7 +16,7 @@ Read the current stage owner and only the conditional sections needed for the tr
 | Creative plan | [creative direction](creative-direction.md), [scene-first](scene-first.md) for physical/human scenes, [style routing](audience-publishing.md#select-treatments-per-scene-not-per-topic); consult only selected native guides |
 | Visual production | [visual-production](visual-production.md), [scene-first](scene-first.md) where applicable, selected native API, [rendering](rendering.md); for SVG use relevant [construction operations](svg-construction-method.md); [Flat Science action verification](action-verification.md) and [character-performance-review](character-performance-review.md) only when applicable |
 | Sound | [sound-design](sound-design.md) |
-| Audience retention and publishing | [audience-publishing](audience-publishing.md) |
+| Audience retention and publishing | [audience-publishing](audience-publishing.md) — research/script before synthesis, phone-scale visual review, and packaging |
 | Explicit YouTube upload/schedule | [YouTube publishing](youtube-publishing.md) |
 | Delivery | [quality-review](quality-review.md) |
 | Physical perspective / depth-changing views (required when applicable) | [Spatial projection and assembled-world checks](spatial-projection.md#assembled-world-checks) |

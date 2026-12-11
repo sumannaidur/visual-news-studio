@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from fractions import Fraction
+from datetime import datetime, timezone
 
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -121,13 +122,58 @@ def upload_description(m, row, audio_credits=()):
         "Audio credits:\n"+"\n".join(audio_credits)+"\n" if audio_credits else ""] if x)
 
 
-def posting_advice(m):
-    """Advisory author text; absence or malformed optional data is not a delivery gate."""
-    advice = m.get("posting_plan")
-    if not text(advice, 6000):
-        advice = ("No channel-specific posting recommendation supplied. "
-                  "Check audience active times, topic freshness and owner time zone before choosing a slot.")
-    return "POSTING RECOMMENDATION — advisory only, no schedule or upload\n\n" + advice.strip() + "\n"
+def posting_status(m, now=None):
+    """Validate dated, platform-specific advisory slots; missing/stale advice is never a film gate.
+    Evidence is author-reported, not independently verified by the publisher.
+    """
+    now = now or datetime.now(timezone.utc)
+    plan = m.get("posting_plan")
+    plan = plan if isinstance(plan, dict) else {}
+    result = {}
+    def slot(value):
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})", value):
+            raise ValueError("use an absolute ISO 8601 date/time with UTC offset")
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt <= now:
+            raise ValueError("posting slot has passed")
+        return dt
+    for platform in m.get("platforms", {}):
+        row = plan.get(platform)
+        if not isinstance(row, dict):
+            result[platform] = {"status": "unavailable", "reason": "No structured platform-specific posting recommendation supplied."}
+            continue
+        status = row.get("status")
+        if status == "unavailable":
+            result[platform] = {"status": status, "reason": row["reason"].strip() if text(row.get("reason"), 1000) else "No usable timing evidence supplied."}
+            continue
+        try:
+            if status not in ("channel-data", "experiment"):
+                raise ValueError("status must be channel-data, experiment or unavailable")
+            primary, alternative = slot(row.get("recommended_at")), slot(row.get("alternative_at"))
+            if primary == alternative:
+                raise ValueError("recommendation and alternative must differ")
+            fields = ("timezone", "reason", "evidence", "confidence", "measure")
+            if not all(text(row.get(k), 1000) for k in fields):
+                raise ValueError("timezone, reason, evidence, confidence and measurement plan required")
+            result[platform] = {k: row[k].strip() for k in ("status", "recommended_at", "alternative_at", *fields)}
+        except (ValueError, TypeError, OverflowError) as exc:
+            result[platform] = {"status": "unavailable", "reason": str(exc)}
+    return result
+
+
+def posting_advice(m, statuses=None):
+    statuses = posting_status(m) if statuses is None else statuses
+    lines = ["POSTING RECOMMENDATION — advisory only, no schedule or upload",
+             "Timing evidence is author-reported; no guaranteed reach or proven optimum.", ""]
+    for platform, row in statuses.items():
+        lines.append(platform + ": " + row["status"])
+        for key, value in row.items():
+            if key != "status":
+                lines.append(key.replace("_", " ").capitalize() + ": " + value)
+        lines.append("")
+    if not statuses:
+        lines.append("No channel-specific posting recommendation supplied.")
+    return "\n".join(lines) + "\n"
 
 
 def youtube_upload_details(m, row, platform, video, cover, thumbnail, subtitles, audio_credits=()):
@@ -167,8 +213,19 @@ def copy_diagnostics(m, audio_credits=()):
                 errors.append("YouTube title/description limit or unsupported characters")
             if sum(len(x)+3 for x in row["keywords"])>500:
                 errors.append("YouTube tags exceed conservative limit")
-        rows[platform]={"title_chars":len(row["title"]),"description_utf8_bytes":len(description.encode("utf-8")),
-                        "errors":errors,"scope":"local uploader copy contract" if platform in ("youtube","youtube_shorts") else "local package schema only; verify at upload"}
+        if platform == "instagram":
+            if len(description) > 2200:
+                errors.append("Instagram assembled caption exceeds local 2200-character limit (including sources, disclosures and credits)")
+            if len(row["hashtags"]) > 5:
+                errors.append("Instagram exceeds local five-hashtag policy")
+        rows[platform]={"title_chars":len(row["title"]),"description_chars":len(description),"description_utf8_bytes":len(description.encode("utf-8")),
+                        "errors":errors,"scope":"local uploader copy contract" if platform in ("youtube","youtube_shorts") else "local caption limits; verify at upload" if platform=="instagram" else "local package schema only; verify at upload"}
+    if {"instagram", "youtube_shorts"} <= rows.keys():
+        def normalized(value):
+            return " ".join(value.casefold().split())
+        if normalized(m["platforms"]["instagram"]["copy"]) == normalized(m["platforms"]["youtube_shorts"]["copy"]):
+            for platform in ("instagram", "youtube_shorts"):
+                rows[platform]["errors"].append("Shorts and Reels viewer-facing copy must be separately authored, not identical")
     return rows
 
 
@@ -496,6 +553,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if audio_credits:
         (dest / "audio-credits.txt").write_text("\n".join(audio_credits)+"\n",encoding="utf-8")
     platform_deliverables = {}
+    paste_names = {"instagram": "instagram-caption.txt", "youtube_shorts": "youtube-shorts-description.txt"}
     for platform, row in m["platforms"].items():
         # One immutable checked master for all compatible targets.
         video_name = master.name
@@ -505,18 +563,20 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
             content += ["", "Audio credits (verify applicable license obligations before uploading):", *audio_credits]
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
         chosen=youtube_thumb if platform=="youtube" and youtube_thumb is not None else thumbnail
-        platform_deliverables[platform] = {"video": video_name, "copy": copy_name, "cover": "cover-frame.png", **({"thumbnail": chosen["file"]} if chosen.get("file") else {}), "subtitles": [name for _, name in subtitles]}
+        platform_deliverables[platform] = {"video": video_name, "copy": paste_names.get(platform, copy_name), "notes": copy_name, "cover": "cover-frame.png",
+            "cover_status": chosen["status"], **({"thumbnail": chosen["file"]} if chosen.get("file") else {"cover_reason": chosen["reason"]}),
+            "subtitles": [name for _, name in subtitles]}
         if platform in ("youtube","youtube_shorts"):
             name=platform+"-upload-details.txt"
             (dest/name).write_text(youtube_upload_details(m,row,platform,video_name,"cover-frame.png",
                 chosen.get("file"),[n for _,n in subtitles],audio_credits),encoding="utf-8")
             platform_deliverables[platform]["upload_details"]=name
     # Copy-ready platform text, separate from internal upload notes and keyword lists.
-    for platform, filename in (("instagram", "instagram-caption.txt"),
-                               ("youtube_shorts", "youtube-shorts-description.txt")):
+    for platform, filename in paste_names.items():
         if platform in m["platforms"]:
             (dest / filename).write_text(upload_description(m, m["platforms"][platform], audio_credits) + "\n", encoding="utf-8")
-    (dest / "posting-plan.txt").write_text(posting_advice(m), encoding="utf-8")
+    timing = posting_status(m)
+    (dest / "posting-plan.txt").write_text(posting_advice(m, timing), encoding="utf-8")
     for path, name in subtitles:
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):
@@ -527,11 +587,13 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         "- [ ] Check factual claims, direct sources, rights and synthetic/reconstruction disclosures.\n"
         "- [ ] Review native-language platform copy; edit only truthfully. Verify format/platform eligibility at upload time.\n"
         "- [ ] Obtain human approval. No upload performed; no guaranteed reach or audience metrics.\n\n"
-        "Compatible platform mappings share one checked immutable MP4. Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\nCover frame is extracted from the actual video; headline in metadata is suggested copy, not embedded design.\n", encoding="utf-8")
+        "Compatible platform mappings share one checked immutable MP4. Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\n"
+        "Cover frame is extracted from the actual video. See each target's cover_status; not-made means raw cover only, not an inspected designed thumbnail. Inspect actual covers and use a fresh publication directory for metadata/cover repairs; no canonical film rerender is needed.\n"
+        "Use manifest platforms.copy for Shorts/Reels paste-ready text, not platforms.notes. Posting advice is advisory; unavailable means no usable recommendation.\n", encoding="utf-8")
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
-    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, youtube_thumbnail=youtube_thumb, copy_diagnostics=diagnostics, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
+    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, youtube_thumbnail=youtube_thumb, copy_diagnostics=diagnostics, posting_plan="posting-plan.txt", posting_advice=timing, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 
@@ -568,6 +630,8 @@ def package_inventory(root, manifest, expected_manifest_sha):
         required.update([item["video"],item["copy"],item["cover"],*item["subtitles"]])
         if item.get("thumbnail"): required.add(item["thumbnail"])
         if item.get("upload_details"): required.add(item["upload_details"])
+        if item.get("notes"): required.add(item["notes"])
+    if m.get("posting_plan"): required.add(m["posting_plan"])
     if not required<=inventory.keys():
         raise ValueError("publication inventory incomplete")
     return path,m,inventory

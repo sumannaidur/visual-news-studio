@@ -109,7 +109,12 @@ def artistic_review(project, render_evidence, final_video=None):
                     method = observed["inspection"]
                     if method["visual"] != "continuous-video" or method["audio"] != "audio-playback" or len(method["scope"].strip()) < 12 or observed["visual"] != "continuous-playback" or observed["audio"] != "listened":
                         raise ValueError("complete playback and listening methods required")
-            if not final_video or final["video"] != final_video or sha(Path(project) / final_video) != final["videoSha256"] or final["audio"] != "listened" or final["visual"] != "continuous-playback":
+            root = Path(project).resolve()
+            if not final_video or not isinstance(final["video"], str) or not final["video"]:
+                raise ValueError("final mixed delivery not reviewed or changed")
+            expected_video = (root / final_video).resolve(strict=True)
+            reviewed_video = (root / final["video"]).resolve(strict=True)
+            if not expected_video.is_relative_to(root) or reviewed_video != expected_video or sha(expected_video) != final["videoSha256"] or final["audio"] != "listened" or final["visual"] != "continuous-playback":
                 raise ValueError("final mixed delivery not reviewed or changed")
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             return {"status": "candidate", "detail": str(exc)}

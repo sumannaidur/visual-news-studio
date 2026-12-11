@@ -43,18 +43,67 @@ class PlatformTests(unittest.TestCase):
             cover_side({"headline_side":"diagonal"})
 
     def test_posting_advice_and_copy(self):
-        from publish import posting_advice, upload_description
+        from datetime import datetime, timezone
+        from publish import posting_advice, posting_status, upload_description
         row=dict(title="Fixture",copy="Actual viewer-facing copy",hashtags=["#Test"],keywords=["internal tags"],pinned_comment="Question")
-        m=dict(sources=["https://example.org/source"],disclosures="Illustration", posting_plan="Friday 18:30 Asia/Kolkata — experimental slot.")
-        self.assertIn("experimental slot",posting_advice(m))
-        self.assertIn("no schedule or upload",posting_advice(m))
-        for missing in ({}, {"posting_plan": 12}, {"posting_plan": ""}):
-            self.assertIn("No channel-specific", posting_advice(missing))
+        now=datetime(2026,12,11,12,tzinfo=timezone.utc)
+        experiment=dict(status="experiment",recommended_at="2026-12-12T18:30+05:30",alternative_at="2026-12-13T18:30+05:30",timezone="Asia/Kolkata",reason="Topic freshness",evidence="No channel history",confidence="low",measure="Compare 24h retention")
+        m=dict(sources=["https://example.org/source"],disclosures="Illustration",platforms={"instagram":row,"youtube_shorts":row},posting_plan={"instagram":experiment,"youtube_shorts":{"status":"unavailable","reason":"No data"}})
+        status=posting_status(m,now)
+        self.assertEqual(status["instagram"]["status"],"experiment")
+        self.assertEqual(status["youtube_shorts"]["status"],"unavailable")
+        self.assertIn("2026-12-12T18:30+05:30",posting_advice(m,status))
+        self.assertIn("no schedule or upload",posting_advice(m,status))
+        for missing in (None, 12, "", "Yesterday at lunch"):
+            self.assertEqual(posting_status({**m,"posting_plan":missing},now)["instagram"]["status"],"unavailable")
+        for bad in ("Yesterday at lunch", "2026-12-10T18:30+05:30", "2026-12-12T18:30"):
+            self.assertEqual(posting_status({**m,"posting_plan":{"instagram":{**experiment,"recommended_at":bad}}},now)["instagram"]["status"],"unavailable")
+        self.assertEqual(posting_status({**m,"posting_plan":{"instagram":{**experiment,"status":"channel-data"}}},now)["instagram"]["status"],"channel-data")
         copy=upload_description(m,row)
         self.assertIn("#Test",copy)
         self.assertIn(m["sources"][0],copy)
         self.assertNotIn("internal tags",copy)
-        self.assertNotIn("experimental slot",copy)
+        self.assertNotIn("posting recommendation",copy)
+
+    def test_short_copy_limits_and_distinction(self):
+        row=dict(title="Fixture",copy="Same words",hashtags=["#Test"],keywords=["test"],pinned_comment="Question")
+        m=dict(platforms={"instagram":row,"youtube_shorts":{**row,"copy":" SAME   WORDS "}},sources=[],disclosures="Fixture")
+        self.assertTrue(copy_diagnostics(m)["instagram"]["errors"])
+        self.assertTrue(copy_diagnostics(m)["youtube_shorts"]["errors"])
+        m["platforms"]["youtube_shorts"]["copy"]="A genuinely different introduction"
+        self.assertFalse(copy_diagnostics(m)["instagram"]["errors"])
+        m["platforms"]["instagram"]["copy"]="x"*2199
+        self.assertTrue(copy_diagnostics(m)["instagram"]["errors"])
+        m["platforms"]["instagram"]["copy"]="Distinct short caption"
+        self.assertTrue(copy_diagnostics(m,["x"*2200])["instagram"]["errors"])
+        m["platforms"]["instagram"]["hashtags"]=["#a","#b","#c","#d","#e","#f"]
+        self.assertTrue(copy_diagnostics(m)["instagram"]["errors"])
+
+    def test_review_path_spelling(self):
+        from qa import artistic_review
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"visual").mkdir()
+            (root/"audio").mkdir()
+            video=root/"audio/final.mp4";video.write_bytes(b"fixture")
+            (root/"audio/other.mp4").write_bytes(b"fixture")
+            def write(path,data):
+                (root/path).write_text(json.dumps(data),encoding="utf-8")
+            row={"video":"audio/final.mp4","videoSha256":digest(video),"evidence":"audio/final.mp4","evidenceSha256":digest(video)}
+            write("packet.json",{"files":[],"preview":row,"blind":row})
+            pin=digest(root/"packet.json")
+            write("project.json",{"review_evidence_policy":"clean-first-v1"})
+            write("render.json",{"reviewPacket":{"packetPath":"packet.json","packetSha256":pin}})
+            review={"packet":{"sha256":pin},"evaluationPolicy":"clean-first-v1","status":"accepted","verdict":"accept","defects":[],"reviewer":{"kind":"external"},"finalReview":{"video":"./audio/final.mp4","videoSha256":digest(video),"audio":"listened","visual":"continuous-playback"}}
+            write("visual/independent-review.json",review)
+            self.assertEqual(artistic_review(root,"render.json","audio/final.mp4")["status"],"accepted")
+            review["finalReview"]["video"]="audio/other.mp4"
+            write("visual/independent-review.json",review)
+            self.assertEqual(artistic_review(root,"render.json","audio/final.mp4")["status"],"candidate")
+            review["finalReview"]["video"]="audio/final.mp4"
+            write("visual/independent-review.json",review)
+            video.write_bytes(b"changed")
+            self.assertEqual(artistic_review(root,"render.json","audio/final.mp4")["status"],"candidate")
 
     def test_recording_credits(self):
         row={"title":"Synthetic recording metadata fixture","creator":"Fixture creator","source_url":"https://example.org/sound","license_url":"https://example.org/license","edits":"trimmed"}
@@ -257,6 +306,32 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(digest(source),source_sha)
             self.assertEqual(len(list((root/"publication/multi").glob("*.mp4"))),1)
             self.assertEqual(unbranded["platforms"]["youtube_shorts"]["upload_details"],"youtube_shorts-upload-details.txt")
+            from publish import upload_description
+            for platform, name in (("instagram","instagram-caption.txt"),("youtube_shorts","youtube-shorts-description.txt")):
+                row=unbranded["platforms"][platform]
+                self.assertEqual(row["copy"],name)
+                self.assertEqual(row["notes"],platform+".txt")
+                actual=(root/"publication/multi"/row["copy"]).read_text(encoding="utf-8").rstrip("\n")
+                self.assertEqual(actual,upload_description(m,m["platforms"][platform],recorded_audio_credits(q)))
+                self.assertIn(row["cover_status"],("made","not-made"))
+                self.assertEqual(unbranded["posting_advice"][platform]["status"],"unavailable")
+            self.assertEqual(unbranded["posting_plan"],"posting-plan.txt")
+            self.assertTrue(inspect_package(root,"publication/multi/manifest.json",digest(root/"publication/multi/manifest.json"))["passed"])
+            # Exact two-target, metadata-only rebuild in a fresh folder, with no canonical changes.
+            before=digest(root/"project.json")
+            pair={**m,"platforms":{k:m["platforms"][k] for k in ("youtube_shorts","instagram")}}
+            pair["cover"]={**m["cover"],"headline":"Updated cover"}
+            (root/"pair.json").write_text(json.dumps(pair),encoding="utf-8")
+            revised=build(root,base/"missing.json","pair.json","qa.json","publication/v2",platforms=["youtube_shorts","instagram"])
+            self.assertEqual(set(revised["platforms"]),{"youtube_shorts","instagram"})
+            self.assertEqual(digest(root/"publication/v2"/revised["shared_video"]),source_sha)
+            self.assertEqual(digest(root/"project.json"),before)
+            self.assertTrue((root/"publication/multi/manifest.json").is_file())
+            pair["platforms"]["instagram"]={**pair["platforms"]["youtube_shorts"]}
+            (root/"bad-pair.json").write_text(json.dumps(pair),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"not identical"):
+                build(root,base/"missing.json","bad-pair.json","qa.json","publication/bad-pair",platforms=["youtube_shorts","instagram"])
+            self.assertFalse((root/"publication/bad-pair").exists())
             self.assertFalse(unbranded["uploaded"])
             self.assertFalse(unbranded["publication_ready"])
             override=build(root,profile,"copy.json","qa.json","publication/override",unbranded=True)
