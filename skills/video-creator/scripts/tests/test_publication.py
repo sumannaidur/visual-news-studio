@@ -38,8 +38,23 @@ class PlatformTests(unittest.TestCase):
         self.assertFalse(copy_diagnostics(m)["youtube"]["errors"])
         self.assertTrue(copy_diagnostics(m,["é"*2600])["youtube"]["errors"])
         self.assertEqual(cover_side({}),"auto")
+        self.assertEqual(cover_side({"headline_side":"overlay"}),"overlay")
         with self.assertRaises(ValueError):
             cover_side({"headline_side":"diagonal"})
+
+    def test_posting_advice_and_copy(self):
+        from publish import posting_advice, upload_description
+        row=dict(title="Fixture",copy="Actual viewer-facing copy",hashtags=["#Test"],keywords=["internal tags"],pinned_comment="Question")
+        m=dict(sources=["https://example.org/source"],disclosures="Illustration", posting_plan="Friday 18:30 Asia/Kolkata — experimental slot.")
+        self.assertIn("experimental slot",posting_advice(m))
+        self.assertIn("no schedule or upload",posting_advice(m))
+        for missing in ({}, {"posting_plan": 12}, {"posting_plan": ""}):
+            self.assertIn("No channel-specific", posting_advice(missing))
+        copy=upload_description(m,row)
+        self.assertIn("#Test",copy)
+        self.assertIn(m["sources"][0],copy)
+        self.assertNotIn("internal tags",copy)
+        self.assertNotIn("experimental slot",copy)
 
     def test_recording_credits(self):
         row={"title":"Synthetic recording metadata fixture","creator":"Fixture creator","source_url":"https://example.org/sound","license_url":"https://example.org/license","edits":"trimmed"}

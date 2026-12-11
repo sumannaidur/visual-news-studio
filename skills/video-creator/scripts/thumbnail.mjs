@@ -42,7 +42,10 @@ export function page({frame, headline, width, height, lang = 'en', accent = '#ff
 export async function thumbnail({frame, headline, out, width = 1280, height = 720, lang = 'en', accent = '#ffd166', mark = null, chrome, headlineSide=null}) {
   if (typeof headline !== 'string' || !headline.trim() || headline.length > 100) throw Object.assign(new Error('--headline needs 1..100 characters'), {usage: true});
   if (!(width >= 320 && width <= 3840 && height >= 320 && height <= 3840)) throw Object.assign(new Error('size must be 320..3840'), {usage: true});
-  if(headlineSide!==null&&!['auto','left','right','top','bottom'].includes(headlineSide))throw Error('invalid headline side');
+  if(headlineSide!==null&&!['auto','left','right','top','bottom','overlay'].includes(headlineSide))throw Error('invalid headline side');
+  // Explicit overlay reuses the original full-frame layout; panel behavior is unchanged.
+  const overlay = headlineSide === 'overlay';
+  if (overlay) headlineSide = null;
   const side=headlineSide==='auto'?(height>width?'bottom':'left'):headlineSide;
   const maxHeight=side?(['top','bottom'].includes(side)?.35:.78):(height>width?.42:.78);
   const html = page({frame: await dataUrl(frame), headline: headline.trim(), width, height, lang, accent, mark: mark ? await dataUrl(mark) : null, headlineSide});
@@ -61,7 +64,7 @@ export async function thumbnail({frame, headline, out, width = 1280, height = 72
       return {fontPx: best, fitted: fits(best) && r.top >= 0 && r.bottom <= innerHeight && r.left>=0 && r.right<=innerWidth && (!${!!headlineSide} || overlap<1), panelOverlap:${!!headlineSide}?overlap:null, box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]}; })()`);
     const shot = await b.call('Page.captureScreenshot', {format: 'png', captureBeyondViewport: false});
     await writeFile(out, Buffer.from(shot.data, 'base64'));
-    return {schema: 'video-creator.thumbnail', version: 1, file: out, width, height, headline: headline.trim(), lang, ...fit, headlineSide:side,
+    return {schema: 'video-creator.thumbnail', version: 1, file: out, width, height, headline: headline.trim(), lang, ...fit, headlineSide:overlay?'overlay':side,
       scope: 'layout measurement only; inspect the image for legibility, truthfulness and appeal'};
   } finally { await b.close(); }
 }

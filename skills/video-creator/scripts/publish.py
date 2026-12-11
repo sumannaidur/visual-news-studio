@@ -121,6 +121,15 @@ def upload_description(m, row, audio_credits=()):
         "Audio credits:\n"+"\n".join(audio_credits)+"\n" if audio_credits else ""] if x)
 
 
+def posting_advice(m):
+    """Advisory author text; absence or malformed optional data is not a delivery gate."""
+    advice = m.get("posting_plan")
+    if not text(advice, 6000):
+        advice = ("No channel-specific posting recommendation supplied. "
+                  "Check audience active times, topic freshness and owner time zone before choosing a slot.")
+    return "POSTING RECOMMENDATION — advisory only, no schedule or upload\n\n" + advice.strip() + "\n"
+
+
 def youtube_upload_details(m, row, platform, video, cover, thumbnail, subtitles, audio_credits=()):
     """Studio-ready text; never decide legal/audience or publication flags for the owner."""
     return "\n".join([
@@ -165,7 +174,7 @@ def copy_diagnostics(m, audio_credits=()):
 
 def cover_side(cover):
     side=cover.get("headline_side","auto")
-    if side not in ("auto","left","right","top","bottom"):
+    if side not in ("auto","left","right","top","bottom","overlay"):
         raise ValueError("invalid cover headline side")
     return side
 
@@ -502,6 +511,12 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
             (dest/name).write_text(youtube_upload_details(m,row,platform,video_name,"cover-frame.png",
                 chosen.get("file"),[n for _,n in subtitles],audio_credits),encoding="utf-8")
             platform_deliverables[platform]["upload_details"]=name
+    # Copy-ready platform text, separate from internal upload notes and keyword lists.
+    for platform, filename in (("instagram", "instagram-caption.txt"),
+                               ("youtube_shorts", "youtube-shorts-description.txt")):
+        if platform in m["platforms"]:
+            (dest / filename).write_text(upload_description(m, m["platforms"][platform], audio_credits) + "\n", encoding="utf-8")
+    (dest / "posting-plan.txt").write_text(posting_advice(m), encoding="utf-8")
     for path, name in subtitles:
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):

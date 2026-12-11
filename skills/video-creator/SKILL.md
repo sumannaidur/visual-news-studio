@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.10-dev
+  version: 3.0.0-rc.30.10.1-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -27,6 +27,8 @@ Follow the subject through a recognizable setting, action or evidence, consequen
 For named places or recognizable subjects inspect visual references before selecting treatment. Do not claim exact reconstruction from contextual images. Use the existing reference-grounding declaration and shot links; if direct evidence or rights are missing choose honest illustrative/evidence-led treatment. Prototype the hardest actual relationship with intended framing, captions and meaningful motion before expanding detailed artwork where feasible. Current window-first-v1 still requires all planned shots to install: use bounded native diagnostics for early development, then meet the current full-sequence capture gate. An isolated sketch is not that checkpoint.
 
 Narration is performance: natural thoughts, pronunciation, pace, meaningful pauses, stable voices for genuine roles and a motivated ending. Measured speech guides coherent visual progression, not individual decorative effects. Direct actual sound sources, perspective, intelligibility and silence. For Shorts choose format and opening/ending before synthesis: recognizable subject/evidence immediately, truthful hook, early useful information, earned visual answer, readable phone framing and natural closure. Integrate optional owner branding without obligatory logo pre-roll, long outro, CTA or forced loop. Follow [audience and publishing](references/audience-publishing.md); explicit owner requirements win.
+
+For short-form social films, apply the [platform-first production and delivery](references/audience-publishing.md#platform-first-production-and-delivery-rc30101) direction before synthesis, at the existing preview review and at packaging. A scroll-stopping truthful opening, useful progression, original subject-specific craft, phone-readable safe composition and earned payoff are production objectives, not optional post-upload fixes. Research current topic-specific audience language and competing public examples where accessible, then deliver distinct Shorts and Reels copy, inspected covers and a dated posting recommendation. Learn from owner-provided analytics; never invent trends, reach or timing confidence. No extra review round, fixed retention quota or automatic upload.
 
 ## Editorial direction — reality before explanation
 

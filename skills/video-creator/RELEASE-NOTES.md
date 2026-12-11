@@ -1,5 +1,12 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.10.1-dev — platform-first publication direction
+
+- Based directly on restored RC.30.10. Topic-specific public audience research, truthful subject-first hook, progressive visual explanation, mobile overlay-aware composition and distinct Shorts/Reels metadata in existing stages.
+- Optional advisory posting_plan and separate copy-ready Instagram caption, Shorts description and posting-plan files are included in the existing hashed publication inventory. Missing advice is explicitly reported, not a blocker. No automatic schedule or upload, invented timing or reach guarantees.
+- Opt-in portrait full-frame headline overlay reuses the existing original overlay layout to avoid shrinking a good cover into a small panel. Actual cover selection and review remain essential.
+- Preserve all production engines, narration, native resolution, quality gates and seven-stage workflow. No additional production/review gate, forced style or token quota. Tests cover the new advice and copy paths; artistic and audience improvement require actual production and owner analytics.
+
 ## 3.0.0-rc.30.10-dev — O01 compact production direction
 
 - Replace accumulated entry-document explanations with stage-directed workflow. Preserve quality-first, requirement-driven effort: no fixed credit/time quota, reduced resolution, or weakened factual, visual or independent-review admission.
