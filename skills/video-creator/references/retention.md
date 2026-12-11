@@ -18,6 +18,20 @@ The flags are verified caller assertions, not approvals for unknown files. Finis
 - Do not delete unknown files, independent published packages, studio exports, or old projects automatically. A filename that looks temporary is not evidence of safe deletion. For new throwaway diagnostics unrelated to accepted evidence, use producer-owned temporary workspaces and close their lifetime once their work ends.
 - Project bytes count regular files in the project, not model installations, sibling quarantines, or filesystem block allocation. Incomplete measurement is not a pass. If protected files exceed the target, report it and keep them; lossless re-editability plus full-quality exports may exceed 50 MB even after eligible frame cleanup. Do not claim a universal cap until source-only reconstruction and safe external delivery retention are tested and authorized.
 
+## Build a 50 MB compact candidate and restore edit inputs
+
+On a finished **fresh project**, with writers stopped, use the current production package and ledger-owned full render and mix evidence. The compact candidate is a **separate folder**, not an in-place rewrite of the original project:
+
+```text
+python scripts/compact_delivery.py create PROJECT COMPACT_FOLDER --publication publication/first/manifest.json --render visual/final/video-evidence.json --mix audio/mix.evidence.json --confirm-writers-stopped
+python scripts/compact_delivery.py verify COMPACT_FOLDER --manifest-sha256 MANIFEST_SHA256
+python scripts/compact_delivery.py restore COMPACT_FOLDER FRESH_EDIT_FOLDER --manifest-sha256 MANIFEST_SHA256
+```
+
+Use the actual paths and independently retain the digest printed by create. `--mappings` accepts the reconstruction audit's mapping JSON for relocated inputs. For unique authored code or original media not included in the recorded renderer and mixer dependencies, pass each required project-relative path with `--extra-edit-input`. Inspect authored imports and source references; never assume technical input pins describe every asset. An internal MP4 required as an edit input blocks this compact mode rather than being silently dropped.
+
+The cap includes the one unmodified publish-ready MP4, all inventoried publication files, edit inputs, selected evidence, and `compact-manifest.json`. If they exceed 50,000,000 bytes, the command reports totals by group and writes no finished candidate. It does not recompress the video to reach the cap. It copies no frame caches, other delivery MP4s, or unused mixer tracks unless an explicit or required input depends on them; it never deletes any of them in the source. The intact original remains the canonical project. Restore copies only edit inputs, not the original ledger or approvals. Create a new revision and prove it renders and mixes successfully from the restored inputs alone before claiming the compact folder can replace a production workspace. No in-place deletion or automatic workspace replacement is authorized by this prototype.
+
 ## Diagnose or recover a specific project
 
 Use an offline project with all workers stopped. Keep inventory, proposal and recovery reports outside the scanned project. Hashes and artifact links are evidence, not deletion permission.

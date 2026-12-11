@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.31-dev
+  version: 3.0.0-rc.31.1-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -75,6 +75,6 @@ For independent-v1 use [independent artistic review](references/quality-review.m
 
 Use exact-configuration checkpoint reuse, bounded windows/batches and resource guards in [rendering](references/rendering.md). Preserve actual keyframes, source snapshots and review evidence. Existing technical/admission checks are unchanged.
 
-After canonical delivery run `production.py finish` with the actual manifest and follow [retention](references/retention.md). When scoped cleanup is authorized and all required checks are verified, finish without a routine manual prompt. Preserve editable inputs, evidence and final media; report actual retained bytes and blockers, including an unmet 50 MB target. Never delete unfinished projects, unknown files or original assets to meet the target.
+After canonical delivery run `production.py finish` with the actual manifest and follow [retention](references/retention.md). When scoped cleanup is authorized and all required checks are verified, finish without a routine manual prompt. Preserve editable inputs, evidence and final media; report actual retained bytes and blockers, including an unmet 50 MB target. For a requested compact deliverable use the [separate compact-candidate workflow](references/retention.md#build-a-50-mb-compact-candidate-and-restore-edit-inputs), not in-place deletion. Never delete unfinished projects, unknown files or original assets to meet the target.
 
 Qualification is release evaluation, not routine repeated production. Use [qualification](references/qualification.md), including `qualification.py film PROJECT --manifest publication/first/manifest.json --shorts` for a finished Short or distinct controlled cross-host/replay procedures when requested. Reuse QA/review. Passing a technical check is not owner acceptance, artistic qualification or proof of reduced credits; use actual host usage/resource evidence, report unavailable metrics as unknown.

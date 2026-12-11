@@ -1,5 +1,10 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.31.1-dev — compact delivery candidate and editable restore
+
+- Add a separate compact publication + edit-input export with one exact upload MP4, a hard 50,000,000-byte folder cap including the manifest, and byte-verified restoration into a new work area.
+- Require canonical admission, released artistic review and matched recorded reconstruction inputs; preserve authored extras explicitly. This candidate export does not mutate the active project, certify an end-to-end rebuild or authorize automatic source deletion.
+
 ## 3.0.0-rc.31-dev — discovery and delivery candidate
 
 - Require evidence of bounded public creator-video searches before automatic topic selection. Keep India-wide first, then worldwide; avoid claiming nobody on the internet has made a video.
