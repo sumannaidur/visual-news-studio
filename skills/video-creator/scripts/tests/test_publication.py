@@ -311,22 +311,39 @@ class PackageTests(unittest.TestCase):
                 row=unbranded["platforms"][platform]
                 self.assertEqual(row["copy"],name)
                 self.assertEqual(row["notes"],platform+".txt")
-                actual=(root/"publication/multi"/row["copy"]).read_text(encoding="utf-8").rstrip("\n")
-                self.assertEqual(actual,upload_description(m,m["platforms"][platform],recorded_audio_credits(q)))
+                actual=(root/"publication/multi"/row["copy"]).read_text(encoding="utf-8")
+                self.assertEqual(actual, upload_description(m, m["platforms"][platform], recorded_audio_credits(q)) + "\n")
                 self.assertIn(row["cover_status"],("made","not-made"))
                 self.assertEqual(unbranded["posting_advice"][platform]["status"],"unavailable")
             self.assertEqual(unbranded["posting_plan"],"posting-plan.txt")
             self.assertTrue(inspect_package(root,"publication/multi/manifest.json",digest(root/"publication/multi/manifest.json"))["passed"])
-            # Exact two-target, metadata-only rebuild in a fresh folder, with no canonical changes.
-            before=digest(root/"project.json")
-            pair={**m,"platforms":{k:m["platforms"][k] for k in ("youtube_shorts","instagram")}}
-            pair["cover"]={**m["cover"],"headline":"Updated cover"}
-            (root/"pair.json").write_text(json.dumps(pair),encoding="utf-8")
-            revised=build(root,base/"missing.json","pair.json","qa.json","publication/v2",platforms=["youtube_shorts","instagram"])
-            self.assertEqual(set(revised["platforms"]),{"youtube_shorts","instagram"})
-            self.assertEqual(digest(root/"publication/v2"/revised["shared_video"]),source_sha)
-            self.assertEqual(digest(root/"project.json"),before)
-            self.assertTrue((root/"publication/multi/manifest.json").is_file())
+            # Exercise the actual CLI for a two-target metadata-only refresh.
+            old_package = root / "publication/multi"
+            retained = {f: digest(f) for f in (
+                source, qa, root / "project.json", subtitle, *old_package.iterdir()
+            ) if f.is_file()}
+            pair = {**m, "platforms": {
+                "youtube_shorts": {**m["platforms"]["youtube_shorts"], "copy": "Revised Shorts description"},
+                "instagram": {**m["platforms"]["instagram"], "copy": "Revised Reels caption"},
+            }, "cover": {**m["cover"], "headline": "Updated cover"}}
+            (root/"pair.json").write_text(json.dumps(pair), encoding="utf-8")
+            revised = json.loads(subprocess.check_output([
+                sys.executable, str(Path(__file__).resolve().parents[1] / "publish.py"),
+                "build", "--project", str(root), "--metadata", "pair.json", "--qa", "qa.json",
+                "--out", "publication/v2", "--platforms", "youtube_shorts", "instagram", "--unbranded",
+            ], encoding="utf-8"))
+            out = root / "publication/v2"
+            self.assertEqual(set(revised["platforms"]), {"youtube_shorts", "instagram"})
+            self.assertEqual(revised["canonical_sha256"], source_sha)
+            self.assertEqual(revised["canonical_qa_sha256"], retained[qa])
+            self.assertEqual({f: digest(f) for f in retained}, retained)
+            for target, expected in (("youtube_shorts", "Revised Shorts description"), ("instagram", "Revised Reels caption")):
+                row = revised["platforms"][target]
+                self.assertEqual(digest(out / row["video"]), source_sha)
+                self.assertEqual((out / row["copy"]).read_text(encoding="utf-8").splitlines()[0], expected)
+            self.assertEqual(len(list(out.glob("*.mp4"))), 1)
+            self.assertTrue(inspect_package(root, "publication/v2/manifest.json", digest(out / "manifest.json"))["passed"])
+            self.assertFalse(revised["uploaded"])
             pair["platforms"]["instagram"]={**pair["platforms"]["youtube_shorts"]}
             (root/"bad-pair.json").write_text(json.dumps(pair),encoding="utf-8")
             with self.assertRaisesRegex(ValueError,"not identical"):

@@ -4,7 +4,7 @@ description: Discover compelling real-world stories and maintain a local channel
 license: Apache-2.0 (see LICENSE). Third-party tools, models, voices and fonts keep their own terms (see THIRD_PARTY_NOTICES.md).
 compatibility: Requires shell access, Node 22+, Python 3, FFmpeg/FFprobe and local Chromium. Narration uses locally configured Kokoro ONNX (hi-IN) or Mithi on WSL 2 (hi-IN, kn-IN, ta-IN, te-IN, en-IN). Windows 11 evidence includes Claude Code release validation (P019) and development keyframe workflows run natively in Claude Code (P024.2–P024.4) and Codex (P024.5–P024.10).
 metadata:
-  version: 3.0.0-rc.30.10.2-dev
+  version: 3.0.0-rc.30.10.3-dev
   status: V3 subject-neutral development candidate; ten native backends (Cinematic World added in RC.21) plus a hybrid dispatcher; five locale routes; adaptive native-style groups, evidence-grounded speech-led workflow; independent artistic review packets for new subject-neutral projects; event-status research checks; additional local voice candidates require runtime verification; full V3 acceptance unverified
   contract: skill-contract v0.1
 ---
@@ -40,7 +40,7 @@ Use [narrative](references/narrative.md) to direct a connected story before the 
 
 ## Execution control — one invocation to delivery
 
-Autonomous mode is default: complete all seven stages, mixed native-resolution video, QA and publication package in the same task when host permits. Internal checkpoints are work boundaries, not owner requests. Guided mode is opt-in. Respect explicit stops; for autonomous resume use [resume procedure](references/projects.md#resume-with-autonomous-execution), changing only review_mode if needed, preserving pinned settings and approved work.
+Autonomous mode is default: for new films, complete all seven stages, mixed native-resolution video, QA and publication package in the same task when host permits. For revisions, use the [smallest valid execution path](references/production-controller.md#smallest-valid-execution-path). Internal checkpoints are work boundaries, not owner requests. Guided mode is opt-in. Respect explicit stops; for autonomous resume use [resume procedure](references/projects.md#resume-with-autonomous-execution), changing only review_mode if needed, preserving pinned settings and approved work.
 
 Use [common production controller](references/production-controller.md). At stage transition/resume use `python scripts/production.py handoff PROJECT` for reconciled state, guides and verified artifact paths. Do not repeat status/next/show when handoff already provides the decision. Read only relevant stage sections and native signatures. Run `project.py ensure PROJECT STAGE` before manual stage work with stable declared inputs; self-managed tools follow their own entry/completion contracts. Inspect actual processes/locks before continuing a running stage; never create competing workers. Explicit start is for deliberate new attempts after recovery. Continue after successful stage completion.
 

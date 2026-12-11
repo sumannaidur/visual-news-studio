@@ -1,5 +1,10 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.10.3-dev — scoped retries and publication refresh
+
+- Route copy, cover and posting-advice revisions to a fresh package from the pinned canonical video and QA; resume media changes from the earliest affected stage. Use small diagnostics without weakening full-preview, independent review or native-delivery requirements.
+- Verify the publish CLI on a metadata-only Shorts/Reels refresh with immutable canonical media, QA, ledger and prior package. No renderer or admission changes; usage savings have not been measured.
+
 ## 3.0.0-rc.30.10.2-dev — consolidated Shorts/Reels delivery audit
 
 - Resolve explicit targets early; route audience guidance to research/script and visual review. Clarify autonomous script review and existing owner-authorized YouTube scheduling.
