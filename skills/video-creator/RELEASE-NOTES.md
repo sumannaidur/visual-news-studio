@@ -1,5 +1,11 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.31-dev — discovery and delivery candidate
+
+- Require evidence of bounded public creator-video searches before automatic topic selection. Keep India-wide first, then worldwide; avoid claiming nobody on the internet has made a video.
+- Plan one story-specific closing invitation after the answer in Shorts/Reels. Default autonomous social delivery to those two targets. Keep natural narration, independent review and exact platform outputs.
+- Put the active retention procedure first, measure the 50 MB target, and preserve required source/evidence when automatic cleanup cannot safely meet it. No migration or cleanup of historical projects.
+
 ## 3.0.0-rc.30.10.3-dev — scoped retries and publication refresh
 
 - Route copy, cover and posting-advice revisions to a fresh package from the pinned canonical video and QA; resume media changes from the earliest affected stage. Use small diagnostics without weakening full-preview, independent review or native-delivery requirements.

@@ -1,8 +1,12 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location("cleanup_plan",Path(__file__).resolve().parents[1]/"cleanup_plan.py")
 m=importlib.util.module_from_spec(spec)
@@ -89,6 +93,116 @@ class PlanTests(unittest.TestCase):
     def test_writer_lock(self):
         self.write("render/render.lock",b"lock")
         self.assertEqual(m.plan(self.root,self.release())["candidates"],[])
+    def test_storage_cli_exact_budget_and_unknown_files_preserved(self):
+        base = m.inv.inventory(self.root)
+        remainder = 50_000_000 - base["total_bytes"]
+        self.assertGreater(remainder, 0)
+        target = self.root / "unclassified" / "keep.bin"
+        target.parent.mkdir()
+        with target.open("wb") as stream:
+            stream.truncate(remainder)
+        script = Path(__file__).resolve().parents[1] / "production.py"
+
+        def run_storage():
+            proc = subprocess.run([sys.executable, "-I", str(script), "storage", str(self.root)],
+                                  capture_output=True, text=True, encoding="utf-8", check=True)
+            return json.loads(proc.stdout)
+
+        at_target = m.inv.inventory(self.root)
+        report = run_storage()
+        self.assertEqual((report["status"], report["target_bytes"], report["logical_bytes"]),
+                         ("within-target", 50_000_000, 50_000_000))
+        self.assertEqual(report["referenced_bytes_floor"],
+                         sum(row["bytes"] for row in base["files"] if row["references"]))
+        self.assertEqual(report["top_groups"][0], {"path": "unclassified", "logical_bytes": remainder})
+        self.assertEqual(at_target, m.inv.inventory(self.root))
+        with target.open("ab") as stream:
+            stream.write(b"!")
+        report = run_storage()
+        self.assertEqual((report["status"], report["logical_bytes"], report["over_target_bytes"]),
+                         ("over-limit-preserved", 50_000_001, 1))
+        self.assertTrue(report["reason"])
+        self.assertEqual(target.stat().st_size, remainder + 1)
+
+    def test_storage_unknown_when_inventory_is_incomplete_or_writer_active(self):
+        import production
+
+        self.write("render/render.lock", b"lock")
+        locked = production.storage_report(self.root)
+        self.assertEqual(locked["status"], "unknown")
+        self.assertIsNone(locked["logical_bytes"])
+        self.assertIn("lock", locked["reason"])
+        (self.root / "render/render.lock").unlink()
+        self.write("inputs/topic.txt", b"different")
+        stale = production.storage_report(self.root)
+        self.assertEqual(stale["status"], "unknown")
+        self.assertGreater(stale["inventory_issues"], 0)
+        self.assertIsNotNone(stale["observed_bytes"])
+        self.assertIsNone(stale["over_target_bytes"])
+        with patch("artifact_inventory.inventory", side_effect=OSError("fixture failure")):
+            refused = production.storage_report(self.root)
+        self.assertEqual(refused["status"], "unknown")
+        self.assertIn("fixture failure", refused["reason"])
+
+    def test_finish_reports_bytes_without_authorizing_mutation_or_ignoring_interruption(self):
+        import production
+
+        base = m.inv.inventory(self.root)
+        admission = dict(canonical_video="final.mp4", video_sha256=self.sha("final.mp4"),
+                         qa_sha256=self.sha("qa.json"), artistic_review={"status": "accepted"})
+        with patch.object(production, "delivery", return_value=admission):
+            report = production.finish(self.root)
+            self.assertEqual(report["storage"]["logical_bytes"], base["total_bytes"])
+            self.assertIn("no standing owner", report["cleanup"]["reason"])
+            self.assertEqual(base, m.inv.inventory(self.root))
+
+            with patch("cleanup_quarantine.quarantine", side_effect=OSError("simulated interruption")):
+                report = production.finish(self.root, authorized=True, offline=True, dependencies_released=True)
+        self.assertEqual(report["storage_before_cleanup"]["eligible_checkpoint_bytes"], 18)
+        self.assertEqual(report["storage_before_cleanup"]["retained_floor_under_plan_bytes"], base["total_bytes"] - 18)
+        self.assertEqual(report["cleanup"]["status"], "blocked-or-interrupted")
+        self.assertEqual(report["storage"]["status"], "unknown")
+        self.assertIn("sibling quarantine", report["storage"]["reason"])
+        self.assertEqual(base, m.inv.inventory(self.root))
+
+    def test_finish_actual_checkpoint_purge_counts_only_removed_bytes(self):
+        import production
+
+        qa = json.loads((self.root / "qa.json").read_text(encoding="utf-8"))
+        inputs = {"video": "final.mp4", "render-evidence": "render/video-evidence.json",
+                  "preflight": "render/video-evidence.json", "mix-evidence": "render/video-evidence.json"}
+        qa["technical"]["checks"].update({"artifact:" + key: {"status": "passed", "detail": value}
+                                          for key, value in inputs.items()})
+        qa["technical"]["checks"]["captions"] = {"status": "passed"}
+        self.doc("qa.json", qa)
+        self.ledger["stages"]["review-delivery"]["validation"]["evidence_sha256"] = self.sha("qa.json")
+        self.save()
+        base = m.inv.inventory(self.root)
+        with (self.root / "retained.bin").open("wb") as stream:
+            stream.truncate(50_000_001 - base["total_bytes"])
+        before = m.inv.inventory(self.root)
+        admission = dict(canonical_video="final.mp4", video_sha256=self.sha("final.mp4"),
+                         qa_sha256=self.sha("qa.json"), artistic_review={"status": "accepted"})
+
+        def fixture_replay(root, qa_inputs):
+            snapshot = m.inv.inventory(root)
+            return dict(schema="video-creator.qa-replay", version=1, project_id=snapshot["project_id"],
+                        ledger_sha256=snapshot["ledger_sha256"], inventory_sha256=m.pin(snapshot),
+                        inputs=qa_inputs, unchanged=True, report={"passed": True})
+
+        # Exercise actual quarantine and unlink with synthetic frame bytes. Only
+        # delivery admission and audiovisual replay are simulated.
+        with patch.object(production, "delivery", return_value=admission), patch("cleanup_purge.live_qa", side_effect=fixture_replay):
+            report = production.finish(self.root, authorized=True, offline=True, dependencies_released=True)
+        if report["cleanup"].get("journal_directory"):
+            self.addCleanup(shutil.rmtree, Path(report["cleanup"]["journal_directory"]))
+        self.assertEqual(report["storage_before_cleanup"]["status"], "over-limit-preserved")
+        self.assertEqual(report["cleanup"]["actual_removed_logical_bytes"], 18)
+        self.assertEqual(report["storage"]["status"], "within-target")
+        self.assertEqual(report["storage"]["logical_bytes"], 49_999_983)
+        remaining = {"render/frames/000000.jpg", "render/frames/000001.jpg"}
+        self.assertEqual(m.inv.inventory(self.root)["files"], [f for f in before["files"] if f["path"] not in remaining])
+
     def test_wrong_delivery(self):
         r=self.release();r["delivery"]=self.filepin("inputs/topic.txt")
         self.assertEqual(m.plan(self.root,r)["candidates"],[])

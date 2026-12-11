@@ -27,7 +27,8 @@ WEIGHTS = {"curiosity": 15, "timeliness": 15, "evidence": 20, "coverage_gap": 20
 # national, not the specificity of the location label.
 GEOGRAPHIC_RANK = {"bengaluru": 0, "karnataka": 0, "india": 0, "worldwide": 1}
 COVERAGE_STATUS = ("limited", "undercovered-development")
-EDITORIAL_POLICY = "india-first-public-interest-v4"
+EDITORIAL_POLICY = "india-first-exact-angle-v5"
+COVERAGE_RELATIONS = {"same-angle-video", "unresolved-video", "different-angle-video", "not-video"}
 EDITORIAL_TZ = timezone(timedelta(hours=5, minutes=30))
 ACTIVE = ("reserved", "in-production")
 
@@ -129,6 +130,20 @@ def editorial_rank(c):
     return (0 if tier < 2 else 1, GEOGRAPHIC_RANK[c["geographic_scope"]], tier)
 
 
+def direct_creator_video(value):
+    parsed = urlsplit(value)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    parts = [part for part in parsed.path.lower().split("/") if part]
+    if host == "youtu.be":
+        return bool(parts)
+    if host == "youtube.com" or host.endswith(".youtube.com"):
+        return bool(parts and (parts[0] == "watch" or
+                               (len(parts) > 1 and parts[0] in {"shorts", "live", "embed"})))
+    if host == "instagram.com" or host.endswith(".instagram.com"):
+        return len(parts) > 1 and parts[0] in {"reel", "reels", "tv"}
+    return False
+
+
 def validate_candidate(c):
     if not isinstance(c,dict) or c.get("schema")!="video-creator.discovery-candidate" or c.get("version")!=1:
         fail("invalid candidate schema")
@@ -149,20 +164,17 @@ def validate_candidate(c):
         fail("aliases must be a bounded list")
     for a in aliases: note(a,"alias",300)
     c["aliases"]=aliases
-    if c.get("kind") not in ("evergreen","current","seasonal"):
-        fail("kind must be evergreen, current or seasonal")
-    expiry=timestamp(c["checked_at"])+timedelta(days=1 if c["kind"]=="current" else 14)
-    if c["kind"]=="current":
-        t=event_time(c.get("event_at"))
-        if c.get("event_status") not in ("occurred","ongoing","scheduled"): fail("current event status required")
-        if c["event_status"]!="scheduled" and t>now(): fail("future event cannot be reported as occurred or ongoing")
-        if c["event_status"]=="scheduled" and t<=now(): fail("scheduled event time passed; verify outcome and refresh")
-        if timely_tier(c)==3: fail("current event outside seven-day discovery window")
-        note(c.get("event_date_basis"),"event date/time precision and source")
-        note(c.get("fresh_development"),"actual fresh development")
-        if c["event_status"]=="scheduled": expiry=min(expiry,t)
-    else:
-        note(c.get("fallback_reason"),"evergreen/seasonal fallback or explicit editorial request")
+    if c.get("kind") != "current":
+        fail("autonomous discovery requires a current development or confirmed upcoming event")
+    expiry=timestamp(c["checked_at"])+timedelta(days=1)
+    t=event_time(c.get("event_at"))
+    if c.get("event_status") not in ("occurred","ongoing","scheduled"): fail("current event status required")
+    if c["event_status"]!="scheduled" and t>now(): fail("future event cannot be reported as occurred or ongoing")
+    if c["event_status"]=="scheduled" and t<=now(): fail("scheduled event time passed; verify outcome and refresh")
+    if timely_tier(c)==3: fail("current event outside seven-day discovery window")
+    note(c.get("event_date_basis"),"event date/time precision and source")
+    note(c.get("fresh_development"),"actual fresh development")
+    if c["event_status"]=="scheduled": expiry=min(expiry,t)
     if expiry<=now():
         fail("coverage research is stale; refresh before queueing")
     evidence=c.get("sources")
@@ -182,7 +194,7 @@ def validate_candidate(c):
     if len({norm(s["publisher"]) for s in evidence})<2:
         fail("independent publisher required")
     checks=c.get("coverage_checks")
-    if not isinstance(checks,list) or not 4<=len(checks)<=30:
+    if not isinstance(checks,list) or not 5<=len(checks)<=30:
         fail("bounded actual coverage searches required")
     good={k:set() for k in SEARCH_PLATFORMS}
     for row in checks:
@@ -192,7 +204,7 @@ def validate_candidate(c):
         note(row.get("query"),"query",500); note(row.get("language"),"search language",50)
         note(row.get("observation"),"coverage observation")
         checked=timestamp(row["checked_at"])
-        if checked<now()-timedelta(days=1 if c["kind"]=="current" else 14):
+        if checked<now()-timedelta(days=1):
             fail("stale individual coverage search")
         results=row.get("results")
         if not isinstance(results,list) or len(results)>12:
@@ -200,13 +212,22 @@ def validate_candidate(c):
         if row["status"]=="unavailable" and results:
             fail("unavailable search cannot have observed results")
         for result in results:
-            url(result["url"])
+            result_url=url(result["url"])
             note(result.get("title"),"result title",500)
             note(result.get("comparison"),"how existing coverage compares")
+            relation=result.get("relation")
+            if not isinstance(relation,str) or relation not in COVERAGE_RELATIONS:
+                fail("coverage results require an explicit creator-video relation")
+            if relation=="not-video" and direct_creator_video(result_url):
+                fail("direct creator video cannot be classified as not-video: " + result_url)
+            if relation=="same-angle-video":
+                fail("existing creator video already covers the same angle: " + result_url)
+            if relation=="unresolved-video":
+                fail("possible creator-video overlap remains unverified: " + result_url)
         if row["status"]=="checked":
             good[platform].add(norm(row["query"]))
-    if len(good["web"])<2 or len(good["youtube"])<2:
-        fail("at least two distinct successful web and YouTube queries required; blocked access is not evidence of absence")
+    if len(good["web"])<2 or len(good["youtube"])<2 or not good["instagram"]:
+        fail("checked public creator-video searches require two distinct web queries, two YouTube queries and an Instagram query; hold if access is blocked")
     audience=c.get("audience")
     if not isinstance(audience,dict) or audience.get("locale") not in LOCALES:
         fail("supported audience locale required")
@@ -326,7 +347,7 @@ def add(db,c,history=False):
 
 def current_candidate(c):
     # Older editorial assessments must be refreshed, not silently reweighted.
-    return (c.get("editorial_policy")==EDITORIAL_POLICY and c.get("geographic_scope") in GEOGRAPHIC_RANK and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
+    return (c.get("kind")=="current" and c.get("editorial_policy")==EDITORIAL_POLICY and c.get("geographic_scope") in GEOGRAPHIC_RANK and timestamp_future(c["expires_at"])>now() and timely_tier(c)<3)
 
 
 def ranked(db):

@@ -13,9 +13,9 @@ import discovery as d
 
 def candidate():
     ts=d.stamp()
-    return dict(schema="video-creator.discovery-candidate",version=1,concept_key="fixture-mechanism",question="Why does this synthetic fixture move?",aliases=["Synthetic fixture motion explained"],angle="Fixture",category="testing",hook="Fixture",payoff="Fixture",visual_plan="Fixture",limitations="Synthetic only",kind="evergreen",fallback_reason="Explicit synthetic fixture",checked_at=ts,
+    return dict(schema="video-creator.discovery-candidate",version=1,concept_key="fixture-mechanism",question="Why does this synthetic fixture move?",aliases=["Synthetic fixture motion explained"],angle="Fixture",category="testing",hook="Fixture",payoff="Fixture",visual_plan="Fixture",limitations="Synthetic only",kind="current",event_at=(d.now()-timedelta(minutes=5)).isoformat(),event_status="occurred",event_date_basis="Synthetic time",fresh_development="Synthetic new event",checked_at=ts,
         sources=[dict(url="https://example.org/report",title="Primary fixture",finding="Test",publisher="A",role="primary",accessed_at=ts),dict(url="https://example.com/report",title="Independent fixture",finding="Test",publisher="B",role="independent",accessed_at=ts)],
-        coverage_checks=[dict(platform=p,query=f"fixture {n}",language="en",status="checked",checked_at=ts,observation="Synthetic test only",results=[]) for p in ("web","youtube") for n in (1,2)],
+        coverage_checks=[dict(platform=p,query=f"fixture {n}",language="en",status="checked",checked_at=ts,observation="Synthetic test only",results=[]) for p,n in (("web",1),("web",2),("youtube",1),("youtube",2),("instagram",1))],
         audience=dict(segment="Test viewers",geography="Test",locale="en-IN",need="Test",rationale="Test",distribution_strategy="Test",signals=[dict(url="https://example.org/question",observation="Synthetic only",accessed_at=ts)],platforms={p:dict(format="vertical",positioning="Test",discovery_terms="Test") for p in ("youtube","instagram")}),
         geographic_scope="worldwide",event_location="Synthetic fixture location",geography_basis="Synthetic evidence",
         coverage_status="limited",public_value_reason="Synthetic public-interest fixture",coverage_gap_reason="Synthetic coverage fixture",
@@ -132,9 +132,13 @@ class QueueTests(unittest.TestCase):
             self.cmd("retry",id=a["id"])
 
     def test_timely_priority_and_export(self):
-        evergreen=candidate()
-        evergreen["assessment"]={k:dict(value=5,reason="Fixture") for k in d.WEIGHTS}
-        self.add(evergreen)
+        older=candidate()
+        older.update(event_at=(d.now()-timedelta(days=3)).isoformat(),
+                     assessment={k:dict(value=5,reason="Fixture") for k in d.WEIGHTS})
+        self.add(older)
+        for kind in ("evergreen", "seasonal"):
+            with self.assertRaisesRegex(ValueError, "requires a current development"):
+                self.add({**older, "kind": kind})
         upcoming=candidate()
         upcoming.update(concept_key="upcoming-fixture",question="What will the synthetic event reveal?",aliases=[],kind="current",event_at=(d.now()+timedelta(hours=6)).isoformat(),event_status="scheduled",event_date_basis="Synthetic exact time",fresh_development="Synthetic new event")
         r=self.add(upcoming)
@@ -158,9 +162,6 @@ class QueueTests(unittest.TestCase):
                      event_status="occurred",event_date_basis="Synthetic exact time",fresh_development="Synthetic event")
             c["assessment"]={k:dict(value=score,reason="Fixture") for k in d.WEIGHTS}
             ids[scope]=self.add(c)["id"]
-        old=candidate()
-        old.update(concept_key="old-local",question="Archived fixture story",aliases=[],geographic_scope="bengaluru")
-        self.add(old)
         self.assertEqual([r["id"] for r in d.ranked(self.db)][:4],[ids[x] for x in ("india","karnataka","bengaluru","worldwide")])
         # Identical freshness and score must not favor a particular city/state.
         current=json.loads(d.row(self.db,ids["india"])["candidate"])
@@ -195,12 +196,38 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(saved["locale"],"hi-IN")
 
     def test_reject_unverified_search_and_stale(self):
-        c=candidate()
-        c["coverage_checks"][3]["status"]="unavailable"
-        with self.assertRaises(ValueError): self.add(c)
+        for platform in ("youtube", "instagram"):
+            c=candidate()
+            next(row for row in c["coverage_checks"] if row["platform"]==platform)["status"]="unavailable"
+            with self.assertRaisesRegex(ValueError, "hold if access is blocked"):
+                self.add(c)
         c=candidate()
         c["checked_at"]=(d.now()-timedelta(days=15)).isoformat()
         with self.assertRaises(ValueError): self.add(c)
+
+    def test_exact_angle_novelty_gate(self):
+        for platform, link in (
+            ("web", "https://www.youtube.com/watch?v=fixture"),
+            ("youtube", "https://youtu.be/fixture"),
+            ("instagram", "https://www.instagram.com/reel/fixture/"),
+        ):
+            c=candidate()
+            check=next(row for row in c["coverage_checks"] if row["platform"]==platform)
+            result=dict(url=link,title="Fixture video",comparison="Fixture comparison")
+            check["results"].append(result)
+            for relation, message in (
+                (None, "explicit creator-video relation"),
+                ("not-video", "cannot be classified as not-video"),
+                ("same-angle-video", "covers the same angle"),
+                ("unresolved-video", "overlap remains unverified"),
+            ):
+                with self.subTest(platform=platform, relation=relation):
+                    result["relation"]=relation
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.add(c)
+            result["relation"]="different-angle-video"
+            self.assertEqual(d.validate_candidate(c)["editorial_policy"], d.EDITORIAL_POLICY)
+        self.assertEqual(self.cmd("list")["next"], [])
 
     def test_owner_history_publication_and_accounts(self):
         c=candidate()
@@ -223,7 +250,7 @@ class QueueTests(unittest.TestCase):
 
     def test_track_explicit_and_check_history(self):
         c=candidate()
-        path=self.root/"explicit.json";path.write_text(json.dumps(c),encoding="utf-8")
+        path=self.root/"explicit.json";path.write_text(json.dumps({**c,"kind":"evergreen","coverage_checks":[]}),encoding="utf-8")
         self.assertTrue(self.cmd("check",file=path)["accepted"])
         project=self.root/"manual";project.mkdir()
         topic=project/"topic.txt";topic.write_text(c["question"],encoding="utf-8")
