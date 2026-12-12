@@ -83,7 +83,8 @@ RATE = 24000
 
 def check(name, ok, **detail):
     results.append(dict(name=name, ok=bool(ok), **detail))
-    print(("PASS " if ok else "FAIL ") + name + " " + json.dumps(detail, ensure_ascii=True)[:260])
+    message = json.dumps(detail, ensure_ascii=True)
+    print(("PASS " if ok else "FAIL ") + name + " " + (message[:260] if ok else message), flush=True)
 
 
 def py(*args):
@@ -236,9 +237,15 @@ assert done.returncode == 0, done.stderr
 code, rep, out = qa("--complete")
 tech = rep.get("technical", {})
 check("all technical checks pass against the current project and configuration", code == 0 and tech.get("status") == "passed" and not tech.get("blocking"),
-      statuses={k: v["status"] for k, v in tech.get("checks", {}).items()}, out=out[-300:])
+      statuses={k: v["status"] for k, v in tech.get("checks", {}).items()},
+      failures={k: v for k, v in tech.get("checks", {}).items() if v["status"] != "passed"}, out=out[-300:])
 fv = tech.get("checks", {}).get("final-video", {}).get("detail", {})
-check("final MP4 matches the configured 540x960 at 24 fps with all rendered frames", fv.get("size") == "540x960" and fv.get("fps") == "24/1" and fv.get("frames") == "125", detail=fv)
+check("final MP4 matches the configured 540x960 at 24 fps with all rendered frames",
+      isinstance(fv, dict) and fv.get("size") == "540x960" and fv.get("fps") == "24/1" and fv.get("frames") == "125", detail=fv)
+if opts.publication_smoke and (code != 0 or not rep.get("passed")):
+    (work / "qa-results.json").write_text(json.dumps(results, indent=2)+"\n", encoding="utf-8")
+    print("Publication smoke stopped at actual QA failure; no publication attempted.", flush=True)
+    sys.exit(1)
 ledger = json.loads((P / "project.json").read_text(encoding="utf-8"))
 check("ledger review-delivery stage completed from the QA report", ledger["stages"]["review-delivery"]["state"] == "completed"
       and ledger["stages"]["review-delivery"]["validation"]["evidence"] == "qa/qa-report.json")

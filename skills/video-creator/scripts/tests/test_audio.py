@@ -83,6 +83,8 @@ r = py(audio / "mix_audio.py", project / "mix-spec.json")
 ev = json.loads((project / "audio/mix.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
 check("mix + mux smoke: all checks pass, video stream copied", r.returncode == 0 and ev.get("passed") and ev["checks"].get("video_stream_copied_unchanged"),
       checks=ev.get("checks"), lufs=ev.get("output", {}).get("integrated"), peak=ev.get("output", {}).get("true_peak"), sync=ev.get("sync"), err=r.stderr[-200:])
+check("mux has bounded audio duration", ev.get("checks", {}).get("mux_duration_aligned") is True,
+      streams=ev.get("video", {}).get("streams"))
 r = py(audio / "mix_audio.py", project / "mix-spec.json")
 check("rerun refuses to overwrite existing mix outputs", r.returncode != 0 and "--overwrite" in r.stderr, err=r.stderr.strip()[-150:])
 

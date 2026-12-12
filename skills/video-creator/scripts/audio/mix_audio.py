@@ -422,14 +422,25 @@ def main():
                                 for t, start, end, gain, fi, fo, keys in ambient]
     if spec.get("video"):
         v = spec["video"]; src, dst = base / v["input"], base / v["output"]
+        # Bound the audio filter to the actual video stream duration. Older
+        # FFmpeg versions can buffer past the video end with infinite apad and
+        # -shortest. Do not truncate or re-encode the copied video stream.
+        source_video = json.loads(run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                      "-show_entries", "stream=duration,r_frame_rate", "-of", "json", str(src)]))["streams"][0]
+        video_seconds = float(source_video["duration"])
+        rate_num, rate_den = map(int, source_video["r_frame_rate"].split("/"))
+        if not math.isfinite(video_seconds) or video_seconds <= 0 or rate_num <= 0 or rate_den <= 0:
+            raise ValueError("mux needs a finite positive video duration and frame rate")
         run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-i", str(out), "-map", "0:v", "-map", "1:a",
-             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-af", "apad", "-shortest", "-movflags", "+faststart", str(dst)])
-        # apad + -shortest: the video length decides, so the copied video stream is never truncated when the render ends
-        # up to one frame after the narration (the renderer rounds frame counts up); the audio tail is padded with silence.
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+             "-af", f"apad,atrim=duration={video_seconds:.9f}", "-movflags", "+faststart", str(dst)])
         md5 = lambda p: run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(p), "-map", "0:v", "-c", "copy", "-f", "md5", "-"]).strip()
         probe = json.loads(run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,duration,sample_rate,channels,nb_frames", "-of", "json", str(dst)]))
         decode = run(["ffmpeg", "-hide_banner", "-v", "error", "-i", str(dst), "-f", "null", "-"]).strip()
         checks["video_stream_copied_unchanged"] = md5(src) == md5(dst)
+        video_stream = next(row for row in probe["streams"] if row["codec_type"] == "video")
+        audio_stream = next(row for row in probe["streams"] if row["codec_type"] == "audio")
+        checks["mux_duration_aligned"] = abs(float(video_stream["duration"]) - float(audio_stream["duration"])) <= rate_den / rate_num + .03
         checks["mp4_decodes"] = not decode
         evidence["video"] = dict(input=v["input"], output=v["output"], sha256=sha256(dst), streams=probe["streams"])
     evidence["passed"] = all(checks.values())

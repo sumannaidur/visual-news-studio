@@ -164,13 +164,16 @@ jobs:
         working-directory: skills/video-creator/scripts
         run: python -I tests/test_qa.py --publication-smoke --work "$RUNNER_TEMP/vc-publication-smoke"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: render-to-publication-smoke
           path: |
             ${{ runner.temp }}/vc-publication-smoke/qa-results.json
             ${{ runner.temp }}/vc-publication-smoke/projects/*/publication/first/**
             ${{ runner.temp }}/vc-publication-smoke/projects/*/qa/qa-report.json
-          if-no-files-found: error
+            ${{ runner.temp }}/vc-publication-smoke/projects/*/audio/mix.evidence.json
+            ${{ runner.temp }}/vc-publication-smoke/projects/*/render/final/video-evidence.json
+          if-no-files-found: warn
           retention-days: 7
 
   installation:
