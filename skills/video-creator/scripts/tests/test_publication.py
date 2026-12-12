@@ -148,8 +148,9 @@ class PlatformTests(unittest.TestCase):
     def test_defaults_and_format_policy(self):
         portrait = {"width": 1080, "height": 1920}
         landscape = {"width": 1920, "height": 1080}
-        self.assertIn("instagram", default_platforms(portrait))
-        self.assertIn("youtube_shorts", default_platforms(portrait))
+        self.assertEqual(set(default_platforms(portrait)), {"instagram", "youtube_shorts"})
+        self.assertEqual(select_platforms(portrait, requested=["tiktok"]), ["tiktok"])
+        self.assertEqual(select_platforms(portrait, {"platforms": ["instagram", "facebook"]}), ["instagram", "facebook"])
         self.assertNotIn("instagram", default_platforms(landscape))
         self.assertEqual(select_platforms(portrait, {"platforms": ["youtube"]}), ["youtube"])
         with self.assertRaisesRegex(ValueError, "portrait revision"):

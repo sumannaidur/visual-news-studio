@@ -30,8 +30,9 @@ LIGHT_BACKGROUND, DARK_BACKGROUND = 150, 60   # background means that hide those
 
 
 def default_platforms(media):
-    # Local target choices, not current platform API eligibility.
-    return sorted(PLATFORMS if media["height"] > media["width"] else PLATFORMS - SHORT_PLATFORMS)
+    # Channel-first portrait defaults; explicit targets and enabled profiles still win.
+    # These are local target choices, not current platform API eligibility.
+    return sorted({"youtube_shorts", "instagram"} if media["height"] > media["width"] else PLATFORMS - SHORT_PLATFORMS)
 
 
 def select_platforms(media, profile=None, requested=None):
