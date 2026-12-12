@@ -60,6 +60,7 @@ jobs:
           python -I tests/test_research_completion.py
           node tests/test-parametric-construction.mjs
           node tests/test-scene-world.mjs
+          node tests/test-scene-runtime-browser.mjs
           node tests/test-scene-actions.mjs
           node tests/test-scene-craft.mjs
           node tests/test-composition.mjs

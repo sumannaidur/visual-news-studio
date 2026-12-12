@@ -86,7 +86,11 @@ export function createSceneWorld(spec,clock){
   if(bindings.some((r,i)=>i&&r.from<bindings[i-1].to))fail('overlapping attachments '+e.id);
   if(e.parent!==undefined&&(!id(e.parent)||e.parent===e.id))fail('invalid parent '+e.id);
   if(e.parent!==undefined&&bindings.length)fail('parented entities cannot use world-space attachment bindings: '+e.id);
-  nodes.set(e.id,{id:e.id,asset:e.asset,parent:e.parent??null,depth:e.depth??0,anchors,keys:tracks(e.keys,e.id),bindings,properties:propertyTracks(e.properties??{},e.id),speaker:e.speaker??null});
+  // Optional authored painter depth over the same absolute clock as pose and state.
+  // It is not inferred from the vertical screen coordinate or the camera.
+  const depthTrack=e.depthKeys===undefined?null:propertyTracks({depth:{kind:'number',keys:e.depthKeys}},e.id).depth;
+  if(depthTrack&&e.depth!==undefined&&e.depth!==depthTrack.keys[0][1])fail('initial depth disagrees with depth keys '+e.id);
+  nodes.set(e.id,{id:e.id,asset:e.asset,parent:e.parent??null,depth:depthTrack?depthTrack.keys[0][1]:(e.depth??0),depthTrack,anchors,keys:tracks(e.keys,e.id),bindings,properties:propertyTracks(e.properties??{},e.id),speaker:e.speaker??null});
  }
  if(!nodes.size)fail('no entities');
  // Static hierarchy uses local poses; existing unparented entities retain world-space semantics.
@@ -100,7 +104,9 @@ export function createSceneWorld(spec,clock){
  }
  function anchorExists(entity,name){return nodes.has(entity)&&Object.hasOwn(nodes.get(entity).anchors,name)}
  for(const n of nodes.values())for(const r of n.bindings)if(!anchorExists(n.id,r.own)||!anchorExists(r.target,r.anchor))fail('unknown attachment anchor '+n.id);
- const renderOrder=[...nodes.values()].sort((a,b)=>a.depth-b.depth);
+ const declaredOrder=[...nodes.values()];
+ const renderOrder=declaredOrder.slice().sort((a,b)=>a.depth-b.depth);
+ const changingDepth=declaredOrder.some(n=>n.depthTrack!==null);
  const contacts=list(spec.contacts??[],256,'contacts').map(c=>{
   if(!c||!id(c.id)||!anchorExists(c.a?.[0],c.a?.[1])||!anchorExists(c.b?.[0],c.b?.[1])||c.a[0]===c.b[0]||!finite(c.tolerance)||c.tolerance<0)fail('invalid contact');
   const from=time(c.from),to=time(c.to);if(to<from)fail('contact ends before start');
@@ -150,7 +156,14 @@ export function createSceneWorld(spec,clock){
   const anchor=(entity,name)=>{if(!anchorExists(entity,name))fail('unknown anchor '+entity+'/'+name);return worldPoint(nodes.get(entity).anchors[name],poses[entity])};
   return {t,properties,pose:entity=>{if(!nodes.has(entity))fail('unknown entity '+entity);return poses[entity].slice()},anchor,
    speaking:speaker=>turns.some(w=>w.speaker===speaker&&w.start<=t&&t<w.end),
-   entities:()=>renderOrder.map(n=>({id:n.id,asset:n.asset,depth:n.depth,speaker:n.speaker,pose:poses[n.id].slice(),properties:properties(n.id),speaking:n.speaker!==null&&turns.some(w=>w.speaker===n.speaker&&w.start<=t&&t<w.end)}))};
+   entities:()=>{
+    const rows=(changingDepth?declaredOrder:renderOrder).map(n=>({id:n.id,asset:n.asset,
+     depth:n.depthTrack?propertyAt(n.depthTrack,t,left):n.depth,speaker:n.speaker,pose:poses[n.id].slice(),properties:properties(n.id),
+     speaking:n.speaker!==null&&turns.some(w=>w.speaker===n.speaker&&w.start<=t&&t<w.end)}));
+    // Stable sort keeps declaration order on ties, including reverse seeks.
+    return changingDepth?rows.sort((a,b)=>a.depth-b.depth):rows;
+   }};
+
  }
  // A switch cannot teleport an object. Only declared projected geometry is checked, not pixels.
  const switches=[...new Set([...nodes.values()].flatMap(n=>n.bindings.flatMap(b=>[b.from,b.to])).filter(t=>t>0&&t<duration))].sort((a,b)=>a-b);

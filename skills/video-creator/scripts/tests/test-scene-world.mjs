@@ -167,3 +167,41 @@ console.log('Scene state, handover, contacts, speech windows, Foley timing and P
  const missing=structuredClone(manifest);missing.assets[0].dependsOn=['absent'];
  assert.throws(()=>assembleSources(missing,read),/invalid factory dependencies/);
 }
+
+ // P05: painter order follows authored depth, without changing physical pose
+ // or contact state, and both native world adapters consume the same order.
+{
+ const {compileSceneActions}=await import('../lib/scene-actions.mjs');
+ const spec={version:1,entities:[
+  {id:'moving',asset:'moving',pose:[360,600,0,1],depth:-1,depthKeys:[[0,-1],[{cue:'pickup'},1,'linear'],[3,-1,'hold']]},
+  {id:'fixed',asset:'fixed',pose:[360,600,0,1],depth:0}
+ ],actions:[]};
+ const clock={duration:4,cue:id=>id==='pickup'?1:NaN};
+ const world=createSceneWorld(compileSceneActions(spec,clock).spec,clock);
+ const order=t=>world.at(t).entities().map(e=>e.id);
+ assert.deepEqual(order(0),['moving','fixed']);
+ assert.deepEqual(order(.5),['moving','fixed']); // stable equal-depth tie
+ assert.deepEqual(order(1),['fixed','moving']);
+ assert.deepEqual(order(2.99),['fixed','moving']);
+ assert.deepEqual(order(3),['moving','fixed']);
+ assert.deepEqual(order(1),['fixed','moving']); // reverse seek
+ assert.deepEqual(world.at(1).pose('moving'),world.at(0).pose('moving'));
+ assert.equal(world.at(.75).entities().find(e=>e.id==='moving').depth,.5);
+ const config={width:720,shots:{demo:{entities:['moving','fixed'],camera:[]}},background:()=>'<rect fill="#ffffff"/>',
+   drawers:{moving:()=>'<rect fill="#aa0000"/>',fixed:()=>'<rect fill="#0000aa"/>'}};
+ const paper=paperSceneBuild(ctx,world,config).scenes['world-demo'].objects[0].draw;
+ const techCtx={aspect:.6,plan:ctx.plan,performancePlate:(id,viewBox,performance)=>({id,viewBox,performance})};
+ const tech=paperSceneBuild(techCtx,world,config).scenes['world-demo'].objects[0].performance.draw;
+ for(const draw of [paper,tech]){
+  assert.ok(draw(0).indexOf('#aa0000')<draw(0).indexOf('#0000aa'));
+  assert.ok(draw(1).indexOf('#0000aa')<draw(1).indexOf('#aa0000'));
+  assert.equal(draw(0),draw(3));
+ }
+ for(const keys of [[],[[1,0]],[[0,-1],[0,1]],[[0,-1],[1,Infinity]],[[0,-1],[1,1,'bounce']]]){
+  const bad=structuredClone(spec);bad.entities[0].depthKeys=keys;
+  assert.throws(()=>createSceneWorld(compileSceneActions(bad,clock).spec,clock),/state/);
+ }
+ const bad=structuredClone(spec);bad.entities[0].depth=5;
+ assert.throws(()=>createSceneWorld(compileSceneActions(bad,clock).spec,clock),/initial depth/);
+ console.log('P05 authored depth crossover, legacy static depth, reverse seeks and shared native draw order passed');
+}
