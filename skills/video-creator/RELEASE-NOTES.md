@@ -1,5 +1,10 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.31.3-dev — curiosity-first discovery
+
+- Search for a sourced mismatch with what viewers expect. Require a visual opening, early answer, and a further evidence-backed reveal before autonomous selection. No qualified story means no reservation or render.
+- Keep India-first and exact-angle YouTube/Reels checks. Within each geography, a stronger story in the seven-day window can beat a newer weak story. Old queued topics need refresh; active projects, explicit topics and history are preserved.
+
 ## 3.0.0-rc.31.2-dev — narration-only sound graph
 
 - Use a direct graph for narration-only audio and split narration for ducking only when a track consumes it. This removes an FFmpeg 7 abort seen in the real retention fixture without changing sync, loudness, stream-copy or review requirements.

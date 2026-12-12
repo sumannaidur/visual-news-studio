@@ -2,7 +2,7 @@
 
 A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is overlooked, verified and consequential real stories that deserve wider attention. Bare invocation searches India nationwide first, then worldwide, with no preference for any Indian city or state, and prioritizes current developments, and selects the language and voice for the researched audience. Explicit educational requests remain supported. Main is the integration branch; temporary release candidates can be tested in isolation.
 
-**Development version:** 3.0.0-rc.31.2-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.31.3-dev. The latest published prerelease remains [v3.0.0-rc.13](https://github.com/sumannaidur/visual-news-studio/releases/tag/v3.0.0-rc.13). Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 
@@ -37,7 +37,7 @@ Restart the host after installation. In a fresh session, invoke:
 
 `/video-creator`
 
-Resume an active project first. Otherwise search current news India-wide, then worldwide, and compare the exact angle against recent public YouTube/Reels search results and channel history. Hold if searches are blocked or no verified, video-distinct angle qualifies. A supplied topic is honored. For autonomous social films, build one complete portrait story and both platform packages, with a brief invitation to like and follow after the answer. The optional owner channel profile, models, preferences, queue and projects are outside the skill. Explicit upload approval is separate.
+Resume an active project first. Otherwise search current news India-wide, then worldwide, and compare the exact angle against recent public YouTube/Reels search results and channel history. Hold if searches are blocked or no verified, video-distinct angle qualifies. Autonomous discovery requires a truthful visual hook, early answer and a further evidence-backed reveal; within each geographic tier, freshness breaks quality ties. A supplied topic is honored. For autonomous social films, build one complete portrait story and both platform packages, with a brief invitation to like and follow after the answer. The optional owner channel profile, models, preferences, queue and projects are outside the skill. Explicit upload approval is separate.
 
 ## Release verification
 

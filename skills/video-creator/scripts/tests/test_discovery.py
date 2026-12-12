@@ -19,6 +19,13 @@ def candidate():
         audience=dict(segment="Test viewers",geography="Test",locale="en-IN",need="Test",rationale="Test",distribution_strategy="Test",signals=[dict(url="https://example.org/question",observation="Synthetic only",accessed_at=ts)],platforms={p:dict(format="vertical",positioning="Test",discovery_terms="Test") for p in ("youtube","instagram")}),
         geographic_scope="worldwide",event_location="Synthetic fixture location",geography_basis="Synthetic evidence",
         coverage_status="limited",public_value_reason="Synthetic public-interest fixture",coverage_gap_reason="Synthetic coverage fixture",
+        curiosity_plan=dict(contrast="One synthetic route is slightly shorter but much faster",
+            opening_shot="Two route traces start side by side with different arrival clocks",
+            early_answer="The shorter path alone does not account for the time savings",
+            next_question="What lets one vehicle keep moving?",
+            final_reveal="A cross-section shows vehicles flowing past a junction without stopping",
+            viewer_stakes="Drivers can see why the apparent shortcut matters",
+            source_urls=["https://example.org/report"]),
         assessment={k:dict(value=4,reason="Fixture only") for k in d.WEIGHTS})
 
 
@@ -103,7 +110,7 @@ class QueueTests(unittest.TestCase):
         obscure=candidate()
         obscure.update(concept_key="unrelated-fixture",question="Where did a synthetic archive go?",aliases=[])
         obscure["assessment"]["coverage_gap"]["value"]=5
-        obscure["assessment"]["curiosity"]["value"]=2
+        obscure["assessment"]["curiosity"]["value"]=4
         obscure["assessment"]["evidence"]["value"]=3
         obscure["assessment"]["timeliness"]["value"]=2
         a=self.add(strong)
@@ -131,16 +138,43 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cmd("retry",id=a["id"])
 
+    def test_curiosity_gate_holds_weak_or_unsupported_angles(self):
+        weak=candidate()
+        weak["assessment"]["curiosity"]["value"]=3
+        with self.assertRaisesRegex(ValueError,"strong curiosity"):
+            self.add(weak)
+        for field, value, error in (
+            ("opening_shot", "", "opening_shot"),
+            ("early_answer", candidate()["curiosity_plan"]["final_reveal"], "final reveal"),
+            ("next_question", candidate()["question"], "next question"),
+            ("source_urls", ["https://example.com/report"], "primary evidence"),
+            ("source_urls", ["https://example.org/unrecorded"], "checked sources"),
+        ):
+            with self.subTest(field=field,error=error):
+                c=candidate()
+                c["curiosity_plan"][field]=value
+                with self.assertRaisesRegex(ValueError,error):
+                    self.add(c)
+        old=candidate()
+        old.pop("curiosity_plan")
+        with self.assertRaisesRegex(ValueError,"requires a curiosity plan"):
+            self.add(old)
+        self.assertEqual(self.cmd("next")["action"],"discover")
+        self.assertTrue(self.add(candidate())["accepted"])
+
     def test_timely_priority_and_export(self):
         older=candidate()
         older.update(event_at=(d.now()-timedelta(days=3)).isoformat(),
                      assessment={k:dict(value=5,reason="Fixture") for k in d.WEIGHTS})
+        older["assessment"]={k:dict(value=4,reason="Fixture") for k in d.WEIGHTS}
+        older["assessment"]["timeliness"]["value"]=5
         self.add(older)
         for kind in ("evergreen", "seasonal"):
             with self.assertRaisesRegex(ValueError, "requires a current development"):
                 self.add({**older, "kind": kind})
         upcoming=candidate()
         upcoming.update(concept_key="upcoming-fixture",question="What will the synthetic event reveal?",aliases=[],kind="current",event_at=(d.now()+timedelta(hours=6)).isoformat(),event_status="scheduled",event_date_basis="Synthetic exact time",fresh_development="Synthetic new event")
+        upcoming["assessment"]["timeliness"]["value"]=1
         r=self.add(upcoming)
         self.assertEqual(self.cmd("next")["topic"]["id"],r["id"])
         bad=dict(upcoming,concept_key="past-fixture",question="Past fixture event",event_at=(d.now()-timedelta(days=8)).isoformat(),event_status="occurred")
@@ -152,24 +186,27 @@ class QueueTests(unittest.TestCase):
         self.assertIn(upcoming["question"],(self.root/"topics.csv").read_text(encoding="utf-8-sig"))
 
     def test_india_first_current_order_and_rejections(self):
-        # Every Indian region has equal geographic rank; freshness then score
-        # decide within India. A stronger worldwide current story is second tier.
+        # Equal geographic rank for Indian regions; quality before freshness.
+        # Keep worldwide second, even for a high-quality recent candidate.
         ids={}
-        for scope,days,score in (("worldwide",0,5),("bengaluru",2,5),("karnataka",0,3),("india",0,4)):
+        for scope,days,score in (("worldwide",0,5),("bengaluru",2,5),("karnataka",0,4),("india",0,4)):
             c=candidate()
             c.update(concept_key="scope-"+scope,question="Synthetic story at "+scope,aliases=[],kind="current",
                      geographic_scope=scope,event_at=(d.now()-timedelta(days=days,minutes=5)).isoformat(),
                      event_status="occurred",event_date_basis="Synthetic exact time",fresh_development="Synthetic event")
             c["assessment"]={k:dict(value=score,reason="Fixture") for k in d.WEIGHTS}
             ids[scope]=self.add(c)["id"]
-        self.assertEqual([r["id"] for r in d.ranked(self.db)][:4],[ids[x] for x in ("india","karnataka","bengaluru","worldwide")])
+        order=[r["id"] for r in d.ranked(self.db)]
+        self.assertEqual(order[0],ids["bengaluru"])
+        self.assertEqual(set(order[1:3]),{ids["karnataka"],ids["india"]})
+        self.assertEqual(order[3],ids["worldwide"])
         # Identical freshness and score must not favor a particular city/state.
         current=json.loads(d.row(self.db,ids["india"])["candidate"])
         self.assertEqual(len({d.editorial_rank({**current,"geographic_scope":s}) for s in ("bengaluru","karnataka","india")}),1)
         current["editorial_policy"]="local-first-public-interest-v3"
         self.db.execute("UPDATE topics SET candidate=? WHERE id=?",(json.dumps(current),ids["india"]))
         self.assertIn(ids["india"],[r["id"] for r in self.cmd("list")["stale"]])
-        self.assertEqual(self.cmd("next")["topic"]["id"],ids["karnataka"])
+        self.assertEqual(self.cmd("next")["topic"]["id"],ids["bengaluru"])
         for key,value in [("geographic_scope","asia"),("coverage_status","viral"),("public_value_reason","")]:
             c=candidate();c[key]=value
             with self.assertRaises(ValueError): d.validate_candidate(c)

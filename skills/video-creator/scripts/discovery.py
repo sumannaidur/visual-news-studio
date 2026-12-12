@@ -22,12 +22,14 @@ LOCALES = {"en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN"}
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 SEARCH_PLATFORMS = {"web", "youtube", "instagram"}
 STAGES = {"research","script","narration","creative-plan","visual-production","sound","review-delivery"}
-WEIGHTS = {"curiosity": 15, "timeliness": 15, "evidence": 20, "coverage_gap": 20, "public_value": 20, "visual_feasibility": 10}
+# Timeliness is documented, but it breaks ties rather than outweighing story quality.
+WEIGHTS = {"curiosity": 30, "timeliness": 0, "evidence": 20, "coverage_gap": 10, "public_value": 20, "visual_feasibility": 20}
+CURIOSITY_FIELDS = ("contrast", "opening_shot", "early_answer", "next_question", "final_reveal", "viewer_stakes")
 # Preserve the existing scope vocabulary for stored records. Ranking is
 # national, not the specificity of the location label.
 GEOGRAPHIC_RANK = {"bengaluru": 0, "karnataka": 0, "india": 0, "worldwide": 1}
 COVERAGE_STATUS = ("limited", "undercovered-development")
-EDITORIAL_POLICY = "india-first-exact-angle-v5"
+EDITORIAL_POLICY = "india-first-curiosity-v6"
 COVERAGE_RELATIONS = {"same-angle-video", "unresolved-video", "different-angle-video", "not-video"}
 EDITORIAL_TZ = timezone(timedelta(hours=5, minutes=30))
 ACTIVE = ("reserved", "in-production")
@@ -123,11 +125,9 @@ def timely_tier(c, clock=None):
     return 1
 
 def editorial_rank(c):
-    """Current stories first; then event geography, freshness, and stored priority.
-    Geography describes the event or concrete affected community, not narrator locale.
-    """
+    """Group by geography, then favor stronger stories; break quality ties by freshness."""
     tier = timely_tier(c)
-    return (0 if tier < 2 else 1, GEOGRAPHIC_RANK[c["geographic_scope"]], tier)
+    return (0 if tier < 2 else 1, GEOGRAPHIC_RANK[c["geographic_scope"]], -c["priority"], tier)
 
 
 def direct_creator_video(value):
@@ -193,6 +193,21 @@ def validate_candidate(c):
         fail("primary evidence and independent corroboration required")
     if len({norm(s["publisher"]) for s in evidence})<2:
         fail("independent publisher required")
+    story=c.get("curiosity_plan")
+    if not isinstance(story,dict):
+        fail("autonomous discovery requires a curiosity plan")
+    for key in CURIOSITY_FIELDS:
+        note(story.get(key),"curiosity plan "+key)
+    if norm(c["question"])==norm(story["next_question"]):
+        fail("the next question must advance beyond the opening question")
+    if norm(story["early_answer"])==norm(story["final_reveal"]):
+        fail("the final reveal must advance beyond the early answer")
+    supporting=story.get("source_urls")
+    if (not isinstance(supporting,list) or not supporting or len(supporting)>len(evidence)
+        or any(not isinstance(u,str) or u not in urls for u in supporting)):
+        fail("curiosity plan source URLs must reference the candidate's checked sources")
+    if not any(s["role"]=="primary" and s["url"] in supporting for s in evidence):
+        fail("curiosity plan requires primary evidence for its payoff")
     checks=c.get("coverage_checks")
     if not isinstance(checks,list) or not 5<=len(checks)<=30:
         fail("bounded actual coverage searches required")
@@ -253,6 +268,8 @@ def validate_candidate(c):
         if not isinstance(row,dict) or type(row.get("value")) is not int or not 0<=row["value"]<=5:
             fail("score must be an integer 0-5")
         note(row.get("reason"),key+" assessment")
+    if score["curiosity"]["value"] < 4:
+        fail("autonomous discovery requires strong curiosity (at least 4/5)")
     for key in ("public_value","evidence","coverage_gap","visual_feasibility"):
         if score[key]["value"] < 3:
             fail("autonomous discovery requires credible " + key + " (at least 3/5 with actual evidence)")
