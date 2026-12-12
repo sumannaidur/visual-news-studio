@@ -167,14 +167,15 @@ def expected_fingerprint(data, name, extra_inputs=None):
     return digest(dict(topic=data["topic"]["sha256"], config=subset, deps=deps, inputs=extra_inputs or []))
 
 
-def input_problem(data, name, root):
+def input_problem(data, name, root, hash_path=None):
     """Check the current bytes of the originally declared inputs, not just their saved hashes."""
+    hash_path = sha if hash_path is None else hash_path
     stage = data["stages"][name]
     for rel, expected in stage.get("declared_inputs", []):
         path = (root / rel).resolve()
         if not path.is_relative_to(root) or not path.is_file():
             return f"declared input missing or outside project: {rel}"
-        if sha(path) != expected:
+        if hash_path(path) != expected:
             return f"declared input changed: {rel}"
     if any(data["stages"][d]["state"] != "completed" for d in STAGES[name]["depends_on"]):
         return "upstream stage no longer completed"
@@ -185,6 +186,25 @@ def input_problem(data, name, root):
 
 def reconcile(data, root):
     """Invalidate completed stages whose artifacts changed or whose inputs no longer match; cascade downstream."""
+    # One quiescent reconciliation only. The same output can also be validation
+    # evidence and an input to several later stages. Hash its actual bytes once
+    # per unchanged file identity, never across calls, commands or mutations.
+    observed = {}
+    def identity(path):
+        info = path.stat()
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    def hash_path(path):
+        path = path.resolve()
+        before = identity(path)
+        saved = observed.get(path)
+        if saved is not None and saved[0] == before:
+            return saved[1]
+        value = sha(path)
+        if identity(path) != before:
+            raise LedgerError("artifact changed during reconciliation: " + str(path))
+        observed[path] = (before, value)
+        return value
+
     for name in STAGES:  # declaration order is topological
         stage = data["stages"][name]
         if stage["state"] != "completed":
@@ -194,7 +214,7 @@ def reconcile(data, root):
             path = root / out["path"]
             if not path.is_file():
                 reason = f"artifact missing: {out['path']}"; break
-            if sha(path) != out["sha256"]:
+            if hash_path(path) != out["sha256"]:
                 reason = f"artifact changed: {out['path']}"; break
         if not reason:
             v = stage.get("validation") or {}
@@ -202,10 +222,10 @@ def reconcile(data, root):
             path = (root / rel).resolve() if isinstance(rel, str) and rel else None
             if path is None or not path.is_relative_to(root) or not path.is_file():
                 reason = "validation evidence missing or outside project"
-            elif sha(path) != v.get("evidence_sha256"):
+            elif hash_path(path) != v.get("evidence_sha256"):
                 reason = "validation evidence changed: " + rel
         if not reason:
-            reason = input_problem(data, name, root)
+            reason = input_problem(data, name, root, hash_path)
         if reason:
             stage.update(state="invalidated", invalidated=dict(at=now(), reason=reason))
             for approval in data["approvals"].values():

@@ -484,8 +484,9 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
     fail('preview admission requires the actual independent review packet');
   if(manifest.plan_implementation_policy!==undefined){
     const evFile=await projectFile(root,p.preview.evidence);
-    if(await hashFile(evFile)!==p.preview.evidenceSha256)fail('stale plan implementation render evidence');
-    verifyImplementationPacket(p,JSON.parse(await readFile(evFile,'utf8')),manifest);
+    const evBytes=await readFile(evFile);
+    if(sha(evBytes)!==p.preview.evidenceSha256)fail('stale plan implementation render evidence');
+    verifyImplementationPacket(p,JSON.parse(evBytes.toString('utf8')),manifest);
   }
   const recordPath = 'visual/independent-review.json';
   let bytes;
@@ -538,8 +539,9 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
   if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT || p.producerVerdict !== null || p.status !== 'awaiting-independent-review') fail('not an unreviewed independent-v1 packet');
   if (!Array.isArray(p.files) || !p.files.length) fail('packet lists no files');
   for (const f of p.files) { const abs = resolve(dir, f.path); if (!inside(dir, abs)) fail('packet file escapes the packet'); if (await hashFile(abs).catch(() => '') !== f.sha256) fail('packet file changed: ' + f.path); }
-  const evFile = await projectFile(root, p.preview.evidence), ev = JSON.parse(await readFile(evFile, 'utf8'));
-  if (await hashFile(evFile) !== p.preview.evidenceSha256) fail('preview evidence changed since the packet was built');
+  const evFile = await projectFile(root, p.preview.evidence), evBytes = await readFile(evFile);
+  if (sha(evBytes) !== p.preview.evidenceSha256) fail('preview evidence changed since the packet was built');
+  const ev = JSON.parse(evBytes.toString('utf8'));
   const vid = await projectFile(root, p.preview.video);
   if (await hashFile(vid) !== p.preview.videoSha256 || ev.media?.sha256 !== p.preview.videoSha256) fail('preview video changed since the packet was built');
   if (!expected.preflight?.binding || ev.preflight?.binding !== expected.preflight.binding || bindingFor(ev) !== expected.preflight.binding) fail('packet preview was rendered from a different topic, plan, narration or configuration');

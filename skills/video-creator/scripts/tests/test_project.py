@@ -477,6 +477,41 @@ check("P10 overlong Shorts and wrong clock rejected",
 code,partial,err=qualify("film",C,"--shorts")
 check("P10 actual incomplete project refuses qualification",code==1 and partial.get("qualified") is False
       and partial["checks"]["canonical"]=="missing" and partial["checks"]["quality"]=="missing",err=err)
+# P04: within one reconciliation, repeated roles of the same verified artifact
+# share a real digest, but a later pass must re-read bytes (even same-size edits).
+from unittest.mock import patch
+from collections import Counter
+import project as ledger_module
+digest_fixture = work / "digest-reuse"
+digest_fixture.mkdir()
+shared = digest_fixture / "evidence.json"
+shared.write_text('{"passed":true}', encoding="utf-8")
+original_sha = ledger_module.sha
+h = original_sha(shared)
+stages_fixture = {name: {"state":"pending"} for name in ledger_module.STAGES}
+doc = {"stages":stages_fixture, "config":{"effective":{}}, "topic":{"sha256":"x"}, "approvals":{}}
+for name in ("research","script"):
+    stage = stages_fixture[name]
+    stage.update(state="completed", outputs=[{"path":"evidence.json","sha256":h}],
+                 validation={"evidence":"evidence.json","evidence_sha256":h},
+                 declared_inputs=[["evidence.json",h]])
+    stage["inputs_fingerprint"] = ledger_module.expected_fingerprint(doc,name,stage["declared_inputs"])
+counts = Counter()
+def counted_sha(path):
+    counts[Path(path).resolve()] += 1
+    return original_sha(path)
+with patch.object(ledger_module,"sha",side_effect=counted_sha):
+    ledger_module.reconcile(doc,digest_fixture)
+    check("P04 same artifact is hashed once per reconciliation across output, evidence and declared inputs",
+          counts[shared.resolve()]==1 and all(stages_fixture[n]["state"]=="completed" for n in ("research","script")))
+    ledger_module.reconcile(doc,digest_fixture)
+    check("P04 a new reconciliation always rehashes",counts[shared.resolve()]==2)
+    previous = shared.stat()
+    shared.write_text('{"passed":null}', encoding="utf-8")
+    os.utime(shared,ns=(previous.st_atime_ns,previous.st_mtime_ns))
+    ledger_module.reconcile(doc,digest_fixture)
+    check("P04 same-size edited bytes with restored mtime invalidate upstream and downstream",
+          counts[shared.resolve()]==3 and all(stages_fixture[n]["state"]=="invalidated" for n in ("research","script")))
 after = snapshot()
 check("installed package unchanged", before == after, changed=sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:5])
 (work / "project-test-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
