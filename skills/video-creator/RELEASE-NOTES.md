@@ -1,5 +1,14 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.11-dev — audience-first repository cleanup (P01–P07)
+
+- Remove style bias and stale review instructions; retain independent review and pinned legacy compatibility.
+- Consolidate shared scene views, remove unused imports, reuse digests within one reconciliation and avoid duplicate delivery admission.
+- Add authored time-varying depth, actual native browser pixel regression coverage and first/last-frame review evidence.
+- Default portrait delivery to Shorts/Reels, support separate platform covers and copy while sharing one checked video.
+- Align active documentation, version and installer identity checks. Add a dedicated small synthetic render-to-QA-to-publication smoke test in CI.
+- P01–P06 passed focused CI. This candidate requires its own CI and a real native full-resolution film with independent review. No measured credit savings, cross-host artistic qualification or audience growth guarantee. No release tag or production qualification is implied.
+
 ## 3.0.0-rc.30.10.3-dev — scoped retries and publication refresh
 
 - Route copy, cover and posting-advice revisions to a fresh package from the pinned canonical video and QA; resume media changes from the earliest affected stage. Use small diagnostics without weakening full-preview, independent review or native-delivery requirements.

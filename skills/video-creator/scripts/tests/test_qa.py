@@ -31,7 +31,10 @@ ap.add_argument("--reference-migration", action="store_true", help="verify local
 ap.add_argument("--platform-adaptation", action="store_true", help="render a separate full-bleed portrait and landscape adaptation")
 ap.add_argument("--platform-fullhd", action="store_true", help="run platform adaptations at full resolution and 30 fps with resource guard")
 ap.add_argument("--delivery-package", action="store_true", help="validate minimal and editable exports of the disposable production")
+ap.add_argument("--publication-smoke", action="store_true", help="render the small synthetic QA fixture and export both social platforms; not artistic qualification")
 opts = ap.parse_args()
+if opts.publication_smoke and any((opts.delivery_package, opts.platform_adaptation, opts.platform_fullhd, opts.reconstruct, opts.retention_lifecycle, opts.editing_benchmark, opts.determinism, opts.capture_probe, opts.optimized_capture_probe, opts.production_determinism, opts.reference_migration)):
+    ap.error("publication smoke must run separately")
 if opts.delivery_package and any((opts.platform_adaptation,opts.platform_fullhd,opts.reconstruct,opts.retention_lifecycle,opts.editing_benchmark,opts.determinism,opts.capture_probe,opts.optimized_capture_probe,opts.production_determinism,opts.reference_migration)):
     ap.error("delivery package must run separately")
 if opts.platform_fullhd: opts.platform_adaptation = True
@@ -62,6 +65,9 @@ elif opts.platform_adaptation:
     work = Path(tempfile.mkdtemp(prefix="vc-platform-"))
 elif opts.editing_benchmark:
     work = Path(tempfile.mkdtemp(prefix="vc-editing-"))
+elif opts.publication_smoke:
+    # Require a fresh disposable directory; never erase a caller-selected path.
+    work.mkdir(parents=True, exist_ok=False)
 else:
     shutil.rmtree(work, ignore_errors=True)
 pkg = work / "installed" / "video-creator"
@@ -160,7 +166,7 @@ TOPIC = FIX / "plan-topic.js"
 cfg = work / "cfg.json"
 py(S / "preferences.py", "resolve", "locale=en-IN", "resolution=540", "fps=24", "--store", work / "prefs.json", "--json", cfg)
 P = Path(json.loads(py(S / "project.py", "init", "--root", work / "projects", "--topic", "generic qa", "--config", cfg).stdout)["created"]["project"])
-complete(P, "research", [write(P, "research/claims.json", {"claims": [{"id": "c1", "claim": "generic", "status": "verified", "sources": ["S1"]}]}),
+complete(P, "research", [write(P, "research/claims.json", {"claims": [{"id": "c1", "claim": "generic", "status": "verified", "sources": [{"url": "https://example.org/synthetic-fixture"}] if opts.publication_smoke else ["S1"]}]}),
                          write(P, "research/sources.json", {"sources": [{"id": "S1", "title": "generic test source"}]})])
 complete(P, "script", [write(P, "script/script.json", {"generic": True})])
 wav, tl = narration(P, [SEG1, SEG2])
@@ -251,6 +257,51 @@ check("deliverables name the final video, subtitles, sources and supporting arti
       and d["subtitles"] == ["captions/captions.srt", "captions/captions.vtt"] and "research/sources.json" in d["sources"] and "qa/preflight/preflight.json" in d["supporting"])
 report_md = (P / "qa/delivery-report.md").read_text(encoding="utf-8")
 check("readable delivery report states technical pass and open human gates", "technical PASSED" in report_md and "Human review: **pending**" in report_md)
+
+if opts.publication_smoke:
+    # Consume actual QA and ledger output, not a mocked passing report.
+    # Synthetic noncanonical fixture: never advertise it as a real film.
+    assert code == 0 and rep["passed"] is True, out
+    final = P / rep["deliverables"]["video"]
+    canonical = {f: digest(f) for f in (final, P / "qa/qa-report.json", P / "project.json")}
+    row = lambda title, copy, moment: dict(title=title, copy=copy, hashtags=["#Fixture"],
+        keywords=["synthetic fixture"], pinned_comment="Which fixture scene is clearer?",
+        cover={"time_seconds":moment,"headline":title,"reason":"Synthetic rendered scene for integration only"})
+    metadata = write(P, "publication-input.json", {
+        "schema":"video-creator.publication-copy","version":1,"locale":"en-IN",
+        "platforms":{"youtube_shorts":row("Fixture question","Synthetic opening test.",.5),
+                     "instagram":row("Fixture result","Synthetic visual result test.",3.5)},
+        "cover":{"time_seconds":.5,"headline":"Fixture","reason":"Test frame"},
+        "sources":["https://example.org/synthetic-fixture"],
+        "disclosures":"Synthetic engineering fixture; not a factual film or artistic approval."
+    })
+    built = py(S/"publish.py","build","--project",P,"--profile",work/"no-profile.json",
+               "--metadata",metadata.name,"--out","publication/first","--unbranded")
+    assert built.returncode == 0, built.stdout + built.stderr
+    pack = json.loads(built.stdout)
+    dest = P/"publication/first"
+    check("P07 actual QA to publication uses two default portrait targets and one unchanged video",
+          set(pack["platforms"])=={"youtube_shorts","instagram"} and len(list(dest.glob("*.mp4")))==1
+          and digest(dest/pack["shared_video"])==canonical[final] and all(digest(f)==h for f,h in canonical.items()))
+    a,b = (pack["platforms"][k] for k in ("youtube_shorts","instagram"))
+    check("P07 distinct paste-ready copy, actual platform covers and both subtitles",
+          a["copy"]=="youtube-shorts-description.txt" and b["copy"]=="instagram-caption.txt"
+          and (dest/a["copy"]).read_bytes()!=(dest/b["copy"]).read_bytes()
+          and a["cover"]!=b["cover"] and all((dest/r["cover"]).is_file() and len(r["subtitles"])==2
+              and all((dest/n).is_file() for n in r["subtitles"]) for r in (a,b))
+          and (dest/a["upload_details"]).is_file() and (dest/pack["posting_plan"]).is_file())
+    inspected = py(S/"publish.py","inspect","--project",P,"--manifest","publication/first/manifest.json",
+                   "--manifest-sha256",digest(dest/"manifest.json"))
+    check("P07 publication inventory is verified, no approval or upload",
+          inspected.returncode==0 and json.loads(inspected.stdout)["passed"] and not pack["uploaded"]
+          and not pack["publication_ready"])
+    check("P07 synthetic project cannot pass canonical production admission",
+          py(S/"production.py","delivery",P,"--manifest","publication/first/manifest.json").returncode!=0)
+    after = snapshot()
+    check("installed package unchanged", before == after)
+    (work/"qa-results.json").write_text(json.dumps(results,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print(f"{sum(x['ok'] for x in results)}/{len(results)} passed — synthetic smoke only")
+    sys.exit(0 if all(x["ok"] for x in results) else 1)
 
 # Read-only replay: use the same live validators, without rewriting evidence or ledger.
 def project_snapshot(project=None):

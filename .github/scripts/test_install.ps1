@@ -11,6 +11,8 @@ try {
     $custom = Join-Path $tmp 'custom-skills'
     New-Item -ItemType Directory -Path $project,$custom | Out-Null
     $sentinel = Join-Path $project 'project-data.txt'
+    $versionLine = Select-String -LiteralPath (Join-Path $source 'SKILL.md') -Pattern '^\s+version:\s*(.+)$' | Select-Object -First 1
+    $expectedVersion = $versionLine.Matches[0].Groups[1].Value.Trim()
     Set-Content -LiteralPath $sentinel -Value 'preserve me'
     & $installer -Agent Both -Scope Project -ProjectPath $project
     $targets = @((Join-Path $project '.agents/skills/video-creator'),(Join-Path $project '.claude/skills/video-creator'))
@@ -18,6 +20,7 @@ try {
         Require (Test-Path (Join-Path $target 'SKILL.md')) 'Missing descriptor'
         $identity = Get-Content -LiteralPath (Join-Path $target '.install-identity.json') -Raw | ConvertFrom-Json
         Require ($identity.schema -eq 'video-creator.install-identity') 'Missing installation identity'
+        Require ($identity.skill_version -eq $expectedVersion) 'Installed version does not match source descriptor'
         foreach ($row in $identity.files) {
             Require ((Get-FileHash -LiteralPath (Join-Path $target $row.path)).Hash.ToLowerInvariant() -eq $row.sha256) "Identity hash mismatch: $($row.path)"
         }
@@ -40,6 +43,12 @@ try {
     Require (Test-Path $sentinel) 'Uninstall damaged project data'
     & $installer -Agent Antigravity -SkillsDirectory $custom
     Require (Test-Path (Join-Path $custom 'video-creator/SKILL.md')) 'Explicit custom installation failed'
+    $customIdentity = Get-Content -LiteralPath (Join-Path $custom 'video-creator/.install-identity.json') -Raw | ConvertFrom-Json
+    Require ($customIdentity.skill_version -eq $expectedVersion) 'Custom install version mismatch'
+    foreach ($row in $customIdentity.files) {
+        Require ((Get-FileHash -LiteralPath (Join-Path (Join-Path $custom 'video-creator') $row.path)).Hash.ToLowerInvariant() -eq $row.sha256) "Custom identity hash mismatch: $($row.path)"
+    }
+    Require (-not (Test-Path (Join-Path $custom 'video-creator/scripts/tests'))) 'Custom production install contains developer files'
     & $installer -Agent Antigravity -SkillsDirectory $custom -Uninstall
     Require (-not (Test-Path (Join-Path $custom 'video-creator'))) 'Custom uninstall failed'
     $foreign = Join-Path $custom 'video-creator'

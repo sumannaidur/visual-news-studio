@@ -65,6 +65,17 @@ for rel in files:
                         errors.append(f"{rel}:{n}: missing relative link {target}")
     except (UnicodeError, ValueError, SyntaxError, OSError, AssertionError, wave.Error) as exc:
         errors.append(f"{rel}: {exc}")
+# Check all active package version labels against the descriptor.
+version_patterns = [
+    ("skills/video-creator/SKILL.md", r"^\s+version:\s*(\S+)\s*$"),
+    ("README.md", r"^\*\*Development version:\*\*\s+(\S+)\.\s"),
+    ("skills/video-creator/README.md", r"^# Video Creator (\S+)\s*$"),
+    ("skills/video-creator/RELEASE-NOTES.md", r"^## (\S+) —"),
+]
+versions = [re.search(pattern, (root / name).read_text(encoding="utf-8-sig"), re.M)
+            for name, pattern in version_patterns]
+if any(v is None for v in versions) or len({v.group(1) for v in versions if v}) != 1:
+    errors.append("development version mismatch in descriptor, README or release notes")
 for group in digests.values():
     if len(group) > 1:
         errors.append(f"Identical tracked files: {', '.join(group)}")
