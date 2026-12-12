@@ -202,8 +202,8 @@ Everything shares one `light()`.
 
 **Evaluated and not used:**
 - **Layered raster art** needs a source: either local image generation (no GPU here, and a new dependency) or downloaded assets.
-- **Open-license asset libraries** need a per-asset licence check and owner approval for each download.
-- **Genuine 3D** belongs to the 3D Explainer style and would break the paper look.
+- **Downloaded decorative art** is not a Paper production asset. For relevant authentic evidence use the [Documentary acquisition route](documentary.md#acquire-authentic-stills) and its rights checks; no routine owner approval for authorized free public acquisition.
+- **Genuine 3D** belongs to the supported [Cinematic World](cinematic-world.md) route, not Paper. Legacy 3D Explainer is diagnostic-only.
 
 ## Not part of the style
 

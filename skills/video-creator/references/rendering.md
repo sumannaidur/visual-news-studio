@@ -73,7 +73,7 @@ node scripts/preflight.mjs <the same options as render.mjs> --out <dir>
 node scripts/render.mjs ... --preflight <dir>/preflight.json
 ```
 
-It installs the topic once and inspects **every frame time at the output `--fps`** (intermediate frames, camera moves, transitions) with geometry and visibility checks. It captures no images: the 68.8 s P013 flight timeline (2,064 frames) took 14.7 s. It writes `preflight.json` and a short `preflight.md`. Exit `0` passed, `1` failed, `6` incomplete, `2` usage.
+It installs the topic once and inspects **every frame time at the output `--fps`** (intermediate frames, camera moves, transitions) with geometry and visibility checks. It captures no images; execution time depends on the actual scene and host. It writes `preflight.json` and a short `preflight.md`. Exit `0` passed, `1` failed, `6` incomplete, `2` usage.
 
 | Check | Scope | Defect when |
 |---|---|---|
@@ -189,6 +189,8 @@ Full-range renders (including bounded batches) preserve the exact declared textu
 
 ## Structured preview review (P042.5A)
 
+**Legacy structured-preview policy only.** Current `independent-v1` projects use the [independent artistic review packet](quality-review.md#independent-artistic-review-rc21) instead of producer-authored `--preview-review`; the renderer rejects that flag for these projects. The following schema, motion/speech checks and Visual News editorial extension remain available for applicable pinned legacy projects. Preserve all evidence required by the selected policy.
+
 Render the whole sequence at lower scale (for example .5) with the same geometry, FPS, input hashes and passed preflight as delivery. Do not use a window or batch result. The renderer now records `media.sha256` for the completed MP4. After actual continuous playback, a reviewer may author this project-local JSON (example placeholders must be replaced). When using sampled storyboards record that method instead. Programs may prepare IDs, clocks, hashes and blank rows; they must not generate passing observations, justify holds automatically or certify any row from plan text. Inspect each actual window before writing its verdict. Do not replace a rejected review with a newly worded pass without repairing and inspecting the actual source/output:
 
 ```json
@@ -203,7 +205,7 @@ When the installed topic has `presentation.theme='visual-news'`, the existing pr
 
 ### Motion audit extension
 
-New `project.py init --production --subject-neutral` projects use preview-review-v3 plus measured beat, cast/source and storyboard admission; the v3 preview policy includes the v2 motion audit and the speech review below. Existing v1 and v2 projects retain their original contract. After the complete preview, run `python scripts/preview-motion-audit.py <preview MP4> --out <project>/visual/preview-motion-audit.json`. Hash that report and add to the structured preview review:
+Legacy structured-preview projects pinned to preview-review-v3 use measured beat, cast/source and storyboard admission; the v3 preview policy includes the v2 motion audit and the speech review below. Existing v1 and v2 projects retain their original contract. After the complete preview, run `python scripts/preview-motion-audit.py <preview MP4> --out <project>/visual/preview-motion-audit.json`. Hash that report and add to the structured preview review:
 
 ```json
 {"motionAudit":{"path":"visual/preview-motion-audit.json","sha256":"<actual audit hash>","reviews":[{"start":0.2,"end":2.0,"disposition":"justified-hold","observation":"Specific observed evidence and reason for holding it on screen."}]}}
