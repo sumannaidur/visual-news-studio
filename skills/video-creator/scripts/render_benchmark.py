@@ -3,7 +3,6 @@ No rendering, replay execution, artistic approval, or host-token inference.
 """
 import argparse
 from fractions import Fraction
-import hashlib
 import json
 from pathlib import Path
 import platform

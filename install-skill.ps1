@@ -96,6 +96,7 @@ $required = @(
     'scripts\audio\vocal_activity.py',
     'scripts\audio\production_vocal_activity.py',
     'scripts\styles\shared\motion.js',
+    'scripts\styles\shared\scene-view.js',
     'scripts\lib\scene-world.mjs',
     'scripts\lib\scene-actions.mjs',
     'scripts\lib\spatial-projection.mjs',

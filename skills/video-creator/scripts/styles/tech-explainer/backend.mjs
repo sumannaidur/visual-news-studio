@@ -16,7 +16,7 @@ const BROWSER_ARGS = ['--disable-gpu'];
 // host page, kit, stylesheet and topic global, and reuses this engine, view and preflight inspection unchanged.
 // `prepare({topicOptions})` (optional, async) returns script evaluated before the topic, e.g. verified media (P017.7).
 export function createShotBackend({name, dir = here, host = 'host.html', kit = 'kit.js', styleFiles = ['tech.css'], topicGlobal = 'techTopic', label = 'Tech Explainer', prepare = null, browserArgs = BROWSER_ARGS, extraSources = [], installTimeoutMs = 12000} = {}) {
-  const core = ['engine.js', 'view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs', '../../lib/action-checks.mjs','../paper-explainer/kit.js','../paper-explainer/construction.js'].map(f => join(here, f));
+  const core = ['engine.js', 'view.js', '../shared/scene-view.js', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs', '../../lib/action-checks.mjs','../paper-explainer/kit.js','../paper-explainer/construction.js'].map(f => join(here, f));
   return {
   name,
   // Files whose contents can change pixels; hashed into the checkpoint configuration.

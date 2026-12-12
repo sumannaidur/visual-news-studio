@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
-import stat
 import sys
 
 sys.dont_write_bytecode=True

@@ -27,7 +27,7 @@ SCRIPTS = HERE.parent
 PACKAGE = SCRIPTS.parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(SCRIPTS))
 import runtimes as launchers  # noqa: E402  (runtime-file discovery, P026.3)
-from narrate import NarrationError, registry, route  # noqa: E402
+from narrate import NarrationError, route  # noqa: E402
 from timeline import MITHI_EDGE_REVISION, validate as validate_timeline  # noqa: E402
 from project import pid_alive  # noqa: E402
 from estimate import authored_pauses  # noqa: E402

@@ -1,6 +1,5 @@
 """Bounded utterance RMS envelopes from actual mono PCM, not phoneme alignment."""
 import hashlib
-import json
 import math
 import struct
 import wave

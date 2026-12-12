@@ -13,7 +13,6 @@ rejects unsupported combinations explicitly. `auto` values are creative decision
 The store lives outside the Skill package: --store, else $VC_PREFERENCES, else the per-user config folder.
 Exit codes: 0 ok, 1 invalid/unsupported, 2 usage.
 """
-import copy
 from datetime import datetime, timezone
 import json
 import os

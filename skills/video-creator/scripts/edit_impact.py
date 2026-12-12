@@ -3,7 +3,6 @@ import argparse
 import math
 import json
 from pathlib import Path, PurePosixPath
-import re
 import sys
 
 sys.dont_write_bytecode=True

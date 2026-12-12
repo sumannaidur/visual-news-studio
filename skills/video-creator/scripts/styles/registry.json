@@ -1,5 +1,5 @@
 {
-  "_note": "Ten native backends (Cinematic World added in RC.21) plus Adaptive Hybrid dispatch. Availability is a runtime probe, not production qualification. The subject-neutral contract excludes 3D; use the pinned legacy route only for reconstruction or explicit diagnostics.",
+  "_note": "Ten native backends (Cinematic World added in RC.21) plus Adaptive Hybrid dispatch. Availability is a runtime probe, not production qualification. The subject-neutral contract excludes legacy 3d-explainer; Cinematic World is admitted. Use the pinned legacy route only for reconstruction or explicit diagnostics.",
   "paper-explainer": {
     "name": "Paper Explainer",
     "presentations": [

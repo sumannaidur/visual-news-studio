@@ -14,7 +14,7 @@ const BROWSER_ARGS = ['--disable-gpu'];
 export const backend = {
   name: 'paper-explainer',
   // Files whose contents can change pixels; hashed into the checkpoint configuration.
-  sources: [...sceneRuntimeSources, ...['engine.js', 'kit.js', 'construction.js', 'view.js', 'host.html', 'paper.css', 'story.css', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs'].map(f => join(here, f))],
+  sources: [...sceneRuntimeSources, ...['engine.js', 'kit.js', 'construction.js', 'view.js', '../shared/scene-view.js', 'host.html', 'paper.css', 'story.css', 'backend.mjs', '../shared/presentation.js', '../shared/texture.js', '../shared/motion.js', '../../lib/chrome.mjs'].map(f => join(here, f))],
   settings: {browserArgs: BROWSER_ARGS, deviceScaleFactor: 1},
   // Resolved-plan timing contracts this backend consumes (scripts/lib/resolved-plan.mjs).
   plans: ['video-creator.render-plan/1'],
