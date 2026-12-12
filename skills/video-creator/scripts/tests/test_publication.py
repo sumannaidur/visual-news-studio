@@ -324,8 +324,10 @@ class PackageTests(unittest.TestCase):
                 source, qa, root / "project.json", subtitle, *old_package.iterdir()
             ) if f.is_file()}
             pair = {**m, "platforms": {
-                "youtube_shorts": {**m["platforms"]["youtube_shorts"], "copy": "Revised Shorts description"},
-                "instagram": {**m["platforms"]["instagram"], "copy": "Revised Reels caption"},
+                "youtube_shorts": {**m["platforms"]["youtube_shorts"], "copy": "Revised Shorts description",
+                    "cover": {"time_seconds": .2, "headline": "Shorts question", "reason": "Actual opening frame"}},
+                "instagram": {**m["platforms"]["instagram"], "copy": "Revised Reels caption",
+                    "cover": {"time_seconds": .6, "headline": "Reels answer", "reason": "Actual later frame", "headline_side": "overlay"}},
             }, "cover": {**m["cover"], "headline": "Updated cover"}}
             (root/"pair.json").write_text(json.dumps(pair), encoding="utf-8")
             revised = json.loads(subprocess.check_output([
@@ -343,7 +345,22 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(digest(out / row["video"]), source_sha)
                 self.assertEqual((out / row["copy"]).read_text(encoding="utf-8").splitlines()[0], expected)
             self.assertEqual(len(list(out.glob("*.mp4"))), 1)
+            self.assertNotEqual(revised["platforms"]["youtube_shorts"]["cover"], revised["platforms"]["instagram"]["cover"])
+            for target in ("youtube_shorts", "instagram"):
+                row = revised["platforms"][target]
+                self.assertEqual(row["cover_selection"], "platform-specific")
+                self.assertTrue((out / row["cover"]).is_file())
+                self.assertIn("Cover: " + row["cover"], (out / row["notes"]).read_text(encoding="utf-8"))
+                if row["cover_status"] == "made":
+                    self.assertTrue((out / row["thumbnail"]).is_file())
+                else:
+                    self.assertTrue(row["cover_reason"])
+            self.assertIn(revised["platforms"]["youtube_shorts"]["cover"],
+                (out / revised["platforms"]["youtube_shorts"]["upload_details"]).read_text(encoding="utf-8"))
             self.assertTrue(inspect_package(root, "publication/v2/manifest.json", digest(out / "manifest.json"))["passed"])
+            bad_cover = {**pair, "platforms": {**pair["platforms"], "instagram": {**pair["platforms"]["instagram"], "cover": {"time_seconds": 99, "headline": "Wrong", "reason": "Out of range"}}}}
+            with self.assertRaisesRegex(ValueError, "actual video timestamp"):
+                validate_metadata(bad_cover, {"platforms": list(pair["platforms"])}, set(), 1)
             self.assertFalse(revised["uploaded"])
             pair["platforms"]["instagram"]={**pair["platforms"]["youtube_shorts"]}
             (root/"bad-pair.json").write_text(json.dumps(pair),encoding="utf-8")

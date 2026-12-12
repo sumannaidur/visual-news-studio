@@ -82,12 +82,17 @@ export async function collectVisualReferences(root, dir, references, pin) {
 // Moments a reviewer must see: opening, every shot (middle), every cut (just after), action beats (before/during/after),
 // ending. Times come from the preview evidence (actual rendered shots and beats), not from the plan's intentions.
 export function packetMoments(ev) {
-  const d = ev.duration, shots = ev.shots ?? [], out = [], add = (t, kind, label) => { t = Math.min(Math.max(0, t), d - .05); out.push({t: +t.toFixed(3), kind, label}); };
-  add(.4, 'opening', 'first second'); add(Math.min(2.5, d / 4), 'opening', 'hook');
+  const d = ev.duration, shots = ev.shots ?? [], out = [];
+  const fps=ev.settings?.fps, frames=ev.frames;
+  const hasClock=Number.isFinite(fps)&&fps>0&&Number.isSafeInteger(frames)&&frames>0;
+  // Seek just before the final frame's PTS (never round past it).
+  const last=hasClock?Math.max(0, Math.floor((frames-1)*1e6/fps)/1e6):Math.max(0,d-.05);
+  const add = (t, kind, label) => { t = Math.min(Math.max(0, t), last); out.push({t: Math.floor(t*1e6)/1e6, kind, label}); };
+  add(0, 'opening', 'first frame'); add(Math.min(2.5, d / 4), 'opening', 'hook');
   for (const s of shots) add((s.start + s.end) / 2, 'shot', s.id);
   for (const s of shots.slice(1)) add(s.start + .35, 'transition', 'into ' + s.id);
   for (const b of ev.actionBeats ?? []) for (const [f, ph] of [[.08, 'before'], [.5, 'during'], [.92, 'after']]) add(b.start + (b.end - b.start) * f, 'mechanism', `${b.id} ${ph}`);
-  add(d - .6, 'ending', 'last frame');
+  add(d - .6, 'ending', 'closing image'); add(last, 'ending', hasClock?'last frame':'near end');
   return out.sort((a, b) => a.t - b.t);
 }
 export function shotLines(ev) {
@@ -226,7 +231,7 @@ export function shortFormDirection(ev) {
   const [w,h]=ev.output??[];
   return Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>w&&Number.isFinite(ev.duration)&&ev.duration>0&&ev.duration<=180;
 }
-const SHORT_FORM_REVIEW='For portrait short-form, inspect the first visible subject and immediate truthful hook, useful early information, actual final answer and readable ending, phone-feed overlay risks, optional integrated owner branding, and natural sound closure. Flag material logo-only delay, empty payoff or truncated ending as defects. No mandatory CTA or loop; honor explicit artistic/format requests. Do not predict retention.';
+const SHORT_FORM_REVIEW='For portrait short-form, inspect the actual first frame and immediate truthful hook, useful early information, meaningful progression through every passage, actual final answer and readable ending, phone-feed overlay risks, optional integrated owner branding, and natural sound closure. In the existing storytelling notes identify the weakest observed passage by timestamp, what new understanding the viewer gets or fails to get there, and a concrete repair if needed. Treat material idle filler, repeated information, misleading hooks, logo-only delay, empty payoff or truncated ending as defects. Prefer a brief earned topic-relevant follow invitation after value when appropriate; never force a CTA, loop, arbitrary cut frequency or artificial suspense. Honor explicit artistic/format requests. Do not predict retention.';
 
 export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null, cleanEvidence = null, cleanVideo = null}) {
   const root = await realpath(project), evFile = await projectFile(root, evidence), vidFile = await projectFile(root, video);

@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -225,6 +225,15 @@ await ok('portrait short-form review uses existing contextual and final dispatch
  const h=reviewHandoff(p,'visual/review-packet/packet.json',{compact:true});
  assert.match(h.contextualPass.instruction,/immediate truthful hook/);
  assert.match(h.finalPass.instruction,/natural sound closure/);
+ assert.match(h.contextualPass.instruction,/weakest observed passage by timestamp/);
+ assert.match(h.finalPass.instruction,/repeated information/);
+ const moments=packetMoments({duration:2,frames:60,settings:{fps:30},shots:[]});
+ assert.equal(moments.find(m=>m.label==='first frame').t,0);
+ const last=moments.find(m=>m.label==='last frame').t;
+ assert.ok(last<=59/30&&last>58/30);
+ assert.ok(moments.some(m=>m.label==='closing image'));
+ const tiny=packetMoments({duration:1/30,frames:1,settings:{fps:30}});
+ assert.ok(tiny.every(m=>m.t===0));
  assert.doesNotMatch(reviewHandoff({...p,shortFormReview:false},'packet.json').contextualPass.instruction,/immediate truthful hook/);
 });
 

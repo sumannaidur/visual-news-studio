@@ -237,6 +237,15 @@ def cover_side(cover):
     return side
 
 
+def validate_cover(c, duration):
+    if not isinstance(c, dict):
+        raise ValueError("cover must be an object")
+    when = c.get("time_seconds")
+    if not isinstance(when, (int, float)) or isinstance(when, bool) or not math.isfinite(when) or not 0 <= when < duration or not text(c.get("headline"), 100) or not text(c.get("reason"), 500):
+        raise ValueError("cover needs an actual video timestamp, headline and reason")
+    cover_side(c)
+
+
 def validate_metadata(m, p, source_urls, duration):
     if m.get("schema") != "video-creator.publication-copy" or m.get("version") != 1 or not text(m.get("locale"), 24):
         raise ValueError("invalid publication metadata")
@@ -248,6 +257,8 @@ def validate_metadata(m, p, source_urls, duration):
             raise ValueError("missing platform-specific title/copy/comment: " + platform)
         if "category" in row and not text(row["category"], 80):
             raise ValueError("invalid suggested category: "+platform)
+        if "cover" in row:
+            validate_cover(row["cover"], duration)
         for k, maximum in (("hashtags", 12), ("keywords", 20)):
             a = row.get(k)
             if not isinstance(a, list) or not 1 <= len(a) <= maximum or not all(text(x, 100) for x in a) or len(set(a)) != len(a):
@@ -261,11 +272,7 @@ def validate_metadata(m, p, source_urls, duration):
         raise ValueError("include actual verified sources")
     if not text(m.get("disclosures"), 1500):
         raise ValueError("record relevant reconstruction, synthetic media and uncertainty disclosures, or explain none")
-    c = m.get("cover", {})
-    when = c.get("time_seconds")
-    if not isinstance(when, (int, float)) or isinstance(when, bool) or not math.isfinite(when) or not 0 <= when < duration or not text(c.get("headline"), 100) or not text(c.get("reason"), 500):
-        raise ValueError("cover needs an actual video timestamp, headline and reason")
-    cover_side(c)
+    validate_cover(m.get("cover", {}), duration)
     return m
 
 
@@ -401,12 +408,12 @@ def recorded_audio_credits(report):
     return credits
 
 
-def make_thumbnail(dest, m, media, *, filename="thumbnail.png", size=None):
+def make_thumbnail(dest, m, media, *, filename="thumbnail.png", size=None, frame="cover-frame.png"):
     """RC.21: a headline thumbnail from the chosen cover frame, rendered by local Chromium (correct shaping for every
     supported locale). A missing browser or Node does not block the package; the manifest says why it was not made."""
     portrait = media["height"] > media["width"]
     w, h = size or ((1080, 1920) if portrait else (1280, 720))
-    cmd = [shutil.which("node") or "node", str(Path(__file__).resolve().parent / "thumbnail.mjs"), "--frame", str(dest / "cover-frame.png"),
+    cmd = [shutil.which("node") or "node", str(Path(__file__).resolve().parent / "thumbnail.mjs"), "--frame", str(dest / frame),
            "--headline", m["cover"]["headline"], "--out", str(dest / filename), "--width", str(w), "--height", str(h), "--lang", m["locale"].split("-")[0]]
     cmd += ["--headline-side",cover_side(m["cover"])]
     try:
@@ -548,8 +555,32 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-ss", str(m["cover"]["time_seconds"]), "-i", master, "-frames:v", "1", "-threads", "1", dest / "cover-frame.png"])
     if not (dest / "cover-frame.png").is_file():
         raise ValueError("cover frame not extracted")
-    thumbnail = make_thumbnail(dest, m, media)
-    youtube_thumb=make_thumbnail(dest,m,media,filename="thumbnail-youtube.png",size=(1280,720)) if media["height"]>media["width"] and "youtube" in selected else None
+    # Cache covers by actual frame time and design, not by platform name.
+    # Retain the default cover for compatibility; explicit platform choices
+    # use the same immutable master and never rerender the film.
+    base_cover = m["cover"]
+    portrait = media["height"] > media["width"]
+    native_size = (1080, 1920) if portrait else (1280, 720)
+    frames_by_time = {base_cover["time_seconds"]: "cover-frame.png"}
+    designs = {}
+    def design_key(c, size):
+        return (c["time_seconds"], c["headline"], cover_side(c), size)
+    def choose_cover(c, platform, size, filename):
+        key = design_key(c, size)
+        if key in designs:
+            return designs[key]
+        frame = frames_by_time.get(c["time_seconds"])
+        if frame is None:
+            frame = "cover-" + platform + "-frame.png"
+            run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-ss", str(c["time_seconds"]), "-i", master, "-frames:v", "1", "-threads", "1", dest / frame])
+            if not (dest / frame).is_file():
+                raise ValueError("platform cover frame not extracted: " + platform)
+            frames_by_time[c["time_seconds"]] = frame
+        chosen = make_thumbnail(dest, {**m, "cover": c}, media, filename=filename, size=size, frame=frame)
+        designs[key] = (frame, chosen)
+        return frame, chosen
+    _, thumbnail = choose_cover(base_cover, "default", native_size, "thumbnail.png")
+    youtube_thumb = choose_cover(base_cover, "youtube", (1280, 720), "thumbnail-youtube.png")[1] if portrait and "youtube" in selected else None
     (dest / "metadata.json").write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if audio_credits:
         (dest / "audio-credits.txt").write_text("\n".join(audio_credits)+"\n",encoding="utf-8")
@@ -559,17 +590,20 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         # One immutable checked master for all compatible targets.
         video_name = master.name
         copy_name = platform + ".txt"
-        content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"], "", "Video file: " + video_name, "Cover: cover-frame.png"]
+        c = row.get("cover", base_cover)
+        size = (1280, 720) if platform == "youtube" else native_size
+        frame, chosen = choose_cover(c, platform, size, "thumbnail-" + platform.replace("_", "-") + ".png")
+        content = [row["title"], "", row["copy"], "", " ".join(row["hashtags"]), "", "Keywords: " + ", ".join(row["keywords"]), "", "Suggested comment:", row["pinned_comment"], "", "Sources:", *m["sources"], "", "Disclosures:", m["disclosures"], "", "Video file: " + video_name, "Cover: " + frame]
         if audio_credits:
             content += ["", "Audio credits (verify applicable license obligations before uploading):", *audio_credits]
         (dest / copy_name).write_text("\n".join(content) + "\n", encoding="utf-8")
-        chosen=youtube_thumb if platform=="youtube" and youtube_thumb is not None else thumbnail
-        platform_deliverables[platform] = {"video": video_name, "copy": paste_names.get(platform, copy_name), "notes": copy_name, "cover": "cover-frame.png",
+        platform_deliverables[platform] = {"video": video_name, "copy": paste_names.get(platform, copy_name), "notes": copy_name, "cover": frame,
+            "cover_selection": "platform-specific" if "cover" in row else "shared-default",
             "cover_status": chosen["status"], **({"thumbnail": chosen["file"]} if chosen.get("file") else {"cover_reason": chosen["reason"]}),
             "subtitles": [name for _, name in subtitles]}
         if platform in ("youtube","youtube_shorts"):
             name=platform+"-upload-details.txt"
-            (dest/name).write_text(youtube_upload_details(m,row,platform,video_name,"cover-frame.png",
+            (dest/name).write_text(youtube_upload_details(m,row,platform,video_name,frame,
                 chosen.get("file"),[n for _,n in subtitles],audio_credits),encoding="utf-8")
             platform_deliverables[platform]["upload_details"]=name
     # Copy-ready platform text, separate from internal upload notes and keyword lists.
@@ -589,7 +623,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         "- [ ] Review native-language platform copy; edit only truthfully. Verify format/platform eligibility at upload time.\n"
         "- [ ] Obtain human approval. No upload performed; no guaranteed reach or audience metrics.\n\n"
         "Compatible platform mappings share one checked immutable MP4. Verify actual format, duration, upload eligibility and overlays at upload. Different aspect ratios require separately reviewed canonical revisions.\n\n"
-        "Cover frame is extracted from the actual video. See each target's cover_status; not-made means raw cover only, not an inspected designed thumbnail. Inspect actual covers and use a fresh publication directory for metadata/cover repairs; no canonical film rerender is needed.\n"
+        "Cover frames are extracted from the actual video. See each target's cover, cover_selection and cover_status; not-made means raw cover only, not an inspected designed thumbnail. Inspect actual covers and use a fresh publication directory for metadata/cover repairs; no canonical film rerender is needed.\n"
         "Use manifest platforms.copy for Shorts/Reels paste-ready text, not platforms.notes. Posting advice is advisory; unavailable means no usable recommendation.\n", encoding="utf-8")
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
