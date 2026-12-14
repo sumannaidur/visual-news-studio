@@ -98,6 +98,7 @@ console.log('native API card and topic lint: '+Object.keys(STYLES).length+' styl
  const api=await loadApi('paper-explainer');
  assert.ok(api.shared.craft.members.environmentGeometry);
  assert.ok(api.shared.craft.members.directedCamera);
+ for(const name of ['contourPath','ribbonPath','profileBand','surfaceStrokes'])assert.ok(api.shared.craft.members[name]);
  assert.ok(api.shared.projection.members.projectAssembly);
  const bad='const craft = ctx.scene.craft(); craft.directedCamra({}); ctx.scene.craft().materialDetial({});';
  assert.deepEqual(checkTopic(api,bad).map(p=>p.name).sort(),['craft.directedCamra','ctx.scene.craft().materialDetial']);

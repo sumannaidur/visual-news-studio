@@ -322,3 +322,39 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.throws(()=>craft.composeView({...opts,minSubjectArea:2}),/invalid composition bounds/);
  console.log('P06 authored focal width, height and area objectives passed.');
 }
+
+{
+ // VQ04: authored organic and mechanical contours, variable-width parts,
+ // shared profile boundaries and receiver-clipped detail. No bundled art.
+ const craft=createSceneCraft();
+ const knots=[{point:[0,0],corner:true},[10,0],[14,8],{point:[0,10],corner:true}];
+ const d=craft.contourPath({knots});
+ assert.match(d,/^M 0 0 /);assert.match(d,/ C /);assert.match(d,/ Z$/);
+ assert.equal(craft.contourPath({knots:[{point:[0,0],corner:true},{point:[5,0],corner:true}],closed:false}),'M 0 0 L 5 0');
+ assert.equal(d,craft.contourPath({knots}));
+ assert.throws(()=>craft.contourPath({knots:[[0,0],[0,0],[1,2]]}),/duplicate/);
+ const ribbon=craft.ribbonPath({stations:[{point:[0,0],left:2,right:3},{point:[10,0],left:1,right:2}]});
+ assert.deepEqual(ribbon.left,[[0,2],[10,1]]);assert.deepEqual(ribbon.right,[[0,-3],[10,-2]]);
+ const turn=craft.ribbonPath({stations:[{point:[0,0],left:2,right:2},{point:[10,0],left:2,right:2},{point:[10,10],left:2,right:2}]});
+ near(turn.left[1][0],8);near(turn.left[1][1],2);
+ assert.throws(()=>craft.ribbonPath({stations:[{point:[0,0],left:1,right:1},{point:[1,0],left:1,right:1},{point:[0,0],left:1,right:1}]}),/reverses/);
+ const top=craft.profileBand({stations:[[0,10,15],[30,6,11],[60,12,18]]});
+ const bottom=craft.profileBand({stations:[[0,15,40],[30,11,40],[60,18,40]]});
+ assert.equal(top.bottom,bottom.top);
+ assert.match(top.path,/ Z$/);
+ assert.equal(craft.profileBand({stations:[[0,0,3],[6,2,5]],smooth:false}).path,'M 0 0 L 6 2 L 6 5 L 0 3 Z');
+ assert.throws(()=>craft.profileBand({stations:[[0,2,1],[2,0,1]]}),/ordered profile/);
+ // Concave L-shaped receiver: no mark may cross the missing top-right area.
+ const polygon=[[0,0],[100,0],[100,30],[30,30],[30,100],[0,100]];
+ const options={polygon,count:128,seed:42,length:[20,80],angle:0,spread:80};
+ const strokes=craft.surfaceStrokes(options);
+ assert.ok(strokes.segments.length>0);
+ assert.deepEqual(strokes,craft.surfaceStrokes(options));
+ assert.notDeepEqual(strokes,craft.surfaceStrokes({...options,seed:43}));
+ for(const [a,b] of strokes.segments)for(let i=1;i<20;i++){
+  const t=i/20,x=a[0]*(1-t)+b[0]*t,y=a[1]*(1-t)+b[1]*t;
+  assert.ok(x>=-1e-7&&x<=100+1e-7&&y>=-1e-7&&y<=100+1e-7&&(x<=30+1e-7||y<=30+1e-7));
+ }
+ assert.throws(()=>craft.surfaceStrokes({...options,count:129}),/invalid surface/);
+ console.log('VQ04 authored contours, tapered ribbons, shared bands and clipped detail passed.');
+}

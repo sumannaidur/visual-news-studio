@@ -331,6 +331,136 @@ export function createSceneCraft(){
   }
   return details;
  }
+ // Original 2D artwork primitives. All landmarks, proportions and surfaces
+ // come from the current project's author; no subject-specific silhouettes.
+ const xy=p=>p.map(n=>String(Object.is(n,-0)?0:n)).join(' ');
+ const samePoint=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-9;
+ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+ const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
+ const mul=(a,s)=>[a[0]*s,a[1]*s];
+ const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+ const unit=a=>{const n=Math.hypot(...a);if(n<1e-9)fail('degenerate direction');return mul(a,1/n)};
+ const outline=(points,closed=true)=>'M '+xy(points[0])+points.slice(1).map(p=>' L '+xy(p)).join('')+(closed?' Z':'');
+ function contourPath({knots,closed=true,tension=.65}={}){
+  if(typeof closed!=='boolean'||!bounded(tension,0,1)||!Array.isArray(knots)||knots.length<(closed?3:2)||knots.length>128)
+   fail('invalid contour knots or tension');
+  const rows=knots.map(k=>Array.isArray(k)?{point:k,corner:false}:k);
+  if(rows.some(k=>!k||!point(k.point)||(k.corner!==undefined&&typeof k.corner!=='boolean')))fail('invalid contour landmark');
+  const n=rows.length,p=rows.map(k=>k.point.slice());
+  for(let i=1;i<n;i++)if(samePoint(p[i-1],p[i]))fail('duplicate adjacent contour landmarks');
+  if(closed&&samePoint(p[0],p[n-1]))fail('repeat-free closed contour required');
+  // Smooth knot tangent is the sum of adjacent unit directions. Handles
+  // are proportional to this segment, not the previous segment's length.
+  const tangent=i=>{
+   if(rows[i].corner)return null;
+   const prev=i?i-1:closed?n-1:null,next=i+1<n?i+1:closed?0:null;
+   if(prev===null)return unit(sub(p[next],p[i]));
+   if(next===null)return unit(sub(p[i],p[prev]));
+   const t=add(unit(sub(p[i],p[prev])),unit(sub(p[next],p[i])));
+   return Math.hypot(...t)>1e-8?unit(t):null;
+  };
+  const tangents=p.map((_,i)=>tangent(i));
+  let d='M '+xy(p[0]);
+  for(let i=0;i<(closed?n:n-1);i++){
+   const j=(i+1)%n,a=p[i],b=p[j],length=Math.hypot(...sub(b,a));
+   if(!tension||(!tangents[i]&&!tangents[j])){d+=' L '+xy(b);continue;}
+   const h=length*tension/3,from=tangents[i]?add(a,mul(tangents[i],h)):a,
+    to=tangents[j]?add(b,mul(tangents[j],-h)):b;
+   d+=' C '+xy(from)+' '+xy(to)+' '+xy(b);
+  }
+  return d+(closed?' Z':'');
+ }
+
+ // An authored planar centreline with independently authored left/right
+ // half widths. Bounded miter joins make tapered parts and roads reusable
+ // without automatic anatomy, physics or a stock shape. Positive normal
+ // is (-dy,dx) in the supplied coordinate system.
+ function ribbonPath({stations,miterLimit=2}={}){
+  if(!Array.isArray(stations)||stations.length<2||stations.length>128||!bounded(miterLimit,1,4)||
+   stations.some(s=>!s||!point(s.point)||!bounded(s.left,0,1e6)||!bounded(s.right,0,1e6)||s.left+s.right<=0))
+   fail('invalid ribbon stations or widths');
+  const centers=stations.map(s=>s.point.slice()),segments=[];
+  for(let i=1;i<centers.length;i++)segments.push(unit(sub(centers[i],centers[i-1])));
+  const normal=d=>[-d[1],d[0]],left=[],right=[];
+  for(const [i,s] of stations.entries()){
+   let n=normal(segments[Math.min(i,segments.length-1)]),factor=1;
+   if(i>0&&i<stations.length-1){
+    const a=normal(segments[i-1]),b=normal(segments[i]),sum=add(a,b);
+    if(Math.hypot(...sum)<1e-6)fail('ribbon reverses direction; split at the reversal');
+    n=unit(sum);const dot=n[0]*b[0]+n[1]*b[1];
+    factor=Math.min(miterLimit,1/Math.max(dot,1e-9));
+   }
+   left.push(add(s.point,mul(n,s.left*factor)));
+   right.push(add(s.point,mul(n,-s.right*factor)));
+  }
+  if(![...left,...right].every(point))fail('ribbon outside coordinate bounds');
+  return {path:outline([...left,...right.slice().reverse()]),left,right};
+ }
+
+ // Shared monotone-x profile stations give terrain strata, cut sections
+ // and layered silhouettes a common boundary. Both curves use identical
+ // x controls and corresponding y interpolation, so ordered edges cannot
+ // cross between stations. This is a stage-plane band, not a terrain mesh.
+ function profileBand({stations,smooth=true}={}){
+  if(typeof smooth!=='boolean'||!Array.isArray(stations)||stations.length<2||stations.length>128||
+   stations.some((s,i)=>!Array.isArray(s)||s.length!==3||!s.every(x=>bounded(x,-1e8,1e8))||
+    s[1]>s[2]||(i&&s[0]<=stations[i-1][0]))||!stations.some(s=>s[1]<s[2]))
+   fail('invalid ordered profile stations');
+  const edge=(rows,k)=>{
+   let d='';for(let i=1;i<rows.length;i++){
+    const a=rows[i-1],b=rows[i],dx=(b[0]-a[0])/3;
+    d+=smooth?' C '+xy([a[0]+dx,a[k]])+' '+xy([b[0]-dx,b[k]])+' '+xy([b[0],b[k]]):' L '+xy([b[0],b[k]]);
+   }return d;
+  };
+  const a=stations[0],b=stations.at(-1),top='M '+xy([a[0],a[1]])+edge(stations,1),
+   bottom='M '+xy([a[0],a[2]])+edge(stations,2),
+   path=top+' L '+xy([b[0],b[2]])+edge(stations.slice().reverse(),2)+' Z';
+  return {path,top,bottom};
+ }
+
+ // Seeded, bounded material strokes clipped to the actual authored
+ // polygon, including concave receivers. Split each candidate at edge
+ // intersections and retain only intervals inside the even-odd region.
+ // Output a combined path and independent segments; style is authored.
+ function surfaceStrokes({polygon,count=32,seed=1,length,angle=0,spread=20}={}){
+  if(!Array.isArray(polygon)||polygon.length<3||polygon.length>128||!polygon.every(point)||
+   polygon.some((p,i)=>samePoint(p,polygon[(i+1)%polygon.length]))||
+   !Number.isInteger(count)||count<1||count>128||!Number.isSafeInteger(seed)||
+   !Array.isArray(length)||length.length!==2||!length.every(x=>bounded(x,1e-5,1e6))||length[0]>length[1]||
+   !bounded(angle,-36000,36000)||!bounded(spread,0,180))fail('invalid surface stroke region or options');
+  const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1]),lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)];
+  const area=polygon.reduce((a,p,i)=>a+cross(sub(p,lo),sub(polygon[(i+1)%polygon.length],lo)),0);
+  if(Math.abs(area)<1e-8)fail('degenerate surface region');
+  const inside=p=>{
+   let yes=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+    const a=polygon[i],b=polygon[j];
+    if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;
+   }return yes;
+  };
+  let state=seed>>>0;const rand=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296};
+  const segments=[];
+  for(let i=0;i<count;i++){
+   const center=[mix(lo[0],hi[0],rand()),mix(lo[1],hi[1],rand())],
+    theta=(angle+(rand()*2-1)*spread)*Math.PI/180,len=mix(length[0],length[1],rand()),
+    v=[Math.cos(theta)*len,Math.sin(theta)*len],start=add(center,mul(v,-.5)),cuts=[0,1];
+   for(let j=0;j<polygon.length;j++){
+    const a=polygon[j],e=sub(polygon[(j+1)%polygon.length],a),den=cross(v,e);
+    if(Math.abs(den)<1e-12)continue;
+    const q=sub(a,start),t=cross(q,e)/den,u=cross(q,v)/den;
+    if(t>0&&t<1&&u>=0&&u<=1)cuts.push(t);
+   }
+   cuts.sort((a,b)=>a-b);
+   for(let j=1;j<cuts.length;j++){
+    const a=cuts[j-1],b=cuts[j];
+    if(b-a<1e-9||!inside(add(start,mul(v,(a+b)/2))))continue;
+    // Numerical roundoff at the edge is bounded by the original receiver.
+    const ends=[add(start,mul(v,a)),add(start,mul(v,b))];
+    if(!ends.every(point))fail('surface stroke outside coordinate bounds');
+    segments.push(ends);
+   }
+  }
+  return {path:segments.map(s=>outline(s,false)).join(' '),segments};
+ }
  // Generate actual eased camera keys from the authored moving focus point.
  // Coordinates are stage-normalized, matching both native shot engines.
  function followCamera({start,end,focus,width,height,zoom=1.1,samples=8,limit=.2,bounds=null,margin=.04,curve='smooth',frame=null,aim=null}={}){
@@ -515,5 +645,5 @@ export function createSceneCraft(){
   }
   return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,materialDetail,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,materialDetail,contourPath,ribbonPath,profileBand,surfaceStrokes,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }
