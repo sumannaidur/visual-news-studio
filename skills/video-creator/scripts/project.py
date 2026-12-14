@@ -477,6 +477,7 @@ def cmd_init(a, *, inherited_legacy=False):
             data["review_evidence_policy"] = "clean-first-v1"
             data["inspection_method_policy"] = "explicit-v1"
             data["review_integrity_policy"] = "sealed-first-pass-v1"
+            data["review_submission_policy"] = "preserved-judgments-v1"
             data["preview_admission_policy"] = "review-before-capture-v1"
         else:
             data["review_grounding"] = "frame-audit-v1"
@@ -546,6 +547,9 @@ def verify_packet_outputs(root, outputs, render_path=None, require_admission=Fal
     """independent-v1: a full-scale render gated by a verified review packet, with the packet, preview evidence, preview
     video and final video pinned. The result is a review CANDIDATE; artistic acceptance is recorded separately."""
     pins = {o["path"]: o["sha256"] for o in outputs}
+    manifest = json.loads((root / "project.json").read_text(encoding="utf-8")) if (root / "project.json").is_file() else {}
+    require_submission = manifest.get("review_submission_policy") == "preserved-judgments-v1"
+    require_admission = require_admission or require_submission
     for path in ([render_path] if render_path else [p for p in pins if p.endswith("-evidence.json")]):
         if path not in pins:
             continue
@@ -582,6 +586,20 @@ def verify_packet_outputs(root, outputs, render_path=None, require_admission=Fal
                         outputs.append(dict(path=p, sha256=h, bytes=f.stat().st_size))
                         pins[p] = h
                     required.append((p, h))
+                    submission = admission.get("submission")
+                    if require_submission and not isinstance(submission, dict):
+                        continue
+                    if submission is not None:
+                        source = "visual/reviewer-submissions/" + rp["videoSha256"] + "/preview.json"
+                        sf = root / source
+                        if (submission.get("policy") != "preserved-judgments-v1" or submission.get("phase") != "preview"
+                                or submission.get("path") != source or record.get("submission") != submission
+                                or inside(sf, root) != source or sha(sf) != submission.get("sha256")):
+                            continue
+                        if source not in pins:
+                            outputs.append(dict(path=source, sha256=submission["sha256"], bytes=sf.stat().st_size))
+                            pins[source] = submission["sha256"]
+                        required.append((source, submission["sha256"]))
                 elif admission.get("status") != "review-unavailable-candidate" or not isinstance(admission.get("reason"), str) or len(admission["reason"].strip()) < 12:
                     continue
             if all(isinstance(h, str) and len(h) == 64 and pins.get(p) == h for p, h in required):

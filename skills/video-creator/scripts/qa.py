@@ -104,6 +104,39 @@ def artistic_review(project, render_evidence, final_video=None):
                 if comp["total"] != len(p["blind"]["questions"]) or not comp["total"] or not .8 <= comp["correct"] / comp["total"] <= 1:
                     raise ValueError("comprehension target not met")
             final = rec["finalReview"]
+            if manifest.get("review_submission_policy") == "preserved-judgments-v1":
+                root = Path(project).resolve()
+                base = "visual/reviewer-submissions/" + p["preview"]["videoSha256"] + "/"
+                submission = rec["submission"]
+                path = base + "final-" + final["videoSha256"] + ".json"
+                f = (root / path).resolve()
+                if (p.get("submissionPolicy") != "preserved-judgments-v1" or
+                        submission.get("policy") != "preserved-judgments-v1" or submission.get("phase") != "final"
+                        or submission.get("path") != path or not f.is_relative_to(root) or sha(f) != submission["sha256"]):
+                    raise ValueError("preserved final reviewer submission changed or missing")
+                original = json.loads(f.read_text(encoding="utf-8"))
+                keys = ("reviewer", "verdict", "criteria", "defects", "watched", "shotReview", "actionReview", "semanticReview", "firstPass", "finalReview")
+                if original.get("packet", {}).get("sha256") != packet or any(original.get(k, [] if k == "semanticReview" else None) != rec.get(k, [] if k == "semanticReview" else None) for k in keys):
+                    raise ValueError("recorded judgments differ from original reviewer submission")
+                key_file = next(row for row in p["files"] if row["role"] == "answer-key")
+                key = json.loads((packet_path.parent / key_file["path"]).read_text(encoding="utf-8"))["key"]
+                answers = original["comprehension"]["answers"]
+                if len(answers) != len(key) or rec["comprehension"] != {"correct": sum(a == b for a, b in zip(answers, key)), "total": len(key)}:
+                    raise ValueError("comprehension grade differs from preserved answers")
+                prior_path = (root / (base + "preview.json")).resolve()
+                if not prior_path.is_relative_to(root):
+                    raise ValueError("preview submission escapes project")
+                prior = json.loads(prior_path.read_text(encoding="utf-8"))
+                preview_keys = ("watched", "shotReview", "actionReview", "semanticReview", "comprehension", "firstPass")
+                if (prior.get("packet", {}).get("sha256") != packet or
+                        any(prior.get(k) != original.get(k) for k in preview_keys) or
+                        any(prior["reviewer"].get(k) != original["reviewer"].get(k) for k in ("name", "kind")) or
+                        any(d["severity"] in ("major", "blocker") for d in prior["defects"]) or
+                        any(row.get("status") != "passed" for row in prior["shotReview"])):
+                    raise ValueError("final response changed provisional judgments or retained a material defect")
+                admission = rp.get("admission") or {}
+                if admission.get("status") == "reviewed-candidate" and admission.get("submission", {}).get("sha256") != sha(prior_path):
+                    raise ValueError("original provisional submission changed after capture")
             if manifest.get("inspection_method_policy") == "explicit-v1":
                 for observed in (rec["watched"], final):
                     method = observed["inspection"]
@@ -116,7 +149,7 @@ def artistic_review(project, render_evidence, final_video=None):
             reviewed_video = (root / final["video"]).resolve(strict=True)
             if not expected_video.is_relative_to(root) or reviewed_video != expected_video or sha(expected_video) != final["videoSha256"] or final["audio"] != "listened" or final["visual"] != "continuous-playback":
                 raise ValueError("final mixed delivery not reviewed or changed")
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, StopIteration) as exc:
             return {"status": "candidate", "detail": str(exc)}
     who = (rec.get("reviewer") or {}).get("kind", "?")
     return {"status": rec.get("status"), "detail": f"{rec.get('status')} by declared {who} reviewer (identity declared, not verified); verdict {rec.get('verdict')}"}
@@ -458,6 +491,12 @@ def main(argv):
         files = [out / "qa-report.json", out / "delivery-report.md", out / "human-review-checklist.md"]
         if technical and art["status"] == "accepted":
             files.append(project / "visual/independent-review.json")
+            if data.get("review_submission_policy") == "preserved-judgments-v1":
+                accepted = load_json(project, "visual/independent-review.json")
+                files.append(project / accepted["submission"]["path"])
+                prior = project / Path(accepted["submission"]["path"]).parent / "preview.json"
+                if not any(o["path"] == prior.relative_to(project).as_posix() for o in stages["visual-production"]["outputs"]):
+                    files.append(prior)
         # Captions were validated above against narration and their file hashes.
         if technical and cap_doc is not None:
             files += [project / a.captions, *(project / path for path in deliverables["subtitles"])]

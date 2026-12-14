@@ -11,6 +11,7 @@
 // CANDIDATE; it becomes "accepted" only when an owner or independent-session review is recorded against that exact
 // packet. Reviewer identity and independence are declared, not verifiable by code; the record says so.
 import {createHash, randomBytes} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {createReadStream} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
@@ -19,6 +20,7 @@ import {auditPreviewFrames} from './frame-audit.mjs';
 import {speechReviewWindows,isGroundedObservation,verifyGroundedNotes} from './preview-review.mjs';
 
 export const INDEPENDENT = 'independent-v1';
+export const SUBMISSION_POLICY = 'preserved-judgments-v1';
 export const PACKET_SCHEMA = 'video-creator.review-packet', REVIEW_SCHEMA = 'video-creator.independent-review';
 export const CRITERIA = ['recognizability', 'environment', 'physical-correctness', 'scientific-correctness', 'cinematography', 'composition',
   'lighting', 'materials', 'animation', 'storytelling', 'continuity', 'sound-and-narration'];
@@ -50,6 +52,61 @@ async function projectFile(root, p) {
   const f = await realpath(resolve(root, p)).catch(() => fail('missing ' + p));
   if (!inside(root, f) || !(await stat(f)).isFile()) fail('must be a project file: ' + p);
   return f;
+}
+
+// A local receipt preserves what was submitted, not who authored it. Key by
+// actual preview bytes, not packet salt/path, so rebuilding a packet cannot
+// silently erase the first review. No claim of filesystem access isolation.
+function submissionPath(p,phase,finalSha=null){
+  if(!isSha(p.preview?.videoSha256)||!['preview','final'].includes(phase)||
+    (phase==='final'&&!isSha(finalSha)))fail('invalid reviewer submission media identity');
+  return 'visual/reviewer-submissions/'+p.preview.videoSha256+'/'+
+    (phase==='preview'?'preview':'final-'+finalSha)+'.json';
+}
+async function readSubmission(root,p,phase,finalSha=null){
+  const path=submissionPath(p,phase,finalSha);
+  const bytes=await readFile(await projectFile(root,path));
+  return {path,sha256:sha(bytes),review:JSON.parse(bytes.toString('utf8'))};
+}
+const previewFields=['watched','shotReview','actionReview','semanticReview','comprehension','firstPass'];
+const samePreview=(a,b)=>a.reviewer?.kind===b.reviewer?.kind&&a.reviewer?.name===b.reviewer?.name&&
+  previewFields.every(k=>isDeepStrictEqual(a[k]??(k==='semanticReview'?[]:null),b[k]??(k==='semanticReview'?[]:null)));
+export async function preserveReviewerSubmission(root,p,raw,r){
+  const phase=r.finalReview?'final':'preview';
+  if(phase==='preview'&&r.verdict!=='revise')fail('provisional reviewer response must use revise; final acceptance requires final media');
+  const path=submissionPath(p,phase,r.finalReview?.videoSha256);
+  const abs=resolve(root,path);
+  if(phase==='final'){
+    const prior=await readSubmission(root,p,'preview');
+    if(prior.review.packet?.sha256!==r.packet?.sha256||!samePreview(prior.review,r))
+      fail('final response must retain the original provisional observations and statuses');
+    if(prior.review.defects?.some(d=>['major','blocker'].includes(d.severity)))
+      fail('known material preview findings require repaired source and new reviewed preview media');
+    if(p.artisticRubric&&CRITERIA.some(c=>c!=='sound-and-narration'&&(!Number.isInteger(prior.review.criteria?.[c]?.rating)||prior.review.criteria[c].rating<3||prior.review.criteria[c].rating>5)))
+      fail('materially deficient preview ratings require repaired source and reviewed preview media');
+    validatePlannedArtworkReview(p,prior.review,{complete:true});
+  }
+  await mkdir(dirname(abs),{recursive:true});
+  if(!inside(root,await realpath(dirname(abs))))fail('reviewer submission folder escapes project');
+  try{await writeFile(abs,raw,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
+  const retained=await readSubmission(root,p,phase,r.finalReview?.videoSha256);
+  if(!isDeepStrictEqual(retained.review,r))
+    fail('original reviewer submission differs; do not edit reviewer judgments or rebuild the same preview to clear findings. Repair source and review new preview media.');
+  return {policy:SUBMISSION_POLICY,phase,path:retained.path,sha256:retained.sha256};
+}
+export async function verifyReviewerSubmission(root,p,r,phase){
+  if(r.submission?.policy!==SUBMISSION_POLICY||r.submission.phase!==phase)
+    fail('preserved original reviewer submission required');
+  const retained=await readSubmission(root,p,phase,r.finalReview?.videoSha256);
+  const original=retained.review;
+  if(r.submission.path!==retained.path||r.submission.sha256!==retained.sha256||
+    original.packet?.sha256!==r.packet?.sha256||
+    !isDeepStrictEqual(original.reviewer,r.reviewer)||original.verdict!==r.verdict||
+    !isDeepStrictEqual(original.criteria,r.criteria)||!isDeepStrictEqual(original.defects,r.defects)||
+    !samePreview(original,{...r,comprehension:original.comprehension})||
+    !isDeepStrictEqual(original.finalReview??null,r.finalReview??null))
+    fail('recorded judgments differ from preserved reviewer submission');
+  return retained;
 }
 
 // Collect existing visual evidence for the contextual packet, not the blind pass.
@@ -328,6 +385,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
+    ...(manifest.review_submission_policy===SUBMISSION_POLICY?{submissionPolicy:SUBMISSION_POLICY}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
   verifyImplementationPacket(packet,ev,manifest);
   await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
@@ -493,11 +551,18 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
     if(sha(evBytes)!==p.preview.evidenceSha256)fail('stale plan implementation render evidence');
     verifyImplementationPacket(p,JSON.parse(evBytes.toString('utf8')),manifest);
   }
+  const requireSubmission=manifest.review_submission_policy===SUBMISSION_POLICY;
+  if(requireSubmission&&p.submissionPolicy!==SUBMISSION_POLICY)fail('current reviewer-submission packet required');
   const recordPath = 'visual/independent-review.json';
   let bytes;
   try { bytes = await readFile(resolve(root, recordPath)); }
   catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    if(requireSubmission){
+      const receipt=resolve(root,submissionPath(p,'preview'));
+      const present=await stat(receipt).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e;});
+      if(present)fail('preserved reviewer submission exists; unavailable review cannot erase known findings');
+    }
     if (typeof unavailableReason !== 'string' || unavailableReason.trim().length < 12 || unavailableReason.length > 2000)
       fail('current independent preview findings required before full-scale capture; record the provisional review or state the concrete reviewer-unavailability limitation with --review-unavailable');
     return {policy, status:'review-unavailable-candidate', packetSha256:packetSha,
@@ -519,6 +584,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
       !Array.isArray(r.defects) ||
       r.defects.some(d=>!['blocker','major','minor'].includes(d?.severity)||!d.where||!d.description))
     fail('invalid recorded preview findings');
+  if(requireSubmission)await verifyReviewerSubmission(root,p,r,'preview');
   if (r.defects.some(d=>['blocker','major'].includes(d.severity)))
     fail('unresolved major or blocker preview findings; repair source, regenerate preview and obtain current independent findings before full-scale capture');
   if (p.artisticRubric) {
@@ -534,7 +600,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   validatePlannedArtworkReview(p,r,{complete:true});
   const snapshot=await preserveReview(root,bytes);
   return {policy,status:'reviewed-candidate',packetSha256:packetSha,
-    ...snapshot,reviewer:r.reviewer.kind,
+    ...snapshot,...(requireSubmission?{submission:r.submission}:{}),reviewer:r.reviewer.kind,
     minorDefects:r.defects.length,visual:r.watched.visual,audio:r.watched.audio,
     limitation:'Declared provisional findings only; no final artistic acceptance or proof of playback.'};
 }
@@ -600,11 +666,26 @@ export function validateArtisticAcceptance(p,r){
 }
 export async function recordReview({project, packetFile, reviewFile, out = 'visual/independent-review.json'}) {
   const root = await realpath(project), pf = await projectFile(root, packetFile), praw = await readFile(pf), p = JSON.parse(praw.toString('utf8')), dir = dirname(pf);
-  const r = JSON.parse(await readFile(await projectFile(root, reviewFile), 'utf8'));
+  const reviewerBytes=await readFile(await projectFile(root,reviewFile));
+  const r = JSON.parse(reviewerBytes.toString('utf8'));
+  const submissionManifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  const requireSubmission=submissionManifest.review_submission_policy===SUBMISSION_POLICY;
+  if(requireSubmission&&p.submissionPolicy!==SUBMISSION_POLICY)fail('current reviewer-submission packet required');
   if (r?.schema !== REVIEW_SCHEMA || r.version !== 1) fail('review must use schema ' + REVIEW_SCHEMA);
   if (r.packet?.sha256 !== sha(praw)) fail('review is not for this packet (packet.sha256 mismatch)');
   if (!REVIEWER_KINDS.includes(r.reviewer?.kind)) fail('reviewer.kind must be one of ' + REVIEWER_KINDS.join(', ') + ' (the producing session cannot review its own film)');
   if (typeof r.reviewer.name !== 'string' || !r.reviewer.name.trim() || typeof r.reviewer.context !== 'string' || r.reviewer.context.trim().length < 12) fail('reviewer needs a name and a context describing how the review was done');
+  // Preserve the submitted response before substantive validators run. A
+  // rejection is not permission to edit a reviewer verdict or observation.
+  if(requireSubmission&&r.finalReview){
+    const canonical=await projectFile(root,r.finalReview.video);
+    if(r.finalReview.video!==rel(root,canonical))fail('review final video must use its ledger-relative path');
+    if(await hashFile(canonical)!==r.finalReview.videoSha256||
+      submissionManifest.stages?.sound?.state!=='completed'||
+      !submissionManifest.stages.sound.outputs.some(o=>o.path===r.finalReview.video&&o.sha256===r.finalReview.videoSha256))
+      fail('review final video must bind the completed sound-stage video');
+  }
+  const submission=requireSubmission?await preserveReviewerSubmission(root,p,reviewerBytes,r):null;
   for (const c of CRITERIA) { const a = r.criteria?.[c]; if (!a || !Number.isInteger(a.rating) || a.rating < 1 || a.rating > 5 || typeof a.notes !== 'string' || !a.notes.trim()) fail('criterion ' + c + ' needs an integer rating 1–5 and notes'); }
   if (!Array.isArray(r.defects) || r.defects.some(d => !['blocker', 'major', 'minor'].includes(d?.severity) || !d.where || !d.description)) fail('defects must list where, severity (blocker/major/minor) and description');
   if (!['accept', 'revise'].includes(r.verdict)) fail('verdict must be accept or revise');
@@ -651,12 +732,14 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
     ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
     ...(p.integrityPolicy?{integrityPolicy:p.integrityPolicy,firstPass:r.firstPass??null}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
-    criteria: r.criteria, defects: r.defects, ...(p.semanticWindows?{semanticReview:r.semanticReview??[],semanticCoverage:validateSemanticReview(p,r),rubric:rubricSummary(r)}:{}), ...(p.evaluationPolicy?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
+    ...(submission?{submission}:{}),
+    criteria: r.criteria, defects: r.defects, ...(p.semanticWindows?{semanticReview:r.semanticReview??[],semanticCoverage:validateSemanticReview(p,r),rubric:rubricSummary(r)}:{}), ...((p.evaluationPolicy||submission)?{shotReview:r.shotReview??null,actionReview:r.actionReview??null,finalReview:r.finalReview??null}:{}), comprehension: key.length ? {correct, total: key.length} : null,
     limitations: 'Reviewer identity and independence are declared by the person or session that recorded this review; code cannot verify them. Owner publication approval remains separate.'};
   const of = resolve(root, out); if (!inside(root, of)) fail('record must be inside the project');
   const encoded=Buffer.from(JSON.stringify(record,null,2)+'\n');
   await mkdir(dirname(of), {recursive: true});
   if(!inside(root,await realpath(dirname(of))))fail('review record folder escapes project');
+  if(submission)await verifyReviewerSubmission(root,p,record,submission.phase);
   await preserveReview(root,encoded);
   const temp=of+'.'+randomBytes(8).toString('hex')+'.tmp';
   const {rename,unlink}=await import('node:fs/promises');
@@ -669,6 +752,13 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
 export async function artisticStatus(project, packetSha256 = null) {
   try { const r = JSON.parse(await readFile(resolve(project, 'visual/independent-review.json'), 'utf8'));
     if (packetSha256 && r.packet?.sha256 !== packetSha256) return {status: 'candidate', reason: 'recorded review is for a different packet'};
+    const manifest=JSON.parse(await readFile(resolve(project,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+    if(manifest.review_submission_policy===SUBMISSION_POLICY){
+      const root=await realpath(project),raw=await readFile(await projectFile(root,r.packet.path)),p=JSON.parse(raw);
+      if(sha(raw)!==r.packet.sha256||p.submissionPolicy!==SUBMISSION_POLICY)fail('review packet changed');
+      await verifyReviewerSubmission(root,p,r,r.finalReview?'final':'preview');
+      if((r.status==='accepted')!==(r.verdict==='accept')||(r.status==='accepted'&&!r.finalReview))fail('final reviewer response required');
+    }
     return {status: r.status, reviewer: r.reviewer?.kind, verdict: r.verdict}; }
   catch { return {status: 'candidate', reason: 'no independent review recorded'}; }
 }

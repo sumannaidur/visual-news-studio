@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {SUBMISSION_POLICY,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -260,4 +260,64 @@ await ok('P05 planned object review requires decoded in-shot evidence and comple
  watched.watched={visual:'continuous-playback',inspection:{visual:'continuous-video'}};
  assert.equal(validatePlannedArtworkReview(p,watched,{complete:true}).present,2);
  assert.equal(validatePlannedArtworkReview({},r),null);
+});
+
+await ok('VQ01 first reviewer response survives a refused capture and status-only retry',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'vc-original-review-'));
+ try{
+  const packetPath='visual/review-packet/packet.json';
+  await mkdir(join(root,'visual/review-packet'),{recursive:true});
+  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',
+    submissionPolicy:SUBMISSION_POLICY,preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},
+    files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
+  const packet=JSON.stringify(p);await writeFile(join(root,packetPath),packet);
+  const manifest={review_policy:INDEPENDENT,preview_admission_policy:'review-before-capture-v1',review_submission_policy:SUBMISSION_POLICY};
+  await writeFile(join(root,'project.json'),JSON.stringify(manifest));
+  const r={schema:REVIEW_SCHEMA,version:1,packet:{sha256:sha(packet)},
+    reviewer:{kind:'independent-session',name:'reviewer',context:'Viewed actual supplied preview media'},
+    verdict:'revise',criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'Observed actual media'}])),
+    defects:[{severity:'major',where:'open',description:'Unresolved illustration'}],
+    watched:{visual:'partial',audio:'unavailable',observations:[{file:p.files[0].path,sha256:p.files[0].sha256,observation:'The focal object is hidden behind the foreground shape.'}]},
+    shotReview:[{shot:'open',status:'revise'}]};
+  const input=async value=>{await writeFile(join(root,'review.json'),JSON.stringify(value));return recordReview({project:root,packetFile:packetPath,reviewFile:'review.json'});};
+  const raw=Buffer.from(JSON.stringify(r));
+  const receipt=await preserveReviewerSubmission(root,p,raw,r);
+  assert.equal(receipt.sha256,sha(raw));
+  const rec=await input(r);
+  const check=()=>verifyPreviewAdmission({project:root,packetFile:packetPath,manifest});
+  await assert.rejects(check(),/unresolved major/);
+  const changed={...r,defects:[],shotReview:[{shot:'open',status:'passed'}]};
+  await assert.rejects(input(changed),/original reviewer submission differs/);
+  assert.deepEqual(await readFile(join(root,receipt.path)),raw);
+  const forged={...rec,defects:[]};
+  await writeFile(join(root,'visual/independent-review.json'),JSON.stringify(forged));
+  await assert.rejects(check(),/judgments differ/);
+  await rm(join(root,'visual/independent-review.json'));
+  await assert.rejects(verifyPreviewAdmission({project:root,packetFile:packetPath,manifest,unavailableReason:'Reviewer no longer available'}),/cannot erase/);
+  await assert.rejects(preserveReviewerSubmission(root,p,Buffer.from(JSON.stringify({...changed,packet:{sha256:'f'.repeat(64)}})),{...changed,packet:{sha256:'f'.repeat(64)}}),/original reviewer submission differs/);
+  const fresh={...p,preview:{...p.preview,videoSha256:'d'.repeat(64)}};
+  const clean={...r,defects:[],shotReview:[{shot:'open',status:'passed'}]};
+  const cleanReceipt=await preserveReviewerSubmission(root,fresh,Buffer.from(JSON.stringify(clean)),clean);
+  assert.notEqual(cleanReceipt.path,receipt.path);
+  const final={...clean,verdict:'accept',finalReview:{video:'audio/final.mp4',videoSha256:'e'.repeat(64)}};
+  await assert.rejects(preserveReviewerSubmission(root,fresh,Buffer.from(JSON.stringify({...final,shotReview:[{shot:'open',status:'revise'}]})),{...final,shotReview:[{shot:'open',status:'revise'}]}),/retain the original/);
+  const finalReceipt=await preserveReviewerSubmission(root,fresh,Buffer.from(JSON.stringify(final)),final);
+  assert.equal(finalReceipt.phase,'final');
+  // The observed Antigravity failure had no major defect in the list: the
+  // unresolved shot status itself was the admission blocker.
+  const exact={...p,implementationPolicy:'planned-artwork-v1',preview:{...p.preview,videoSha256:'f'.repeat(64)},
+    moments:[{file:'frames/one.png',t:1}],plannedDirections:[{shot:'open',start:0,end:2,objects:[{id:'wheel',asset:'tire',description:'Rubber wheel'}]}]};
+  const exactBytes=JSON.stringify(exact);
+  await writeFile(join(root,packetPath),exactBytes);
+  const statusOnly={...r,packet:{sha256:sha(exactBytes)},defects:[],shotReview:[{shot:'open',status:'revise',
+    subjectEnvironment:'The visible vehicle occupies the foreground area.',meaning:'The view communicates the vehicle moving toward the site.',
+    compositionContinuity:'The camera keeps the wheel and road in view.',objects:[{id:'wheel',status:'present',file:'frames/one.png',sha256:'c'.repeat(64),seconds:1,observation:'Dark tread surrounds a silver hub and six radial spokes.'}]}]};
+  await input(statusOnly);
+  await assert.rejects(check(),/unresolved planned artwork or direction open/);
+  const flip=structuredClone(statusOnly);flip.shotReview[0].status='passed';
+  await assert.rejects(input(flip),/original reviewer submission differs/);
+  const statusRecord=JSON.parse(await readFile(join(root,'visual/independent-review.json')));
+  assert.equal(statusRecord.shotReview[0].status,'revise');
+  await assert.rejects(preserveReviewerSubmission(root,p,Buffer.from(JSON.stringify({...r,finalReview:final.finalReview})),{...r,finalReview:final.finalReview}),/known material/);
+ }finally{await rm(root,{recursive:true,force:true});}
 });
