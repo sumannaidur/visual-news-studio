@@ -3,6 +3,8 @@ import argparse
 import json
 import math
 import re
+import secrets
+import shutil
 from pathlib import Path
 import sys
 
@@ -269,7 +271,14 @@ def host_evidence(root,entry,video_sha,project):
     complete=d.get("usage_complete") is True
     if complete and (not usage or usage["output_tokens"] is None or usage["output_tokens"]<=0):
         raise LedgerError("complete usage requires measured positive output token deltas")
-    return {k:d.get(k) for k in ("output_tokens","active_seconds","external_paid_cost","measurement_scope")} | {"sha256":spec["sha256"],"usage":usage,"usage_complete":complete,"provenance":"declared external host export; not authenticated"}
+    provider=d.get("provider_usage")
+    if provider is not None:
+        if (not isinstance(provider,dict) or not isinstance(provider.get("unit"),str) or not provider["unit"].strip()
+                or not isinstance(provider.get("source"),str) or not provider["source"].strip()
+                or type(provider.get("amount")) not in (int,float) or not math.isfinite(provider["amount"]) or provider["amount"]<0):
+            raise LedgerError("provider usage needs measured nonnegative amount, unit and source")
+        provider={k:provider[k] for k in ("amount","unit","source")}
+    return {k:d.get(k) for k in ("output_tokens","active_seconds","external_paid_cost","measurement_scope")} | {"sha256":spec["sha256"],"usage":usage,"usage_complete":complete,"provider_usage":provider,"provenance":"declared external host export; not authenticated"}
 
 
 def acceptance_summary(rows,replay_equal):
@@ -284,12 +293,12 @@ def acceptance_summary(rows,replay_equal):
                 limitation="Evidence targets only; owner must confirm actual independent execution, runtime equivalence, source accuracy, native-language listening and performance comparison. No automatic release or approval.")
 
 
-def final_assessment(contract,entries,replay_manifest=None,replay_entries=None,allow_partial=False):
+def final_assessment(contract,entries,replay_manifest=None,replay_entries=None,allow_partial=False, *, benchmark_data=None):
     from production import delivery
     from publish import inspect_package
     from render_benchmark import frozen_compare
     from fractions import Fraction
-    base=benchmark_runs(contract,entries,allow_partial=allow_partial)
+    base=benchmark_data if benchmark_data is not None else benchmark_runs(contract,entries,allow_partial=allow_partial)
     rows=[]
     for entry,r in zip(entries,base["runs"]):
         root=Path(entry["project"]).resolve()
@@ -298,6 +307,7 @@ def final_assessment(contract,entries,replay_manifest=None,replay_entries=None,a
         perf=performance_summary(q["telemetry"])
         checks=dict(inputs=gate(not r["input_differences"]),canonical=gate(r["canonical_complete"]))
         quality=host=None
+        platforms=None
         if media:
             ledger=load(root/"project.json")
             expected=media["container_sha256"]
@@ -341,11 +351,12 @@ def final_assessment(contract,entries,replay_manifest=None,replay_entries=None,a
                 inspection=inspect_package(root,package["manifest"],package["sha256"])
                 admission=delivery(root,manifest=package["manifest"])
                 checks["publication"]=gate(inspection["passed"] and admission["package"]["sha256"]==package["sha256"] and admission["video_sha256"]==expected)
+                platforms=admission["package"]["platforms"]
             else:checks["publication"]="missing"
         else:
             checks.update({k:"missing" for k in ("dimensions","duration","fps","native_render","quality","tokens","paid_cost","active_time","retained_render_time","publication")})
         if sha(root/"project.json")!=before:raise LedgerError("project changed during final assessment")
-        rows.append(dict(host=entry["host"],project=r["project"],checks=checks,performance=perf,quality=quality,host_measurements=host,media=media))
+        rows.append(dict(host=entry["host"],project=r["project"],checks=checks,performance=perf,quality=quality,host_measurements=host,media=media,publication_platforms=platforms))
     replay=None
     if bool(replay_manifest)!=bool(replay_entries):raise LedgerError("provide both replay files or neither")
     if replay_manifest:
@@ -481,6 +492,213 @@ def assess_film(project,manifest=None,shorts=False,expected_commit=None):
                 limitation="Current single-film evidence only. Owner must watch and listen, confirm actual appearance, source accuracy, resource usage and authorized cleanup. No automatic approval or cross-host qualification.")
 
 
+# VQ08 is a separate quality-first comparison. Historical TP2 contracts
+# retain their exact targets. A comparable assessment never certifies
+# artistic perception, execution identity, billing or publication approval.
+VQ_SCHEMA = "video-creator.vq08-contract"
+VQ_POLICIES = dict(FILM_POLICIES, prototype_inspection_policy="decoded-representative-v1",
+                   review_submission_policy="preserved-judgments-v1",
+                   review_response_policy="concise-evidence-v1", review_repair_policy="source-and-samples-v1")
+
+
+def vq_contract(doc):
+    if doc.get("schema") != VQ_SCHEMA or doc.get("version") != 1:
+        raise LedgerError("invalid VQ08 contract")
+    for key in ("prompt_sha256", "conditions_sha256"):
+        if not re.fullmatch(r"[a-f0-9]{64}", str(doc.get(key, ""))):
+            raise LedgerError("missing common identity: " + key)
+    if not re.fullmatch(r"[a-f0-9]{40}", str(doc.get("origin_commit", ""))):
+        raise LedgerError("VQ08 requires exact installed origin commit")
+    legacy = benchmark_contract(dict(doc, schema=BENCHMARK_SCHEMA))
+    cfg = legacy["effective"]
+    if cfg.get("resolution") != 1080 or cfg.get("orientation") != "vertical" or cfg.get("fps") != 30 or cfg.get("review_mode") != "autonomous":
+        raise LedgerError("VQ08 requires autonomous native portrait 1080, 30 FPS, 60-second request")
+    if any(legacy["policies"].get(k) != v for k,v in VQ_POLICIES.items()):
+        raise LedgerError("VQ08 requires current visual quality policies")
+    return dict(schema=VQ_SCHEMA, version=1, hosts=list(HOSTS), origin_commit=doc["origin_commit"],
+                prompt_sha256=doc["prompt_sha256"], conditions_sha256=doc["conditions_sha256"],
+                **{k:legacy[k] for k in ("topic_sha256","skill_files_sha256","research_inputs_sha256","effective","policies")},
+                targets={"quality_min":8, "external_paid_tools":False,
+                         "token_limit":None,"quality_spread":"reported, not a forced equality target"},
+                scope="Common controlled request and evidence; host execution and reviewer independence are declared, not attested")
+
+
+def vq_make_contract(project,research_manifest,prompt,conditions):
+    from replay_inputs import verify
+    root=Path(project).resolve()
+    r=report(root)
+    frozen=json.loads(Path(research_manifest).read_text(encoding="utf-8-sig"))
+    result=verify(root,frozen)
+    if r["stages"]["research"]["state"]!="completed" or result["roles_present"] != ["research"] or any(r["stages"]["research"]["outputs"].get(f["path"]) != f["sha256"] for f in frozen["files"]):
+        raise LedgerError("freeze registered research-only outputs from the common source project")
+    for file in (prompt,conditions):
+        if not Path(file).read_text(encoding="utf-8-sig").strip():
+            raise LedgerError("common prompt and test conditions must be nonempty")
+    return vq_contract(dict(schema=VQ_SCHEMA,version=1,origin_commit=r["origin_commit"],
+        prompt_sha256=sha(Path(prompt)),conditions_sha256=sha(Path(conditions)),
+        research_inputs_sha256=result["input_sha256"],
+        **{k:r[k] for k in ("topic_sha256","skill_files_sha256","effective","policies")}))
+
+
+def vq_inputs(contract,entries):
+    contract=vq_contract(contract)
+    if not isinstance(entries,list) or len(entries)!=3 or not all(isinstance(row,dict) for row in entries):
+        raise LedgerError("VQ08 needs exactly three host entries")
+    for row in entries:
+        if not isinstance(row.get("model"),str) or not row["model"].strip():
+            raise LedgerError("declare actual host model or explicit unknown")
+        for name in ("prompt","conditions"):
+            if sha(Path(row[name+"_file"]))!=contract[name+"_sha256"]:
+                raise LedgerError("common "+name+" bytes differ for "+row["host"])
+    return contract
+
+
+def vq_base(contract,entries):
+    contract=vq_inputs(contract,entries)
+    legacy=dict(contract,schema=BENCHMARK_SCHEMA)
+    base=benchmark_runs(legacy,entries)
+    for row in base["runs"]:
+        if row["report"]["origin_commit"]!=contract["origin_commit"]:
+            row["input_differences"].append("origin_commit")
+    base["all_inputs_match"]=all(not row["input_differences"] for row in base["runs"])
+    return contract,legacy,base
+
+
+def vq_packet(contract,entries,out):
+    """Optional owner-run common review handoff: byte-exact anonymous copies.
+    Do not disclose the stdout mapping to the common reviewer."""
+    contract,_,base=vq_base(contract,entries)
+    if not base["all_inputs_match"] or not base["all_canonical_complete"]:
+        raise LedgerError("common review needs three completed matching projects")
+    roots=[Path(e["project"]).resolve() for e in entries]
+    dest=Path(out).resolve()
+    if any(dest.is_relative_to(r) or r.is_relative_to(dest) for r in roots):
+        raise LedgerError("common review folder must be outside all production projects")
+    if dest.exists():
+        raise LedgerError("common review folder must be new")
+    films=[];mapping=[]
+    from production import delivery
+    admissions=[]
+    for entry,row,root in zip(entries,base["runs"],roots):
+        spec=entry["publication"]
+        d=delivery(root,manifest=spec["manifest"])
+        if d["package"]["sha256"]!=spec["sha256"] or d["video_sha256"]!=row["media"]["container_sha256"]:
+            raise LedgerError("current publication or canonical video changed")
+        admissions.append((entry,root,d))
+    secrets.SystemRandom().shuffle(admissions)
+    dest.mkdir(parents=True,exist_ok=False)
+    try:
+        for i,(entry,root,d) in enumerate(admissions,1):
+            ident="film-"+str(i)
+            path=ident+".mp4"
+            shutil.copyfile(root/d["canonical_video"],dest/path)
+            if sha(dest/path)!=d["video_sha256"]:
+                raise LedgerError("canonical video changed during copy")
+            films.append(dict(id=ident,file=path,sha256=d["video_sha256"]))
+            mapping.append(dict(id=ident,host=entry["host"],project=d["project"],video_sha256=d["video_sha256"]))
+        packet=dict(schema="video-creator.vq08-review-packet",version=1,contract_sha256=digest(contract),
+                    films=films,criteria=list(CRITERIA),rating_anchors={"1":"Absent or fundamentally wrong","2":"Materially deficient","3":"Functional but ordinary or inconsistent","4":"Strong, coherent and convincing for the requested treatment","5":"Exceptional, precise and sustained"},
+                    instructions="Use one reviewer not involved in production. First watch/listen to each actual film without host mapping; then compare to the same frozen research and prompt supplied separately. Apply the common 1–5 rubric. Describe actual strongest/weakest passages and material defects. Do not infer unseen playback or approve publication. File names conceal hosts, not guaranteed metadata or style anonymity.")
+        (dest/"packet.json").write_text(json.dumps(packet,indent=2)+"\n",encoding="utf-8")
+        pin=sha(dest/"packet.json")
+        template=dict(schema="video-creator.vq08-common-review",version=1,packet_sha256=pin,
+                      reviewer=None,independent_of_producers=None,host_mapping_seen=None,common_research_checked=None,
+                      films=[dict(id=f["id"],video_sha256=f["sha256"],watched=None,listened=None,
+                                  criteria={k:dict(rating=None,notes=None) for k in CRITERIA},
+                                  strongest=None,weakest=None,defects=None) for f in films])
+        (dest/"response-template.json").write_text(json.dumps(template,indent=2)+"\n",encoding="utf-8")
+        vq_inputs(contract,entries)
+    except Exception:
+        shutil.rmtree(dest)
+        raise
+    return dict(packet=str(dest/"packet.json"),packet_sha256=pin,contract_sha256=digest(contract),
+                private_mapping=mapping,warning="Keep this stdout mapping private; give reviewer only packet folder, shared prompt and research. Copies require extra disk space; no media re-encoding.")
+
+
+def vq_common_review(contract,rows,packet_file,mapping_doc,review_doc):
+    packet_file=Path(packet_file).resolve()
+    packet_raw=packet_file.read_bytes()
+    import hashlib
+    packet_sha=hashlib.sha256(packet_raw).hexdigest()
+    p=json.loads(packet_raw)
+    if (p.get("schema")!="video-creator.vq08-review-packet" or p.get("version")!=1 or p.get("contract_sha256")!=digest(contract)
+            or mapping_doc.get("packet_sha256")!=packet_sha or mapping_doc.get("contract_sha256")!=digest(contract)
+            or review_doc.get("schema")!="video-creator.vq08-common-review" or review_doc.get("version")!=1
+            or review_doc.get("packet_sha256")!=packet_sha or p.get("criteria")!=list(CRITERIA)):
+        raise LedgerError("common reviewer packet, mapping or response identity mismatch")
+    rname=review_doc.get("reviewer")
+    if not isinstance(rname,str) or not rname.strip() or review_doc.get("independent_of_producers") is not True:
+        raise LedgerError("one common independent reviewer declaration required")
+    films=p["films"]; mapping=mapping_doc["private_mapping"]; reviews=review_doc["films"]
+    ids={f["id"] for f in films}
+    if ids!={"film-1","film-2","film-3"} or len(films)!=3 or len(mapping)!=3 or len(reviews)!=3 or {m["id"] for m in mapping}!=ids or {r["id"] for r in reviews}!=ids or {m["host"] for m in mapping}!=set(HOSTS):
+        raise LedgerError("common review requires exactly one response per anonymous film and host")
+    byhost={r["host"]:r for r in rows}; out={}
+    for f in films:
+        m=next(x for x in mapping if x["id"]==f["id"])
+        r=next(x for x in reviews if x["id"]==f["id"])
+        host=byhost[m["host"]]
+        h=f["sha256"]
+        if (f["file"]!=f["id"]+".mp4" or not host.get("media") or host["project"]!=m["project"]
+                or h!=host["media"]["container_sha256"] or h!=m["video_sha256"] or h!=r["video_sha256"]
+                or sha(packet_file.parent/f["file"])!=h):
+            raise LedgerError("common reviewer film is not current canonical media")
+        if set(r["criteria"])!=set(CRITERIA):
+            raise LedgerError("common review requires all twelve criteria")
+        ratings={k:r["criteria"][k]["rating"] for k in CRITERIA}
+        note=lambda v:isinstance(v,str) and bool(v.strip())
+        if any(type(v) is not int or not 1<=v<=5 for v in ratings.values()) or any(not note(r["criteria"][k]["notes"]) for k in CRITERIA) or not note(r["strongest"]) or not note(r["weakest"]):
+            raise LedgerError("common reviewer needs actual ratings and observations")
+        if not isinstance(r["defects"],list) or any(d.get("severity") not in ("minor","major","blocker") or not note(d.get("description")) for d in r["defects"]):
+            raise LedgerError("invalid common review defects")
+        score=2*sum(ratings.values())/len(ratings)
+        complete=r.get("watched") is True and r.get("listened") is True and review_doc.get("common_research_checked") is True
+        material=any(d["severity"]!="minor" for d in r["defects"])
+        out[m["host"]]=dict(score=score,ratings=ratings,defects=r["defects"],strongest=r["strongest"],weakest=r["weakest"],
+                            complete_declared_inspection=complete,eligible=complete and not material and min(ratings.values())>=3 and score>=8)
+    if sha(packet_file)!=packet_sha:
+        raise LedgerError("common reviewer packet changed during comparison")
+    return dict(reviewer=rname,packet_sha256=packet_sha,host_mapping_seen=review_doc.get("host_mapping_seen"),
+                films=out,scope="declared common independent review, no identity or playback attestation")
+
+
+def vq_platforms(platforms):
+    # The publisher calls its Instagram Reels platform "instagram".
+    return {"youtube_shorts","instagram"}<=set(platforms)
+
+
+def vq_assess(contract,entries,packet=None,mapping=None,review=None):
+    contract,legacy,base=vq_base(contract,entries)
+    # Keep legacy native media, original review, canonical QA, publication and
+    # measured host checks. VQ08 does not use the old token ceiling or score
+    # spread as acceptance conditions; compare actual quality and costs.
+    old=final_assessment(legacy,entries,benchmark_data=base)
+    rows=old["runs"]
+    if any(x is not None for x in (packet,mapping,review)) and not all(x is not None for x in (packet,mapping,review)):
+        raise LedgerError("provide packet, private mapping and common response together")
+    common=vq_common_review(contract,rows,packet,mapping,review) if packet else None
+    checks={}
+    for r,b,e in zip(rows,base["runs"],entries):
+        r["model"]=e["model"]
+        r["checks"]["inputs"]=gate(not b["input_differences"])
+        r["input_differences"]=b["input_differences"]
+        r["checks"].pop("tokens",None)
+        r["checks"]["common_review"]=gate(None if not common else common["films"][r["host"]]["eligible"])
+        r["common_quality"]=None if not common else common["films"][r["host"]]
+        r["checks"]["reviewer_blind_to_hosts"]=gate(None if not common or common["host_mapping_seen"] is None else common["host_mapping_seen"] is False)
+        r["checks"]["both_platforms"]=gate(None if r["publication_platforms"] is None else vq_platforms(r["publication_platforms"]))
+        # Actual token/credit metrics are observations, not artificial limits.
+        for k,v in r["checks"].items():
+            checks[r["host"]+":"+k]=v
+    vq_inputs(contract,entries)
+    scores=[r["common_quality"]["score"] for r in rows if r["common_quality"]]
+    return dict(schema="video-creator.vq08-assessment",version=1,contract_sha256=digest(contract),
+                runs=rows,checks=checks,status=film_status(checks),common_review=common,
+                common_quality_spread=max(scores)-min(scores) if len(scores)==3 else None,
+                qualified=False,publication_authorized=False,
+                limitation="Evidence targets only. Same declared conditions and source hashes do not prove actual execution equivalence. Token counts are not comparable billing units. Confirm actual films, native-language listening, independence and cost evidence; no automatic qualification or release.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
@@ -490,11 +708,22 @@ def main():
     sub.add_parser("contract").add_argument("document")
     b=sub.add_parser("benchmark");b.add_argument("contract");b.add_argument("entries");b.add_argument("--allow-partial",action="store_true")
     a=sub.add_parser("assess");a.add_argument("contract");a.add_argument("entries");a.add_argument("--replay-manifest");a.add_argument("--replay-entries");a.add_argument("--allow-partial",action="store_true")
+    vc=sub.add_parser("vq-contract");vc.add_argument("project");vc.add_argument("research_manifest");vc.add_argument("prompt");vc.add_argument("conditions")
+    vp=sub.add_parser("vq-packet");vp.add_argument("contract");vp.add_argument("entries");vp.add_argument("out")
+    va=sub.add_parser("vq-assess");va.add_argument("contract");va.add_argument("entries");va.add_argument("--packet");va.add_argument("--mapping");va.add_argument("--review")
     args = ap.parse_args()
     try:
         if args.command == "compare" and len(args.projects) < 2:
             ap.error("compare requires at least two projects")
-        if args.command=="film":
+        def doc(path):
+            return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        if args.command=="vq-contract":
+            result=vq_make_contract(args.project,args.research_manifest,args.prompt,args.conditions)
+        elif args.command=="vq-packet":
+            result=vq_packet(doc(args.contract),doc(args.entries),args.out)
+        elif args.command=="vq-assess":
+            result=vq_assess(doc(args.contract),doc(args.entries),args.packet,doc(args.mapping) if args.mapping else None,doc(args.review) if args.review else None)
+        elif args.command=="film":
             result=assess_film(args.project,args.manifest,args.shorts,args.expected_commit)
         elif args.command=="contract":
             result=benchmark_contract(json.loads(Path(args.document).read_text(encoding="utf-8-sig")))
@@ -505,10 +734,10 @@ def main():
         else:
             result = report(args.project) if args.command == "report" else compare(args.projects)
         print(json.dumps(result, ensure_ascii=True, indent=2))
-    except (LedgerError, OSError, ValueError, KeyError, TypeError) as exc:
+    except (LedgerError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    return 1 if args.command in ("assess","film") and result["status"]!="evidence-targets-met" else 0
+    return 1 if args.command in ("assess","film","vq-assess") and result["status"]!="evidence-targets-met" else 0
 
 
 if __name__ == "__main__":

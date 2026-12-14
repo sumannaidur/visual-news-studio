@@ -463,6 +463,48 @@ check("TP2-F missing replay blocks evidence target status",acceptance_summary(ro
 check("TP2-F matching evidence does not grant qualification",acceptance_summary(rows,True)["status"]=="evidence-targets-met" and not acceptance_summary(rows,True)["qualified"])
 rows[2]["quality"]={**qr,"score":9}
 check("TP2-F excessive quality spread fails",acceptance_summary(rows,True)["status"]=="failed")
+# VQ08 current-policy comparison is separate from the historical token cap.
+from qualification import VQ_SCHEMA, VQ_POLICIES, vq_contract, vq_common_review, vq_platforms
+from project import digest
+vq = vq_contract(dict(contract,schema=VQ_SCHEMA,origin_commit="e"*40,prompt_sha256="f"*64,conditions_sha256="1"*64,
+    policies=VQ_POLICIES,effective={**contract["effective"],"resolution":1080,"review_mode":"autonomous"}))
+check("VQ08 pins exact origin and common inputs with no fixed output token ceiling",vq["targets"]["token_limit"] is None and vq["origin_commit"]=="e"*40)
+try:
+    vq_contract({**vq,"policies":{}})
+    refused=False
+except LedgerError:refused=True
+check("VQ08 refuses earlier policy set",refused)
+check("VQ08 checks both actual publisher platform identifiers",vq_platforms(["youtube_shorts","instagram"]) and not vq_platforms(["youtube_shorts"]))
+# Small synthetic byte-binding fixture, not film production or perception.
+from tempfile import TemporaryDirectory
+with TemporaryDirectory(prefix="vc-common-review-") as temp:
+    base=Path(temp); films=[]; mapping=[]; responses=[]; runs=[]
+    for i,host in enumerate(("claude","codex","antigravity"),1):
+        ident="film-"+str(i)
+        file=base/(ident+".mp4");file.write_bytes(("fixture-"+host).encode())
+        h=hashlib.sha256(file.read_bytes()).hexdigest()
+        films.append(dict(id=ident,file=file.name,sha256=h))
+        mapping.append(dict(id=ident,host=host,project=host,video_sha256=h))
+        responses.append(dict(id=ident,video_sha256=h,watched=True,listened=True,criteria={k:dict(rating=4,notes="Fixture note") for k in CRITERIA},strongest="Fixture strong",weakest="Fixture weak",defects=[]))
+        runs.append(dict(host=host,project=host,media=dict(container_sha256=h)))
+    packet=base/"packet.json"; packet.write_text(json.dumps(dict(schema="video-creator.vq08-review-packet",version=1,contract_sha256=digest(vq),films=films,criteria=list(CRITERIA))),encoding="utf-8")
+    pin=hashlib.sha256(packet.read_bytes()).hexdigest()
+    private=dict(packet_sha256=pin,contract_sha256=digest(vq),private_mapping=mapping)
+    response=dict(schema="video-creator.vq08-common-review",version=1,packet_sha256=pin,reviewer="Fixture reviewer",
+                  independent_of_producers=True,host_mapping_seen=False,common_research_checked=True,films=responses)
+    common=vq_common_review(vq,runs,packet,private,response)
+    check("VQ08 one common reviewer binds all film hashes",all(x["score"]==8 and x["eligible"] for x in common["films"].values()))
+    responses[1]["listened"]=False
+    check("VQ08 missing listening cannot qualify",not vq_common_review(vq,runs,packet,private,response)["films"]["codex"]["eligible"])
+    responses[1]["listened"]=True
+    responses[1]["defects"]=[dict(severity="major",description="Fixture major")]
+    check("VQ08 material defects cannot qualify",not vq_common_review(vq,runs,packet,private,response)["films"]["codex"]["eligible"])
+    (base/"film-1.mp4").write_bytes(b"changed")
+    try:
+        vq_common_review(vq,runs,packet,private,response)
+        refused=False
+    except LedgerError:refused=True
+    check("VQ08 refuses changed common review video",refused)
 # P10: pure classifier and a real incomplete project, never a fabricated acceptance.
 from qualification import FILM_POLICIES, film_policy_check, film_media_checks, film_status
 check("P10 current policy inventory and absent policy remain distinct",
