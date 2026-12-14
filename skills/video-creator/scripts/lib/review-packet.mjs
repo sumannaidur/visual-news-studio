@@ -14,14 +14,15 @@ import {createHash, randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {createReadStream} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {copyFile, mkdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
-import {auditPreviewFrames} from './frame-audit.mjs';
+import {auditPreviewFrames,decodeFrames,THRESHOLDS} from './frame-audit.mjs';
 import {speechReviewWindows,isGroundedObservation,verifyGroundedNotes} from './preview-review.mjs';
 
 export const INDEPENDENT = 'independent-v1';
 export const SUBMISSION_POLICY = 'preserved-judgments-v1';
 export const RESPONSE_POLICY = 'concise-evidence-v1';
+export const REPAIR_POLICY = 'source-and-samples-v1';
 const concise=p=>p?.responsePolicy===RESPONSE_POLICY;
 const nonblank=v=>typeof v==='string'&&v.trim().length>0;
 const reviewNote=(p,v)=>nonblank(v)&&(concise(p)||v.trim().length>=12);
@@ -112,6 +113,136 @@ export async function verifyReviewerSubmission(root,p,r,phase){
     !isDeepStrictEqual(original.finalReview??null,r.finalReview??null))
     fail('recorded judgments differ from preserved reviewer submission');
   return retained;
+}
+
+// VQ06: bind known material findings to source identity and actual decoded
+// clean full-frame RGB samples. This is a local no-change detector, not an artistic
+// verdict or proof that any changed pixel resolves the finding.
+function repairSources(root,ev){
+ const rows=Object.entries(ev.inputs??{}).filter(([k,v])=>
+  ['topic','plan','timeline','audio'].includes(k)||
+  (k.startsWith('backend:')&&typeof v?.path==='string'&&inside(root,resolve(root,v.path))));
+ const sources=Object.fromEntries(rows.map(([k,v])=>[k,v?.sha256]));
+ if(!isSha(sources.topic)||!isSha(sources.plan)||Object.values(sources).some(v=>!isSha(v)))
+  fail('repair evidence requires actual production input pins');
+ return sources;
+}
+export async function captureRepairSnapshot(root,ev,cleanFile){
+ const fps=ev.settings?.fps,count=ev.frames;
+ if(!Number.isFinite(fps)||fps<=0||!Number.isSafeInteger(count)||count<1||
+   !Array.isArray(ev.shots)||!ev.shots.length||ev.shots.length>512)fail('repair samples require actual shot clock');
+ const rows=ev.shots.map(s=>{
+  const a=Math.max(0,Math.ceil(s.start*fps-1e-8)),b=Math.min(count,Math.ceil(s.end*fps-1e-8));
+  if(typeof s.id!=='string'||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||b<=a)fail('invalid repair sample shot '+s.id);
+  return {shot:s.id,frames:[a,Math.floor((a+b-1)/2),b-1]};
+ });
+ if(new Set(rows.map(r=>r.shot)).size!==rows.length)fail('duplicate repair sample shot');
+ const decoded=await decodeFrames(cleanFile,rows.flatMap(r=>r.frames),{fullFrame:true,format:'rgb24'});
+ return {policy:REPAIR_POLICY,sources:repairSources(root,ev),
+  shots:rows.map(r=>({...r,samples:r.frames.map(i=>Buffer.from(decoded.get(i)).toString('base64'))}))};
+}
+function validateRepairSnapshot(s){
+ if(s?.policy!==REPAIR_POLICY||!isSha(s.sources?.topic)||!isSha(s.sources?.plan)||
+  Object.values(s.sources).some(v=>!isSha(v))||!Array.isArray(s.shots)||!s.shots.length||s.shots.length>512||
+  new Set(s.shots.map(r=>r.shot)).size!==s.shots.length||
+  s.shots.some(r=>typeof r.shot!=='string'||!Array.isArray(r.frames)||r.frames.length!==3||
+    r.frames.some(i=>!Number.isSafeInteger(i)||i<0)||!Array.isArray(r.samples)||r.samples.length!==3||
+    r.samples.some(x=>typeof x!=='string'||x.length!==36864||Buffer.from(x,'base64').length!==27648)))
+  fail('invalid preserved repair samples');
+ return s;
+}
+export function materialRepairFindings(r,p){
+ const ids=new Set((p.plannedDirections??[]).map(s=>s.shot)),findings=[];
+ const add=(where,description,shot=null,visual=true)=>findings.push({where:String(where),description:String(description),shot,visual});
+ for(const d of Array.isArray(r.defects)?r.defects:[]){
+  if(!['major','blocker'].includes(d?.severity))continue;
+  const where=String(d.where??'unspecified'),shot=ids.has(where)?where:null;
+  // Only explicitly audio-scoped findings may proceed without stage-pixel
+  // changes. Ambiguous findings still need fresh independent review.
+  const audio=/^(?:audio|sound|narration|sound-and-narration)$/i.test(where.trim());
+  add(where,d.description??'Material defect',shot,!audio);
+ }
+ for(const s of Array.isArray(r.shotReview)?r.shotReview:[]){
+  if(!ids.has(s?.shot))continue;
+  if(['revise','failed','missing','partial'].includes(s.status))
+   add(s.shot,s.meaning??s.subjectEnvironment??'Unresolved shot direction',s.shot);
+  for(const o of Array.isArray(s.objects)?s.objects:[])if(['missing','partial'].includes(o?.status))
+   add(s.shot+'/'+o.id,o.observation??'Unresolved planned object',s.shot);
+ }
+ for(const [name,v] of Object.entries(r.criteria??{}))
+  if(name!=='sound-and-narration'&&Number.isInteger(v?.rating)&&v.rating<3)
+   add(name,v.notes??'Materially deficient visual rating');
+ return findings;
+}
+function sampleChanged(a,b){
+ const x=Buffer.from(a,'base64'),y=Buffer.from(b,'base64');let sum=0,changed=0;
+ for(let i=0;i<x.length;i++){const d=Math.abs(x[i]-y[i]);sum+=d;if(d>12)changed++;}
+ return sum/x.length>=THRESHOLDS.staticMeanDiff||changed/x.length>=THRESHOLDS.staticChangedShare;
+}
+export function compareRepairSnapshots(prior,current,findings){
+ validateRepairSnapshot(prior);validateRepairSnapshot(current);
+ const changedSources=[...new Set([...Object.keys(prior.sources),...Object.keys(current.sources)])]
+  .filter(k=>prior.sources[k]!==current.sources[k]).sort();
+ if(!changedSources.length)fail('known material findings require changed production source, not a new encoding, packet or review');
+ const before=new Map(prior.shots.map(s=>[s.shot,s])),after=new Map(current.shots.map(s=>[s.shot,s]));
+ const changedShots=current.shots.filter(s=>before.has(s.shot)&&s.samples.some((v,i)=>sampleChanged(v,before.get(s.shot).samples[i]))).map(s=>s.shot);
+ const removed=prior.shots.filter(s=>!after.has(s.shot)).map(s=>s.shot);
+ const added=current.shots.filter(s=>!before.has(s.shot)).map(s=>s.shot);
+ const structural=changedSources.includes('plan')&&(removed.length>0||added.length>0);
+ for(const f of findings){
+  if(!f.visual)continue;
+  if(f.shot&&after.has(f.shot)){
+   if(!changedShots.includes(f.shot))fail('known visual finding has no observed stage-sample change in shot '+f.shot+'; repair actual source and inspect the affected interval');
+  }else if(f.shot&&removed.includes(f.shot)){
+   if(!structural)fail('removed defect shot requires a revised plan');
+  }else if(!changedShots.length&&!structural)
+   fail('known visual findings require changed decoded stage samples or a revised shot structure, not cosmetic metadata');
+ }
+ return {changedSources,changedShots,removed,added,limitation:'Sampled 96×96 clean RGB changes only; not proof of improvement, fine detail, in-between action or safe cross-revision frame reuse.'};
+}
+async function currentRepairSnapshot(root,p,pf){
+ const pin=p.repairEvidence;
+ if(p.repairPolicy!==REPAIR_POLICY||!isSha(pin?.sha256)||pin.path!=='private/repair-samples.json'||
+  !p.files?.some(f=>f.path===pin.path&&f.sha256===pin.sha256&&f.role==='repair-samples'))
+  fail('current source-and-samples repair evidence required');
+ const file=await projectFile(root,resolve(dirname(pf),pin.path)),raw=await readFile(file);
+ if(!inside(dirname(pf),file)||sha(raw)!==pin.sha256)fail('repair sample evidence changed');
+ const snapshot=validateRepairSnapshot(JSON.parse(raw.toString('utf8')));
+ const eb=await readFile(await projectFile(root,p.preview.evidence));
+ if(sha(eb)!==p.preview.evidenceSha256||!isDeepStrictEqual(snapshot.sources,repairSources(root,JSON.parse(eb.toString('utf8')))))
+  fail('repair samples do not bind current production sources');
+ return snapshot;
+}
+async function preserveRepairContext(root,p,pf,receipt,r){
+ const snapshot=await currentRepairSnapshot(root,p,pf);
+ const findings=materialRepairFindings(r,{plannedDirections:snapshot.shots.map(s=>({shot:s.shot}))});
+ const path=dirname(receipt.path)+'/repair-context.json',abs=resolve(root,path);
+ const context={policy:REPAIR_POLICY,packetSha256:r.packet.sha256,reviewSha256:receipt.sha256,snapshot,findings};
+ const raw=Buffer.from(JSON.stringify(context)+'\n');
+ try{await writeFile(abs,raw,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
+ if(await hashFile(await projectFile(root,path))!==sha(raw))fail('preserved repair context differs');
+ return {path,sha256:sha(raw)};
+}
+export async function verifyRepairHistory(root,p,pf){
+ const current=await currentRepairSnapshot(root,p,pf),history=[];
+ const folder=resolve(root,'visual/reviewer-submissions');
+ let dirs;try{dirs=await readdir(folder,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return history;throw e;}
+ for(const d of dirs.sort((a,b)=>a.name.localeCompare(b.name))){
+  if(!isSha(d.name)||d.name===p.preview.videoSha256)continue;
+  if(!d.isDirectory())fail('invalid reviewer history directory');
+  const base='visual/reviewer-submissions/'+d.name+'/',rp=base+'preview.json',cp=base+'repair-context.json';
+  let raw;try{raw=await readFile(await projectFile(root,rp));}catch(e){fail('missing preserved prior reviewer response '+d.name);}
+  const r=JSON.parse(raw.toString('utf8')),cf=await projectFile(root,cp),cb=await readFile(cf),c=JSON.parse(cb.toString('utf8'));
+  if(c.policy!==REPAIR_POLICY||c.packetSha256!==r.packet?.sha256||c.reviewSha256!==sha(raw)||!Array.isArray(c.findings))
+   fail('prior repair context does not match preserved review '+d.name);
+  validateRepairSnapshot(c.snapshot);
+  const findings=materialRepairFindings(r,{plannedDirections:c.snapshot.shots.map(s=>({shot:s.shot}))});
+  if(!isDeepStrictEqual(c.findings,findings))fail('prior material findings differ from original reviewer response');
+  if(!findings.length)continue;
+  const compared=compareRepairSnapshots(c.snapshot,current,findings);
+  history.push({previewSha256:d.name,review:{path:rp,sha256:sha(raw)},context:{path:cp,sha256:sha(cb)},findings:c.findings,...compared});
+ }
+ return history;
 }
 
 // Collect existing visual evidence for the contextual packet, not the blind pass.
@@ -394,6 +525,16 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     ...(manifest.review_response_policy===RESPONSE_POLICY?{responsePolicy:RESPONSE_POLICY}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
   verifyImplementationPacket(packet,ev,manifest);
+  if(manifest.review_repair_policy===REPAIR_POLICY){
+    if(!clean)fail('repair evidence requires clean visual preview');
+    const snapshot=await captureRepairSnapshot(root,ev,await projectFile(root,clean.video));
+    const sf=join(dir,'private','repair-samples.json');
+    await mkdir(dirname(sf),{recursive:true});
+    await writeFile(sf,JSON.stringify(snapshot)+'\n');await pin(sf,'repair-samples');
+    packet.repairPolicy=REPAIR_POLICY;packet.repairEvidence=files.at(-1);
+    // Check before dispatch: don't pay a reviewer to reapprove unchanged art.
+    packet.repairHistory=await verifyRepairHistory(root,packet,join(dir,'packet.json'));
+  }
   const packetBytes=JSON.stringify(packet,null,2)+'\n';
   await writeFile(join(dir, 'packet.json'),packetBytes);
   await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
@@ -473,6 +614,8 @@ function reviewSheet(p) {
       ...p.plannedDirections.map(s=>'- **'+s.shot+'**: '+JSON.stringify(s.objects)), '']:[]),
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
     ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
+    ...(p.repairHistory?.length?['## Prior material findings — contextual pass only','','Recheck these preserved findings in the current actual media; changed source or sampled pixels are not proof of correction. Record remaining defects in the normal review fields. No extra report.',
+      ...p.repairHistory.flatMap(h=>h.findings.map(f=>'- '+f.where+': '+f.description)), '']:[]),
     '## Reference-grounded visual quality', '', 'Compare actual carrier frames to retained reference images and notes where identity or realism matters. Name distinguishing landmarks, functional surroundings, subject proportions, depth, material/light and view. Do not certify exact appearance from generic context images or missing references. A generic schematic masquerading as a promised real-world scene, materially deficient subject construction or absent essential surroundings is a major defect even if preflight and captions pass. Judge the requested style, not universal photorealism. A visual rating below 3 blocks full-scale capture for rubric-bearing packets.', '',
     ...(p.shortFormReview?['## Short-form opening and ending','',SHORT_FORM_REVIEW,'Use existing opening and ending clips and actual final mixed playback; do not infer closure from the plan.','']:[]),
     '## Criteria (rate 1–5, with notes from what you saw)', '', ...p.criteria.map(c => '- '+c+(p.artisticRubric?': '+p.artisticRubric.criteria[c]:'')), '',
@@ -613,11 +756,14 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   const requireSubmission=manifest.review_submission_policy===SUBMISSION_POLICY;
   if(requireSubmission&&p.submissionPolicy!==SUBMISSION_POLICY)fail('current reviewer-submission packet required');
   if(manifest.review_response_policy===RESPONSE_POLICY&&!concise(p))fail('current concise review packet required');
+  const repairHistory=manifest.review_repair_policy===REPAIR_POLICY?await verifyRepairHistory(root,p,pf):null;
+  if(repairHistory&&!isDeepStrictEqual(repairHistory,p.repairHistory))fail('current packet does not include preserved repair history');
   const recordPath = 'visual/independent-review.json';
   let bytes;
   try { bytes = await readFile(resolve(root, recordPath)); }
   catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    if(repairHistory?.length)fail('known material findings require current independent reinspection; unavailable review cannot erase prior defects');
     if(requireSubmission){
       const receipt=resolve(root,submissionPath(p,'preview'));
       const present=await stat(receipt).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e;});
@@ -626,7 +772,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
     if (typeof unavailableReason !== 'string' || unavailableReason.trim().length < 12 || unavailableReason.length > 2000)
       fail('current independent preview findings required before full-scale capture; record the provisional review or state the concrete reviewer-unavailability limitation with --review-unavailable');
     return {policy, status:'review-unavailable-candidate', packetSha256:packetSha,
-      reason:unavailableReason.trim(), limitation:'Declared host limitation only; no independent preview clearance or artistic acceptance.'};
+      ...(repairHistory?{repairHistory}:{}),reason:unavailableReason.trim(), limitation:'Declared host limitation only; no independent preview clearance or artistic acceptance.'};
   }
   if (unavailableReason !== null) fail('--review-unavailable cannot override existing review findings; obtain current provisional findings');
   const rf = await projectFile(root, recordPath);
@@ -660,7 +806,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   validatePlannedArtworkReview(p,r,{complete:true});
   const snapshot=await preserveReview(root,bytes);
   return {policy,status:'reviewed-candidate',packetSha256:packetSha,
-    ...snapshot,...(requireSubmission?{submission:r.submission}:{}),reviewer:r.reviewer.kind,
+    ...snapshot,...(requireSubmission?{submission:r.submission}:{}),...(repairHistory?{repairHistory}:{}),reviewer:r.reviewer.kind,
     minorDefects:r.defects.length,visual:r.watched.visual,audio:r.watched.audio,
     limitation:'Declared provisional findings only; no final artistic acceptance or proof of playback.'};
 }
@@ -746,7 +892,10 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
       !submissionManifest.stages.sound.outputs.some(o=>o.path===r.finalReview.video&&o.sha256===r.finalReview.videoSha256))
       fail('review final video must bind the completed sound-stage video');
   }
+  const repairHistory=submissionManifest.review_repair_policy===REPAIR_POLICY?await verifyRepairHistory(root,p,pf):null;
+  if(repairHistory&&!isDeepStrictEqual(repairHistory,p.repairHistory))fail('current packet does not include preserved repair history');
   const submission=requireSubmission?await preserveReviewerSubmission(root,p,reviewerBytes,r):null;
+  if(repairHistory&&submission?.phase==='preview')await preserveRepairContext(root,p,pf,submission,r);
   for (const c of CRITERIA) { const a = r.criteria?.[c]; if (!a || !Number.isInteger(a.rating) || a.rating < 1 || a.rating > 5 || typeof a.notes !== 'string' || !a.notes.trim()) fail('criterion ' + c + ' needs an integer rating 1–5 and notes'); }
   if (!Array.isArray(r.defects) || r.defects.some(d => !['blocker', 'major', 'minor'].includes(d?.severity) || !d.where || !d.description)) fail('defects must list where, severity (blocker/major/minor) and description');
   if (!['accept', 'revise'].includes(r.verdict)) fail('verdict must be accept or revise');

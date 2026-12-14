@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -386,4 +387,78 @@ await ok('VQ02 templates provide factual metadata without inventing judgments or
   await writeFile(join(dir,video),'changed bytes');
   await assert.rejects(finalResponseTemplate({project:dir,packetFile:packetPath,video}),/completed sound-stage/);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+await ok('VQ06 source and stage samples must both change for a known scoped visual finding',async()=>{
+ const h='a'.repeat(64),v=n=>Buffer.alloc(96*96*3,n).toString('base64'),
+ row=(shot,n)=>({shot,frames:[0,1,2],samples:[v(n),v(n),v(n)]});
+ const prior={policy:REPAIR_POLICY,sources:{topic:h,plan:h},shots:[row('open',20),row('close',30)]};
+ const changed={...prior,sources:{...prior.sources,topic:'b'.repeat(64)},shots:[row('open',20),row('close',90)]};
+ const p={plannedDirections:[{shot:'open'},{shot:'close'}],artisticRubric:{}};
+ const f=materialRepairFindings({defects:[],shotReview:[{shot:'open',status:'revise'}]},p);
+ assert.equal(f[0].shot,'open');
+ assert.throws(()=>compareRepairSnapshots(prior,prior,f),/changed production source/);
+ assert.throws(()=>compareRepairSnapshots(prior,changed,f),/no observed stage-sample change in shot open/);
+ const small={...changed,shots:[row('open',20),row('close',30)]};
+ assert.throws(()=>compareRepairSnapshots(prior,small,f),/no observed stage-sample change/);
+ const fixed={...changed,shots:[row('open',90),row('close',30)]};
+ assert.deepEqual(compareRepairSnapshots(prior,fixed,f).changedShots,['open']);
+ const audio=materialRepairFindings({defects:[{where:'audio',description:'Clipped narration',severity:'major'}]},p);
+ assert.equal(audio[0].visual,false);
+ assert.deepEqual(compareRepairSnapshots(prior,{...prior,sources:{...prior.sources,audio:'c'.repeat(64)}},audio).changedShots,[]);
+ const noShot={...prior,sources:{...prior.sources,plan:'d'.repeat(64)},shots:[row('replacement',40),row('close',30)]};
+ assert.deepEqual(compareRepairSnapshots(prior,noShot,f).removed,['open']);
+ assert.equal(materialRepairFindings({defects:[{where:'open',severity:'minor',description:'Small blemish'}]},p).length,0);
+});
+
+await ok('VQ06 actual decoded RGB evidence and preserved repair history survive new packet and unavailable-review attempt',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'vc-repair-history-'));
+ try{
+  const dir=join(root,'visual','packet');await mkdir(join(dir,'private'),{recursive:true});
+  const h='a'.repeat(64),manifest={review_policy:INDEPENDENT,preview_admission_policy:'review-before-capture-v1',review_submission_policy:SUBMISSION_POLICY,review_repair_policy:REPAIR_POLICY};
+  await writeFile(join(root,'project.json'),JSON.stringify(manifest));
+  function media(path,color){
+   const x=spawnSync('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c='+color+':s=96x96:r=5:d=2','-c:v','libx264','-pix_fmt','yuv420p',path],{encoding:'utf8'});
+   assert.equal(x.status,0,x.stderr);
+  }
+  const before=join(root,'visual','before.mp4'),after=join(root,'visual','after.mp4');media(before,'red');media(after,'blue');
+  const ev={settings:{fps:5},frames:10,shots:[{id:'open',start:0,end:2}],inputs:{topic:{sha256:h},plan:{sha256:h}}};
+  const makePacket=async (video,ev,previewSha)=>{
+   const evPath='visual/preview-evidence.json',evRaw=JSON.stringify(ev);
+   await writeFile(join(root,evPath),evRaw);
+   const snap=await captureRepairSnapshot(root,ev,video);
+   assert.deepEqual(snap.shots[0].frames,[0,4,9]);
+   assert.equal(Buffer.from(snap.shots[0].samples[0],'base64').length,96*96*3);
+   const sb=JSON.stringify(snap),pin={path:'private/repair-samples.json',role:'repair-samples',sha256:sha(sb)};
+   await writeFile(join(dir,pin.path),sb);
+   const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',
+    submissionPolicy:SUBMISSION_POLICY,repairPolicy:REPAIR_POLICY,repairEvidence:pin,
+    preview:{evidence:evPath,evidenceSha256:sha(evRaw),videoSha256:previewSha},
+    files:[pin,{path:'frames/one.png',sha256:h}],plannedDirections:[{shot:'open'}]};
+   const pf=join(dir,'packet.json');
+   p.repairHistory=await verifyRepairHistory(root,p,pf);
+   const raw=JSON.stringify(p);await writeFile(pf,raw);
+   return {p,pf,raw,snap};
+  };
+  const first=await makePacket(before,ev,'b'.repeat(64));
+  const r={schema:REVIEW_SCHEMA,version:1,packet:{sha256:sha(first.raw)},
+   reviewer:{kind:'independent-session',name:'reviewer',context:'Viewed actual supplied preview media'},verdict:'revise',
+   criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'Observed actual media'}])),
+   defects:[{severity:'major',where:'open',description:'Incorrect red surface'}],
+   watched:{visual:'partial',audio:'unavailable',observations:[{file:'frames/one.png',sha256:h,observation:'Red surface.'}]}};
+  const input='visual/response.json';await writeFile(join(root,input),JSON.stringify(r));
+  await recordReview({project:root,packetFile:first.pf,reviewFile:input});
+  const baseline='visual/reviewer-submissions/'+'b'.repeat(64)+'/repair-context.json';
+  const retained=JSON.parse(await readFile(join(root,baseline),'utf8'));
+  assert.equal(retained.findings[0].where,'open');
+  await assert.rejects(makePacket(after,ev,'c'.repeat(64)),/changed production source/);
+  const changed={...ev,inputs:{...ev.inputs,topic:{sha256:'d'.repeat(64)}}};
+  await assert.rejects(makePacket(before,changed,'c'.repeat(64)),/no observed stage-sample change/);
+  const fresh=await makePacket(after,changed,'c'.repeat(64));
+  assert.deepEqual(fresh.p.repairHistory[0].changedShots,['open']);
+  await rm(join(root,'visual/independent-review.json'));
+  await assert.rejects(verifyPreviewAdmission({project:root,packetFile:fresh.pf,manifest,unavailableReason:'Reviewer unavailable now'}),/cannot erase prior defects/);
+  await writeFile(join(root,baseline),JSON.stringify({...retained,findings:[]}));
+  await assert.rejects(verifyRepairHistory(root,fresh.p,fresh.pf),/differ from original reviewer response/);
+ }finally{await rm(root,{recursive:true,force:true});}
 });

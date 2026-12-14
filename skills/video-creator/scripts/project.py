@@ -480,6 +480,7 @@ def cmd_init(a, *, inherited_legacy=False):
             data["review_integrity_policy"] = "sealed-first-pass-v1"
             data["review_submission_policy"] = "preserved-judgments-v1"
             data["review_response_policy"] = "concise-evidence-v1"
+            data["review_repair_policy"] = "source-and-samples-v1"
             data["preview_admission_policy"] = "review-before-capture-v1"
         else:
             data["review_grounding"] = "frame-audit-v1"
@@ -571,6 +572,26 @@ def verify_packet_outputs(root, outputs, render_path=None, require_admission=Fal
                 admission = rp.get("admission") or {}
                 if admission.get("policy") != "review-before-capture-v1" or admission.get("packetSha256") != rp["packetSha256"]:
                     continue
+                if manifest.get("review_repair_policy") == "source-and-samples-v1":
+                    history = admission.get("repairHistory")
+                    if not isinstance(history, list):
+                        continue
+                    packet = json.loads((root / rp["packetPath"]).read_text(encoding="utf-8"))
+                    if packet.get("repairPolicy") != "source-and-samples-v1" or packet.get("repairHistory") != history:
+                        continue
+                    if history and admission.get("status") != "reviewed-candidate":
+                        continue
+                    for row in history:
+                        base = "visual/reviewer-submissions/" + row["previewSha256"] + "/"
+                        for key, name in (("review", "preview.json"), ("context", "repair-context.json")):
+                            pin = row[key]
+                            pf = root / pin["path"]
+                            if pin["path"] != base + name or inside(pf, root) != pin["path"] or sha(pf) != pin["sha256"]:
+                                raise ValueError("repair history pin changed")
+                            if pin["path"] not in pins:
+                                outputs.append(dict(path=pin["path"], sha256=pin["sha256"], bytes=pf.stat().st_size))
+                                pins[pin["path"]] = pin["sha256"]
+                            required.append((pin["path"], pin["sha256"]))
                 if admission.get("status") == "reviewed-candidate":
                     h = admission.get("recordSha256")
                     p = admission.get("recordPath")

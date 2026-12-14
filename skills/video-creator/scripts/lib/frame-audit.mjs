@@ -44,11 +44,14 @@ const unchanged=d=>d.meanDiff<THRESHOLDS.staticMeanDiff&&d.changedShare<THRESHOL
 const round=v=>Math.round(v*1e4)/1e4;
 
 // Decode only the stage region at 96x96 gray for every frame and keep the requested ones.
-export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg'}={}){
+export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false,format='gray'}={}){
+ if(!['gray','rgb24'].includes(format)||typeof fullFrame!=='boolean')throw Error('unsupported frame sample format');
+ const bytes=SIZE*(format==='rgb24'?3:1);
  const need=new Set(wanted),frames=new Map();
  if(!need.size)return frames;
  const last=Math.max(...need);
- const args=['-nostdin','-v','error','-i',video,'-an','-vf','crop=iw:ih*0.68:0:ih*0.08,scale=96:96:flags=area,format=gray','-f','rawvideo','-pix_fmt','gray','-threads','1','pipe:1'];
+ const filter=(fullFrame?'':'crop=iw:ih*0.68:0:ih*0.08,')+'scale=96:96:flags=area,format='+format;
+ const args=['-nostdin','-v','error','-i',video,'-an','-vf',filter,'-f','rawvideo','-pix_fmt',format,'-threads','1','pipe:1'];
  await new Promise((resolve,reject)=>{
   const proc=spawn(ffmpeg,args,{stdio:['ignore','pipe','pipe'],windowsHide:true});
   let index=0,pending=Buffer.alloc(0),err='',done=false;
@@ -56,9 +59,9 @@ export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg'}={}){
   proc.stdout.on('data',chunk=>{
    if(done)return;
    pending=pending.length?Buffer.concat([pending,chunk]):chunk;
-   while(pending.length>=SIZE){
-    if(need.has(index))frames.set(index,Uint8Array.from(pending.subarray(0,SIZE)));
-    pending=pending.subarray(SIZE);index++;
+   while(pending.length>=bytes){
+    if(need.has(index))frames.set(index,Uint8Array.from(pending.subarray(0,bytes)));
+    pending=pending.subarray(bytes);index++;
     if(index>last){done=true;proc.kill();break;}
    }
   });

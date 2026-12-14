@@ -253,6 +253,8 @@ check("VQ01 original response preservation is pinned only for new independent pr
 check("VQ03 strict projects pin decoded representative inspection", g.get("prototype_inspection_policy") == "decoded-representative-v1")
 check("VQ02 concise evidence review is pinned for new independent projects only",
       g.get("review_response_policy") == "concise-evidence-v1" and "review_response_policy" not in older and "review_response_policy" not in legacy)
+check("VQ06 repair history policy is pinned only for new independent projects",
+      g.get("review_repair_policy") == "source-and-samples-v1" and "review_repair_policy" not in older and "review_repair_policy" not in legacy)
 check("independent-v1 is the default; --review-policy frame-audit-v1 keeps RC.20 grounding",
       g.get("review_policy") == "independent-v1" and older.get("review_grounding") == "frame-audit-v1" and older.get("review_policy") != "independent-v1",
       default=g.get("review_policy"), older=[older.get("review_policy"), older.get("review_grounding")], err=err5[-160:])
