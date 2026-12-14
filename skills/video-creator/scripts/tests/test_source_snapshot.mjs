@@ -79,3 +79,15 @@ test('preserves actual Cinematic World vendor sources and refuses a stale pin',a
  inputs[key].sha256='0'.repeat(64);
  await assert.rejects(preserveSources(options),/hash mismatch/);
 });
+
+test('VQ07 repeated source roles retain separate pins but one identical snapshot file',async t=>{
+ const f=await fixture(t);
+ f.inputs.alias={...f.inputs.renderer};
+ const a=await preserveSources(f),doc=JSON.parse(await readFile(join(f.out,a.path),'utf8'));
+ assert.equal(doc.inputs.length,2);
+ assert.equal(doc.inputs[0].path,doc.inputs[1].path);
+ assert.equal(doc.bytes,Buffer.byteLength('source'));
+ assert.deepEqual(await preserveSources(f),a);
+ f.inputs.renderer.sha256=hash('different');
+ await assert.rejects(preserveSources(f),/conflicting source snapshot pin/);
+});

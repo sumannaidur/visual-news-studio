@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {buildPacket,REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -460,5 +460,27 @@ await ok('VQ06 actual decoded RGB evidence and preserved repair history survive 
   await assert.rejects(verifyPreviewAdmission({project:root,packetFile:fresh.pf,manifest,unavailableReason:'Reviewer unavailable now'}),/cannot erase prior defects/);
   await writeFile(join(root,baseline),JSON.stringify({...retained,findings:[]}));
   await assert.rejects(verifyRepairHistory(root,fresh.p,fresh.pf),/differ from original reviewer response/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+await ok('VQ07 identical review moments share extraction without dropping evidence roles',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'vc-packet-reuse-'));
+ try{
+  const dir=join(root,'visual');await mkdir(dir);
+  const video=join(dir,'preview.mp4');
+  const made=spawnSync('ffmpeg',['-v','error','-nostdin','-y','-f','lavfi','-i','testsrc2=s=96x160:r=10:d=2','-c:v','libx264','-pix_fmt','yuv420p',video],{encoding:'utf8'});
+  assert.equal(made.status,0,made.stderr);
+  const evidence={settings:{scale:.5,fps:10},duration:2,frames:20,failures:[],
+   media:{sha256:sha(await readFile(video))},shots:[{id:'first',start:0,end:1},{id:'last',start:1,end:2}],
+   phrases:[{start:0,end:1,text:'First'},{start:1,end:2,text:'Second'}]};
+  const ep=join(dir,'preview-evidence.json');await writeFile(ep,JSON.stringify(evidence));
+  const result=await buildPacket({project:root,evidence:ep,video,seed:'reuse-fixture'});
+  const p=result.packet,folder=join(root,'visual','review-packet');
+  assert.equal(result.work.extractedMomentFrames+result.work.reusedMomentExtractions,p.moments.length);
+  assert.ok(result.work.reusedMomentExtractions>=1);
+  const same=p.moments.filter(m=>m.t===.5);
+  assert.equal(same.length,2);assert.notEqual(same[0].file,same[1].file);
+  assert.deepEqual(await readFile(join(folder,same[0].file)),await readFile(join(folder,same[1].file)));
+  for(const pin of p.files)assert.equal(sha(await readFile(join(folder,pin.path))),pin.sha256);
  }finally{await rm(root,{recursive:true,force:true});}
 });

@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {auditPreviewFrames,measureStoryboard,sameAudit,THRESHOLDS} from '../lib/frame-audit.mjs';
+import {auditPreviewFrames,measureStoryboard,sameAudit,THRESHOLDS,decodeFrames,sampleSelection} from '../lib/frame-audit.mjs';
 
 const dir=await mkdtemp(join(tmpdir(),'vc-frame-audit-'));
 try{
@@ -21,6 +21,17 @@ try{
   pages:[{file:'sheet-001.png',sha256:'1'.repeat(64),rows:[row(0,2,1),row(2,4,2)]}],
   actionPages:[{file:'action-001.png',sha256:'2'.repeat(64),rows:[{beat:'lift-static',start:.2,end:1.8,samples:[6,30,52].map(f=>({frame:f,frameSeconds:f/fps}))},
    {beat:'turn-moving',start:2.2,end:3.8,samples:[68,90,112].map(f=>({frame:f,frameSeconds:f/fps}))}]}]};
+ const wanted=[119,0,60,1,2,60,117];
+ for(const opts of [{},{fullFrame:true,format:'rgb24'}]){
+  const selected=await decodeFrames(video,wanted,opts),baseline=await decodeFrames(video,wanted,{...opts,selective:false});
+  assert.deepEqual(selected,baseline,'selected original frame pixels must match sequential transfer');
+ }
+ assert.deepEqual(sampleSelection(wanted).ids,[0,1,2,60,117,119]);
+ assert.match(sampleSelection(wanted).filter,/between\(n,0,2\)/);
+ assert.equal(sampleSelection([0,1,2]).filter,null);
+ assert.equal(sampleSelection(Array.from({length:3000},(_,i)=>i*2)).filter,null);
+ assert.throws(()=>sampleSelection([-1]),/invalid frame/);
+ await assert.rejects(decodeFrames(video,[120]),/could not decode/);
  const audit=await auditPreviewFrames({video,videoSha256:videoSha,board,boardSha256:'b'.repeat(64)});
  assert.equal(audit.schema,'video-creator.preview-frame-audit');
  assert.equal(audit.windows.length,2);

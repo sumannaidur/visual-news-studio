@@ -20,8 +20,8 @@ export async function main(argv) {
   for (let i = 0; i < rest.length; i++) { if (!rest[i].startsWith('--') || i + 1 >= rest.length) throw Object.assign(new Error('bad argument ' + rest[i]), {usage: true}); a[rest[i].slice(2)] = rest[++i]; }
   if (!a.project) throw Object.assign(new Error('--project is required'), {usage: true});
   if (cmd === 'build') { if (!a.evidence || !a.video) throw Object.assign(new Error('build needs --evidence and --video'), {usage: true});
-    const {packet, path} = await buildPacket({project: a.project, evidence: a.evidence, video: a.video, storyboard: a.storyboard ?? null, hero: a.hero ?? null, references: a.references ?? null, cleanEvidence:a['clean-evidence']??null,cleanVideo:a['clean-video']??null, out: a.out ?? 'visual/review-packet'});
-    return {packet: path, status: packet.status, frames: packet.moments.length, clips: packet.clips.length, heroViews: packet.heroViews.length, references: packet.references.length,
+    const {packet, path, work} = await buildPacket({project: a.project, evidence: a.evidence, video: a.video, storyboard: a.storyboard ?? null, hero: a.hero ?? null, references: a.references ?? null, cleanEvidence:a['clean-evidence']??null,cleanVideo:a['clean-video']??null, out: a.out ?? 'visual/review-packet'});
+    return {packet: path, status: packet.status, work, frames: packet.moments.length, clips: packet.clips.length, heroViews: packet.heroViews.length, references: packet.references.length,
       staticActions: packet.diagnostics?.staticActions ?? null, advisories: packet.diagnostics?.advisories.length ?? null,
       next: 'Initiate authorized independent review as part of autonomous production; no separate owner request is needed. If unavailable, keep candidate and report the actual limitation.', handoff: reviewHandoff(packet, path,{compact:a.compact!=='false'})}; }
   if(cmd==='seal-first-pass'){if(!a.packet||!a.review)throw Object.assign(new Error('seal-first-pass needs --packet and --review'),{usage:true});return sealFirstPass({project:a.project,packetFile:a.packet,firstPassFile:a.review});}

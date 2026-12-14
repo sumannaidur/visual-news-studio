@@ -43,15 +43,30 @@ function difference(a,b){
 const unchanged=d=>d.meanDiff<THRESHOLDS.staticMeanDiff&&d.changedShare<THRESHOLDS.staticChangedShare;
 const round=v=>Math.round(v*1e4)/1e4;
 
-// Decode only the stage region at 96x96 gray for every frame and keep the requested ones.
-export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false,format='gray'}={}){
+// Select original decoded frame indices before scaling and pipe transfer.
+// Keep the fallback for dense/long expressions (including Windows argv limits).
+// Both paths keep the same crop, scale, pixel format and original frame clock.
+export function sampleSelection(wanted,{selective=true}={}){
+ const ids=[...new Set(wanted)].sort((a,b)=>a-b);
+ if(ids.some(i=>!Number.isSafeInteger(i)||i<0))throw Error('invalid frame sample index');
+ if(!selective||!ids.length||ids.length===ids.at(-1)+1)return {ids,filter:null};
+ const runs=[];
+ for(const i of ids){
+  const r=runs.at(-1);
+  if(r&&i===r[1]+1)r[1]=i;else runs.push([i,i]);
+ }
+ const expression=runs.map(([a,b])=>a===b?'eq(n,'+a+')':'between(n,'+a+','+b+')').join('+');
+ return {ids,filter:expression.length<=12000?"select='"+expression+"'":null};
+}
+export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false,format='gray',selective=true}={}){
  if(!['gray','rgb24'].includes(format)||typeof fullFrame!=='boolean')throw Error('unsupported frame sample format');
  const bytes=SIZE*(format==='rgb24'?3:1);
- const need=new Set(wanted),frames=new Map();
+ const selection=sampleSelection(wanted,{selective}),ids=selection.ids,need=new Set(ids),frames=new Map();
  if(!need.size)return frames;
- const last=Math.max(...need);
- const filter=(fullFrame?'':'crop=iw:ih*0.68:0:ih*0.08,')+'scale=96:96:flags=area,format='+format;
- const args=['-nostdin','-v','error','-i',video,'-an','-vf',filter,'-f','rawvideo','-pix_fmt',format,'-threads','1','pipe:1'];
+ const last=ids.at(-1);
+ const filter=(selection.filter?selection.filter+',':'')+(fullFrame?'':'crop=iw:ih*0.68:0:ih*0.08,')+'scale=96:96:flags=area,format='+format;
+ const args=['-nostdin','-v','error','-i',video,'-an','-vf',filter,'-vsync','0',
+  ...(selection.filter?['-frames:v',String(ids.length)]:[]),'-f','rawvideo','-pix_fmt',format,'-threads','1','pipe:1'];
  await new Promise((resolve,reject)=>{
   const proc=spawn(ffmpeg,args,{stdio:['ignore','pipe','pipe'],windowsHide:true});
   let index=0,pending=Buffer.alloc(0),err='',done=false;
@@ -60,9 +75,10 @@ export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false
    if(done)return;
    pending=pending.length?Buffer.concat([pending,chunk]):chunk;
    while(pending.length>=bytes){
-    if(need.has(index))frames.set(index,Uint8Array.from(pending.subarray(0,bytes)));
+    const original=selection.filter?ids[index]:index;
+    if(need.has(original))frames.set(original,Uint8Array.from(pending.subarray(0,bytes)));
     pending=pending.subarray(bytes);index++;
-    if(index>last){done=true;proc.kill();break;}
+    if(!selection.filter&&index>last){done=true;proc.kill();break;}
    }
   });
   proc.on('error',reject);

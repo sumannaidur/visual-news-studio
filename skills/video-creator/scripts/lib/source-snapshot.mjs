@@ -24,7 +24,7 @@ async function exact(path, expected){
   return data;
 }
 export async function preserveSources({out,inputs,packageRoot,project}){
-  const rows=[], copies=new Map();
+  const rows=[], copies=new Map(), verifiedInputs=new Map();
   let total=0;
   for(const [key,pin] of Object.entries(inputs).sort(([a],[b])=>a<b?-1:a>b?1:0)){
     if(key==='audio') continue; // audio remains a retained project dependency
@@ -35,7 +35,10 @@ export async function preserveSources({out,inputs,packageRoot,project}){
     const scope=within(packageRoot,path)?'package':within(project,path)?'project':'external';
     const rel=scope==='external'?hash(Buffer.from(key))+extname(path):relative(scope==='package'?packageRoot:project,path).split(sep).join('/');
     const target=scope+'/'+rel;
-    const data=await exact(path,pin.sha256);
+    const cached=verifiedInputs.get(path);
+    if(cached&&cached.sha256!==pin.sha256)throw new Error('conflicting source snapshot pin: '+path);
+    const data=cached?cached.data:await exact(path,pin.sha256);
+    if(!cached)verifiedInputs.set(path,{sha256:pin.sha256,data});
     if(copies.has(target)&&hash(copies.get(target))!==pin.sha256) throw new Error('snapshot target collision');
     if(!copies.has(target)){total+=data.length;copies.set(target,data);}
     if(total>MAX_TOTAL||rows.length>=2048) throw new Error('source snapshot exceeds bound');
@@ -58,7 +61,11 @@ export async function preserveSources({out,inputs,packageRoot,project}){
   async function verify(){
     await ordinary(dest,true);
     await exact(join(dest,'manifest.json'),digest);
-    for(const row of rows) await exact(join(dest,...row.path.split('/')),row.sha256);
+    const seen=new Map();
+    for(const row of rows){
+      if(seen.has(row.path)){if(seen.get(row.path)!==row.sha256)throw Error('conflicting snapshot target pin');continue;}
+      await exact(join(dest,...row.path.split('/')),row.sha256);seen.set(row.path,row.sha256);
+    }
   }
   try{await lstat(dest);await verify();}
   catch(e){

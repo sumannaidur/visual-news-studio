@@ -55,7 +55,7 @@ Consolidate material findings by cause, affected source and observable closure. 
 
 ## Current policy and stage authorities
 
-[Reference index](references/reference-index.md) maps stage owners and conditional native guides. Read relevant sections on demand, not all manuals at invocation. Historical release notes, old examples and tests are not active instructions. This file governs intent and autonomy; pinned executable contracts govern admission. When text conflicts with a validator, inspect the specific contract; never bypass it. Retain required evidence, not extra speculative paperwork. Existing projects keep pinned policies.
+[Reference index](references/reference-index.md) maps stage owners and conditional native guides. Read relevant sections on demand, not all manuals at invocation. Historical release notes, old examples and tests are not active instructions. This file governs intent and autonomy; pinned executable contracts govern admission. When text conflicts with a validator, inspect the specific contract; never bypass it. Retain required evidence, not extra speculative paperwork. Use existing reconciled handoff and focused diagnostics instead of reloading unchanged guides or repeating successful checks; preserve every applicable quality gate. See resources.md for measured-work scope. Existing projects keep pinned policies.
 
 ## Seven stages
 

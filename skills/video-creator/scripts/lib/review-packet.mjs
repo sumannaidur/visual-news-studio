@@ -14,6 +14,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {createReadStream} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {performance} from 'node:perf_hooks';
 import {copyFile, mkdir, readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {auditPreviewFrames,decodeFrames,THRESHOLDS} from './frame-audit.mjs';
@@ -428,7 +429,8 @@ const SHORT_FORM_REVIEW='For portrait short-form, inspect the actual first frame
 
 export async function buildPacket({project, evidence, video, storyboard = null, out = 'visual/review-packet', hero = null, references = null, seed = null, cleanEvidence = null, cleanVideo = null}) {
   const root = await realpath(project), evFile = await projectFile(root, evidence), vidFile = await projectFile(root, video);
-  const ev = JSON.parse(await readFile(evFile, 'utf8')), evSha = await hashFile(evFile), vSha = await hashFile(vidFile);
+  const started=performance.now(),evBytes=await readFile(evFile),ev=JSON.parse(evBytes.toString('utf8')),evSha=sha(evBytes),vSha=await hashFile(vidFile);
+  const work={reusedMomentExtractions:0,extractedMomentFrames:0};
   if (ev.media?.sha256 !== vSha) fail('preview video does not match its evidence');
   if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
@@ -451,16 +453,27 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   let clean=null;
   if(cleanFirst){
     if(!cleanEvidence&&!cleanVideo){if(ev.cleanCapture){cleanEvidence=ev.cleanCapture.evidence;cleanVideo=ev.cleanCapture.video;}else if(ev.settings?.captions==='off'){cleanEvidence=evidence;cleanVideo=video;}}
-    const ce=await projectFile(root,cleanEvidence),cv=await projectFile(root,cleanVideo),e=JSON.parse(await readFile(ce,'utf8'));
-    validateCleanPreview(ev,e,await hashFile(cv),await hashFile(ce));
-    clean={evidence:rel(root,ce),evidenceSha256:await hashFile(ce),video:rel(root,cv),videoSha256:await hashFile(cv)};
+    const ce=await projectFile(root,cleanEvidence),cv=await projectFile(root,cleanVideo);
+    const cleanBytes=ce===evFile?evBytes:await readFile(ce),e=JSON.parse(cleanBytes.toString('utf8'));
+    const cleanSha=cv===vidFile?vSha:await hashFile(cv),cleanEvidenceSha=ce===evFile?evSha:sha(cleanBytes);
+    validateCleanPreview(ev,e,cleanSha,cleanEvidenceSha);
+    clean={evidence:rel(root,ce),evidenceSha256:cleanEvidenceSha,video:rel(root,cv),videoSha256:cleanSha};
   }
   const dir = resolve(root, out); if (!inside(root, dir)) fail('packet folder must be inside the project');
   await mkdir(join(dir, 'frames'), {recursive: true}); await mkdir(join(dir, 'clips'), {recursive: true});
   if(cleanFirst)await mkdir(join(dir,'blind'),{recursive:true});
   const files = [], pin = async (p, role) => files.push({path: rel(dir, p), role, sha256: await hashFile(p)});
   const moments = packetMoments(ev);
-  for (const [i, m] of moments.entries()) { const f = join(dir, 'frames', `${String(i + 1).padStart(2, '0')}-${m.kind}.png`); ff(['-ss', String(m.t), '-i', vidFile, '-frames:v', '1', f]); m.file = rel(dir, f); await pin(f, 'frame'); }
+  // Multiple review roles may point to exactly the same seek in the same
+  // input. Keep separate files/roles, but extract the pixels only once.
+  const extracted=new Map();
+  const extract=async (video,t,dst,role)=>{
+    const key=JSON.stringify([video,t]),previous=extracted.get(key);
+    if(previous){await copyFile(previous,dst);work.reusedMomentExtractions++;}
+    else{ff(['-ss',String(t),'-i',video,'-frames:v','1',dst]);extracted.set(key,dst);work.extractedMomentFrames++;}
+    await pin(dst,role);
+  };
+  for (const [i, m] of moments.entries()) { const f = join(dir, 'frames', `${String(i + 1).padStart(2, '0')}-${m.kind}.png`); await extract(vidFile,m.t,f,'frame'); m.file = rel(dir, f); }
   // short playable clips: opening, each action beat, each cut, ending (re-encoded small so they open anywhere)
   const clip = async (a, b, name) => { const f = join(dir, 'clips', name); ff(['-ss', String(Math.max(0, a)), '-t', String(Math.max(.5, b - a)), '-i', vidFile, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', f]); await pin(f, 'clip'); return rel(dir, f); };
   const clips = [{label: 'opening', file: await clip(0, Math.min(6, ev.duration), 'opening.mp4')}];
@@ -495,8 +508,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     const items=[];
     for(const [i,q] of questions.entries()){
       const f=join(dir,'blind','image-'+String(i+1).padStart(3,'0')+'.png');
-      ff(['-ss',String(shotFrames[order[i]].t),'-i',cleanFile,'-frames:v','1',f]);
-      await pin(f,'blind-frame');items.push({question:q.question,frame:rel(dir,f)});
+      await extract(cleanFile,shotFrames[order[i]].t,f,'blind-frame');items.push({question:q.question,frame:rel(dir,f)});
     }
     const silent=join(dir,'blind','sequence.mp4');
     ff(['-i',cleanFile,'-map','0:v:0','-c:v','copy','-an','-sn','-dn','-map_metadata','-1',silent]);await pin(silent,'blind-sequence');
@@ -543,7 +555,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     if(templates.blind)await writeFile(join(dir,'blind','response-template.json'),JSON.stringify(templates.blind,null,2)+'\n');
     await writeFile(join(dir,'response-template.json'),JSON.stringify(templates.contextual,null,2)+'\n');
   }
-  return {packet, path: rel(root, join(dir, 'packet.json'))};
+  return {packet, path: rel(root, join(dir, 'packet.json')),work:{...work,elapsedSeconds:Math.round((performance.now()-started)/10)/100,scope:'This packet build only; excludes renderer, reviewer and host credit usage.'}};
 }
 
 // Mechanical metadata only. Null means no human/model judgment supplied.
