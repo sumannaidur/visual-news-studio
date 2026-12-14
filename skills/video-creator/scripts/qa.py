@@ -67,6 +67,8 @@ def artistic_review(project, render_evidence, final_video=None):
             if not packet_path.is_relative_to(Path(project).resolve()) or sha(packet_path) != packet:
                 raise ValueError("packet changed")
             p = json.loads(packet_path.read_text(encoding="utf-8"))
+            if manifest.get("review_response_policy") == "concise-evidence-v1" and (p.get("responsePolicy") != "concise-evidence-v1" or rec.get("responsePolicy") != "concise-evidence-v1"):
+                raise ValueError("current concise review policy required")
             if rec.get("evaluationPolicy") != "clean-first-v1" or rec.get("status") != "accepted" or rec.get("verdict") != "accept":
                 raise ValueError("no current artistic acceptance")
             if any(d["severity"] in ("major", "blocker") for d in rec["defects"]):

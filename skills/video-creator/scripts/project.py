@@ -478,6 +478,7 @@ def cmd_init(a, *, inherited_legacy=False):
             data["inspection_method_policy"] = "explicit-v1"
             data["review_integrity_policy"] = "sealed-first-pass-v1"
             data["review_submission_policy"] = "preserved-judgments-v1"
+            data["review_response_policy"] = "concise-evidence-v1"
             data["preview_admission_policy"] = "review-before-capture-v1"
         else:
             data["review_grounding"] = "frame-audit-v1"

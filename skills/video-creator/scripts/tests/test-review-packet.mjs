@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {SUBMISSION_POLICY,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -320,4 +320,70 @@ await ok('VQ01 first reviewer response survives a refused capture and status-onl
   assert.equal(statusRecord.shotReview[0].status,'revise');
   await assert.rejects(preserveReviewerSubmission(root,p,Buffer.from(JSON.stringify({...r,finalReview:final.finalReview})),{...r,finalReview:final.finalReview}),/known material/);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+await ok('VQ02 concise multilingual notes are evidence-bound without lexical padding',async()=>{
+ const h='a'.repeat(64), p={responsePolicy:RESPONSE_POLICY,
+  implementationPolicy:'planned-artwork-v1',plannedDirections:[{shot:'one',start:0,end:2,objects:[{id:'wheel',asset:'tire',description:'Rubber wheel'}]}],
+  preview:{video:'preview.mp4',videoSha256:h},moments:[{file:'frames/one.png',t:1}],files:[{path:'frames/one.png',sha256:h}],
+  semanticWindows:[{window:1,phrase:1,text:'Wheel turns',frames:[0,30,59]},{window:2,phrase:2,text:'Wheel turns',frames:[60,90,119]}]};
+ const r={verdict:'revise',shotReview:[{shot:'one',status:'passed',subjectEnvironment:'Wheel on road.',meaning:'Turns.',compositionContinuity:'Same view.',
+  objects:[{id:'wheel',status:'present',file:'frames/one.png',sha256:h,seconds:1,observation:'ಚಕ್ರ ತಿರುಗುತ್ತದೆ'}]}]};
+ assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,1);
+ assert.throws(()=>validatePlannedArtworkReview({...p,responsePolicy:undefined},r,{complete:true}),/planned object observation/);
+ const wrong=structuredClone(r);wrong.shotReview[0].objects[0].sha256='b'.repeat(64);
+ assert.throws(()=>validatePlannedArtworkReview(p,wrong,{complete:true}),/actual in-shot/);
+ const blank=structuredClone(r);blank.shotReview[0].objects[0].observation=' ';
+ assert.throws(()=>validatePlannedArtworkReview(p,blank,{complete:true}),/actual in-shot/);
+ const sem={verdict:'accept',semanticReview:[{window:1,status:'explained',frames:[30],observation:'Wheel turns',meaning:'Rotation'},{window:2,status:'explained',frames:[90],observation:'Wheel turns',meaning:'Rotation'}]};
+ assert.equal(validateSemanticReview(p,sem).complete,true);
+ const bad=structuredClone(sem);bad.semanticReview[1].frames=[30];
+ assert.throws(()=>validateSemanticReview(p,bad),/storyboard samples/);
+ const missing=structuredClone(sem);missing.semanticReview[1].status='missing';
+ assert.throws(()=>validateSemanticReview(p,missing),/unresolved semantic/);
+});
+
+await ok('VQ02 templates provide factual metadata without inventing judgments or exposing the key',async()=>{
+ const h='a'.repeat(64),p={responsePolicy:RESPONSE_POLICY,submissionPolicy:SUBMISSION_POLICY,integrityPolicy:'sealed-first-pass-v1',
+  preview:{video:'preview.mp4',videoSha256:h},blind:{questions:[{question:1,frame:'blind/image-001.png'}]},
+  files:[{path:'blind/image-001.png',role:'blind-frame',sha256:h},{path:'frames/one.png',sha256:h},{path:'clips/one.mp4',sha256:h},{path:'private/answer-key.json',role:'answer-key',sha256:h}],
+  moments:[{kind:'shot',label:'one',file:'frames/one.png',t:1}],narration:[{shot:'one',narration:'A wheel rotates.'}],clips:[{file:'clips/one.mp4'}],
+  semanticWindows:[{window:1,frames:[0,30,59]}]};
+ const t=reviewResponseTemplates(p,h);
+ assert.equal(t.blind.observations[0].sha256,h);
+ assert.equal(t.contextual.shotReview[0].sha256,h);
+ assert.equal(t.contextual.watched.observations[0].sha256,h);
+ assert.equal(t.contextual.criteria.environment.rating,null);
+ assert.equal(t.contextual.verdict,null);assert.equal(t.contextual.defects,null);
+ assert.equal(t.contextual.shotReview[0].status,null);
+ assert.deepEqual(t.contextual.comprehension.answers,[null]);
+ assert.doesNotMatch(JSON.stringify(t.blind),/wheel|narration|answer-key|clips/);
+ assert.throws(()=>validateFirstPass(p,t.blind),/original observations/);
+ const f={...t.blind,reviewer:{kind:'independent-session',name:'reviewer'},method:'sampled-frames',contextSeen:false,story:'Wheel turns.',observations:[{question:1,sha256:h,observation:'A wheel.'}]};
+ validateFirstPass(p,f);
+ const sealed=reviewResponseTemplates(p,h,f,{path:'visual/first-pass/'+h+'.json',sha256:h}).contextual;
+ assert.deepEqual(sealed.watched.blindObservations,[{question:1,observation:'A wheel.'}]);
+ assert.equal(sealed.firstPass.sha256,h);
+ assert.equal(sealed.reviewer.name,'reviewer');
+ assert.equal(sealed.watched.visual,null);
+ assert.equal(sealed.verdict,null);
+ const handoff=reviewHandoff(p,'visual/review-packet/packet.json',{compact:true});
+ assert.equal(handoff.firstPass.responseTemplate,'visual/review-packet/blind/response-template.json');
+ assert.ok(handoff.contextualPass.paths.includes('visual/review-packet/response-template.json'));
+ assert.ok(!handoff.contextualPass.paths.some(x=>x.includes('answer-key')));
+ const dir=await mkdtemp(join(tmpdir(),'vc-final-template-'));
+ try{
+  await mkdir(join(dir,'visual'),{recursive:true});
+  const raw=JSON.stringify(p), packetPath='visual/packet.json';await writeFile(join(dir,packetPath),raw);
+  const prior={...sealed,packet:{sha256:sha(raw)},verdict:'revise',defects:[],criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4,notes:'Observed'}]))};
+  await preserveReviewerSubmission(dir,p,Buffer.from(JSON.stringify(prior)),prior);
+  const video='visual/final.mp4',media=Buffer.from('test bytes');await writeFile(join(dir,video),media);
+  await writeFile(join(dir,'project.json'),JSON.stringify({stages:{sound:{state:'completed',outputs:[{path:video,sha256:sha(media)}]}}}));
+  const final=await finalResponseTemplate({project:dir,packetFile:packetPath,video});
+  assert.deepEqual(final.watched,prior.watched);assert.deepEqual(final.shotReview,prior.shotReview);
+  assert.equal(final.finalReview.videoSha256,sha(media));assert.equal(final.finalReview.audio,null);
+  assert.equal(final.criteria.environment.rating,null);assert.equal(final.verdict,null);
+  await writeFile(join(dir,video),'changed bytes');
+  await assert.rejects(finalResponseTemplate({project:dir,packetFile:packetPath,video}),/completed sound-stage/);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

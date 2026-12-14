@@ -21,6 +21,11 @@ import {speechReviewWindows,isGroundedObservation,verifyGroundedNotes} from './p
 
 export const INDEPENDENT = 'independent-v1';
 export const SUBMISSION_POLICY = 'preserved-judgments-v1';
+export const RESPONSE_POLICY = 'concise-evidence-v1';
+const concise=p=>p?.responsePolicy===RESPONSE_POLICY;
+const nonblank=v=>typeof v==='string'&&v.trim().length>0;
+const reviewNote=(p,v)=>nonblank(v)&&(concise(p)||v.trim().length>=12);
+const observedNote=(p,v,context='')=>concise(p)?nonblank(v):isGroundedObservation(v,context);
 export const PACKET_SCHEMA = 'video-creator.review-packet', REVIEW_SCHEMA = 'video-creator.independent-review';
 export const CRITERIA = ['recognizability', 'environment', 'physical-correctness', 'scientific-correctness', 'cinematography', 'composition',
   'lighting', 'materials', 'animation', 'storytelling', 'continuity', 'sound-and-narration'];
@@ -242,18 +247,18 @@ export function validatePlannedArtworkReview(p,r,{complete=r.verdict==='accept'}
      p.files.some(f=>f.path===row.file&&f.sha256===row.sha256);
    const context=(object.id+' '+(object.description??'')).replace(/[-_]/g,' ');
    if(!Number.isFinite(row.seconds)||row.seconds<d.start-1e-8||row.seconds>=d.end||
-      !isSha(row.sha256)||!(fromVideo||fromFrame)||!isGroundedObservation(row.observation,context))
+      !isSha(row.sha256)||!(fromVideo||fromFrame)||!observedNote(p,row.observation,context))
      fail('planned object observation requires actual in-shot preview evidence '+s.shot+'/'+row.id);
    entries.push({text:row.observation,context,where:s.shot+'/'+row.id,sample:true});
    if(row.status==='present')present++;
   }
   if(complete){
    if(s.status!=='passed'||ids.size!==d.objects.length||rows.some(o=>o.status!=='present')||
-     !['subjectEnvironment','meaning','compositionContinuity'].every(k=>typeof s[k]==='string'&&s[k].trim().length>=12))
+     !['subjectEnvironment','meaning','compositionContinuity'].every(k=>reviewNote(p,s[k])))
     fail('unresolved planned artwork or direction '+s.shot);
   }
  }
- if(entries.length)verifyGroundedNotes(entries);
+ if(entries.length&&!concise(p))verifyGroundedNotes(entries);
  if(complete&&(seenShots.size!==expected.length||present!==total))fail('review all planned artwork before capture or acceptance');
  return {status:present===total&&seenShots.size===expected.length?'declared-complete':'incomplete',present,total,
   scope:'declared visual observations bound to preview evidence, not automatic recognition'};
@@ -271,10 +276,10 @@ export function validateSemanticReview(p,r){
   seen.add(row.window);
   if(row.status==='unreviewed'){if(r.verdict==='accept')fail('unreviewed semantic window');continue;}
   if(!Array.isArray(row.frames)||!row.frames.length||row.frames.some(f=>!w.frames.includes(f))||
-     new Set(row.frames).size!==row.frames.length||!isGroundedObservation(row.observation,w.text??'')||
-     typeof row.meaning!=='string'||row.meaning.trim().length<12)fail('semantic observation needs actual storyboard samples and specific visible relationship');
+     new Set(row.frames).size!==row.frames.length||!observedNote(p,row.observation,w.text??'')||
+     !reviewNote(p,row.meaning))fail('semantic observation needs actual storyboard samples and specific visible relationship');
   const note=row.observation.trim().toLowerCase().replace(/\s+/g,' ');
-  if(notes.has(note)&&w.phrase!==null)fail('repeated semantic observation; inspect the particular spoken proposition');
+  if(!concise(p)&&notes.has(note)&&w.phrase!==null)fail('repeated semantic observation; inspect the particular spoken proposition');
   notes.add(note);
   if(r.verdict==='accept'&&row.status!=='explained')fail('unresolved semantic window '+row.window);
  }
@@ -386,11 +391,60 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
     ...(manifest.review_submission_policy===SUBMISSION_POLICY?{submissionPolicy:SUBMISSION_POLICY}:{}),
+    ...(manifest.review_response_policy===RESPONSE_POLICY?{responsePolicy:RESPONSE_POLICY}:{}),
     files, limitations: 'Frames and clips are from the lower-scale preview. The answer key is a local file: the comprehension sheet detects careless or invented answers, it cannot prove independence. Reviewer identity is declared by whoever records the review.'};
   verifyImplementationPacket(packet,ev,manifest);
-  await writeFile(join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n');
+  const packetBytes=JSON.stringify(packet,null,2)+'\n';
+  await writeFile(join(dir, 'packet.json'),packetBytes);
   await writeFile(join(dir, 'REVIEW.md'), reviewSheet(packet));
+  if(concise(packet)){
+    const templates=reviewResponseTemplates(packet,sha(packetBytes));
+    if(templates.blind)await writeFile(join(dir,'blind','response-template.json'),JSON.stringify(templates.blind,null,2)+'\n');
+    await writeFile(join(dir,'response-template.json'),JSON.stringify(templates.contextual,null,2)+'\n');
+  }
   return {packet, path: rel(root, join(dir, 'packet.json'))};
+}
+
+// Mechanical metadata only. Null means no human/model judgment supplied.
+// The template is outside the packet hash to avoid a circular digest. It
+// carries no key, scores, observations, clearance or inspection declaration.
+export function reviewResponseTemplates(p,packetSha256,first=null,firstReceipt=null){
+  const fileSha=path=>p.files.find(f=>f.path===path)?.sha256??null;
+  const blind=p.blind?{schema:'video-creator.blind-first-pass',version:1,packetSha256,
+    reviewer:{kind:null,name:null},method:null,contextSeen:null,story:null,
+    observations:p.blind.questions.map(q=>({question:q.question,sha256:fileSha(q.frame),observation:null}))}:null;
+  const moment=(kind,label)=>p.moments.find(m=>m.kind===kind&&m.label===label);
+  const frameFields=m=>({frame:m?.file??null,sha256:fileSha(m?.file)});
+  const contextual={schema:REVIEW_SCHEMA,version:1,packet:{sha256:packetSha256},
+    reviewer:{kind:first?.reviewer.kind??null,name:first?.reviewer.name??null,context:null},
+    watched:{visual:null,audio:null,inspection:{visual:null,audio:null,scope:null},visualStory:null,audioNotes:null,
+      blindObservations:first?first.observations.map(o=>({question:o.question,observation:o.observation})):(p.blind?.questions??[]).map(q=>({question:q.question,observation:null})),
+      observations:(p.clips??[]).map(c=>({file:c.file,sha256:fileSha(c.file),observation:null}))},
+    ...(p.integrityPolicy?{firstPass:firstReceipt?{path:firstReceipt.path,sha256:firstReceipt.sha256}:null}:{}),
+    criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:null,notes:null}])),defects:null,verdict:null,
+    comprehension:{answers:(p.blind?.questions??[]).map(()=>null)},
+    shotReview:(p.narration??[]).map(s=>({shot:s.shot,...frameFields(moment('shot',s.shot)),status:null,subjectEnvironment:null,meaning:null,compositionContinuity:null,
+      ...(p.implementationPolicy?{objects:(p.plannedDirections.find(d=>d.shot===s.shot)?.objects??[]).map(o=>({id:o.id,status:null,file:null,sha256:null,seconds:null,observation:null}))}:{})})),
+    actionReview:p.moments.filter(m=>m.kind==='mechanism').map(m=>({label:m.label,...frameFields(m),status:null,observation:null})),
+    ...(p.semanticWindows?{semanticReview:p.semanticWindows.map(w=>({window:w.window,status:null,frames:[],observation:null,meaning:null}))}:{})};
+  return {blind,contextual};
+}
+
+// Optional final-response template: carry the actual original preview
+// judgments verbatim, fill only the completed sound-stage media identity.
+// The reviewer, not code, supplies the final ratings, defects and verdict.
+export async function finalResponseTemplate({project,packetFile,video}){
+  const root=await realpath(project),pf=await projectFile(root,packetFile),raw=await readFile(pf),p=JSON.parse(raw);
+  if(!concise(p)||p.submissionPolicy!==SUBMISSION_POLICY)fail('final template requires concise preserved review policy');
+  const prior=await readSubmission(root,p,'preview');
+  if(prior.review.packet?.sha256!==sha(raw))fail('original provisional response is for another packet');
+  const vf=await projectFile(root,video),videoPath=rel(root,vf),videoSha256=await hashFile(vf);
+  const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8'));
+  const sound=manifest.stages?.sound;
+  if(sound?.state!=='completed'||!sound.outputs.some(o=>o.path===videoPath&&o.sha256===videoSha256))
+    fail('final template needs completed sound-stage video');
+  return {...prior.review,criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:null,notes:null}])),defects:null,verdict:null,
+    finalReview:{video:videoPath,videoSha256,visual:null,audio:null,inspection:{visual:null,audio:null,scope:null},visualNotes:null,audioNotes:null}};
 }
 
 // Read-only dispatch instructions, not reviewer invocation or a review verdict.
@@ -399,9 +453,9 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   const file = name => folder ? folder+'/'+name : name;
   return {
     status:'review-required-for-artistic-acceptance',
-    firstPass:p.blind?{paths:[file('blind')],instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
-    finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')},
+    firstPass:p.blind?{paths:[file('blind')],...(concise(p)?{responseTemplate:file('blind/response-template.json')}:{}),instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(concise(p)?[file('response-template.json')]:[]),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':'')+(concise(p)?' Copy response-template.json to a new reviewer-owned response; after sealing it includes the verbatim blind observations and receipt. Fill judgments only after inspecting media, cite the actual chosen object samples, omit uninspected optional rows or mark them unreviewed. Concise specific notes are valid. Do not submit the blank template.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
+    finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'+(concise(p)?' Optional final-template command copies preserved preview findings and pins the completed video; the reviewer supplies final judgments.':'')+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
 }
@@ -456,15 +510,15 @@ export function validateFirstPass(p,f){
  if(f?.schema!=='video-creator.blind-first-pass'||f.version!==1||!REVIEWER_KINDS.includes(f.reviewer?.kind)||
     typeof f.reviewer.name!=='string'||!f.reviewer.name.trim()||!isSha(f.packetSha256)||
     !['continuous-video','sampled-frames','partial-video'].includes(f.method)||
-    f.contextSeen!==false||typeof f.story!=='string'||!isGroundedObservation(f.story))fail('first pass needs declared blind inspection and original observations');
+    f.contextSeen!==false||!observedNote(p,f.story))fail('first pass needs declared blind inspection and original observations');
  if(!Array.isArray(f.observations)||f.observations.length!==p.blind.questions.length)fail('first pass must cover every anonymous image');
  const seen=new Set();
  for(const o of f.observations){
   const item=p.blind.questions.find(q=>q.question===o.question);
-  if(!item||seen.has(o.question)||!p.files.some(x=>x.path===item.frame&&x.sha256===o.sha256&&x.role==='blind-frame')||!isGroundedObservation(o.observation))fail('first pass observation must bind actual anonymous image');
+  if(!item||seen.has(o.question)||!p.files.some(x=>x.path===item.frame&&x.sha256===o.sha256&&x.role==='blind-frame')||!observedNote(p,o.observation))fail('first pass observation must bind actual anonymous image');
   seen.add(o.question);
  }
- verifyGroundedNotes(f.observations.map(o=>({text:o.observation,context:'',where:'blind image '+o.question,sample:true})));
+ if(!concise(p))verifyGroundedNotes(f.observations.map(o=>({text:o.observation,context:'',where:'blind image '+o.question,sample:true})));
  return f;
 }
 export async function sealFirstPass({project,packetFile,firstPassFile}){
@@ -483,7 +537,12 @@ export async function sealFirstPass({project,packetFile,firstPassFile}){
  if(!inside(root,await realpath(dirname(abs))))fail('first pass folder escapes project');
  try{await writeFile(abs,bytes,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
  if(await hashFile(await projectFile(root,target))!==sha(bytes))fail('first pass already sealed; rebuild packet for a new independent attempt');
- return {path:target,sha256:sha(bytes),packetSha256:sha(raw),scope:'local preserved declaration; no identity or access-order attestation'};
+ const receipt={path:target,sha256:sha(bytes),packetSha256:sha(raw),scope:'local preserved declaration; no identity or access-order attestation'};
+ if(concise(p)){
+  const template=reviewResponseTemplates(p,sha(raw),f,receipt).contextual;
+  await writeFile(join(dirname(pf),'response-template.json'),JSON.stringify(template,null,2)+'\n');
+ }
+ return receipt;
 }
 export function validateIntegrityReview(p,r,first){
  validateFirstPass(p,first);
@@ -498,7 +557,7 @@ export function validateIntegrityReview(p,r,first){
   ...r.actionReview.map(o=>({text:o.observation,context:'',where:o.label,sample:true})),
   ...r.semanticReview.map(o=>({text:o.observation,context:p.semanticWindows.find(w=>w.window===o.window)?.text??'',where:'semantic '+o.window,sample:true}))
  ];
- verifyGroundedNotes(entries);
+ if(!concise(p))verifyGroundedNotes(entries);
  if(p.diagnostics?.staticActions?.length)fail('static required action prevents acceptance');
  if(rubricSummary(r).scoreOutOf10<8)fail('accept requires rubric target 8/10');
 }
@@ -515,7 +574,7 @@ export function validateInspectionMethods(r){
  }
 }
 export function validateEvaluation(p,r){
- const failNote=v=>typeof v!=='string'||v.trim().length<12;
+ const failNote=v=>!reviewNote(p,v);
  const w=r.watched;
  if(!w||!['continuous-playback','partial','unavailable'].includes(w.visual)||!['listened','partial','unavailable'].includes(w.audio)||!Array.isArray(w.observations)||!Array.isArray(w.blindObservations))fail('explicit viewing and listening evidence required');
  if(w.observations.some(o=>!p.files.some(f=>f.path===o.file&&f.sha256===o.sha256)||failNote(o.observation)))fail('observation needs actual packet artifact hash and specific notes');
@@ -553,6 +612,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   }
   const requireSubmission=manifest.review_submission_policy===SUBMISSION_POLICY;
   if(requireSubmission&&p.submissionPolicy!==SUBMISSION_POLICY)fail('current reviewer-submission packet required');
+  if(manifest.review_response_policy===RESPONSE_POLICY&&!concise(p))fail('current concise review packet required');
   const recordPath = 'visual/independent-review.json';
   let bytes;
   try { bytes = await readFile(resolve(root, recordPath)); }
@@ -595,7 +655,7 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   if (!['partial','continuous-playback'].includes(r.watched?.visual) ||
       !Array.isArray(r.watched?.observations) || !r.watched.observations.length ||
       r.watched.observations.some(o=>!p.files?.some(f=>f.path===o.file&&f.sha256===o.sha256) ||
-        typeof o.observation !== 'string' || o.observation.trim().length<12))
+        !reviewNote(p,o.observation)))
     fail('provisional findings need actual observed preview artifacts; unavailable visual inspection is not clearance');
   validatePlannedArtworkReview(p,r,{complete:true});
   const snapshot=await preserveReview(root,bytes);
@@ -643,7 +703,7 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
 export function validateArtisticAcceptance(p,r){
  if(r.verdict!=='accept')return;
  if(r.defects.some(d=>['major','blocker'].includes(d.severity)))fail('unresolved major or blocker defect prevents acceptance');
- const notes=v=>typeof v==='string'&&v.trim().length>=12;
+ const notes=v=>reviewNote(p,v);
  const rows=r.shotReview;
  if(!Array.isArray(rows)||rows.length!==p.narration.length)fail('review every shot against actual visible content');
  for(const [i,s] of p.narration.entries()){
@@ -671,6 +731,7 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
   const submissionManifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
   const requireSubmission=submissionManifest.review_submission_policy===SUBMISSION_POLICY;
   if(requireSubmission&&p.submissionPolicy!==SUBMISSION_POLICY)fail('current reviewer-submission packet required');
+  if(submissionManifest.review_response_policy===RESPONSE_POLICY&&!concise(p))fail('current concise review packet required');
   if (r?.schema !== REVIEW_SCHEMA || r.version !== 1) fail('review must use schema ' + REVIEW_SCHEMA);
   if (r.packet?.sha256 !== sha(praw)) fail('review is not for this packet (packet.sha256 mismatch)');
   if (!REVIEWER_KINDS.includes(r.reviewer?.kind)) fail('reviewer.kind must be one of ' + REVIEWER_KINDS.join(', ') + ' (the producing session cannot review its own film)');
@@ -730,6 +791,7 @@ export async function recordReview({project, packetFile, reviewFile, out = 'visu
   if(p.integrityPolicy==='sealed-first-pass-v1'&&r.verdict==='accept'&&(!key.length||correct/key.length<.8))fail('accept requires at least 80% comprehension matches');
   const record = {schema: 'video-creator.independent-review-record', version: 1, recorded: new Date().toISOString(), packet: {path: rel(root, pf), sha256: sha(praw)},
     ...(p.evaluationPolicy?{evaluationPolicy:p.evaluationPolicy}:{}),
+    ...(concise(p)?{responsePolicy:RESPONSE_POLICY}:{}),
     ...(p.integrityPolicy?{integrityPolicy:p.integrityPolicy,firstPass:r.firstPass??null}:{}),
     preview: p.preview, reviewer: r.reviewer, watched: r.watched ?? null, verdict: r.verdict, status: r.verdict === 'accept' ? 'accepted' : 'revise',
     ...(submission?{submission}:{}),
