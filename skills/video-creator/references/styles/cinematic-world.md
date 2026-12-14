@@ -1,10 +1,12 @@
 # Cinematic World
 
+**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+
 **Visual job:** a believable physical world with depth, scale, real light and real camera viewpoints. Spacecraft and planets, trains and stations, aircraft on an apron, a kitchen with a pressure cooker, a water wheel, a machine and its housing.
 
 **Backend:** `scripts/styles/cinematic-world/backend.mjs`, topic global `worldTopic`, shot core shared with Tech Explainer (timing, captions, transitions, preflight). Full-bleed presentation. Rendering is CPU WebGL (SwiftShader); no GPU is needed.
 
-**Use it when** space, scale, viewpoint or a physical mechanism is the point of the scene. **Combine it** through Adaptive Hybrid with Paper (human situations), Data Storytelling (sourced numbers), Documentary (authentic photographs), X-Ray (inside a body or machine) and Kinetic Typography (a quoted line). Keep subject identity, scale, light direction and state the same across those cuts.
+**Use it when** space, scale, viewpoint or a physical mechanism is the point of the scene. **Combine it** through Adaptive Hybrid with whichever actual supported native group serves the human situation, sourced data, documentary evidence, hidden mechanism or quoted line. Do not map human situations automatically to Paper. Keep subject identity, scale, light direction and state the same across those cuts.
 
 **Do not use it** for abstract ideas with no physical form, or to dress a chart in 3D.
 

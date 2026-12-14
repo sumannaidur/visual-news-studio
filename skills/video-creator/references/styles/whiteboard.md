@@ -1,5 +1,7 @@
 # Style: Whiteboard
 
+**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+
 **Narrative role:** use the board for a genuinely useful drawn or written argument. A board is an intentional representation, not the default location for a physical-world story.
 
 A hand-drawn explanation on a real whiteboard. The viewer watches ideas being drawn, written, connected, rubbed out and redrawn as the narrator speaks. It is a drawing that thinks, not clip art on a white slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to whiteboards.
@@ -17,7 +19,7 @@ At review inspect the finished board and intermediate stroke order, contour clar
 
 ## Visual identity
 
-- **Board:** a glossy off-white board (`#fbfbf8`) in an aluminium frame on a pale wall. It carries a soft gloss streak and faint ghosting from earlier erasures. Drawings are flat ink with **no drop shadows**.
+- **Board:** a glossy off-white board (`#fbfbf8`) in an aluminium frame on a pale wall. It carries a soft gloss streak and faint ghosting from earlier erasures. For the classic marker-board look, drawings use flat ink without drop shadows. Original line-and-wash or colored instructional graphics are also possible when they serve the argument.
 - **Ink:** black marker (`#1d2026`) for structure. Variable weight comes from a seeded width per stroke plus a thinner offset second pass, like a chisel-tip marker.
 - **Selective colour:** blue `#2758c4`, red `#d93a2b`, green `#2b8c4e`, and a yellow highlighter `#ffd93b`. Use one or two accents per shot, each with a meaning (water is blue, the cause is red, growth is green). Fill colour with translucent marker that appears after its outline is drawn.
 - **Shading:** marker hatching (`art.hatch`), never gradients.

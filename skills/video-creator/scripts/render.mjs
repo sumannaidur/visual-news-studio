@@ -402,6 +402,7 @@ export async function render(argv) {
         evidence.plannedDirections = plan.shots.filter(s => s.direction).map(s => ({
           shot: s.id, start: s.start.seconds, end: s.end.seconds, direction: s.direction,
           ...(s.visual_intent ? {visual_intent: s.visual_intent} : {}),
+          ...(s.art_direction?{art_direction:s.art_direction}:{}),
           ...(plan.implementationPolicy?{objects:s.objects}:{})
         }));
       }

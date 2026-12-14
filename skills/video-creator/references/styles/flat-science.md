@@ -1,5 +1,7 @@
 # Style: Flat Science
 
+**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+
 **Narrative role:** explain a genuine process or material change using a motivated detail or scale transition from the narrative carrier. Keep the observed subject identity and relevant conditions; do not turn a complete real-world story into a series of isolated science plates.
 
 Expressive flat vector science. It is a world of organic shapes, coded colour and visible mechanisms, where the viewer zooms from the everyday into the invisible and watches the process happen. It is not a textbook diagram, a slide or a recoloured paper scene. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to Flat Science.
@@ -9,7 +11,7 @@ Expressive flat vector science. It is a world of organic shapes, coded colour an
 
 ## Original construction procedure
 
-Read the [practical SVG construction method](../svg-construction-method.md). Start with verified physical or biological structure: the subject's outside, internal organization, relative scales, actual directions of movement and the visible consequence. Write original silhouettes and internal shapes from these relationships; do not substitute the kit's generic blob or sphere for a distinctive organ, organism or mechanism. Build contours with continuous curves, intentional thickness and layered occlusion. Use a single-step shadow or sheen only to clarify volume; retain the native flat aesthetic. Generic particle, section and flow helpers are allowed as mathematical marks driven by the agent's own structure, not preauthored scientific subjects.
+Read the [practical SVG construction method](../svg-construction-method.md). Start with verified physical or biological structure: the subject's outside, internal organization, relative scales, actual directions of movement and the visible consequence. Write original silhouettes and internal shapes from these relationships; do not substitute the kit's generic blob or sphere for a distinctive organ, organism or mechanism. Build contours with continuous curves, intentional thickness and layered occlusion. Clarify volume with the chosen treatment: a single-step shadow is one option, with restrained outlines or textures where they improve identification. Generic particle, section and flow helpers are allowed as mathematical marks driven by the agent's own structure, not preauthored scientific subjects.
 
 When magnifying, choose the real region of interest and map its location to the inner view; don't imply a literal size relationship that isn't supported. In a section, identify cut plane, visible wall thickness, cavities and boundaries; preserve the intact object's outline and internal orientation. Mark not-to-scale/schematic cases. Human context, where genuinely useful, requires independently authored silhouettes and physically readable gestures. Keep color meanings consistent across changes, reserve saturation for the mechanism, and avoid identical arbitrary decorative blobs.
 
@@ -18,7 +20,7 @@ Show the mechanism's before state, cause, intermediate flow or transformation an
 ## Visual identity
 
 - **Field:** a calm mint field (`#e8f3f1` → `#d7ebe8`) around a stage with rounded corners. Deep indigo (`#1f2a5a`) is the "inside" colour, seen only through the magnify lens.
-- **Forms:** organic blobs and simple geometry with **one-step shading**: a darker crescent on the shadow side and a small light sheen (`art.organic`, `art.ball`). No outlines, no grain, no glow, no drop shadows. Depth comes from overlap, scale and value.
+- **Forms:** organic blobs and simple geometry with **one-step shading**: a darker crescent on the shadow side and a small light sheen (`art.organic`, `art.ball`). For a clean flat-vector treatment omit distracting outlines, grain, glow or shadows. Authored outlines, material marks or modeled value are permitted when they communicate actual structure without obscuring mechanisms. Depth comes from meaningful overlap, scale and value.
 - **Colour coding:** each substance or role keeps one hue for the whole video (`fsKit.HUES`): water `#2f8fe0`, oxygen `#e5484d`, carbon `#6b7280`, energy `#f5b301`, life `#2bb673`, sugar `#ff8a3d`, violet `#7c5cff`, ink `#1c2540`. Colour carries meaning, so never use a coded hue for decoration.
 - **Hierarchy:** the mechanism is the brightest, most saturated thing in the frame. The surroundings (tissue, field, ground) are paler versions of related hues.
 
@@ -87,5 +89,5 @@ Any topic's organisms, molecules, layouts or cue times. The P017.3 fixture (`scr
 
 - **Flat depth without gradients:** `art.litForm(d, color, {dir})` gives one dark crescent on the shadow side and a lit rim sliver. It uses fills only, so union shapes such as cloud puffs show no inner outlines.
 - **Light as flat steps:** `art.halo` (stepped concentric discs) and `art.flare` (four-point flare) replace blurred glows. `art.starfield` provides seeded fine stars.
-- **Palettes:** `PALETTES` (`space`, `ocean`, `cell`). Choose one per video and keep its roles fixed.
+- **Palettes:** `PALETTES` (`space`, `ocean`, `cell`). These palettes are optional; author the film's palette if useful and preserve semantic roles across scenes.
 - **Transformations:** show the change in one scene when the science is a change (a cloud collapsing into a disc, a core igniting). Use existing motion curves. Mark simplifications and scale in the plan's guardrails.

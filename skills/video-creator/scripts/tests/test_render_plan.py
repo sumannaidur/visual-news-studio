@@ -95,6 +95,8 @@ def resolve_plan(project, timeline):
                       dict(id="close", purpose="water", start={"segment": "s2"}, objects=[dict(id="drop", asset="art")],
                            cues=[dict(id="drop-in", object="drop", action="appear", at={"word": "falls"})])])
     doc["cinematic"] = True
+    doc["art_direction"] = dict(treatment="Editorial ink and wash", palette={"ink": "#252a30", "field": "#427361"}, edges="Selective ink")
+    doc["shots"][1]["art_direction"] = dict(treatment="Technical illustration", palette={"field": "#59758d"})
     for shot in doc["shots"]:
         shot["direction"] = dict(action="Show the relationship between original test shapes",
             environment={"omit": "Abstract synthetic test"}, composition="Keep test shapes in frame",
@@ -146,6 +148,11 @@ check("render evidence retains pinned shot direction as intent, not observation"
       len(ev.get("plannedDirections", [])) == 2
       and ev["plannedDirections"][0]["shot"] == "open"
       and ev["plannedDirections"][0]["direction"]["environment"] == {"omit": "Abstract synthetic test"})
+check("VQ05 resolved appearance inherits shared roles and preserves shot override in render evidence",
+      len(ev.get("plannedDirections", [])) == 2
+      and ev["plannedDirections"][0]["art_direction"]["treatment"] == "Editorial ink and wash"
+      and ev["plannedDirections"][1]["art_direction"]["treatment"] == "Technical illustration"
+      and ev["plannedDirections"][1]["art_direction"]["palette"] == {"ink": "#252a30", "field": "#59758d"})
 
 # Low-resolution full render (no Full HD); then an identical rerun reuses the checkpoint.
 full = ["--scale", "0.25", "--fps", "10", "--name", "plan.mp4"]

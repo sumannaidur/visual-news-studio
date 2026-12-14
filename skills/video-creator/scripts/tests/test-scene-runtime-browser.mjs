@@ -6,7 +6,7 @@ import {loadSceneRuntime} from '../styles/shared/scene-runtime.mjs';
 const runtime=await loadSceneRuntime();
 assert.equal(runtime.metadata.sources.length,6);
 const timeline={audio:{sample_rate:1000,sample_count:2000},records:[{kind:'phrase',start:0,end:2000,label:'test',source:'manual'}]};
-const plan={schema:'video-creator.render-plan',version:1,duration:2,sample_rate:1000,sample_count:2000,shots:[{id:'one',start:{seconds:0,sample:0},end:{seconds:2,sample:2000},cues:[],camera:[]}],cues:{}};
+const plan={schema:'video-creator.render-plan',version:1,duration:2,sample_rate:1000,sample_count:2000,shots:[{id:'one',start:{seconds:0,sample:0},end:{seconds:2,sample:2000},cues:[],camera:[],art_direction:{treatment:'Editorial illustration',palette:{ground:'#36a864',road:'#ca8634',subject:'#7d349a',ink:'#363636'}}}],cues:{}};
 for(const [backend,name] of [[paper,'paperTopic'],[tech,'techTopic']]){
  const session=await backend.open({width:900,height:600,locale:'en-IN'});
  try{
@@ -15,7 +15,10 @@ for(const [backend,name] of [[paper,'paperTopic'],[tech,'techTopic']]){
     const world=ctx.scene.world(result.spec);
     const craft=ctx.scene.craft(),band=craft.profileBand({stations:[[0,40,100],[80,30,110],[180,45,100]]}),ribbon=craft.ribbonPath({stations:[{point:[220,70],left:12,right:12},{point:[360,70],left:18,right:18}]}),contour=craft.contourPath({knots:[[550,40],[650,40],[650,100],[550,100]]});
     const strokes=craft.surfaceStrokes({polygon:[[700,40],[820,40],[820,110],[700,110]],count:24,seed:2,length:[15,50]});
-    const art='<rect width="900" height="600" fill="#dce1d4"/><path d="'+band.path+'" fill="#36a864"/><path d="'+ribbon.path+'" fill="#ca8634"/><path d="'+contour+'" fill="#7d349a"/><path d="'+strokes.path+'" fill="none" stroke="#363636"/>';
+    const appearance=ctx.appearance('one');
+    if(appearance.treatment!=='Editorial illustration'||appearance.color('ink')!=='#363636'||!Object.isFrozen(appearance.palette))throw Error('appearance did not preserve art direction');
+    let refused=false;try{appearance.color('not-a-role')}catch{refused=true}if(!refused)throw Error('unknown palette role accepted');
+    const art='<rect width="900" height="600" fill="#dce1d4"/><path d="'+band.path+'" '+appearance.paint('ground')+'/><path d="'+ribbon.path+'" '+appearance.paint('road')+'/><path d="'+contour+'" '+appearance.paint('subject')+'/><path d="'+strokes.path+'" '+appearance.paint('none',{stroke:'ink',width:1})+'/>';
     if(world.at(1).pose('unit')[0]!==150||!world.at(1).speaking('speaker')||ctx.narration.phrases[0].end!==2)throw Error('native clock mismatch');
     if(ctx.sceneBuild)return ctx.sceneBuild(world,{width:900,shots:{one:{entities:['unit','front-back','fixed']}},background:()=>art,drawers:{unit:()=>'<circle r="20" fill="#314942"/>',moving:()=>'<rect x="-80" y="-80" width="160" height="160" fill="#ee2211"/>',fixed:()=>'<rect x="-60" y="-60" width="120" height="120" fill="#1122ee"/>'}});
     return {scenes:{'world-one':{objects:[ctx.P('unit',null,50,50,40,2,{label:'Test',labelStyle:'plain'})]}}};

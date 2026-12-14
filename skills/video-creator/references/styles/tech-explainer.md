@@ -1,6 +1,8 @@
 # Style: Tech Explainer
 
-A precise visual language for technical systems, mechanisms and relationships, within the real subject's setting or a motivated close-up/cutaway. Coherent projection, functional components and legible state changes matter more than a prescribed backdrop. A calm studio sweep is optional for an explicitly useful isolated demonstration, never the default location of a real-world story. It is the visual language of a premium product explainer: no sci-fi dashboards, no neon, no glowing hexagons. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to this style.
+**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+
+A precise visual language for technical systems, mechanisms and relationships, within the real subject's setting or a motivated close-up/cutaway. Coherent projection, functional components and legible state changes matter more than a prescribed backdrop. A calm studio sweep is optional for an explicitly useful isolated demonstration, never the default location of a real-world story. Restrained premium product illustration is a useful default. Do not add sci-fi dashboards, neon or decorative geometry to unrelated real-world subjects; relevant interfaces or light may be shown truthfully. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to this style.
 
 
 **Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
@@ -29,7 +31,7 @@ The following palette and studio helpers are optional examples. Derive colors, t
 | Coral | `#f0524f` | Failure or error state only |
 
 - **One signal colour per shot.** Cobalt carries the explanation. Amber and coral are rare and always mean something.
-- **Light:** one soft key light from above and slightly left, plus a floor falloff (the engine's `shot-light` overlay). Shadows are ambient-occlusion: soft, cool and directly below objects. Never use an offset paper edge or a hard drop shadow.
+- **Light:** one soft key light from above and slightly left, plus a floor falloff (the engine's `shot-light` overlay). Shadows are ambient-occlusion: soft, cool and directly below objects. Use soft shadows when appropriate. A hard shadow or cut-paper edge can be appropriate for another deliberate treatment when light, contact and spatial relationships remain coherent.
 - **Materials:** matte white and grey solids, dark glass screens, and thin edge lines at about 30% ink. Use glow only for emissive parts (indicator lights, an active node), driven by the `--glow` channel. Never use it as decoration.
 
 ## Composition and depth

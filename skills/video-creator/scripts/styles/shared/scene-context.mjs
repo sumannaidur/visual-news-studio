@@ -86,6 +86,30 @@ export function bindSceneContext(ctx,timeline,narrationData,api){
    if(audited.length){if(!row)fail('state artwork audited before compile');row.stateArtwork=audited;}
   }
  };
+ // Appearance is explicitly authored and independent of the native kit.
+ // Never recolor authored data/photographs/captions by default. The artist
+ // opts into palette roles for their own surfaces and other drawing marks.
+ const appearanceCache=new Map();
+ ctx.appearance=shotId=>{
+  if(appearanceCache.has(shotId))return appearanceCache.get(shotId);
+  const shot=ctx.plan?.shots?.find(s=>s.id===shotId);
+  if(!shot)fail('unknown appearance shot '+shotId);
+  const spec=shot.art_direction;
+  if(!spec)return null;
+  const palette=Object.freeze({...spec.palette});
+  const color=role=>{
+   if(role==='none')return 'none';
+   if(typeof role!=='string'||!Object.hasOwn(palette,role)||!/^#[0-9a-fA-F]{6}$/.test(palette[role]))
+    fail('unknown artistic palette role '+role);
+   return palette[role];
+  };
+  const paint=(fillRole,{stroke=null,width=1}={})=>{
+   if(typeof width!=='number'||!Number.isFinite(width)||width<0||width>1000)fail('invalid authored stroke width');
+   return 'fill="'+color(fillRole)+'"'+(stroke===null?'':' stroke="'+color(stroke)+'" stroke-width="'+width+'"');
+  };
+  const result=Object.freeze({treatment:spec.treatment,edges:spec.edges??null,surface:spec.surface??null,palette,color,paint});
+  appearanceCache.set(shotId,result);return result;
+ };
  const clock={duration:ctx.duration,cue:ctx.cue,shot:ctx.shot,turns};
  ctx.scene=Object.freeze({world:spec=>api.createSceneWorld(spec,clock),actions:spec=>api.compileSceneActions(spec,clock),projection:api.createSpatialProjection,craft:api.createSceneCraft});
  if(typeof ctx.dynamic==='function'||typeof ctx.performancePlate==='function')ctx.sceneBuild=(world,config)=>{

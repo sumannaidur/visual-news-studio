@@ -1,5 +1,7 @@
 # Style: Data Storytelling
 
+**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+
 **Narrative role:** use Data when real sourced quantities or comparisons are the visual argument. In a physical-world film, connect the chart to the specific question and subject the carrier established; return to its consequence. Do not create numerical inserts where there are no meaningful supported data.
 
 Premium editorial data visualisation. Charts build themselves from the true numbers, the one figure that matters is highlighted against muted context, and every graphic carries its units and its source. It reads like a quality newsroom's explainer, not a dashboard or a slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to data.

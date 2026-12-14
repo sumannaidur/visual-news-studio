@@ -217,6 +217,44 @@ def validate_style_review(plan, styles, required=False):
         raise PlanError("style-review", "shot review is empty")
 
 
+# Optional authored artistic identity, independent of native backend choice.
+# Only validated values flow into the resolved shot; no automatic painting.
+ART_DIRECTION_FIELDS = {"treatment", "palette", "edges", "surface"}
+ART_ROLE = re.compile(r"[a-z][a-z0-9-]{0,31}")
+ART_HEX = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def validate_art_direction(value, where, *, partial=False):
+    if not isinstance(value, dict) or not value or set(value) - ART_DIRECTION_FIELDS:
+        raise PlanError("art-direction", f"{where}: use treatment, palette, edges and surface only")
+    if not partial and not {"treatment", "palette"} <= set(value):
+        raise PlanError("art-direction", f"{where}: treatment and palette required")
+    for key in ("treatment", "edges", "surface"):
+        if key in value and (not isinstance(value[key], str) or not 1 <= len(value[key].strip()) <= 240):
+            raise PlanError("art-direction", f"{where}.{key}: concise authored description required")
+    if "palette" in value:
+        palette = value["palette"]
+        if (not isinstance(palette, dict) or not 1 <= len(palette) <= 24 or
+                any(not ART_ROLE.fullmatch(k) or k == "none" or not isinstance(v, str) or
+                    not ART_HEX.fullmatch(v) for k, v in palette.items())):
+            raise PlanError("art-direction", f"{where}.palette: 1–24 named roles with six-digit hex colors required")
+    return value
+
+
+def resolve_art_direction(plan, shot):
+    if "art_direction" not in plan:
+        if "art_direction" in shot:
+            raise PlanError("art-direction", "shot overrides require a film art_direction")
+        return None
+    base = validate_art_direction(plan["art_direction"], "art_direction")
+    if "art_direction" not in shot:
+        return dict(base, palette=dict(base["palette"]))
+    override = validate_art_direction(shot["art_direction"], f"shot {shot.get('id')} art_direction", partial=True)
+    merged = dict(base, **override)
+    merged["palette"] = {**base["palette"], **override.get("palette", {})}
+    return validate_art_direction(merged, f"shot {shot.get('id')} resolved art_direction")
+
+
 def validate_plan(plan, timeline, styles):
     """Return the resolved plan or raise PlanError. Checks structure, references, coverage, ordering and bounds."""
     if plan.get("schema") != SCHEMA or plan.get("version") != VERSION:
@@ -269,7 +307,11 @@ def validate_plan(plan, timeline, styles):
         if i and start["sample"] <= resolved[-1]["start"]["sample"]:
             raise PlanError("cue-order", f"shot {sid} starts at or before the previous shot")
         starts[sid] = start["sample"]
-        resolved.append(dict(shot, start=start))
+        row = dict(shot, start=start)
+        appearance = resolve_art_direction(plan, shot)
+        if appearance is not None:
+            row["art_direction"] = appearance
+        resolved.append(row)
     if style == "adaptive-hybrid":
         for a, b in zip(resolved, resolved[1:]):
             if a["style"] != b["style"] and a.get("transition") is not None:

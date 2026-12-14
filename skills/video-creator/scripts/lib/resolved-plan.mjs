@@ -15,6 +15,18 @@ const sha = async file => createHash('sha256').update(await readFile(file)).dige
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
 const isSample = x => Number.isInteger(x) && x >= 0;
 
+// The resolved appearance is producer intent, never a claim about pixels.
+function validateArtDirection(v,where){
+  const note=s=>typeof s==='string'&&Array.from(s.trim()).length>=1&&Array.from(s.trim()).length<=240;
+  const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(!object(v)||Object.keys(v).some(k=>!['treatment','palette','edges','surface'].includes(k))||
+    !note(v.treatment)||['edges','surface'].some(k=>Object.hasOwn(v,k)&&!note(v[k]))||
+    !object(v.palette)||Object.keys(v.palette).length<1||Object.keys(v.palette).length>24||
+    Object.entries(v.palette).some(([k,c])=>!/^[a-z][a-z0-9-]{0,31}$/.test(k)||k==='none'||typeof c!=='string'||!/^#[0-9a-fA-F]{6}$/.test(c)))
+    fail('art-direction','invalid resolved artistic direction '+where);
+  return v;
+}
+
 export async function loadRenderPlan({planFile, project, timelineFile, timeline}) {
   let resolved, ledger;
   try { resolved = JSON.parse(await readFile(planFile, 'utf8')); } catch { fail('invalid-plan', `Resolved plan is not readable JSON: ${planFile}`); }
@@ -48,6 +60,8 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
   // 3. Shot boundaries tile the narration exactly; cues are addressable, unique and inside their shot.
   const rate = r.sample_rate, count = r.sample_count, at = sample => ({sample, seconds: sample / rate});
   const shots = [], cues = {};
+  const hasArt=Object.hasOwn(resolved,'art_direction');
+  if(hasArt)validateArtDirection(resolved.art_direction,'film');
   const implementation=ledger.plan_implementation_policy;
   if(implementation!==undefined&&implementation!=='planned-artwork-v1')fail('plan-artwork','unknown plan implementation policy');
   const assetMap=new Map((resolved.assets??[]).map(a=>[a.id,a]));
@@ -94,10 +108,17 @@ export async function loadRenderPlan({planFile, project, timelineFile, timeline}
         fail('plan-artwork','unmapped direction asset '+s.id);
       objects=rows.map(o=>({id:o.id,asset:o.asset??null,...(o.asset!=null?{description:assetMap.get(o.asset).description}:{} )}));
     }
-    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(implementation?{objects}:{}), ...(s.visual_intent ? {visual_intent:s.visual_intent} : {}), ...(s.direction ? {direction:s.direction} : {}), ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
+    if(hasArt!==Object.hasOwn(s,'art_direction'))fail('art-direction','missing film/shot artistic direction '+s.id);
+    if(hasArt){
+      validateArtDirection(s.art_direction,s.id);
+      if(Object.keys(resolved.art_direction.palette).some(k=>!Object.hasOwn(s.art_direction.palette,k)))
+        fail('art-direction','shot lost shared palette role '+s.id);
+    }
+    shots.push({id: s.id, start: at(start), end: at(end), cues: ids, camera, ...(hasArt?{art_direction:s.art_direction}:{}), ...(implementation?{objects}:{}), ...(s.visual_intent ? {visual_intent:s.visual_intent} : {}), ...(s.direction ? {direction:s.direction} : {}), ...(resolved.style === 'adaptive-hybrid' ? {style: s.style} : {})});
   });
   return {schema: 'video-creator.render-plan', version: 1, sample_rate: rate, sample_count: count, duration: count / rate, shots, cues,
     ...(implementation?{implementationPolicy:implementation}:{}),
+    ...(hasArt?{art_direction:resolved.art_direction}:{}),
     ...(resolved.style === 'adaptive-hybrid' ? {style: resolved.style} : {}),
     source: {path: rel(planFile), sha256: planHash, timeline_sha256: timelineHash, timing_status: r.timing_status}};
 }

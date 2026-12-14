@@ -90,13 +90,39 @@ Use [scene-first direction](scene-first.md) as the handoff: describe the complet
 Develop a compact, topic-specific world and art-direction section in the existing creative-decisions note. Begin with the actual subject: its recognizable form, functional parts, physical relationships, behavior and sourced facts or clearly identified fictional choices. Decide what the audience should experience, not merely which nouns to draw. For an abstract or data-driven film, design a coherent visual language and relationships instead of inventing a physical setting.
 
 - Establish the location, spatial layout, time, atmosphere and light direction where relevant. Imagine the surroundings a person would encounter there: architecture, meaningful props, surfaces and natural activity. Include only details that establish place, support the story or enrich the composition.
-- Define the artistic identity: silhouette and shape language, material treatment, palette relationships, typography, lighting, depth and movement rhythm. Respect the selected style and any explicit brand preferences. Do not confuse a palette change with a new creative identity.
+- Define the artistic identity: silhouette and shape language, material treatment, palette relationships, typography, lighting, depth and movement rhythm. Honor explicit brand or appearance preferences, but do not treat a native backend's example look as a required aesthetic. Do not confuse a palette change with a new creative identity.
 - Identify the focal subject in each planned shot and distinguish supporting context from incidental detail. Plan foreground, subject plane and background where useful, consistent scale, occlusion, contact and negative space. Allocate fine detail to the objects the camera actually reveals.
 - Sketch the sequence as distinct compositions. Choose wide, close, overhead, point-of-view, cutaway or still framing only when it serves the story. A crop or zoom is not an alternate viewpoint. Establish a simple layout and object state when continuity matters; construct the alternate view from the same relationships.
 - Plan the visible action and its cause: anticipation, contact, attachment, release and consequences where appropriate. Decide sound perspective, environmental cues, meaningful silence and transitions before artwork. Identify the meaningful audible sources, materials, contact/operating intervals and state changes in the existing direction.sound field, not a generic music/SFX label; final sound selection and timing must follow the actual rendered world (see [sound design](sound-design.md#direct-the-real-world-soundscape)). Do not prescribe a quota of characters, shots, camera moves or effects.
 - Identify general construction techniques and mathematical helpers. Author all scene-specific visual source in this project, use the [practical SVG construction method](svg-construction-method.md), and reuse only current-project artwork for continuity. Never look up or copy a prebuilt object, figure or prior scene. Do not repeat compositions merely to reuse artwork.
 
 Inspect the intended sequence against the actual subject and professional craft expectations before implementing. If the idea exceeds the existing renderer, choose an achievable original stylized treatment and state the limitation rather than adding dependencies. Keep this note concise and use existing shot direction fields for decisions that differ by shot.
+
+## VQ05 — Artistic appearance and native backends
+
+Choose the **rendering backend** for the required visual job, supported operations and truthful evidence; choose the **artistic treatment** for the subject, audience and intended image. These are independent decisions. Framed/full-bleed presentation remains a separate layout choice. Paper can carry a detailed editorial ink-and-wash scene or cut-paper diorama using the same native scene tools; Tech can draw the same subject with an illustrated material treatment; Flat Science can use authored ink or texture when it clarifies biological structure. Do not force photorealism, extra native groups, or scenery for abstract explanations. A native engine retains its real capabilities and requirements (e.g. X-Ray's illustrative disclosure, data/source integrity, Flat Science action checks, 3D geometry and caption timing). No new renderer, image model, artwork pack or automatic artistic filter.
+
+The existing creative plan may optionally contain a film-wide `art_direction` object. Use it when common authored palette roles are helpful, especially across native groups. It is not an additional report or required field. Example fragment (invent your own topic-specific roles and colors):
+
+```json
+{"art_direction":{"treatment":"Editorial ink-and-wash","palette":{"ink":"#30383e","rock":"#8a969d","snow":"#f0f3f4","accent":"#b45d45"},"edges":"Selective fine ink; stronger silhouette where readable","surface":"Restrained clipped stone and cloth marks"}}
+```
+
+The film object accepts treatment (nonblank text), palette (1–24 named six-digit hex colors), and optional edges/surface text; descriptions up to 240 characters. Roles use lowercase ASCII letters/digits/hyphens, start with a letter, maximum 32 characters, with `none` reserved. A shot may optionally supply `art_direction` with only the changed fields. The resolver inherits the film identity, merges palette roles and validates the resolved shot. Use the existing shot direction to explain why an appearance change serves the story. Never change the meaning of coded scientific/data roles across scenes; a common palette is not evidence of common geometry or identity.
+
+The resolved plan, native runtime shot data and render evidence preserve this appearance intent. In a topic's build(ctx), the shared native context exposes `ctx.appearance(shotId)` returning the shot's frozen palette, treatment, edges and surface, or null when the shot has no authored appearance. Unknown shot IDs fail. For actual authored SVG surfaces, the helper returns safe literal paint attributes:
+
+```js
+const a = ctx.appearance('road-scene');
+const fill = a.color('rock');
+const attrs = a.paint('snow', {stroke:'ink', width:1.5});
+// Draw the project's actual authored contour with these attributes:
+const markup = '<path d="'+authoredContour+'" '+attrs+'/>';
+```
+
+Use color(role) to supply the existing material, lighting or SVG tools and paint(fillRole,{stroke,width}) to generate explicit fill/stroke attributes. `none` is permitted for no fill or stroke. Width is an authored finite 0–1000 in local units; inspect it at delivery size. Unknown roles fail, not silently recolored. The author chooses which marks to paint and constructs the actual geometry, edge detail, shading and texture. There is no blanket filter, no forced palette for existing topics and no automatic recoloring of photographs, evidence, captions, data or semantic marks. A palette does not implement an ink-and-wash scene by itself. Use the [scene craft](scene-craft.md#vq04--authored-2d-contour-and-material-construction) operations and native APIs for actual artwork.
+
+In the existing prototype and independent review compare the rendered subjects, material treatment, visual hierarchy and continuity with the intended art direction when declared. Do not rate cut-paper detail or the absence of outlines as universally desirable. Correct visible deficiencies in source, not by renaming the intended appearance. No extra review round is required.
 
 ## Creative plan (`plan/creative-plan.json`, before any artwork)
 

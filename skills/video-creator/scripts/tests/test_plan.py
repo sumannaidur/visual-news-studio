@@ -147,6 +147,24 @@ check("resolved plan keeps timeline hash, timing sources and unreviewed status",
       and res["resolution"]["timing_status"] == "unreviewed" and res["resolution"]["record_sources"] == ["forced_alignment"]
       and shots["c"]["cues"][0]["at"]["timing_source"] == "forced_alignment")
 
+# VQ05: the optional film palette is independent of rendering backend.
+base_art = dict(treatment="Editorial ink and wash", palette={"ink": "#252a30", "soil": "#a68867"}, edges="Selective ink", surface="Matte wash")
+art_shots = [dict(s) for s in three]
+art_shots[1]["art_direction"] = dict(treatment="Technical cutaway", palette={"soil": "#936d52", "metal": "#87949c"})
+art_doc = plan(tl, art_shots, art_direction=base_art)
+code, _, err = run_plan(P, art_doc)
+check("VQ05 film appearance and motivated shot override resolve independently of backend", code == 0, err=err[-150:])
+for bad, label in [
+    (dict(treatment="Illustration", palette={"ink": "url(#bad)"}), "non-hex paint"),
+    (dict(treatment="Illustration", palette={"none": "#252a30"}), "reserved role"),
+    (dict(treatment="Illustration", palette={}), "empty palette"),
+    (dict(treatment="Illustration", palette={"ink": "#252a30"}, backend="paper"), "unexpected backend field"),
+]:
+    code, _, err = run_plan(P, plan(tl, three, art_direction=bad))
+    check("VQ05 rejects " + label, code == 1 and "[art-direction]" in err)
+code, _, err = run_plan(P, plan(tl, art_shots))
+check("VQ05 rejects orphan shot override", code == 1 and "[art-direction]" in err)
+
 # Missing, ambiguous, unmapped and out-of-range references; ordering and bounds; provenance; styles.
 def single(cue_at, **shot_extra):
     return plan(tl, [dict(id="x", purpose="p", objects=obj, cues=[dict(object="o1", action="a", at=cue_at)], **shot_extra)])
