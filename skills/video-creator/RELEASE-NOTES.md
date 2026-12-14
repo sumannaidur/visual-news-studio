@@ -1,5 +1,14 @@
 # Release notes — current development baseline
 
+## 3.0.0-rc.30.12-dev — combined visual-quality improvement candidate (VQ01–VQ08)
+
+- Preserve original independent reviewer judgments and simplify evidence response formatting without relaxing inspection or coverage.
+- Require decoded representative prototype inspection before full production. Add original authored contour, tapered ribbon, shared profile and clipped material-detail tools; separate optional artistic direction from native rendering capability.
+- Preserve material findings and compare changed production inputs and decoded RGB samples in corrected previews. Changes are not proof of improvement, and local review records are not tamper-proof.
+- Select frame samples before pixel conversion and transfer; reuse exact duplicate review extraction and source reads within one invocation. Preserve quality gates and required evidence. No fixed credit limit or demonstrated end-to-end credit savings.
+- Add VQ08 exact-origin controlled comparison, shared research and production conditions, anonymous byte-exact film copies and common independent review. Preserve the historical TP2 commands and Testing Point One baseline.
+- All eight VQ implementation phases passed their repository, installation and synthetic render-to-publication workflows through VQ08 commit `1e0be53bd81218be7ee7b20b036c8875d3653cd5` (run 49323122721). This combined version-label/documentation commit requires its own CI. Real independent productions on Claude, Codex and Antigravity, matched resource measurements and actual artistic/publication quality remain to be qualified. No stable release, automatic publication approval or audience-growth claim.
+
 ## 3.0.0-rc.30.11-dev — audience-first repository cleanup (P01–P07)
 
 - Remove style bias and stale review instructions; retain independent review and pinned legacy compatibility.
