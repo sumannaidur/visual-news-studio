@@ -1,9 +1,10 @@
 // P042.5A: integrity and coverage of a declared preview review, not an automatic artistic judge.
-import {realpath,stat,readFile} from 'node:fs/promises';
+import {realpath,stat,readFile,mkdir,writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {resolve,relative,isAbsolute,sep} from 'node:path';
-import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit} from './frame-audit.mjs';
+import {resolve,relative,isAbsolute,sep,join,dirname} from 'node:path';
+import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit,decodeFrames,measureStoryboard} from './frame-audit.mjs';
 import {verifyPreviewAdmission} from './review-packet.mjs';
 const fail=message=>{throw Object.assign(new Error(message),{code:'preview-review-invalid'});};
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -275,6 +276,89 @@ export async function verifyInitializationBinding(project,manifest){
   if(manifest.topic?.path!=='inputs/topic.txt'||!sha(manifest.topic.sha256))fail('missing pinned production topic');
   await readPinned(manifest.topic.path,manifest.topic.sha256);
 }
+export const PROTOTYPE_INSPECTION='decoded-representative-v1';
+const prototypeFields=['subject','environment','actionOrEvidence','composition'];
+const prototypeNote=v=>note(v)&&!boilerplate(v)&&!metadataTemplate(v)&&!rc18Template(v)&&
+ !/^(?:pass(?:ed)?|good|ok(?:ay)?|great|done|verified|n\/?a|none|looks good|looks great|all good|no issues|placeholder|todo)[.!\s]*$/i.test(v.trim());
+const projectPath=(root,path)=>relative(root,path).split(sep).join('/');
+
+// A diagnostic window may overlap a cut or several action beats. Select a
+// real planned interval and sample only its own frames, never a neighboring
+// scene. The author chooses the demanding scene by choosing the window.
+export function prototypeTarget(plan,production,window,fps){
+ const span=window?.frames;
+ if(!Array.isArray(span)||span.length!==2||!span.every(Number.isSafeInteger)||span[1]<=span[0]||
+    !Number.isFinite(fps)||fps<=0||!Array.isArray(plan?.shots))return null;
+ const actions=(production?.beats?.rows??[]).filter(b=>b.kind==='action'),rows=[];
+ const frameAt=t=>Math.ceil(t*fps-1e-8);
+ for(const s of plan.shots){
+  const a=s.start?.seconds,b=s.end?.seconds;
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)continue;
+  const beats=actions.length?actions.filter(x=>x.shot===s.id):[null];
+  for(const beat of beats){
+   if(beat&&(!Number.isFinite(beat.start)||!Number.isFinite(beat.end)||beat.end<=beat.start))continue;
+   const lo=Math.max(a,beat?.start??a),hi=Math.min(b,beat?.end??b);
+   const first=Math.max(span[0],frameAt(lo)),last=Math.min(span[1],frameAt(hi));
+   if(last<=first)continue;
+   const start=span[0]/fps,end=span[1]/fps;
+   if(beat&&(Math.min(end,beat.end)-Math.max(start,beat.start)<Math.min(beat.end-beat.start,2)-1/fps-1e-8||
+     beat.end-beat.start<=12&&(start>beat.start+1/fps||end<beat.end-1/fps)))continue;
+   rows.push({shot:s.id,beat:beat?.id??null,frames:[first,last],coverage:(last-first)/Math.max(1,frameAt(hi)-frameAt(lo))});
+  }
+ }
+ rows.sort((a,b)=>b.coverage-a.coverage||(b.frames[1]-b.frames[0])-(a.frames[1]-a.frames[0]));
+ const target=rows[0];if(!target)return null;
+ const [first,last]=target.frames;
+ return {shot:target.shot,beat:target.beat,frames:target.frames,
+   samples:[...new Set([first,Math.floor((first+last-1)/2),last-1])]};
+}
+
+// Extract three full-composition PNGs from the actual encoded window in one
+// FFmpeg invocation, not from authoring geometry or a second browser render.
+export async function buildPrototypeInspection({project,out,video,evidence,plan,production,hashFile}){
+ const target=prototypeTarget(plan,production,evidence.window,evidence.settings.fps);
+ if(!target)return null; // other bounded diagnostics still work
+ const root=await realpath(project),dir=resolve(out,'prototype-inspection');
+ const rel=projectPath(root,dir);
+ if(!rel||rel==='..'||rel.startsWith('../')||isAbsolute(rel))fail('prototype inspection must stay inside project');
+ await mkdir(dir,{recursive:true});
+ if(await realpath(dir)!==dir)fail('linked prototype inspection directory');
+ const local=target.samples.map(f=>f-evidence.window.frames[0]);
+ const select=local.map(i=>'eq(n\\,'+i+')').join('+');
+ const proc=spawnSync('ffmpeg',['-nostdin','-v','error','-y','-i',video,'-an','-vf','select='+select,
+   '-vsync','0','-frames:v',String(local.length),'-threads','1',join(dir,'sample-%02d.png')],{encoding:'utf8',windowsHide:true});
+ if(proc.status!==0)fail('cannot extract prototype inspection samples: '+(proc.stderr??proc.error?.message??'').slice(-1500));
+ const samples=[];
+ for(const [i,frame] of target.samples.entries()){
+  const file=join(dir,'sample-'+String(i+1).padStart(2,'0')+'.png');
+  samples.push({frame,seconds:frame/evidence.settings.fps,file:projectPath(root,file),sha256:await hashFile(file)});
+ }
+ // Reuse existing pixel measurements as advisories only. The central crop
+ // may miss meaningful off-centre detail; neither change nor density is art.
+ const gray=await decodeFrames(video,local),three=[local[0],local[Math.floor(local.length/2)],local.at(-1)];
+ const row={start:target.frames[0]/evidence.settings.fps,end:target.frames[1]/evidence.settings.fps,
+   phrase:null,samples:three.map(frame=>({frame}))};
+ const board={fps:evidence.settings.fps,pages:[{rows:[row]}],actionPages:target.beat?[{rows:[{...row,beat:target.beat}]}]:[]};
+ const m=measureStoryboard(board,gray);
+ return {policy:PROTOTYPE_INSPECTION,videoSha256:evidence.media.sha256,shot:target.shot,beat:target.beat,
+  frames:target.frames,samples,advisories:{emptyFraction:m.windows[0].emptyFraction,
+   sparse:m.windows[0].emptyFraction>=THRESHOLDS.sparseFraction,
+   blankSampleFrames:m.findings.filter(f=>f.kind==='blank-frame').map(f=>f.frame+evidence.window.frames[0]),
+   staticAction:target.beat?m.actions[0].static:null,
+   scope:'Advisory central-stage sampled pixels only; inspect complete PNGs and motion. Sparseness and change do not establish artistic quality.'}};
+}
+
+export async function writePrototypeTemplate({project,out,evidenceFile,video,evidence,hashFile}){
+ const root=await realpath(project),i=evidence.prototypeInspection;
+ if(!i)return;
+ const template={schema:'video-creator.prototype-review',version:1,verdict:null,reviewer:null,selectionReason:null,
+  shot:i.shot,beat:i.beat,evidence:{path:projectPath(root,evidenceFile),sha256:await hashFile(evidenceFile)},
+  video:{path:projectPath(root,video),sha256:evidence.media.sha256},
+  samples:i.samples.map(({frame,file,sha256})=>({frame,file,sha256,observation:null})),
+  observations:Object.fromEntries(prototypeFields.map(k=>[k,{status:null,observation:null}])),defects:null};
+ await writeFile(join(out,'prototype-inspection','review-template.json'),JSON.stringify(template,null,2)+'\n');
+}
+
 // P08: early, bounded, actual-media checkpoint. Not an independent artistic
 // acceptance or proof that someone inspected the clip. The current renderer
 // still installs all declared shots; this gate precedes complete frame capture.
@@ -282,6 +366,8 @@ export async function verifyPrototype({project,manifest,args,plan,production,inp
   const policy=manifest.prototype_policy;
   if(policy===undefined)return null;
   if(policy!=='window-first-v1')fail('unknown prototype policy');
+  const inspected=manifest.prototype_inspection_policy===PROTOTYPE_INSPECTION;
+  if(manifest.prototype_inspection_policy!==undefined&&!inspected)fail('unknown prototype inspection policy');
   if(args.window||args['keys-only']||args['validate-only'])return null;
   const root=await realpath(project);
   const file=async p=>{
@@ -295,8 +381,8 @@ export async function verifyPrototype({project,manifest,args,plan,production,inp
   const path='visual/prototype-review.json',rf=await file(path),bytes=await readFile(rf);
   const r=JSON.parse(bytes.toString('utf8'));
   if(r?.schema!=='video-creator.prototype-review'||r.version!==1||r.verdict!=='proceed'||
-     !['producer-critique','independent-critique'].includes(r.reviewer)||!concrete(r.selectionReason)||
-     !Array.isArray(r.defects)||r.defects.some(d=>d?.severity!=='minor'||!concrete(d.description)))
+     !['producer-critique','independent-critique'].includes(r.reviewer)||!(inspected?prototypeNote(r.selectionReason):concrete(r.selectionReason))||
+     !Array.isArray(r.defects)||r.defects.some(d=>d?.severity!=='minor'||!(inspected?prototypeNote(d.description):concrete(d.description))))
     fail('prototype requires specific inspected findings and no unresolved material defects');
   if(!sha(r.evidence?.sha256)||!sha(r.video?.sha256)||r.evidence.path===r.video.path)fail('missing prototype media pins');
   const ef=await file(r.evidence.path),vf=await file(r.video.path),raw=await readFile(ef);
@@ -329,6 +415,29 @@ export async function verifyPrototype({project,manifest,args,plan,production,inp
       fail('prototype must exercise a representative measured action beat in the selected shot');
     if(b.end-b.start<=12&& (start>b.start+1/fps||end<b.end-1/fps))fail('prototype must cover the selected measured action from before to result');
   }else if(r.beat!==null)fail('static prototype must use beat:null');
+  if(inspected){
+    const target=prototypeTarget(plan,production,w,fps),i=ev.prototypeInspection;
+    if(!target||i?.policy!==PROTOTYPE_INSPECTION||i.videoSha256!==r.video.sha256||
+      i.shot!==target.shot||i.beat!==target.beat||r.shot!==target.shot||r.beat!==target.beat||
+      !isDeepStrictEqual(i.frames,target.frames)||!Array.isArray(i.samples)||
+      i.samples.length!==target.samples.length||!Array.isArray(r.samples)||r.samples.length!==target.samples.length)
+      fail('prototype inspection must bind the representative shot/action and its decoded sample frames');
+    const samples=[];
+    for(const [index,frame] of target.samples.entries()){
+      const actual=i.samples[index],reviewed=r.samples[index];
+      const expected=projectPath(root,join(dirname(vf),'prototype-inspection','sample-'+String(index+1).padStart(2,'0')+'.png'));
+      if(actual?.frame!==frame||actual.seconds!==frame/fps||actual.file!==expected||!sha(actual.sha256)||
+        reviewed?.frame!==frame||reviewed.file!==actual.file||reviewed.sha256!==actual.sha256||
+        !prototypeNote(reviewed.observation)||await hashFile(await file(actual.file))!==actual.sha256)
+        fail('prototype inspection sample missing, changed or not actually bound to the selected interval');
+      samples.push({frame,file:actual.file,sha256:actual.sha256});
+    }
+    if(!prototypeFields.every(k=>r.observations?.[k]?.status==='sufficient'&&prototypeNote(r.observations[k].observation)))
+      fail('prototype subject, environment, action/evidence and composition must be inspected and sufficient; repair material deficiencies before expansion');
+    return {policy,status:'declared-prototype-proceed',shot:r.shot,beat:r.beat,window:w,
+      record:{path,sha256:createHash('sha256').update(bytes).digest('hex')},evidence:r.evidence,video:r.video,
+      inspection:{policy:PROTOTYPE_INSPECTION,samples},limitation:'Current decoded samples and declared critique only; not independent acceptance, proof of viewing or whole-film quality.'};
+  }
   // Each observation describes decoded media at an absolute frame time.
   // Require early/intermediate/late actual samples, or every frame for a
   // genuinely shorter clip. No synthetic observations or automatic scores.

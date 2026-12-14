@@ -442,6 +442,12 @@ def assess_film(project,manifest=None,shorts=False,expected_commit=None):
                 for k in ("record","evidence","video"):
                     row=prototype[k]
                     verified(root,row["path"],row["sha256"])
+                if ledger.get("prototype_inspection_policy") == "decoded-representative-v1":
+                    inspection=prototype.get("inspection") or {}
+                    if inspection.get("policy") != "decoded-representative-v1" or not inspection.get("samples"):
+                        raise LedgerError("missing decoded prototype inspection evidence")
+                    for row in inspection["samples"]:
+                        verified(root,row["file"],row["sha256"])
                 checks["prototype"]="passed"
             else:checks["prototype"]="failed"
         review="visual/independent-review.json"

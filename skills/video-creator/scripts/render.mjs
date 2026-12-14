@@ -39,7 +39,7 @@ import { validatePaths, validateTiming } from './lib/prerender.mjs';
 import { createResourceGuard } from './lib/resource-guard.mjs';
 import { preserveSources } from './lib/source-snapshot.mjs';
 import { sceneDependencies } from './lib/scene-dependencies.mjs';
-import { verifyPreviewReview, requireProductionPreview, verifyPrototype } from './lib/preview-review.mjs';
+import { verifyPreviewReview, requireProductionPreview, verifyPrototype, PROTOTYPE_INSPECTION, buildPrototypeInspection, writePrototypeTemplate } from './lib/preview-review.mjs';
 import { auditPreviewFrames } from './lib/frame-audit.mjs';
 import { verifyPacket } from './lib/review-packet.mjs';
 import {loadNarrationData,narrationDataSource} from './lib/narration-data.mjs';
@@ -680,8 +680,13 @@ export async function render(argv) {
       await checkResources('after-clean-encode');
       evidence.renderWallSeconds=(performance.now()-elapsed)/1000;
     }
+    if(!failures.length&&manifest.prototype_inspection_policy===PROTOTYPE_INSPECTION&&evidence.window&&args.scale<1&&evidence.window.duration<=12+1/fps){
+      const inspection=await buildPrototypeInspection({project:args.project,out:args.out,video:file,evidence,plan,production,hashFile});
+      if(inspection)evidence.prototypeInspection=inspection;
+    }
     const evidenceFile=join(args.out,basename(args.name,'.mp4')+'-evidence.json');
     await writeFile(evidenceFile,JSON.stringify(evidence,null,2)+'\n');
+    if(evidence.prototypeInspection)await writePrototypeTemplate({project:args.project,out:args.out,evidenceFile,video:file,evidence,hashFile});
     if(failures.length)throw new Error('Media checks failed: '+failures.join(', '));
     if(args['clean-frames']){
       if(await realpath(framesDir)!==join(await realpath(args.out),'frames'))throw Error('noncanonical checkpoint cleanup directory');

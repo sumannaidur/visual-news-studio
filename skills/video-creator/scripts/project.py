@@ -456,6 +456,7 @@ def cmd_init(a, *, inherited_legacy=False):
         data["state_artwork_policy"]="state-artwork-v1"
         data["plan_implementation_policy"]="planned-artwork-v1"
         data["prototype_policy"]="window-first-v1"
+        data["prototype_inspection_policy"]="decoded-representative-v1"
     if a.production:
         data["production_policy"] = "preview-review-v3"
     if getattr(a,"subject_neutral",False):
