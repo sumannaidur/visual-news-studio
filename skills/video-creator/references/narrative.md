@@ -21,24 +21,15 @@ When the intended format is a YouTube Short or compatible portrait social film, 
 
 Choose narrative structure according to the content and audience. The following is one possible story pattern, not a mandatory film template; a documentary-style story can unfold through real events, evidence, decisions and consequences without a separate educational example. A story may develop through character action and consequence; a product film may demonstrate use or contrast; a data story may reveal a pattern. Develop a visual premise, world or abstract visual language and audience payoff before locking narration. Let images convey information where possible instead of illustrating each word. The current speech-based contract supports sequential narrator and character dialogue through script speakers and per-segment speaker IDs (see narration.md). Write lines as natural speech for each role and time their physical actions to the actual speaker turns. Silent and music-led production remain outside the supported workflow.
 
-- **Hook:** a concrete question or tension the viewer recognises.
-- **Progression:** one idea per sentence, each building on the last. Use contrast where it helps ("not only…, but also…").
-- **Example:** one relatable case that makes the mechanism tangible.
-- **Payoff:** answer the hook explicitly in words that echo it. An open question left in the middle (a «?» moment) must be resolved by the end.
-
-Split the script into **segments**, one to three sentences each. Give each segment a role: hook, mechanism, contrast, example or resolution. These segments become the units for synthesis and timing.
+Use stable segment IDs and the [allowed script roles](narration.md#narration-stage-script--narration-recorded-in-the-project-ledger). Keep each segment to one spoken thought where practical.
 
 ## News narration and visual beats
 
 Open with the verified surprising event, question or evidence in the first few seconds; do not spend the hook reciting a full date, long list of names or filler. Give the audience a reason to keep watching, then establish necessary context, show the problem, discovery/change or evidence, and answer why it matters with the correct current status. Do not invent suspense, dialogue by real people, private actions, quotes or a causal story not supported by evidence. Use native conversational language, explain uncommon units or jargon concisely, say estimates as estimates and attribute reporting without turning its date into the event date. Choose one narrator unless a genuine question/answer or character interaction adds value; do not force multiple voices or artificial "yes!" exchanges. Do not add characters simply because an agent can draw them.
 
-Before locking speech, reuse the complete-treatment decision in the story-role map; refine only if new evidence or a real constraint changes it. Choose by audience understanding, visual truth, selected backend capability and budget. An abstract or data story can be compelling without a room or people. For each essential beat map what the viewer will witness, not merely the label that will appear: initial evidence or condition, meaningful change/relation, observable result, and essential uncertainty. Use fewer claims if that gives the central explanation room; do not merely compress a list of statistics. Align the ending with the hook and the verified status. Apply [content-to-scene execution](creative-direction.md#content-to-scene-execution).
-
 ## Write the visual explanation and narration together
 
 Read the saved completed claim ledger and source notes before drafting. Map each essential factual spoken or visual proposition to its supporting claim IDs. Preserve their conditions and uncertainty; do not use an unverified visual note as evidence or add incidental figures, mechanisms or consequences from memory. If a new fact is essential, return to the existing research workflow for verification rather than silently expanding a verified claim. Use fewer facts when that makes the explanation clearer.
-
-Begin with the question the viewer needs answered and the causal or logical sequence they must understand. Outline that sequence in pictures before polishing the words. Ask what new information the viewer can infer from each visual passage; then write the speech that directs attention, connects steps and supplies detail that cannot reasonably be shown. Do not write a finished voice-over and subsequently search for matching nouns to illustrate.
 
 ### Direct a connected sequence before locking speech
 
@@ -54,9 +45,7 @@ Speak in natural, idiomatic phrases. Read the draft as speech: prefer concrete v
 
 A short concluding line must answer the original question with the actual supported causal relationship, not substitute a salient material, component, correlation, or descriptive property for its cause. Review references such as "it", "this", "matches" and "because" for precise meaning. An engaging simplification is acceptable only when it remains true: use the explicit comparable quantities and applicable conditions described in the demonstration review below.
 
-For each essential meaning unit, use the existing story-role map to identify the visible setup, event or relationship, intermediate development where relevant, result and connection to the next idea. Consider a continuous demonstration, a before/after comparison, an internal view, an evidence excerpt, a map or a diagram according to the subject. Show causal mechanisms and outcomes, not merely named objects. A pause can let the audience read a meaningful result; a still can explain a static relationship. No need for a new illustration, shot or motion for every word.
-
-Read the script once as narration and once as a sequence of images with sound/captions mentally removed. The main question, progression and answer should remain intelligible visually to the extent the topic permits; use accurate labels and narration for necessary details, values and uncertainty. If a significant spoken idea has no feasible visual counterpart, revise the treatment or rewrite redundant wording without sacrificing required facts. Do not solve the gap by using a caption as the entire visual explanation. Confirm the complete sequence again using actual measured speech after synthesis.
+Check the saved sequence again against measured speech. When a major idea has no feasible picture, revise the staging or trim the claim. Preserve the conditions and uncertainty.
 
 ## Story-role map (write before the creative plan)
 

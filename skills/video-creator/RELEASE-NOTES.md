@@ -2,6 +2,9 @@
 
 ## 3.0.0-rc.30.13-dev — Short-form review and delivery
 
+- New vertical projects up to 60 seconds check three spoken passages before narration. Draft plans identify the shots covering each passage and distinguish word matches from wider segment ranges.
+- Add optional distal leg joints, layered parallax, directional contact shadows and group framing. Reject identical action states and copied observation/meaning pairs on different spoken passages.
+- Report short speech masking risks and support optional narration-driven SFX and Foley ducking. Consolidate planar construction and story guidance.
 - Flag the longest multi-phrase shots and assets shared across a draft before rendering. Add a distance-driven stride helper for level ground. Check existing action evidence before full capture.
 - Reviewers see timestamps for sustained similar compositions in existing contextual materials. The scan reuses decoded storyboard samples. Intentional holds remain available.
 - Indexed provisional reviews must explain every speech window before full capture. Compare the observed viewpoint against the plan in the same shot review. Mismatches and incomplete visual explanations enter repair history. Complete observations before submitting the immutable response.

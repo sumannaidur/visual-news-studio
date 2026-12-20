@@ -439,10 +439,16 @@ def load_inputs(project, plan_rel):
                 if "id" in cue:
                     native_id(cue["id"], f"shot {sid} cue id")
             v = shot.get("visual_intent") or {}
+            if not isinstance(v, dict):
+                raise PlanError("visual-intent", "expected a shot intent object")
             mode = v.get("mode")
             fields = ["subject", "reason"] + (["before", "change", "after"] if mode == "action" else ["hold_reason"])
             if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
                 raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
+            if mode == "action":
+                states = {" ".join(v[k].casefold().split()).rstrip(".!?।") for k in ("before", "change", "after")}
+                if len(states) < 3:
+                    raise PlanError("visual-intent", f"{sid}: distinguish setup, visible change and result, or justify a hold")
     resolved = validate_plan(plan, timeline, styles)
     if pj.get("plan_implementation_policy") is not None:
         if pj["plan_implementation_policy"]!="planned-artwork-v1":
@@ -500,6 +506,36 @@ def draft_review_inputs(resolved, timeline):
              if r["start"] is not None and r["end"] is not None else [])
         for r in timeline["records"] if r["kind"] == "phrase"
     ]
+
+
+def story_shots(project, pj, timeline, resolved):
+    """Use pinned speech evidence. Fall back to a labelled segment range for split/normalized words."""
+    validation = pj["stages"]["narration"].get("validation") or {}
+    if not validation.get("evidence") or not pj.get("story_policy"):
+        return {}
+    path = (project / validation["evidence"]).resolve()
+    if not path.is_relative_to(project.resolve()) or not path.is_file() or sha(path) != validation.get("evidence_sha256"):
+        raise PlanError("stale-narration", "verify narration evidence before mapping spoken passages")
+    report = json.loads(path.read_text(encoding="utf-8")).get("story_check") or {}
+    result = {}
+    rate = resolved["resolution"]["sample_rate"]
+    for key, anchor in report.get("anchors", {}).items():
+        records = [r for r in timeline["records"] if r.get("segment") == anchor["segment"]
+                   and r["kind"] in ("word", "phrase") and r["start"] is not None and r["end"] is not None]
+        words = [r for r in records if r["kind"] == "word"]
+        labels = [norm(r["label"]) for r in words]
+        target = [norm(t) for t in anchor["quote"].split()]
+        hits = [i for i in range(len(labels)) if labels[i:i+len(target)] == target]
+        if not records:
+            result[key] = dict(segment=anchor["segment"], scope="unmapped", shots=[])
+            continue
+        exact = len(hits) == 1
+        span = words[hits[0]:hits[0]+len(target)] if exact else records
+        a, b = min(r["start"] for r in span), max(r["end"] for r in span)
+        result[key] = dict(segment=anchor["segment"], scope="words" if exact else "segment",
+                           start=round(a/rate, 3), end=round(b/rate, 3),
+                           shots=[s["id"] for s in resolved["shots"] if s["start"]["sample"] < b and s["end"]["sample"] > a])
+    return result
 
 
 def staging_review(resolved, index):
@@ -602,7 +638,7 @@ def reviewed_subject_neutral(project, a, pj):
         timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
         index = draft_review_inputs(resolved, timeline)
         return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
-                    staging_review=staging_review(resolved, index),
+                    staging_review=dict(staging_review(resolved, index), story_shots=story_shots(project, pj, timeline, resolved)),
                     camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
                     **hashes, **(dict(phrase_review_count=len(index),
                                     phrase_review_source="Use ordinary resolve for full phrase-to-shot index; inspect actual saved narration and resolved plan.")

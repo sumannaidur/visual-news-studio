@@ -307,6 +307,26 @@ for label, shot in [
     check("planning rejects native-incompatible " + label, code == 1 and "native-id" in err
           and json.loads((R / "project.json").read_text(encoding="utf-8"))["stages"]["creative-plan"]["state"] == "pending"
           and not (R / "plan/resolved-plan.json").exists(), err=err[-150:])
+same = dict(intent, mode="action", before="The wheel is still", change="The wheel rotates", after="THE wheel is still.")
+code, _, err = run_plan(R, plan(tlr, [dict(id="a", purpose="rotation", objects=obj, visual_intent=same)]))
+check("reject copied action states", code == 1 and "visual-intent" in err)
+sys.path.insert(0, str(S))
+sys.dont_write_bytecode = True
+from plan import story_shots
+with tempfile.TemporaryDirectory() as folder:
+    tmp = Path(folder)
+    proof = tmp / "speech.json"
+    proof.write_text(json.dumps(dict(story_check=dict(anchors=dict(
+        answer=dict(segment="a", quote="moves now."), payoff=dict(segment="a", quote="normalized"))))))
+    pj_test = dict(story_policy="spoken-anchors-v1", stages=dict(narration=dict(validation=dict(
+        evidence=proof.name, evidence_sha256=digest(proof)))))
+    clock = dict(records=[dict(kind="word", segment="a", label=t, start=i*10, end=i*10+10)
+                          for i,t in enumerate(["It", "moves", "now"])])
+    film = dict(resolution=dict(sample_rate=10), shots=[dict(id=str(i), start=dict(sample=i*10), end=dict(sample=i*10+10)) for i in range(3)])
+    spans = story_shots(tmp, pj_test, clock, film)
+    check("speech boundaries exclude prior shot and label fallback",
+          spans["answer"]["shots"] == ["1", "2"] and spans["answer"]["scope"] == "words"
+          and spans["payoff"]["scope"] == "segment" and len(spans["payoff"]["shots"]) == 3)
 valid_native = plan(tlr, [dict(id="shot-a", purpose="whole idea", objects=[obj[0] | {"id": "o-a"}], visual_intent=intent,
                                  cues=[dict(id="cue-a", object="o-a", action="reveal", at={"segment": "s1"})])])
 code, _, err = run_plan(R, valid_native)

@@ -413,7 +413,7 @@ export function validateSemanticReview(p,r){
  // Partial review may omit uninspected windows. Acceptance requires all.
  if(rows===undefined&&r.verdict!=='accept')return {reviewed:0,total:p.semanticWindows.length,complete:false};
  if(!Array.isArray(rows)||rows.length>p.semanticWindows.length)fail('invalid semantic review rows');
- const seen=new Set(),notes=new Set();
+ const seen=new Set(),notes=new Set(),explanations=new Map();
  for(const row of rows){
   const w=p.semanticWindows.find(x=>x.window===row?.window);
   if(!w||seen.has(row.window)||!['explained','partial','missing','unreviewed'].includes(row.status))fail('invalid or duplicate semantic review window');
@@ -424,6 +424,14 @@ export function validateSemanticReview(p,r){
      !reviewNote(p,row.meaning))fail('semantic observation needs actual storyboard samples and specific visible relationship');
   const note=row.observation.trim().toLowerCase().replace(/\s+/g,' ');
   if(!concise(p)&&notes.has(note)&&w.phrase!==null)fail('repeated semantic observation; inspect the particular spoken proposition');
+  if(concise(p)&&w.phrase!=null&&row.status==='explained'){
+   const normalize=v=>v.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu,' ').trim();
+   const pair=JSON.stringify([normalize(note),normalize(row.meaning)]);
+   const words=normalize(w.text??'');
+   if(words&&explanations.has(pair)&&explanations.get(pair)!==words)
+    fail('copied explanation across different spoken passages; describe the new evidence or why the hold matters');
+   if(words)explanations.set(pair,words);
+  }
   notes.add(note);
   if(r.verdict==='accept'&&row.status!=='explained')fail('unresolved semantic window '+row.window);
  }

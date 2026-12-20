@@ -357,6 +357,11 @@ await ok('VQ02 concise multilingual notes are evidence-bound without lexical pad
  assert.throws(()=>validatePlannedArtworkReview(p,blank,{complete:true}),/actual in-shot/);
  const sem={verdict:'accept',semanticReview:[{window:1,status:'explained',frames:[30],observation:'Wheel turns',meaning:'Rotation'},{window:2,status:'explained',frames:[90],observation:'Wheel turns',meaning:'Rotation'}]};
  assert.equal(validateSemanticReview(p,sem).complete,true);
+ const changed=structuredClone(p);changed.semanticWindows[1].text='The axle stops.';
+ const copied=structuredClone(sem);copied.semanticReview[1].meaning='ROTATION!';
+ assert.throws(()=>validateSemanticReview(changed,copied),/copied explanation/);
+ copied.semanticReview[1].meaning='The rim coasts as the axle stops.';
+ assert.equal(validateSemanticReview(changed,copied).complete,true);
  const bad=structuredClone(sem);bad.semanticReview[1].frames=[30];
  assert.throws(()=>validateSemanticReview(p,bad),/storyboard samples/);
  const missing=structuredClone(sem);missing.semanticReview[1].status='missing';

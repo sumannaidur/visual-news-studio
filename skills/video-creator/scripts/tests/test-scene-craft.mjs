@@ -4,6 +4,32 @@ import {createSceneCraft} from '../lib/scene-craft.mjs';
 globalThis.paperShotArt={f:x=>Math.round(x*1000)/1000,rnd:()=>.5,blob:()=>'',sym:()=>''};
 await import('../styles/shared/motion.js');
 {
+ const {layerView,frameView,quadruped:walk}=globalThis.vcChoreography;
+ const limb={height:102,upper:44,lower:51,pastern:23,angle:.45};
+ for(let d=0;d<=100;d++){
+  for(const direction of [-1,1]){
+   const pose=walk(d,{length:84,lift:12,span:128,rise:2,direction,fore:limb,hind:limb});
+   assert.ok(pose.reachable);
+   for(const {joint,ankle,end} of pose.legs){
+    assert.ok(Math.abs(Math.hypot(ankle[0]-end[0],ankle[1]-end[1])-23)<1e-7);
+    assert.ok(Math.abs(Math.hypot(ankle[0]-joint[0],ankle[1]-joint[1])-51)<1e-7);
+   }
+  }
+ }
+ const far=layerView([20,8],{depth:4,haze:.2,light:[1,-2]});
+ assert.deepEqual(far.offset,[-5,-2]);
+ assert.ok(far.contrast<1 && far.cast===-.5);
+ assert.throws(()=>layerView([0,0],{depth:0}),/invalid layer/);
+ assert.throws(()=>layerView([0,0],{light:[1,0]}),/invalid layer/);
+ const boxes=[[-20,0,50,60],[60,20,180,70]];
+ const safe=[10,20,110,120];
+ const view=frameView(boxes,safe,{bias:[0,1]});
+ assert.equal(view.scale,.5);
+ assert.deepEqual(view.offset,[20,85]);
+ assert.throws(()=>frameView([],safe),/framing/);
+ assert.throws(()=>frameView(boxes,safe,{bias:[0,2]}),/framing/);
+}
+{
  const {quadruped,contactShadow}=globalThis.vcChoreography;
  const options={length:100,lift:14,span:134,rise:3,origin:32,ground:210,
    fore:{height:104,upper:52,lower:61},hind:{height:100,upper:53,lower:58}};

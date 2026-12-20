@@ -88,8 +88,8 @@ For a four-legged walk in side view, use the same distance for the camera, terra
 ```js
 const pose = C.quadruped(distance, {
   length:100, lift:14, span:134, rise:3, ground:210,
-  fore:{height:104, upper:52, lower:61},
-  hind:{height:100, upper:53, lower:58}
+  fore:{height:104, upper:44, lower:51, pastern:23, angle:0.2},
+  hind:{height:100, upper:44, lower:51, pastern:23, angle:0.45}
 });
 if (!pose.reachable) throw Error('Adjust proportions or stride before drawing');
 for (const leg of pose.legs) {
@@ -98,4 +98,10 @@ for (const leg of pose.legs) {
 }
 ```
 
-Use hip and shoulder to position and tilt the torso. Each leg exposes front, far, root, joint, end and foot. The hind foot leads the same-side forefoot by a quarter cycle by default (lead). Opposite feet differ by half a cycle. Stance must cover at least half a cycle. Set rise for vertical weight transfer. Use the patch center and multiply its opacity by the material shadow strength. Cast is horizontal shift per unit lifted, falloff is the height at which opacity drops to a quarter. Match these to the light. This two-link sketch needs species-specific contours, paws and additional anatomy. Use separate poses for running, slopes or turns.
+Use hip and shoulder to position and tilt the torso. Each leg exposes front, far, root, joint, end and foot. The hind foot leads the same-side forefoot by a quarter cycle by default (lead). Opposite feet differ by half a cycle. Stance must cover at least half a cycle. Set rise for vertical weight transfer. Use the patch center and multiply its opacity by the material shadow strength. Cast is horizontal shift per unit lifted, falloff is the height at which opacity drops to a quarter. Match these to the light. Draw root → joint → ankle → end when using the optional third link. Set pastern to the distal link length and angle to its maximum forward tilt from vertical in radians. Without that link ankle equals end. Draw species-specific contours and paws. Use separate poses for running, slopes or turns.
+
+### Depth and framing
+
+In side views, set a shared camera pan and light vector toward the source. Use `C.layerView([panX,panY], {depth:2,haze:0.14,light:[1,-2]})` for each plane. Add offset to world coordinates before framing. Depth 1 follows the subject plane, larger values recede. Blend the plane against the haze colour using contrast as its opacity. Feed cast into contactShadow. For perspective changes use [spatial projection](spatial-projection.md).
+
+For an establishing view or a motivated move to evidence, pass all essential bounds to `C.frameView(boxes, safe, {bias:[0.35,0.5],maxScale:1.2})`. Each rectangle is [left,top,right,bottom]. Exclude captions and platform controls from safe. Apply scale first and offset second. Bias positions the group within unused space. Reserve extra space in the direction of travel. Fit a whole motion envelope once to avoid zoom jitter. Inspect intermediate poses and the destination at phone size.
