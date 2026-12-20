@@ -4,6 +4,7 @@
 
 - Reviewers see timestamps for sustained similar compositions in existing contextual materials. The scan reuses decoded storyboard samples. Intentional holds remain available.
 - Indexed provisional reviews must explain every speech window before full capture. Compare the observed viewpoint against the plan in the same shot review. Mismatches and incomplete visual explanations enter repair history. Complete observations before submitting the immutable response.
+- Remove the unused premix WAV pass and create only active audio sidechains to avoid narration and Foley mix failures.
 - Use supported FFmpeg timing options for prototype and review samples. Apply a 50,000,000-byte limit to short-form masters at packaging and final delivery.
 - Consolidate repeated production guidance, remove obsolete experiment paths and keep historical change logs in Git. Use the matching pinned revision for existing projects.
 

@@ -222,8 +222,14 @@ def build_graph(spec, base, total, narration_gain=1.0):
     inputs, chains, mix = [str(base / spec["narration"])], [], []
     ambient = list(ambience_tracks(spec,total))
     duck_indices = [k for k,row in enumerate(ambient) if row[0].get("duck") is not None]
-    keys = "[nar][key]" + "".join(f"[ambkey{k}]" for k in duck_indices)
-    chains.append(f"[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit={2+len(duck_indices)}{keys}")
+    # Split only for active sidechains. An unused anullsink branch can
+    # trigger a scheduling assertion in FFmpeg 7 on narration-only mixes.
+    outputs = ["[nar]"]
+    if (spec.get("music") or {}).get("duck"):
+        outputs.append("[key]")
+    outputs.extend(f"[ambkey{k}]" for k in duck_indices)
+    split = f",asplit={len(outputs)}" if len(outputs) > 1 else ""
+    chains.append("[0:a]aresample=48000,aformat=channel_layouts=stereo" + split + "".join(outputs))
     mix.append(f"[nar]volume={narration_gain}[narv]")
     if spec.get("music"):
         m = spec["music"]; inputs.append(str(base / m["file"])); i = len(inputs) - 1
@@ -235,9 +241,9 @@ def build_graph(spec, base, total, narration_gain=1.0):
             chains.append(f"[mus][key]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack_ms']}:release={d['release_ms']}[musd]")
             music_label = "[musd]"
         else:
-            chains.append("[key]anullsink"); music_label = "[mus]"
+            music_label = "[mus]"
     else:
-        chains.append("[key]anullsink"); music_label = None
+        music_label = None
     sfx_labels = []
     for k, sfx in enumerate(spec.get("sfx", [])):
         inputs.append(str(base / sfx["file"])); i = len(inputs) - 1
@@ -387,8 +393,6 @@ def main():
         if not 0 <= s["at"] < total:
             raise ValueError(f"SFX time outside narration: {s}")
     target, tp = spec["loudness"]["integrated_lufs"], spec["loudness"]["true_peak_db"]
-    raw = out.with_suffix(".premix.wav")
-    render(spec, base, total, raw, 1.0)
     inputs, graph = build_graph(spec, base, total, 1.0)
     args = ["ffmpeg", "-hide_banner", "-nostats", "-y"] + sum((["-i", p] for p in inputs), [])
     text = run(args + ["-filter_complex", graph + f";[mix]loudnorm=I={target}:TP={tp}:LRA=11:print_format=json[o]", "-map", "[o]", "-f", "null", "-"])
@@ -397,7 +401,6 @@ def main():
     # Bed-only stem (same graph and ducking, narration muted) to measure speech-to-bed separation.
     bed = out.with_suffix(".bed.wav")
     render(spec, base, total, bed, 0.0, dict(target=target, tp=tp, m=measured))
-    raw.unlink()
     gain = target - float(measured["input_i"])
     nar_level = r128(narration)["integrated"] + gain
     mixed, bed_level = r128(out), r128(bed)["integrated"]
