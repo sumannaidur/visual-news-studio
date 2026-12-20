@@ -170,6 +170,10 @@ export function materialRepairFindings(r,p){
   for(const o of Array.isArray(s.objects)?s.objects:[])if(['missing','partial'].includes(o?.status))
    add(s.shot+'/'+o.id,o.observation??'Unresolved planned object',s.shot);
  }
+ for(const w of Array.isArray(r.semanticReview)?r.semanticReview:[]){
+  if(['partial','missing'].includes(w?.status))
+   add('window '+w.window,w.meaning||w.observation||'Unresolved visual explanation');
+ }
  for(const [name,v] of Object.entries(r.criteria??{}))
   if(name!=='sound-and-narration'&&Number.isInteger(v?.rating)&&v.rating<3)
    add(name,v.notes??'Materially deficient visual rating');
@@ -434,6 +438,8 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   if (ev.media?.sha256 !== vSha) fail('preview video does not match its evidence');
   if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  if(manifest.review_integrity_policy==='sealed-first-pass-v1'&&!storyboard)
+    fail('supply --storyboard for measured visual explanations before building a sealed review packet');
   if(manifest.visual_grounding_policy==='reference-grounding-v1'){
     if(references&&references!=='research/visual-references.json')fail('use the pinned research visual reference manifest, not an alternate');
     const research=manifest.stages?.research;
@@ -530,7 +536,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     ...(ev.visualClaimContext?{visualClaimContext:ev.visualClaimContext}:{}),
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
     ...(manifest.plan_implementation_policy?{implementationPolicy:ev.implementationPolicy,plannedArtwork:ev.plannedArtwork}:{}),
-    diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
+    diagnostics: audit ? {similarStaging:audit.similarStaging,staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
     ...(manifest.review_submission_policy===SUBMISSION_POLICY?{submissionPolicy:SUBMISSION_POLICY}:{}),
@@ -607,10 +613,17 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   return {
     status:'review-required-for-artistic-acceptance',
     firstPass:p.blind?{paths:[file('blind')],...(concise(p)?{responseTemplate:file('blind/response-template.json')}:{}),instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(concise(p)?[file('response-template.json')]:[]),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Compare authored appearance intent where present with actual contours, materials, palette roles and continuity across native groups; do not judge by the backend name or infer artistic quality from a palette match. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':'')+(concise(p)?' Copy response-template.json to a new reviewer-owned response; after sealing it includes the verbatim blind observations and receipt. Fill judgments only after inspecting media, cite the actual chosen object samples, omit uninspected optional rows or mark them unreviewed. Concise specific notes are valid. Do not submit the blank template.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(concise(p)?[file('response-template.json')]:[]),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Compare authored appearance intent where present with actual contours, materials, palette roles and continuity across native groups; do not judge by the backend name or infer artistic quality from a palette match. Return observed defects and limitations. No answer key or producer verdict.'+stagingPrompt(p)+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':'')+(concise(p)?' Copy response-template.json to a new reviewer-owned response; after sealing it includes the verbatim blind observations and receipt. Fill judgments only after inspecting media, cite the actual chosen object samples, Cover every semantic window before capture. Use unreviewed only for incomplete reports. Concise specific notes are valid. Do not submit the blank template.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'+(concise(p)?' Optional final-template command copies preserved preview findings and pins the completed video; the reviewer supplies final judgments.':'')+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
+}
+
+function stagingPrompt(p){
+ const spans=p.diagnostics?.similarStaging??[];
+ if(!spans.length)return '';
+ return ' Similar sampled compositions at '+spans.map(s=>s.start+'–'+s.end+' s').join(', ')+
+  '. Inspect playback across those phrases. In existing semanticReview notes identify what changes or why a hold helps. Ripples, blinking, labels and camera drift alone cannot explain a new event. Mark absent or incomplete evidence missing or partial. A sustained shot can pass when the action or evidence carries the story.';
 }
 
 function reviewSheet(p) {
@@ -619,6 +632,7 @@ function reviewSheet(p) {
     '## What to look at', '', 'Autonomous producers: for review-before-capture-v1 projects, obtain and record independent contextual preview findings before full-scale capture. Repair material findings and obtain a current review before capture. Request final mixed review before QA. If delegation is unavailable report the concrete limitation; no extra user request is needed.', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
     '- `frames/`: opening, every shot, every cut, every mechanism (before/during/after) and the ending.', '- `clips/`: playable opening, mechanism, cut and ending clips (with sound).',
     '- `comprehension.json`: match each frame to its narration line using the picture only (do not open `answer-key.json`).', '',
+    ...(p.diagnostics?.similarStaging?.length?['## Check progression',stagingPrompt(p).trim(),'']:[]),
     '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',
     '## Compare planned directions after viewing', '', 'The following is producer intent, not a description of the rendered frames. Compare the actual subject, environment, action, camera, continuity and sound with this plan; report missing essential elements as defects. Do not infer that a planned detail is visible.', '',
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)+(s.art_direction?' | Authored appearance intent: '+JSON.stringify(s.art_direction):'')), '',
@@ -759,6 +773,8 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT ||
       p.producerVerdict !== null || p.status !== 'awaiting-independent-review' || !p.preview)
     fail('preview admission requires the actual independent review packet');
+  if(manifest.review_integrity_policy==='sealed-first-pass-v1'&&(!p.preview.storyboard||!p.semanticWindows?.length))
+    fail('sealed review requires a storyboard and measured semantic windows');
   if(manifest.plan_implementation_policy!==undefined){
     const evFile=await projectFile(root,p.preview.evidence);
     const evBytes=await readFile(evFile);
@@ -816,6 +832,10 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
         !reviewNote(p,o.observation)))
     fail('provisional findings need actual observed preview artifacts; unavailable visual inspection is not clearance');
   validatePlannedArtworkReview(p,r,{complete:true});
+  // A reviewer may file a partial report to trigger repairs. Never use it
+  // to clear a render when its visual explanations are missing or incomplete.
+  if(p.semanticWindows && !validateSemanticReview(p,r).complete)
+    fail('resolve every semantic window before full-scale capture; inspect unreviewed samples and repair partial or missing visual explanations');
   const snapshot=await preserveReview(root,bytes);
   return {policy,status:'reviewed-candidate',packetSha256:packetSha,
     ...snapshot,...(requireSubmission?{submission:r.submission}:{}),...(repairHistory?{repairHistory}:{}),reviewer:r.reviewer.kind,

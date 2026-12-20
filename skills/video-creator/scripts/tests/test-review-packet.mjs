@@ -208,13 +208,22 @@ await ok('rubric-bearing provisional review cannot clear capture with deficient 
  const dir=await mkdtemp(join(tmpdir(),'vc-rubric-admission-'));
  try{
   const path='visual/review-packet/packet.json';await mkdir(join(dir,'visual/review-packet'),{recursive:true});
-  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',artisticRubric:ARTISTIC_RUBRIC,preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
+  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',artisticRubric:ARTISTIC_RUBRIC,semanticWindows:[{window:1,frames:[1,2,3],phrase:1,text:'The journey begins.'}],preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
   const raw=JSON.stringify(p);await writeFile(join(dir,path),raw);
   const manifest={review_policy:INDEPENDENT,preview_admission_policy:'review-before-capture-v1'};
   const r={schema:'video-creator.independent-review-record',version:1,packet:{path,sha256:sha(raw)},preview:p.preview,reviewer:{kind:'independent-session'},status:'revise',verdict:'revise',watched:{visual:'partial',audio:'unavailable',observations:[{file:p.files[0].path,sha256:p.files[0].sha256,observation:'The view shows the actual surroundings.'}]},defects:[],criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4}]))};
   const put=()=>writeFile(join(dir,'visual/independent-review.json'),JSON.stringify(r)),check=()=>verifyPreviewAdmission({project:dir,packetFile:path,manifest});
   r.criteria.environment.rating=2;await put();await assert.rejects(check(),/materially deficient or missing visual ratings: environment/);
-  r.criteria.environment.rating=4;r.criteria['sound-and-narration'].rating=2;await put();assert.equal((await check()).status,'reviewed-candidate');
+  r.criteria.environment.rating=4;r.criteria['sound-and-narration'].rating=2;
+  await put();await assert.rejects(check(),/resolve every semantic/);
+  for(const status of ['missing','partial','unreviewed','explained']){
+   r.semanticReview=[{window:1,frames:[2],status,observation:'The animal steps onto the shore next to a marker.',meaning:'The shore marks the start of its journey.'}];
+   await put();
+   const findings=materialRepairFindings(r,p);
+   assert.equal(findings.length,['missing','partial'].includes(status)?1:0);
+   if(status!=='explained')await assert.rejects(check(),/resolve every semantic/);
+  }
+  assert.equal((await check()).status,'reviewed-candidate');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
@@ -222,7 +231,8 @@ await ok('portrait short-form review uses existing contextual and final dispatch
  assert.equal(shortFormDirection({output:[540,960],duration:180}),true);
  assert.equal(shortFormDirection({output:[540,960],duration:180.01}),false);
  assert.equal(shortFormDirection({output:[960,540],duration:40}),false);
- const p={shortFormReview:true,files:[],preview:{video:'preview.mp4'}};
+ const p={shortFormReview:true,files:[],preview:{video:'preview.mp4'},diagnostics:{similarStaging:[{start:2,end:9}]}};
+ assert.match(reviewHandoff(p,'packet.json',{compact:true}).contextualPass.instruction,/2–9 s/);
  const h=reviewHandoff(p,'visual/review-packet/packet.json',{compact:true});
  assert.match(h.contextualPass.instruction,/immediate truthful hook/);
  assert.match(h.finalPass.instruction,/natural sound closure/);

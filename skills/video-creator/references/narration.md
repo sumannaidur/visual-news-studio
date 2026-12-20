@@ -129,7 +129,7 @@ The runtime JSON lives outside the package. Its `kind` must match the registry e
 - **Kokoro (`python-environment`):** `{"python": <interpreter>, "model": <file>, "voices": <file>}`.
 - **Mithi (`wsl-python-environment`):** `{"kind": "wsl", "distro": "Ubuntu-24.04", "python": <Linux interpreter inside the distribution>, "model": <Windows path to the pinned model folder>}`.
 
-Mithi runs on CPU inside WSL2 because Windows Application Control blocks a native dependency on this host (see `docs/history/experiments/E03-P005.2-mithi.md` in the source repository; not part of the installed package).
+On Windows the Mithi provider runs on CPU inside WSL2. Verify the configured runtime on the actual host.
 - The model folder is hash-checked against `providers/mithi-v2-flash.manifest.json` before every synthesis.
 - Synthesis is refused below 1 GiB of available memory.
 - Text must fit in one model piece (at most 400 phonemes); longer text is rejected rather than split.

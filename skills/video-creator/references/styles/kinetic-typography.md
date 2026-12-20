@@ -1,13 +1,13 @@
 # Style: Kinetic Typography
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 **Narrative role:** use typography when the actual wording, quotation or textual contrast carries meaning. It is not a substitute for the recognizable subject, mechanism or action the narrative promises.
 
 Text is the picture. Bold editorial type fills the frame, each word arriving exactly when it is spoken, composed with dynamic scale, position and masking so that rhythm and emphasis become visible. It is not animated subtitles: the composition, not the caption strip, carries the story. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to type.
 
 
-**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+Use [original project artwork](../creative-direction.md#vq05--artistic-appearance-and-native-backends) even where legacy examples use stock helpers.
 
 ## Original construction procedure
 

@@ -174,7 +174,14 @@ def delivery(root, manifest=None, no_package_reason=None):
                 raise LedgerError("publication artifact size differs: " + name)
         if not doc["platforms"] or doc["shared_video"] not in seen:
             raise LedgerError("publication inventory incomplete")
-        for row in doc["platforms"].values():
+        from publish import check_master_size
+        for platform, row in doc["platforms"].items():
+            if row["video"] != doc["shared_video"]:
+                raise LedgerError("platform video differs from checked master")
+            try:
+                check_master_size(m.parent / row["video"], [platform])
+            except ValueError as exc:
+                raise LedgerError(str(exc)) from exc
             for name in [row["video"], row["copy"], row["cover"], *row["subtitles"],
                          *([row["thumbnail"]] if row.get("thumbnail") else []),
                          *([row["upload_details"]] if row.get("upload_details") else []),

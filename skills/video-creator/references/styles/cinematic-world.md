@@ -1,6 +1,6 @@
 # Cinematic World
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 **Visual job:** a believable physical world with depth, scale, real light and real camera viewpoints. Spacecraft and planets, trains and stations, aircraft on an apron, a kitchen with a pressure cooker, a water wheel, a machine and its housing.
 

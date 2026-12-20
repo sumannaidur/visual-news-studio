@@ -1,17 +1,10 @@
-# Video Creator 3.0.0-rc.30.12-dev
+# Video Creator 3.0.0-rc.30.13-dev
 
-**Status: VQ01–VQ08 combined development candidate, not production-qualified.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
+**Status: Development candidate awaiting real-film qualification.** See [SKILL.md](SKILL.md) for the controlling seven-stage workflow. [Release notes](RELEASE-NOTES.md) describe historical changes; they do not establish the current candidate's quality.
 
 ## Start
 
-The normal editorial direction is cinematic, evidence-grounded reality-based storytelling, not classroom-style lessons. A bare /video-creator invocation first resumes active work, otherwise discovers verified undercovered public-interest stories, prioritizing India nationwide, then worldwide for current events, without preference for any Indian city or state. Investigate actual causes and consequences and develop a connected visual narrative before writing narration. Select the audience language and audition compatible voices for each newly discovered story; explicit requests take precedence. Explicit topics and educational requests remain supported; no fixed style or plot is imposed. Choose the strongest achievable native or mixed treatment for the actual story. Paper is one option, not a default carrier; use specialist views only where they improve understanding. Use Cinematic World (CPU-rendered 3D, RC.21) when space, scale or a physical mechanism carries the story; the older 3D Explainer remains diagnostic-only. See [discovery](references/discovery.md) and [narrative](references/narrative.md).
-
-By default a video request runs autonomously from topic to final deliverable. Internal checkpoints are agent-owned review and recovery steps; no routine approval or repeated prompt is required. Use guided or checkpoint mode only when the owner explicitly wants intermediate decisions. See [execution control](SKILL.md#execution-control--one-invocation-to-delivery). The host must support the required tools and sufficient execution time; a material unrecoverable blocker is reported honestly, and publication remains a separate human decision.
-
-- Resolve new-project settings with `python scripts/preferences.py resolve --check` using actual configured runtimes; it invokes Doctor. Standalone Doctor is useful for setup and troubleshooting.
-- Use the [subject-neutral production contract](references/subject-neutral-production.md) for new projects; initialize with both `--production --subject-neutral`. Projects and downloaded evidence must stay outside the installed package.
-- Read the [reference index](references/reference-index.md) for the current stage and chosen native style(s). Use the current project to author recognizable people, places, props and actions. Do not copy examples or generic stock characters.
-- Complete the requested video only after actual validation; report any blockers instead of relabeling a preview as final.
+Invoke `/video-creator` to resume an active project or discover a story. Supply a topic to direct the film. The [workflow](SKILL.md#execution-control--one-invocation-to-delivery) covers configuration, autonomous production and review. Follow the [reference index](references/reference-index.md) for detailed operations.
 
 ## Capabilities and limits
 
