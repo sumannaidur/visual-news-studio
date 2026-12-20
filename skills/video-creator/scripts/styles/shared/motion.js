@@ -148,5 +148,34 @@
     const y=ground-lift*16*swing*swing*(1-swing)*(1-swing);
     return {planted,phase:u,world:[x,y],local:[x-origin-direction*distance,y-ground]};
   };
-  globalThis.vcChoreography={version:1,phase,state,ledger,route,joint,tracks,stride};
+  // Level side view. Each girdle rises over the supporting foot at mid-stance.
+  const quadruped = (distance,{length,lift,span,fore,hind,rise=0,lead=.25,
+      stance=.6,origin=0,ground=0,direction=1}={}) => {
+    if(![span,rise,lead,origin,ground,stance].every(finite)||span<=0||rise<0||
+       lead<=0||lead>=.5||stance<.5||stance>=1)bad('invalid walk');
+    const legs=[];
+    for(const front of [false,true]){
+      const {height,upper,lower}=(front?fore:hind)||{};
+      if(!finite(height)||height<=rise)bad('invalid walk height');
+      const anchor=origin+direction*(front?1:-1)*span/2;
+      const offset=front?0:lead;
+      for(const far of [false,true]){
+        const foot=stride(distance,{length,lift,offset:offset+(far ? .5 : 0),stance,
+          origin:anchor,ground,direction});
+        const wave=Math.cos(4*Math.PI*(foot.phase-stance/2));
+        const root=[anchor+direction*distance,ground-height-rise*wave];
+        const pose=joint(root,foot.world,upper,lower,front?direction:-direction);
+        legs.push({front,far,root,foot,...pose});
+      }
+    }
+    return {legs,hip:legs[0].root,shoulder:legs[2].root,reachable:legs.every(l=>l.reachable)};
+  };
+  // Side-view contact patch. Cast is signed horizontal displacement per unit of height.
+  const contactShadow = (position,{ground=0,cast=0,falloff}={}) => {
+    if(!point(position)||![ground,cast,falloff].every(finite)||falloff<=0||
+       position[1]>ground)bad('invalid shadow');
+    const height=ground-position[1];
+    return {center:[position[0]+height*cast,ground],opacity:1/(1+height/falloff)**2};
+  };
+  globalThis.vcChoreography={version:1,phase,state,ledger,route,joint,tracks,stride,quadruped,contactShadow};
 })();

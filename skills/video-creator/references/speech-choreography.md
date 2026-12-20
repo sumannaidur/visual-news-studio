@@ -82,3 +82,20 @@ const leg = C.joint([120 + distance, 356], foot.world, 37, 37, 1);
 ```
 
 Use the returned world point before camera transforms, or local coordinates relative to the moving ground anchor. A full stride returns the same foot to contact. For the opposite foot try offset 0.5. Choose species-specific offsets and bend directions for other gaits. Mirror travel with direction −1 while keeping distance increasing. Finish a stop in a supported pose. If a target is unreachable, adjust stride length or hip height. Inspect hip and shoulder motion, foot contact, shadows and sound in the existing prototype. This helper handles flat-ground placement only.
+
+For a four-legged walk in side view, use the same distance for the camera, terrain and pose. For example, in world units with y increasing downwards,
+
+```js
+const pose = C.quadruped(distance, {
+  length:100, lift:14, span:134, rise:3, ground:210,
+  fore:{height:104, upper:52, lower:61},
+  hind:{height:100, upper:53, lower:58}
+});
+if (!pose.reachable) throw Error('Adjust proportions or stride before drawing');
+for (const leg of pose.legs) {
+  const patch = C.contactShadow(leg.end, {ground:210, cast:-0.5, falloff:8});
+  // Draw all patches first, then far limbs, torso, near limbs.
+}
+```
+
+Use hip and shoulder to position and tilt the torso. Each leg exposes front, far, root, joint, end and foot. The hind foot leads the same-side forefoot by a quarter cycle by default (lead). Opposite feet differ by half a cycle. Stance must cover at least half a cycle. Set rise for vertical weight transfer. Use the patch center and multiply its opacity by the material shadow strength. Cast is horizontal shift per unit lifted, falloff is the height at which opacity drops to a quarter. Match these to the light. This two-link sketch needs species-specific contours, paws and additional anatomy. Use separate poses for running, slopes or turns.

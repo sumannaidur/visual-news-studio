@@ -4,6 +4,41 @@ import {createSceneCraft} from '../lib/scene-craft.mjs';
 globalThis.paperShotArt={f:x=>Math.round(x*1000)/1000,rnd:()=>.5,blob:()=>'',sym:()=>''};
 await import('../styles/shared/motion.js');
 {
+ const {quadruped,contactShadow}=globalThis.vcChoreography;
+ const options={length:100,lift:14,span:134,rise:3,origin:32,ground:210,
+   fore:{height:104,upper:52,lower:61},hind:{height:100,upper:53,lower:58}};
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7);
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ for(const direction of [-1,1]){
+  let prev;
+  for(let d=0;d<=200;d++){
+   const pose=quadruped(d,{...options,direction});
+   assert.ok(pose.reachable);
+   close(pose.shoulder[0]-pose.hip[0],direction*options.span);
+   assert.ok(pose.legs.filter(l=>l.foot.planted).length>=2);
+   for(const [i,leg] of pose.legs.entries()){
+    const spec=leg.front?options.fore:options.hind;
+    close(distance(leg.root,leg.joint),spec.upper);
+    close(distance(leg.joint,leg.end),spec.lower);
+    close(leg.root[1],leg.front?pose.shoulder[1]:pose.hip[1]);
+    const shadow=contactShadow(leg.end,{ground:210,falloff:8,cast:-.5});
+    if(leg.foot.planted){
+     close(leg.end[1],210);
+     assert.deepEqual(shadow,{center:leg.end,opacity:1});
+     if(prev?.legs[i].foot.planted)close(leg.end[0],prev.legs[i].end[0]);
+    }else if(leg.end[1]<210){
+     assert.ok(shadow.opacity<1 && shadow.center[0]<leg.end[0]);
+    }
+   }
+   prev=pose;
+  }
+ }
+ assert.equal(quadruped(0,{...options,fore:{...options.fore,height:200}}).reachable,false);
+ assert.throws(()=>quadruped(0,{...options,stance:.4}),/invalid walk/);
+ assert.throws(()=>contactShadow([0,1],{falloff:4}),/invalid shadow/);
+ assert.deepEqual(contactShadow([2,-4],{falloff:4,cast:.5}),{center:[4,0],opacity:.25});
+}
+{
  const stride=globalThis.vcChoreography.stride;
  for(const direction of [-1,1]){
   const options={length:100,lift:16,ground:240,origin:25,direction};
