@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as d:
     root=Path(d)
     # Synthetic runtime evidence is confined to this disposable test fixture.
     cfg=root/"checked.json"
-    subprocess.run([sys.executable,"-I",str(SCRIPT.with_name("preferences.py")),"resolve","locale=en-IN","narration.provider=mithi","narration.voice=anirban","--store",str(root/"prefs.json"),"--json",str(cfg)],check=True,capture_output=True)
+    subprocess.run([sys.executable,"-I",str(SCRIPT.with_name("preferences.py")),"resolve","economy=true","locale=en-IN","narration.provider=mithi","narration.voice=anirban","--store",str(root/"prefs.json"),"--json",str(cfg)],check=True,capture_output=True)
     checked=json.loads(cfg.read_text(encoding="utf-8"))
     checked["capabilities"]={"ready":True,"problems":[],"scope":"runtime probe only",
         "runtime_binding":{"locale":"en-IN","narration.provider":"mithi","narration.voice":"anirban","style":"auto","presentation":"auto","output_dir":None},
@@ -167,6 +167,8 @@ with tempfile.TemporaryDirectory() as d:
     story = dict(opening="Which unit?",answer="Look for newtons.",payoff="That is the unit of weight.")
     valid = validate_story(story=story)
     assert valid.returncode == 0,valid.stderr
+    timing = json.loads(valid.stdout)["speech_preflight"]["duration"]
+    assert timing["available"] and timing["range_seconds"] == [45,60] and timing["outside_estimate"],timing
     assert json.loads(valid.stdout)["story_check"]["anchors"]["answer"]["segment"] == "b"
     for change, error in [({}, "add story.opening"), (dict(story=dict(story,answer="Missing")), "unique passage"),
                           (dict(story=dict(story,opening="unit?")), "preamble"),

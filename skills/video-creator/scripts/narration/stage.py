@@ -29,8 +29,8 @@ sys.path.insert(0, str(HERE)); sys.path.insert(0, str(SCRIPTS))
 import runtimes as launchers  # noqa: E402  (runtime-file discovery, P026.3)
 from narrate import NarrationError, route  # noqa: E402
 from timeline import MITHI_EDGE_REVISION, validate as validate_timeline  # noqa: E402
-from project import pid_alive  # noqa: E402
-from estimate import authored_pauses  # noqa: E402
+from project import flexible_short, pid_alive  # noqa: E402
+from estimate import authored_pauses, estimate  # noqa: E402
 
 SCHEMA, VERSION = "video-creator.script", 1
 ROLES = {"hook", "context", "mechanism", "contrast", "example", "transition", "resolution"}
@@ -430,6 +430,40 @@ def segment_ok(project, name, text, selected):
         return None
 
 
+def duration_window(config, tolerance=None):
+    target = config["effective"].get("duration_seconds")
+    if tolerance is None and flexible_short(config):
+        return 45, 60
+    tolerance = .10 if tolerance is None else tolerance
+    if not target:
+        return None, None
+    delta = target * tolerance
+    return target - delta, target + delta
+
+
+def estimate_summary(script, route_info, speakers, gap_ms, window):
+    if speakers:
+        return dict(available=False, reason="Multiple speaker rates. Use the measured performance.")
+    try:
+        prediction = estimate(script["segments"], route_info["provider"]+"/"+route_info["voice"],
+                              gap_ms, locale=script["locale"])
+    except LookupError:
+        return dict(available=False, reason="No matching measured voice rate. Use actual timing.")
+    seconds = prediction["estimated_seconds"]
+    low, high = window
+    return dict(available=True, estimated_seconds=seconds, confidence=prediction["rate"]["confidence"],
+                range_seconds=window, outside_estimate=low is not None and not low <= seconds <= high,
+                scope="Advisory only. Measure before deciding to rewrite.")
+
+
+def narration_summary(evidence):
+    return dict(passed=True, evidence="narration/narration-evidence.json", combined=evidence["combined"],
+                measured_seconds=evidence["measured_seconds"], range_seconds=evidence["range_seconds"],
+                accepted_deviation=evidence["accepted_deviation"], segments=len(evidence["segments"]),
+                reused=sum(bool(s["reused"]) for s in evidence["segments"]),
+                pronunciation_risks=evidence["pronunciation_risks"])
+
+
 def run(a):
     project = Path(a.project).resolve()
     data, cfg = load_project(project)
@@ -528,7 +562,8 @@ def run(a):
         measured = combined["audio"]["sample_count"] / combined["audio"]["sample_rate"]
         target = cfg.get("duration_seconds")
         deviation = (measured - target) / target if target else 0.0
-        within = abs(deviation) <= a.tolerance
+        low, high = duration_window(data["config"], a.tolerance)
+        within = low is None or low <= measured <= high
         hist_file = project / "narration" / "duration-history.json"
         history = json.loads(hist_file.read_text(encoding="utf-8")) if hist_file.exists() else []
         attempt = len([h for h in history if not h["within"]]) + (0 if within else 1)
@@ -536,7 +571,7 @@ def run(a):
         if not within:
             excess = measured - target
             ranked = sorted(report["segments"], key=lambda s: s["seconds"], reverse=excess > 0)
-            budget = abs(excess)
+            budget = max(low-measured, measured-high) if flexible_short(data["config"]) and a.tolerance is None else abs(excess)
             for s in ranked:
                 if budget <= 0:
                     break
@@ -549,20 +584,22 @@ def run(a):
         integrity = all(s["words"] == s["words_mapped"] for s in report["segments"]) and combined["validation"] == "unreviewed" \
             and combined["audio"]["sha256"] == sha(project / out_wav)
         evidence = dict(stage="narration", passed=integrity and (within or accepted), integrity=integrity, timing_status=combined["validation"],
-                        measured_seconds=round(measured, 3), target_seconds=target, tolerance=a.tolerance, deviation=round(deviation, 4), within_tolerance=within,
+                        measured_seconds=round(measured, 3), target_seconds=target, range_seconds=[low, high],
+                        tolerance=(None if flexible_short(data["config"]) and a.tolerance is None
+                                   else .10 if a.tolerance is None else a.tolerance), deviation=round(deviation, 4), within_tolerance=within,
                         accepted_deviation=a.accept_deviation if accepted else None, attempt=attempt, max_attempts=a.max_attempts,
                         revision_hints=hints, combined=dict(wav=out_wav, timeline=out_tl, sha256=combined["audio"]["sha256"], run_id=combined["run_id"]), **report)
         ev_path = project / "narration" / "narration-evidence.json"
         ev_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if evidence["passed"]:
             ledger(project, "complete", "narration", "--output", project / out_wav, "--output", project / out_tl, "--evidence", ev_path)
-            return evidence, 0
+            return (narration_summary(evidence) if cfg.get("economy") and not a.full else evidence), 0
         if not integrity:
             reason = "narration integrity check failed (unmapped words or hash mismatch)"
         elif attempt >= a.max_attempts:
             reason = f"unresolved-duration-deviation: {measured:.1f}s vs {target}s target after {attempt} attempts; revise the script, change the target, or accept explicitly"
         else:
-            reason = f"duration-off-target: {measured:.1f}s vs {target}s (±{a.tolerance:.0%}); revise segments {[h['id'] for h in hints]} and re-complete the script stage"
+            reason = f"duration-off-target: {measured:.1f}s vs {low:g}–{high:g}s; revise segments {[h['id'] for h in hints]} and re-complete the script stage"
         ledger(project, "fail", "narration", "--reason", reason, "--evidence", ev_path)
         return evidence | {"failure": reason}, 1
 
@@ -573,11 +610,14 @@ def main(argv):
     ap.add_argument("project")
     ap.add_argument("--script", default="script/script.json")
     ap.add_argument("--runtime", action="append", default=[])
-    ap.add_argument("--tolerance", type=float, default=0.10)
+    ap.add_argument("--tolerance", type=float, help="override the project window with a symmetric fraction")
+    ap.add_argument("--full", action="store_true", help="print the entire successful run evidence even in economy mode")
     ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--gap-ms", type=int, default=200)
     ap.add_argument("--accept-deviation")
     a = ap.parse_args(argv)
+    if a.tolerance is not None and not 0 <= a.tolerance <= 1:
+        raise StageError("invalid-tolerance", "tolerance must be a fraction from 0 to 1")
     project = Path(a.project).resolve()
     if project.is_relative_to(PACKAGE):
         raise StageError("invalid-project", "projects must live outside the Skill package")
@@ -593,6 +633,8 @@ def main(argv):
             pauses = authored_pauses(script["segments"], a.gap_ms)
         except ValueError as error:
             raise StageError("invalid-script", str(error)) from None
+        if cfg.get("economy"):
+            preflight["duration"] = estimate_summary(script, r, speakers, a.gap_ms, duration_window(data["config"], a.tolerance))
         return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, story_check=story, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
     return run(a)
 

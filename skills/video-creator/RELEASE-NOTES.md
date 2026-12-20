@@ -2,6 +2,7 @@
 
 ## 3.0.0-rc.30.13-dev — Short-form review and delivery
 
+- Opt into Economy Mode with `-Economy` at installation or `economy=true` at resolve. Reduce routine output, estimate script length locally and allow natural 45–60 second endings for default vertical shorts. Preserve explicit targets and evidence.
 - New vertical projects up to 60 seconds check three spoken passages before narration. Draft plans identify the shots covering each passage and distinguish word matches from wider segment ranges.
 - Add optional distal leg joints, layered parallax, directional contact shadows and group framing. Reject identical action states and copied observation/meaning pairs on different spoken passages.
 - Report short speech masking risks and support optional narration-driven SFX and Foley ducking. Consolidate planar construction and story guidance.

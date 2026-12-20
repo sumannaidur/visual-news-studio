@@ -11,7 +11,7 @@ import wave
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "narration"))
-from stage import story_check, validate_script, speaker_routes, speaker_turns, StageError
+from stage import duration_window, estimate_summary, narration_summary, story_check, validate_script, speaker_routes, speaker_turns, StageError
 from estimate import authored_pauses, estimate
 
 DEFAULT = dict(locale="hi-IN", provider="kokoro-onnx", voice="hf_alpha")
@@ -51,6 +51,29 @@ class DialogueTests(unittest.TestCase):
         script["segments"][2]["text"] += " क्यों?"
         with self.assertRaisesRegex(StageError, "unique passage"):
             story_check(script, policy, cfg)
+
+    def test_economy_window_and_summary(self):
+        cfg = dict(orientation="vertical", duration_seconds=60)
+        config = dict(effective=cfg, source=dict(duration_seconds="saved"))
+        self.assertEqual(duration_window(config), (54, 66))
+        cfg["economy"] = True
+        low, high = duration_window(config)
+        self.assertEqual((low, high), (45, 60))
+        self.assertTrue(low <= 49.6 <= high)
+        self.assertEqual(duration_window(config, 0), (60, 60))
+        config["source"]["duration_seconds"] = "request"
+        self.assertEqual(duration_window(config), (54, 66))
+        config["source"]["duration_seconds"] = "default"
+        cfg["orientation"] = "horizontal"
+        self.assertEqual(duration_window(config), (54, 66))
+        cfg.update(orientation="vertical", duration_seconds=30)
+        self.assertEqual(duration_window(config), (27, 33))
+        evidence = dict(combined={}, segments=[dict(reused=True),dict(reused=False)],
+                        measured_seconds=49.6, range_seconds=[low,high], accepted_deviation=None, pronunciation_risks={})
+        short = narration_summary(evidence)
+        self.assertEqual((short["segments"],short["reused"]),(2,1))
+        self.assertEqual(len(evidence["segments"]),2)
+        self.assertFalse(estimate_summary(SCRIPT, DEFAULT, SCRIPT["speakers"], 200, (low,high))["available"])
 
     def test_routes_and_turns(self):
         script, _, default, story = self.validate(SCRIPT)

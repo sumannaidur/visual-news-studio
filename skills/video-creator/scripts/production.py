@@ -103,7 +103,12 @@ def handoff(root):
         validation = row.get("validation") or {}
         upstream.append(dict(stage=stage, outputs=[o["path"] for o in row["outputs"]],
                              evidence=validation.get("evidence")))
-    return dict(schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
+    extras = {}
+    if data["config"]["effective"].get("economy"):
+        extras["economy"] = dict(retries={k:row["attempts"]-1 for k,row in data["stages"].items() if row["attempts"]>1},
+                                 plan_requests=sum(e.get("event")=="plan-review-request" for e in data["history"]),
+                                 host_tokens=None, scope="Ledger retries only. Host billing is external.")
+    return dict(**extras, schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
                 effective=data["config"]["effective"], topic=data["topic"]["path"],
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
                 upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,

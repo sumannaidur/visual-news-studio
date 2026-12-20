@@ -159,10 +159,19 @@ def load(file):
     return data
 
 
+def flexible_short(config):
+    cfg = config.get("effective") or {}
+    return (cfg.get("economy") is True and cfg.get("orientation") == "vertical"
+            and cfg.get("duration_seconds") == 60
+            and (config.get("source") or {}).get("duration_seconds") != "request")
+
+
 def expected_fingerprint(data, name, extra_inputs=None):
     """Inputs of a stage: topic, its configuration subset and the verified outputs of its dependencies."""
     effective = flat(data["config"].get("effective"))
     subset = {k: v for k, v in effective.items() if any(k == p or (p.endswith(".") and k.startswith(p)) for p in STAGES[name]["config"])}
+    if name == "narration" and flexible_short(data["config"]):
+        subset["duration_range"] = [45, 60]
     deps = {d: sorted((o["path"], o["sha256"]) for o in data["stages"][d]["outputs"]) for d in STAGES[name]["depends_on"]}
     return digest(dict(topic=data["topic"]["sha256"], config=subset, deps=deps, inputs=extra_inputs or []))
 
@@ -253,6 +262,9 @@ def validate_checked_config(doc):
             raise LedgerError("effective settings and setting origins must be objects")
         settings=prefs.flat(effective); origins=prefs.flat(source)
         rules=prefs.validators()
+        # Older checked documents predate the opt-in economy flag.
+        if "economy" not in settings and "economy" not in origins:
+            rules.pop("economy")
         if set(settings)!=set(rules) or set(origins)!=set(rules):
             raise LedgerError("complete resolved effective settings and origins required")
         if prefs.nest(settings)!=effective or prefs.nest(origins)!=source:

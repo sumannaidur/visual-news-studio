@@ -21,6 +21,8 @@ Use the [controller](references/production-controller.md). Run `python scripts/p
 
 Preserve pinned policies, sources and evidence. Resume with the matching version or an explicit revision. Start repairs at the earliest affected stage. Batch related defects and reuse verified unchanged work. Follow existing review budgets. Stop on a genuine blocker or exhausted repair path and identify the best valid candidate and remaining defects. Never invent inspection, listening, reviewer identity, approval or source facts.
 
+When [Economy Mode](references/preferences.md#economy-mode) is active, keep the owner’s explicit duration and voice choices. Batch local commands that need no intervening decision. Keep successful logs on disk and inspect only the summary and necessary evidence. Use the estimate from script validation once. Group fixes in one pass and retry only changed work. Preserve all source checks, prototypes, review gates and delivery checks.
+
 ## Start or resume
 
 1. Honor a supplied topic. On bare invocation resume active work first. Otherwise follow [discovery](references/discovery.md) for timely undercovered stories across India, then worldwide. Check the queue once, refresh live sources, reserve and link the selection, retain evidence and export changed queue data. Preserve duplicate history.

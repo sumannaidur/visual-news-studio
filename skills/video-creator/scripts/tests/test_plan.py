@@ -350,6 +350,16 @@ check("compact resolve retains exact hashes and full saved draft without repeati
       and compact.get("review_budget") == draft.get("review_budget")
       and (R / "plan/resolved-plan.json").read_bytes() == draft_bytes
       and (R / "project.json").read_bytes() == ledger_bytes, err=compact_run.stderr[-150:])
+eco_doc = json.loads(ledger_bytes)
+eco_doc["config"]["effective"]["economy"] = True
+write(R,"project.json",eco_doc)
+auto = py(S / "plan.py","resolve",R)
+full = py(S / "plan.py","resolve",R,"--full")
+check("economy uses compact output without altering plan bytes or hiding full review",
+      auto.returncode == full.returncode == 0 and json.loads(auto.stdout) == compact
+      and json.loads(full.stdout) == draft and (R/"plan/resolved-plan.json").read_bytes()==draft_bytes,
+      err=auto.stderr[-150:])
+(R / "project.json").write_bytes(ledger_bytes)
 note = R / "plan/creative-decisions.md"
 finish = lambda: py(S / "plan.py", "resolve", R, "--review-note", "plan/creative-decisions.md")
 done = finish()

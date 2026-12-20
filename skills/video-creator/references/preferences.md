@@ -36,12 +36,23 @@ python scripts/preferences.py resolve [key=value ...] [--check] [--runtime provi
 | `sfx.enabled`, `sfx.density` | true / false; `sparse`, `moderate` | true, `sparse` |
 | `review_mode` | `guided`, `checkpoint`, `autonomous` | `autonomous` |
 | `output_dir` | a path outside the Skill package | `null` |
+| `economy` | `true` or `false` | `false` |
 | `cost_policy` | `local-only`, `local-plus-free-network` (paid services are never an option) | `local-only` |
 | `presentation` | `auto` (the topic decides; framed unless the topic authors full-bleed), `framed` (each style's stage and caption panel), `full-bleed` (artwork fills the frame, short word captions, optional hook; see [rendering](rendering.md#presentation-modes-topicpresentation)) | `auto` |
 
 A style must list the chosen `presentation` in `scripts/styles/registry.json` (`presentations`). `resolve --check` reports `presentation-unsupported` otherwise, and the renderer refuses the same combination. All nine styles support both modes since P018.6.
 
 SFX density is guidance for optional editorial accents, not a reason to omit necessary scene ambience, sustained movement or meaningful physical contact sounds when sound is enabled. The `music` preference permits a score; it does not require a generic pad. Respect explicit owner audio constraints and direct the actual soundscape.
+
+## Economy Mode
+
+Use `economy=true` for a single resolve or save it in preferences. Override with `economy=false` for a standard run. It changes the following defaults for new projects.
+
+- A vertical short with a default or saved 60-second target can finish naturally between 45 and 60 seconds inclusive. If the owner supplies a duration, pass it explicitly on resolve. Request durations, other formats and other targets keep the usual ±10%. An explicit narration `--tolerance` overrides either window. Use `--tolerance 0` only for an exact requirement.
+- `resolve --check --json CONFIG.json` keeps the full verified configuration in CONFIG.json and prints a summary on success. Inspect the file for compatible auto choices. Script validation includes a local estimate when available. Never rewrite solely because an estimate falls outside the target.
+- Successful narration prints timing and reuse counts. The full report stays in narration/narration-evidence.json. Draft plan resolution summarizes phrase coverage. Use `plan.py resolve PROJECT --full` when the full phrase index is needed. Handoff reports retries and plan review requests. Use host usage records to measure credits.
+
+The mode cannot select a host model, set a billing limit or waive reviews. Network policy remains separate. Avoid using it for fixed-duration qualification runs.
 
 ### Review mode and delegation
 

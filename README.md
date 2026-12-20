@@ -6,6 +6,8 @@ A local-first Agent Skill that discovers and creates original, sourced, narrated
 
 ## Install
 
+Add `-Economy` to the Windows install command to enable [Economy Mode](skills/video-creator/references/preferences.md#economy-mode) for new projects in the shared user preference store. Update every host using that store before starting a new project. Older skills may reject the extra key. To revert, run `python -I skills/video-creator/scripts/preferences.py unset economy` from this checkout before switching back.
+
 For release evaluation, use a clean Git checkout of the exact CI-passing candidate commit on every host. A ZIP installation does not record Git origin and cannot satisfy the VQ08 origin check. The published Testing Point One ZIP is historical. Clone main only for unpinned development testing. See [controlled qualification](skills/video-creator/references/qualification.md#vq08--quality-first-controlled-cross-agent-comparison).
 
 ```powershell
