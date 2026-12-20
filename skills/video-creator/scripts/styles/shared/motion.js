@@ -135,5 +135,18 @@
     }
     return keys;
   };
-  globalThis.vcChoreography={version:1,phase,state,ledger,route,joint,tracks};
+  // Level ground, side view, positive Y down. Drive all limbs from the
+  // same distance in world units, including when the actor eases or stops.
+  const stride = (distance,{length,lift,offset=0,stance=.6,origin=0,ground=0,direction=1}={}) => {
+    if(![distance,length,lift,offset,stance,origin,ground].every(finite)||
+       length<=0||lift<0||stance<=0||stance>=1||![1,-1].includes(direction))
+      bad('invalid stride');
+    const cycle=distance/length+offset, step=Math.floor(cycle), u=cycle-step;
+    const planted=u<stance, swing=planted?0:(u-stance)/(1-stance);
+    const travel=swing*swing*(3-2*swing);
+    const x=origin+direction*length*(step-offset+stance/2+travel);
+    const y=ground-lift*16*swing*swing*(1-swing)*(1-swing);
+    return {planted,phase:u,world:[x,y],local:[x-origin-direction*distance,y-ground]};
+  };
+  globalThis.vcChoreography={version:1,phase,state,ledger,route,joint,tracks,stride};
 })();

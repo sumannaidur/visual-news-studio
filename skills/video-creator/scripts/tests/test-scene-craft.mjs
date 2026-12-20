@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 import {createSceneCraft} from '../lib/scene-craft.mjs';
 globalThis.paperShotArt={f:x=>Math.round(x*1000)/1000,rnd:()=>.5,blob:()=>'',sym:()=>''};
 await import('../styles/shared/motion.js');
+{
+ const stride=globalThis.vcChoreography.stride;
+ for(const direction of [-1,1]){
+  const options={length:100,lift:16,ground:240,origin:25,direction};
+  for(const distance of [0,10,30,59]){
+   const foot=stride(distance,options);
+   assert.ok(foot.planted);
+   assert.deepEqual(foot.world,[25+direction*30,240]);
+   assert.equal(foot.local[0]+25+direction*distance,foot.world[0]);
+  }
+  assert.equal(stride(80,options).world[1],224);
+  assert.equal(stride(100,options).world[0],25+direction*130);
+  assert.ok(!stride(30,{...options,offset:.5}).planted);
+  assert.deepEqual(stride(-100,options).local,stride(0,options).local);
+  assert.throws(()=>stride(0,{...options,stance:1}),/invalid stride/);
+ }
+}
 await import('../styles/paper-explainer/kit.js');
 const C=createSceneCraft(),rig=globalThis.paperKit.art.characterRig({height:100});
 const neutral={pelvis:{offset:[50,40]},'left-thigh':{angle:-12},'left-shin':{angle:24},'left-foot':{angle:-12},'left-forearm':{angle:25},'right-forearm':{angle:-25}};

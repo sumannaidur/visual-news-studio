@@ -2,6 +2,7 @@
 
 ## 3.0.0-rc.30.13-dev — Short-form review and delivery
 
+- Flag the longest multi-phrase shots and assets shared across a draft before rendering. Add a distance-driven stride helper for level ground. Check existing action evidence before full capture.
 - Reviewers see timestamps for sustained similar compositions in existing contextual materials. The scan reuses decoded storyboard samples. Intentional holds remain available.
 - Indexed provisional reviews must explain every speech window before full capture. Compare the observed viewpoint against the plan in the same shot review. Mismatches and incomplete visual explanations enter repair history. Complete observations before submitting the immutable response.
 - Remove the unused premix WAV pass and create only active audio sidechains to avoid narration and Foley mix failures.

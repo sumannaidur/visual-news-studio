@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {buildPacket,REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {validateActionEvidence,buildPacket,REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -502,4 +502,21 @@ await ok('VQ07 identical review moments share extraction without dropping eviden
   assert.deepEqual(await readFile(join(folder,same[0].file)),await readFile(join(folder,same[1].file)));
   for(const pin of p.files)assert.equal(sha(await readFile(join(folder,pin.path))),pin.sha256);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+await ok('provisional actions require distinct pinned evidence before capture',async()=>{
+ const moments=['before','during','after'].map((state,i)=>({kind:'mechanism',label:'lift '+state,file:i+'.png'}));
+ const files=moments.map((m,i)=>({path:m.file,sha256:String(i).repeat(64)}));
+ const p={moments,files};
+ const r={actionReview:moments.map((m,i)=>({label:m.label,frame:m.file,sha256:files[i].sha256,status:'passed',
+  observation:['The box rests on the floor','Hands lift the box','The box rests on the shelf'][i]}))};
+ validateActionEvidence(p,r);
+ assert.throws(()=>validateActionEvidence(p,{}),/review each/);
+ const last=r.actionReview[2];
+ last.status='revise';
+ assert.throws(()=>validateActionEvidence(p,r),/unresolved actual/);
+ assert.equal(materialRepairFindings(r,p)[0].where,'lift after');
+ last.status='passed';
+ last.observation='  HANDS   lift the box ';
+ assert.throws(()=>validateActionEvidence(p,r),/distinct/);
 });

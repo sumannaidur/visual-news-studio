@@ -68,3 +68,17 @@ The existing narration claim trace includes per-phrase overlapping beat IDs, dec
 
 
 For state-artwork-v1 productions, the existing measured action windows also feed the [P04 state artwork binding](subject-neutral-production.md#p04-state-artwork-binding) check. Bind actual pose and numeric/typed property changes and each causal recipient to the returned native scene. Use the same drawer or named transform in the live frame. Inspect actual before/intermediate/after action rather than treating a compiled state ledger as animation proof. No extra timing schema or review round.
+
+## Grounded strides
+
+For a level side view in Paper or the shared shot core, drive the actor and its feet with the same measured displacement. Use the actual drawn limb lengths and a consistent ground anchor. For example, with a hip 64 units above ground and a positive horizontal direction:
+
+```js
+const C = globalThis.vcChoreography;
+const foot = C.stride(distance, {
+  origin: 120, ground: 420, length: 84, lift: 12, offset: 0, stance: 0.6
+});
+const leg = C.joint([120 + distance, 356], foot.world, 37, 37, 1);
+```
+
+Use the returned world point before camera transforms, or local coordinates relative to the moving ground anchor. A full stride returns the same foot to contact. For the opposite foot try offset 0.5. Choose species-specific offsets and bend directions for other gaits. Mirror travel with direction −1 while keeping distance increasing. Finish a stop in a supported pose. If a target is unreachable, adjust stride length or hip height. Inspect hip and shoulder motion, foot contact, shadows and sound in the existing prototype. This helper handles flat-ground placement only.

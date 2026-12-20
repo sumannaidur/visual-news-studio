@@ -502,6 +502,27 @@ def draft_review_inputs(resolved, timeline):
     ]
 
 
+def staging_review(resolved, index):
+    """Prioritize storyboard decisions without assuming new assets mean new action."""
+    shots = resolved["shots"]
+    rate = resolved["resolution"]["sample_rate"]
+    counts = {s["id"]: 0 for s in shots}
+    for phrase in index:
+        for key in phrase["shots"]:
+            counts[key] += 1
+    assets = [set((s.get("direction") or {}).get("assets") or []) for s in shots]
+    shared = sorted(set.intersection(*assets)) if len(shots) >= 3 else []
+    candidates = []
+    for i, shot in enumerate(shots):
+        a, b = (shot[key]["sample"] / rate for key in ("start", "end"))
+        n = counts[shot["id"]]
+        if b-a >= 5 and n >= 2:
+            candidates.append(dict(shot=shot["id"], start=round(a, 3), end=round(b, 3),
+                                   phrases=n, seconds=round(b-a, 3)))
+    return dict(shared_assets=shared, inspect_first=sorted(candidates, key=lambda x: -x["seconds"])[:3],
+                guidance="Check setting changes separately from recurring cast. Show each new fact through action or evidence. Keep a long take when the action develops. Test the hardest change of view in the existing prototype.")
+
+
 def plan_review_requests(pj):
     """V2 retains project-wide reservations; legacy V1 retains cycle scope."""
     events = []
@@ -579,11 +600,13 @@ def reviewed_subject_neutral(project, a, pj):
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(encoded)
         timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
+        index = draft_review_inputs(resolved, timeline)
         return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
+                    staging_review=staging_review(resolved, index),
                     camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
-                    **hashes, **(dict(phrase_review_count=sum(r["kind"] == "phrase" for r in timeline["records"]),
+                    **hashes, **(dict(phrase_review_count=len(index),
                                     phrase_review_source="Use ordinary resolve for full phrase-to-shot index; inspect actual saved narration and resolved plan.")
-                                  if a.compact else dict(phrase_review_index=draft_review_inputs(resolved, timeline))),
+                                  if a.compact else dict(phrase_review_index=index)),
                     review_budget=plan_review_budget(pj),
                     next_action="For bounded planning, reserve the exact draft with plan.py review-request before critic dispatch. Reuse the initial independent reviewer for repairs, consolidate findings, and respect the registered budget. Record Final challenge: ready | <resolved_plan_sha256> only after the current draft passes, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
     supplied = (project / a.review_note).resolve()

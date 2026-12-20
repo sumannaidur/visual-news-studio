@@ -325,6 +325,7 @@ compact = json.loads(compact_run.stdout) if compact_run.returncode == 0 else {}
 check("compact resolve retains exact hashes and full saved draft without repeating phrase text",
       compact_run.returncode == 0 and compact.get("phrase_review_count") == len(draft["phrase_review_index"])
       and "phrase_review_index" not in compact
+      and "staging_review" in draft and compact.get("staging_review") == draft["staging_review"]
       and all(compact.get(k) == draft[k] for k in ("creative_plan_sha256", "resolved_plan_sha256", "timeline_sha256"))
       and compact.get("review_budget") == draft.get("review_budget")
       and (R / "plan/resolved-plan.json").read_bytes() == draft_bytes
