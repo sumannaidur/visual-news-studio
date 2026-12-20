@@ -271,6 +271,15 @@ await ok('P05 planned object review requires decoded in-shot evidence and comple
  watched.watched={visual:'continuous-playback',inspection:{visual:'continuous-video'}};
  assert.equal(validatePlannedArtworkReview(p,watched,{complete:true}).present,2);
  assert.equal(validatePlannedArtworkReview({},r),null);
+ p.plannedDirections[0].direction={viewpoint:'Rear three-quarter view'};
+ const view=reviewResponseTemplates({...p,narration:[{shot:'one'}]},hash).contextual.shotReview[0];
+ assert.equal(view.viewpointMatch,null);
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/planned viewpoint/);
+ r.shotReview[0].viewpointMatch=false;
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/planned viewpoint/);
+ assert.equal(materialRepairFindings(r,p)[0].shot,'one');
+ r.shotReview[0].viewpointMatch=true;
+ assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,2);
 });
 
 await ok('VQ01 first reviewer response survives a refused capture and status-only retry',async()=>{
