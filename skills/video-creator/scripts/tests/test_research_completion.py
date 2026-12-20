@@ -154,6 +154,28 @@ with tempfile.TemporaryDirectory() as d:
     result=view()
     assert result.returncode==1 and "unknown-claim" in result.stderr,result.stderr
     script["segments"][0]["claims"]=["c1"]
+    # Exercise the same script validator used before synthesis, with the real pinned claim.
+    def validate_story(**changes):
+        candidate = dict(schema="video-creator.script", version=1, locale=locale, segments=[
+            dict(id="a",role="hook",text="Which unit?"),
+            dict(id="b",role="mechanism",text="Look for newtons.",claims=["c1"]),
+            dict(id="c",role="resolution",text="That is the unit of weight.",claims=["c1"])])
+        candidate.update(changes)
+        draft.write_text(json.dumps(candidate),encoding="utf-8")
+        return subprocess.run([sys.executable,"-I",str(SCRIPT.parent/"narration/stage.py"),"validate",str(p)],
+                              capture_output=True,text=True,encoding="utf-8",timeout=90)
+    story = dict(opening="Which unit?",answer="Look for newtons.",payoff="That is the unit of weight.")
+    valid = validate_story(story=story)
+    assert valid.returncode == 0,valid.stderr
+    assert json.loads(valid.stdout)["story_check"]["anchors"]["answer"]["segment"] == "b"
+    for change, error in [({}, "add story.opening"), (dict(story=dict(story,answer="Missing")), "unique passage"),
+                          (dict(story=dict(story,opening="unit?")), "preamble"),
+                          (dict(story=dict(story,answer="That is")), "first third"),
+                          (dict(story=dict(story,payoff="Which unit?")), "spoken order"),
+                          (dict(story=dict(story,payoff="That")), "final third")]:
+        invalid = validate_story(**change)
+        assert invalid.returncode == 1 and error in invalid.stderr,invalid.stderr
+    assert (p/"project.json").read_bytes()==before and not (p/"narration").exists()
     snap.write_text("Changed source bytes.",encoding="utf-8")
     result=view()
     assert result.returncode==1 and "stale research output" in result.stderr,result.stderr

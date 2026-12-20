@@ -452,6 +452,7 @@ def cmd_init(a, *, inherited_legacy=False):
                 history=[dict(at=now(), event="init")])
     if strict:
         data["initialization_policy"]=INITIALIZATION_POLICY
+        data["story_policy"]="spoken-anchors-v1"
         data["visual_grounding_policy"]="reference-grounding-v1"
         data["state_artwork_policy"]="state-artwork-v1"
         data["plan_implementation_policy"]="planned-artwork-v1"

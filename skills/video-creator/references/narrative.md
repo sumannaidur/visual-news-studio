@@ -95,13 +95,28 @@ The narration stage (`scripts/narration/stage.py run`; see [narration](narration
 - If the measured length misses the target by more than ±10%, revise the script: cut redundant clauses or merge examples. **Never** speed up the voice or alter audio to hit the target. Record each revision and the reason.
 - Short pauses between segments (about 0.2 s) are part of the length budget.
 
+## Spoken passages
+
+For new subject-neutral vertical films up to 60 seconds (story_policy spoken-anchors-v1), put three short, exact quotes in the top-level `story` object of script.json. Use these same lines in the story-role map by segment ID. Other formats can omit this object. Example fragment for an illustrative countdown:
+
+```json
+"story": {
+  "opening": "Still one second?",
+  "answer": "It rounds up.",
+  "payoff": "At zero, the display finally changes."
+}
+```
+
+Each quote must occur once within one segment. Begin with the opening. Start the answer in the first third of the copy and land the payoff in the last third. Link both later passages to claims on their segments. These are character positions before synthesis. Check the measured performance again. A short answer can be the first clue, leaving the decisive evidence for later.
+
 ## Review
 
-Reopen the saved script.json and story-role-map.md before completing the script stage. Read the spoken text without pictures for factual accuracy and natural flow, then mentally follow the planned sequence without narration or captions. Critique and repair the actual draft, not just its summary. Check the script against these questions:
+Read the saved script and story-role map once as speech and once as silent pictures. Use the quotes returned by validation. A position check cannot judge relevance or truth.
 
-- Is every claim in the ledger?
-- Does the first spoken line create immediate interest in a concrete situation or verified observation and does the hook get answered without overstating certainty?
-- Would a viewer have a genuine reason to follow each subsequent passage? What discovery or consequence changes their understanding? Remove a lecture, incidental fact list, manufactured suspense or a visual that only decorates the speech.
+- Does the opening give the viewer a specific puzzle or consequence? Cut any second introduction. If a passage can disappear without losing a discovery, remove it.
+- What does the early answer leave unexplained? Follow a specific piece of evidence that changes the viewer's first impression. Never invent suspense or motives.
+- Put the opening and closing quotes side by side. Does the last line answer the same question, including limits on what is known? Show that proof before a short, relevant invitation.
+
 - Are the depicted event, participants, evidence, chronology and causal claims supported, and are representative scenes clearly distinguishable from actual records? Does the final visible and spoken payoff deliver the opening promise?
 - Does every essential spoken idea have a feasible visual explanation and enough time to understand it? Before synthesis use estimated windows only; repeat the check with measured windows later. Does dialogue add value?
 - What subject, state, evidence or comparison links consecutive passages? Are changes of view or subject motivated and recognizable? Would the ending's visible result resolve the opening without a caption doing all the work?

@@ -201,8 +201,50 @@ def speaker_turns(script, routes, combined):
     return turns
 
 
+def story_check(script, data, cfg):
+    """Locate authored quotes in the actual speech. Positions estimate copy share, never time."""
+    required = (data.get("story_policy") == "spoken-anchors-v1"
+                and cfg.get("orientation") == "vertical" and cfg.get("duration_seconds", 601) <= 60)
+    if not required and "story" not in script:
+        return None
+    story = script.get("story")
+    if not isinstance(story, dict):
+        raise StageError("story", "add story.opening, answer and payoff as exact spoken quotes (references/narrative.md)")
+    segments = script["segments"]
+    texts = [" ".join(s["text"].split()) for s in segments]
+    total = sum(map(len, texts))
+    anchors = {}
+    previous = 0
+    for name in ("opening", "answer", "payoff"):
+        value = story.get(name)
+        quote = " ".join(value.split()) if isinstance(value, str) else ""
+        if not any(c.isalnum() for c in quote):
+            raise StageError("story", f"story.{name} needs spoken words")
+        hits = [(i, text.index(quote)) for i, text in enumerate(texts) if quote in text]
+        if len(hits) != 1 or texts[hits[0][0]].rfind(quote) != hits[0][1]:
+            raise StageError("story", f"story.{name} must match one unique passage within one segment")
+        i, offset = hits[0]
+        seg = segments[i]
+        start = sum(map(len, texts[:i])) + offset
+        end = start + len(quote)
+        if start < previous:
+            raise StageError("story", f"{seg['id']}: separate opening, answer and payoff in spoken order")
+        if name == "opening" and start != 0:
+            raise StageError("story", "start with the opening itself, or remove the preamble")
+        if name != "opening" and not seg.get("claims"):
+            raise StageError("story", f"{seg['id']}: link {name} to its supporting research claim")
+        if required and name == "answer" and start * 3 > total:
+            raise StageError("story", f"{seg['id']}: answer starts at {start/total:.0%} of copy; move the first useful evidence into the first third")
+        if required and name == "payoff" and end * 3 <= total * 2:
+            raise StageError("story", f"{seg['id']}: bring the payoff into the final third or trim the outro")
+        anchors[name] = dict(segment=seg["id"], quote=quote, claims=seg.get("claims", []),
+                             start_fraction=round(start/total, 4), end_fraction=round(end/total, 4))
+        previous = end
+    return dict(anchors=anchors, scope="Text position and claim references only. Review meaning, visuals and measured timing separately.")
+
+
 def validate_script(project, data, cfg, script_path):
-    """Structural, locale, claim-reference and provider-limit validation. Returns (script, entry, locale_route)."""
+    """Structural, locale, claim-reference and provider-limit validation. Returns (script, entry, locale_route, story report)."""
     try:
         script = json.loads(script_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as error:
@@ -254,7 +296,7 @@ def validate_script(project, data, cfg, script_path):
         authored_pauses(segments)
     except ValueError as error:
         raise StageError("invalid-script", str(error)) from None
-    return script, entry, dict(provider=provider, voice=voice, locale=locale)
+    return script, entry, dict(provider=provider, voice=voice, locale=locale), story_check(script, data, cfg)
 
 
 class RunnerLock:
@@ -396,7 +438,7 @@ def run(a):
     sstage = data["stages"]["script"]
     if sstage["state"] != "completed" or not any(o["path"] == Path(script_rel).as_posix() and o["sha256"] == sha(script_path) for o in sstage["outputs"] if script_path.exists()):
         raise StageError("script-not-verified", f"{script_rel} must be a verified output of the completed script stage")
-    script, entry, r = validate_script(project, data, cfg, script_path)
+    script, entry, r, story = validate_script(project, data, cfg, script_path)
     speakers = speaker_routes(script, r)
     try:
         pauses = authored_pauses(script["segments"], a.gap_ms)
@@ -415,7 +457,7 @@ def run(a):
         if nstage["state"] != "running":
             ledger(project, "start", "narration")
         segs_dir = project / "narration" / "segments"; segs_dir.mkdir(parents=True, exist_ok=True)
-        report = dict(run_at=now(), provider=r["provider"], voice=r["voice"], locale=r["locale"], segments=[], pronunciation_risks=pronunciation_risks(script))
+        report = dict(run_at=now(), provider=r["provider"], voice=r["voice"], locale=r["locale"], segments=[], story_check=story, pronunciation_risks=pronunciation_risks(script))
         if speakers:
             report["speakers"] = speakers
         for seg in script["segments"]:
@@ -544,14 +586,14 @@ def main(argv):
         return claim_context(project, data, project / a.script), 0
     if a.command == "validate":
         data, cfg = load_project(project)
-        script, entry, r = validate_script(project, data, cfg, project / a.script)
+        script, entry, r, story = validate_script(project, data, cfg, project / a.script)
         speakers = speaker_routes(script, r)
         preflight = speech_preflight(script, speakers, r)
         try:
             pauses = authored_pauses(script["segments"], a.gap_ms)
         except ValueError as error:
             raise StageError("invalid-script", str(error)) from None
-        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
+        return dict(valid=preflight["passed"], segments=len(script["segments"]), speakers=speakers, added_pauses_ms=pauses, story_check=story, pronunciation_risks=pronunciation_risks(script), speech_preflight=preflight, **r), (0 if preflight["passed"] else 1)
     return run(a)
 
 

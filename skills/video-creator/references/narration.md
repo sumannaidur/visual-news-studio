@@ -52,6 +52,8 @@ Before estimating or validating the script, resolve an explicit compatible provi
  "segments": [{"id": "s1", "role": "hook", "text": "...", "claims": ["c1"]}]}
 ```
 
+For new vertical films up to 60 seconds, include [spoken passages](narrative.md#spoken-passages) alongside segments.
+
 - **Segments:** IDs are stable and unique. `role` is one of hook, context, mechanism, contrast, example, transition or resolution. `claims` must exist in the research stage's claims file.
 - **Provider limits:** segment-length limits come from the chosen provider's registry entry (`segment_limits`, for example Kokoro's 300 characters per segment). They are not universal rules.
 
