@@ -76,8 +76,15 @@ versions = [re.search(pattern, (root / name).read_text(encoding="utf-8-sig"), re
             for name, pattern in version_patterns]
 if any(v is None for v in versions) or len({v.group(1) for v in versions if v}) != 1:
     errors.append("development version mismatch in descriptor, README or release notes")
+license_paths = {"LICENSE", "skills/video-creator/LICENSE"}
+# The root license is for repository discovery; the package copy must remain
+# available in standalone installations. Only this exact pair may be identical.
+if not all((root / name).is_file() for name in license_paths):
+    errors.append("Root and package LICENSE files must both be present")
+elif (root / "LICENSE").read_bytes() != (root / "skills/video-creator/LICENSE").read_bytes():
+    errors.append("Root and package LICENSE files must be byte-identical")
 for group in digests.values():
-    if len(group) > 1:
+    if len(group) > 1 and set(group) != license_paths:
         errors.append(f"Identical tracked files: {', '.join(group)}")
 print(json.dumps({"tracked_files":len(files),"files_read":sum(counts.values()),"by_extension":dict(counts),"errors":errors},indent=2))
 raise SystemExit(bool(errors))
