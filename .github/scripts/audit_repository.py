@@ -15,7 +15,23 @@ digests = defaultdict(list)
 errors = []
 counts = defaultdict(int)
 links = re.compile(r'(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)')
+def is_sensitive_path(rel):
+    """Filename-only guard; does not prove that other files contain no secrets."""
+    name = rel.name.casefold()
+    if name in {".env.example", ".env.sample", ".env.template"}:
+        return False
+    return (
+        name == ".env" or name.startswith(".env.")
+        or Path(name).suffix in {".pem", ".key", ".p12", ".pfx"}
+        or name in {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+                    "credentials.json", "token.json", "oauth-token.json", "oauth_token.json"}
+        or (name.endswith(".json") and name.startswith(("client_secret", "client-secret")))
+    )
+
 for rel in files:
+    if is_sensitive_path(rel):
+        errors.append(f"{rel}: sensitive credential filename must not be tracked")
+        continue
     # Production exports, archives, logs and transient caches belong outside the tracked source.
     if rel.suffix.lower() in {".zip", ".mp4", ".mov", ".log", ".tmp", ".pyc", ".pyo"} or any(
         part in {"__pycache__", ".pytest_cache", "node_modules"} for part in rel.parts

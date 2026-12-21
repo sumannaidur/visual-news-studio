@@ -52,7 +52,7 @@ Use the [issue templates](https://github.com/sumannaidur/visual-news-studio/issu
 - Relevant sanitized diagnostic output, and whether a runtime/model was configured.
 - Any checks you tried, including skips or blockers.
 
-Never place API keys, OAuth tokens, personal project details or private/licensed source material in a public issue. For a suspected security vulnerability, use GitHub's private vulnerability reporting if enabled. If it is unavailable, ask the maintainer for a private reporting channel without posting exploit details.
+Never place API keys, OAuth tokens, personal project details or private/licensed source material in a public issue. For a suspected security vulnerability, follow the [security policy](SECURITY.md) and report privately. Do not post exploit details in public.
 
 ## Community and licensing
 

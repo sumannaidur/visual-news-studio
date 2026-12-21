@@ -99,6 +99,7 @@ Ongoing channel planning: [topic discovery and editorial queue](skills/video-cre
 | [Testing guide](skills/video-creator/scripts/tests/README.md) | Test categories, required dependencies and smoke tests |
 | [CI runs](https://github.com/sumannaidur/visual-news-studio/actions) | Actual automated checks and outcomes |
 | [Contributing](CONTRIBUTING.md) | First contribution, testing and evidence requirements |
+| [Security policy](SECURITY.md) | Private reporting, trust boundaries and safeguards |
 
 ## Contribute or report a problem
 
