@@ -12,10 +12,22 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from plan import validate_style_review, PlanError
-from publish import publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side, inspect_package, recover_package
+from publish import check_master_size, publication_targets, build, validate_metadata, read_profile, probe, digest, default_platforms, select_platforms, recorded_audio_credits, watermark_protection, render_brand, copy_diagnostics, cover_side, inspect_package, recover_package
 
 
 class StyleTests(unittest.TestCase):
+    def test_short_master_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            master = Path(folder) / "video.mp4"
+            with master.open("wb") as f:
+                f.truncate(50_000_000)
+            check_master_size(master, ["instagram"])
+            with master.open("ab") as f:
+                f.write(b"x")
+            check_master_size(master, ["youtube"])
+            with self.assertRaisesRegex(ValueError, "50 MB"):
+                check_master_size(master, ["youtube", "youtube_shorts"])
+
     def test_scene_comparison(self):
         styles = ["paper-explainer", "data-storytelling", "adaptive-hybrid", "3d-explainer"]
         plan = {"style": "paper-explainer", "style_review": {"mode": "auto", "reason": "one style fits the scene"}, "shots": [{"style_reason": "subject action", "style_options": [{"style": "paper-explainer", "reason": "character"}, {"style": "data-storytelling", "reason": "numbers not central"}]}]}
@@ -78,6 +90,24 @@ class PlatformTests(unittest.TestCase):
         self.assertTrue(copy_diagnostics(m,["x"*2200])["instagram"]["errors"])
         m["platforms"]["instagram"]["hashtags"]=["#a","#b","#c","#d","#e","#f"]
         self.assertTrue(copy_diagnostics(m)["instagram"]["errors"])
+
+    def test_incomplete_review_reports_actual_coverage(self):
+        from qa import artistic_review
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"visual").mkdir()
+            (root/"project.json").write_text(json.dumps({"review_evidence_policy":"clean-first-v1"}))
+            packet = {"semanticWindows":[{"window":i} for i in range(1,46)]}
+            (root/"packet.json").write_text(json.dumps(packet))
+            pin = digest(root/"packet.json")
+            (root/"render.json").write_text(json.dumps({"reviewPacket":{"packetPath":"packet.json","packetSha256":pin}}))
+            review = {"packet":{"sha256":pin},"evaluationPolicy":"clean-first-v1","verdict":"revise",
+                      "semanticCoverage":{"complete":True},"semanticReview":[],"defects":[{"description":"Repeated pose"}]}
+            (root/"visual/independent-review.json").write_text(json.dumps(review))
+            result = artistic_review(root,"render.json")
+            self.assertEqual(result["status"],"candidate")
+            self.assertIn("0/45",result["detail"])
+            self.assertEqual(result["defects"],review["defects"])
 
     def test_review_path_spelling(self):
         from qa import artistic_review
@@ -199,7 +229,7 @@ class WatermarkContrastTests(unittest.TestCase):
         self.assertEqual(decision["applied"], "dark-plate")
         self.assertGreaterEqual(decision["background_luma_max"], 150)
         out = self.base / "branded.mp4"
-        self.assertEqual(render_brand(source, mark, out, self.options, media, decision), media)
+        self.assertEqual(render_brand(source, mark, out, self.options, media, decision, budget=50_000_000), media)
         plate = decision["plate"]
         # The plate ring around the mark is visibly darker than the open white background.
         ring = gray_at(out, plate["x"] + plate["width"] // 2 - 2, plate["y"] + 2, 4, 3)
@@ -256,6 +286,8 @@ class PackageTests(unittest.TestCase):
             result=build(root,profile,"copy.json","qa.json","publication/test")
             self.assertEqual((root/"publication/test/subtitles-1.srt").read_bytes(),subtitle.read_bytes())
             self.assertEqual(result["derivative_checks"],"passed")
+            self.assertIn("artistic_review",result)
+            self.assertIn("Artistic review", (root/"publication/test/review-before-upload.md").read_text(encoding="utf-8"))
             self.assertEqual(digest(source),source_sha)
             self.assertNotEqual(digest(root/"publication/test/video-branded.mp4"),source_sha)
             self.assertEqual(probe(source),probe(root/"publication/test/video-branded.mp4"))

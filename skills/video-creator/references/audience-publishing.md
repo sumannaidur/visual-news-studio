@@ -1,5 +1,8 @@
 # Audience-first storytelling and publication
 
+For a local package targeting Shorts, Instagram or TikTok, the shared master must fit 50,000,000 bytes. Branding uses constrained CRF with audio copied. Unbranded delivery preserves the exact checked source. If oversized, adjust encoding at the affected stage, retain dimensions, FPS and duration, and repeat dependent checks. Check the actual final file before delivery.
+
+
 ## Compare complete treatments
 
 Use the single complete-treatment comparison in [narrative development](narrative.md#develop-the-story-before-the-script). Do not create another comparison or review. At planning, consider specialist inserts only when they improve what the audience sees; select styles by visual job and preserve continuity.

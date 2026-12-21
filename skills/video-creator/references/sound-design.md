@@ -8,6 +8,12 @@ For each important audible physical event or sustained setting, identify the act
 
 For short-form films, make the first audible moment support the actual subject or hook; avoid an obligatory intro sting or dead air that delays the question. Let the final spoken answer complete naturally, then resolve environment, music and any signature with a short intentional tail within the measured video. Inspect the actual mixed opening and ending for clipped words, clicks, abrupt truncation or a generic outro overwhelming the payoff. Do not force sound into a purposeful silence or vacuum, or introduce a new sound pack solely for branding.
 
+## Speech clarity
+
+In the existing mix spec set `"duck_effects": true` when effects compete with speech. This lowers the combined SFX and Foley bus from the narration signal, including during the bed-only measurement. Omit it for the original levels. Keep contacts on their measured sample. Use music and ambience ducking separately.
+
+Listen at `sync.masking.inspect_first` in the mix evidence. The five weakest quarter-second intervals below 6 dB mono RMS separation are listening cues. A clear isolated effect may be appropriate. Reduce or remove masking layers, rerun the mix and verify the ending. This estimate cannot judge intelligibility or emotion.
+
 ## Environment sets (RC.21)
 
 When no rights-cleared recording is available, `python scripts/audio/make_procedural_assets.py <out> --ambience-seconds N --environment <set>` generates a matching procedural set with provenance (environment, diegetic flag and note per file in `assets-manifest.json`):

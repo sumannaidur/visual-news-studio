@@ -52,6 +52,8 @@ Before estimating or validating the script, resolve an explicit compatible provi
  "segments": [{"id": "s1", "role": "hook", "text": "...", "claims": ["c1"]}]}
 ```
 
+For new vertical films up to 60 seconds, include [spoken passages](narrative.md#spoken-passages) alongside segments.
+
 - **Segments:** IDs are stable and unique. `role` is one of hook, context, mechanism, contrast, example, transition or resolution. `claims` must exist in the research stage's claims file.
 - **Provider limits:** segment-length limits come from the chosen provider's registry entry (`segment_limits`, for example Kokoro's 300 characters per segment). They are not universal rules.
 
@@ -59,7 +61,7 @@ Before estimating or validating the script, resolve an explicit compatible provi
 
 1. **Checks before synthesis.** It requires the script to be a verified output of the completed script stage. Locale, provider, voice and target duration come from the project configuration; `auto` provider or voice fails with `decision-required`, so the owner selects one in guided setup or the agent chooses one when delegated, then reconfigures. The script is validated.
 2. **Builds the narration.** Each segment is synthesized through the provider interface. Segments are named `<id>-<content hash>`, so unchanged, still-valid segments are reused. A corrupted segment is moved aside as `*.corrupt-<time>` (never deleted) and synthesized again. The segments are then combined.
-3. **Measures and records.** It measures the duration against `duration_seconds`, writes `narration/narration-evidence.json` and `duration-history.json`, and updates the ledger: `complete` when in tolerance with every word mapped, otherwise `fail` with a reason.
+3. **Measures and records.** Use the [active timing window](preferences.md#economy-mode). Omit `--tolerance` to inherit it. Use `run --full` for verbose output. It measures the duration against `duration_seconds`, writes `narration/narration-evidence.json` and `duration-history.json`, and updates the ledger: `complete` when in tolerance with every word mapped, otherwise `fail` with a reason.
 4. **Off target.** The stage fails with `revision_hints` naming the segments to shorten or expand. The agent revises the script and re-completes the script stage. Voice speed is never changed. After `--max-attempts` the reason becomes `unresolved-duration-deviation`; only an explicit `--accept-deviation "<reason>"` completes the stage anyway, and that is recorded.
 5. **Single runner.** `narration/.runner.lock` records the runner and its active synthesis process. A resume refuses (`synthesis-active`) while either is alive, and a stale lock is recovered.
 
@@ -129,7 +131,7 @@ The runtime JSON lives outside the package. Its `kind` must match the registry e
 - **Kokoro (`python-environment`):** `{"python": <interpreter>, "model": <file>, "voices": <file>}`.
 - **Mithi (`wsl-python-environment`):** `{"kind": "wsl", "distro": "Ubuntu-24.04", "python": <Linux interpreter inside the distribution>, "model": <Windows path to the pinned model folder>}`.
 
-Mithi runs on CPU inside WSL2 because Windows Application Control blocks a native dependency on this host (see `docs/history/experiments/E03-P005.2-mithi.md` in the source repository; not part of the installed package).
+On Windows the Mithi provider runs on CPU inside WSL2. Verify the configured runtime on the actual host.
 - The model folder is hash-checked against `providers/mithi-v2-flash.manifest.json` before every synthesis.
 - Synthesis is refused below 1 GiB of available memory.
 - Text must fit in one model piece (at most 400 phonemes); longer text is rejected rather than split.

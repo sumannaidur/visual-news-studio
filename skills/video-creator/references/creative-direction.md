@@ -100,6 +100,8 @@ Inspect the intended sequence against the actual subject and professional craft 
 
 ## VQ05 — Artistic appearance and native backends
 
+Author topic-specific art for the current project. Reuse general geometry, rigging and rendering primitives. Exclude fixture artwork, stock subjects and previous project assets. Preserve native timing, factual meaning, readable captions and technical contracts.
+
 Choose the **rendering backend** for the required visual job, supported operations and truthful evidence; choose the **artistic treatment** for the subject, audience and intended image. These are independent decisions. Framed/full-bleed presentation remains a separate layout choice. Paper can carry a detailed editorial ink-and-wash scene or cut-paper diorama using the same native scene tools; Tech can draw the same subject with an illustrated material treatment; Flat Science can use authored ink or texture when it clarifies biological structure. Do not force photorealism, extra native groups, or scenery for abstract explanations. A native engine retains its real capabilities and requirements (e.g. X-Ray's illustrative disclosure, data/source integrity, Flat Science action checks, 3D geometry and caption timing). No new renderer, image model, artwork pack or automatic artistic filter.
 
 The existing creative plan may optionally contain a film-wide `art_direction` object. Use it when common authored palette roles are helpful, especially across native groups. It is not an additional report or required field. Example fragment (invent your own topic-specific roles and colors):

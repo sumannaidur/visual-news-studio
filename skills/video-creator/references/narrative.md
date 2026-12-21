@@ -21,24 +21,15 @@ When the intended format is a YouTube Short or compatible portrait social film, 
 
 Choose narrative structure according to the content and audience. The following is one possible story pattern, not a mandatory film template; a documentary-style story can unfold through real events, evidence, decisions and consequences without a separate educational example. A story may develop through character action and consequence; a product film may demonstrate use or contrast; a data story may reveal a pattern. Develop a visual premise, world or abstract visual language and audience payoff before locking narration. Let images convey information where possible instead of illustrating each word. The current speech-based contract supports sequential narrator and character dialogue through script speakers and per-segment speaker IDs (see narration.md). Write lines as natural speech for each role and time their physical actions to the actual speaker turns. Silent and music-led production remain outside the supported workflow.
 
-- **Hook:** a concrete question or tension the viewer recognises.
-- **Progression:** one idea per sentence, each building on the last. Use contrast where it helps ("not only…, but also…").
-- **Example:** one relatable case that makes the mechanism tangible.
-- **Payoff:** answer the hook explicitly in words that echo it. An open question left in the middle (a «?» moment) must be resolved by the end.
-
-Split the script into **segments**, one to three sentences each. Give each segment a role: hook, mechanism, contrast, example or resolution. These segments become the units for synthesis and timing.
+Use stable segment IDs and the [allowed script roles](narration.md#narration-stage-script--narration-recorded-in-the-project-ledger). Keep each segment to one spoken thought where practical.
 
 ## News narration and visual beats
 
 Open with the verified surprising event, question or evidence in the first few seconds; do not spend the hook reciting a full date, long list of names or filler. Give the audience a reason to keep watching, then establish necessary context, show the problem, discovery/change or evidence, and answer why it matters with the correct current status. Do not invent suspense, dialogue by real people, private actions, quotes or a causal story not supported by evidence. Use native conversational language, explain uncommon units or jargon concisely, say estimates as estimates and attribute reporting without turning its date into the event date. Choose one narrator unless a genuine question/answer or character interaction adds value; do not force multiple voices or artificial "yes!" exchanges. Do not add characters simply because an agent can draw them.
 
-Before locking speech, reuse the complete-treatment decision in the story-role map; refine only if new evidence or a real constraint changes it. Choose by audience understanding, visual truth, selected backend capability and budget. An abstract or data story can be compelling without a room or people. For each essential beat map what the viewer will witness, not merely the label that will appear: initial evidence or condition, meaningful change/relation, observable result, and essential uncertainty. Use fewer claims if that gives the central explanation room; do not merely compress a list of statistics. Align the ending with the hook and the verified status. Apply [content-to-scene execution](creative-direction.md#content-to-scene-execution).
-
 ## Write the visual explanation and narration together
 
 Read the saved completed claim ledger and source notes before drafting. Map each essential factual spoken or visual proposition to its supporting claim IDs. Preserve their conditions and uncertainty; do not use an unverified visual note as evidence or add incidental figures, mechanisms or consequences from memory. If a new fact is essential, return to the existing research workflow for verification rather than silently expanding a verified claim. Use fewer facts when that makes the explanation clearer.
-
-Begin with the question the viewer needs answered and the causal or logical sequence they must understand. Outline that sequence in pictures before polishing the words. Ask what new information the viewer can infer from each visual passage; then write the speech that directs attention, connects steps and supplies detail that cannot reasonably be shown. Do not write a finished voice-over and subsequently search for matching nouns to illustrate.
 
 ### Direct a connected sequence before locking speech
 
@@ -54,9 +45,7 @@ Speak in natural, idiomatic phrases. Read the draft as speech: prefer concrete v
 
 A short concluding line must answer the original question with the actual supported causal relationship, not substitute a salient material, component, correlation, or descriptive property for its cause. Review references such as "it", "this", "matches" and "because" for precise meaning. An engaging simplification is acceptable only when it remains true: use the explicit comparable quantities and applicable conditions described in the demonstration review below.
 
-For each essential meaning unit, use the existing story-role map to identify the visible setup, event or relationship, intermediate development where relevant, result and connection to the next idea. Consider a continuous demonstration, a before/after comparison, an internal view, an evidence excerpt, a map or a diagram according to the subject. Show causal mechanisms and outcomes, not merely named objects. A pause can let the audience read a meaningful result; a still can explain a static relationship. No need for a new illustration, shot or motion for every word.
-
-Read the script once as narration and once as a sequence of images with sound/captions mentally removed. The main question, progression and answer should remain intelligible visually to the extent the topic permits; use accurate labels and narration for necessary details, values and uncertainty. If a significant spoken idea has no feasible visual counterpart, revise the treatment or rewrite redundant wording without sacrificing required facts. Do not solve the gap by using a caption as the entire visual explanation. Confirm the complete sequence again using actual measured speech after synthesis.
+Check the saved sequence again against measured speech. When a major idea has no feasible picture, revise the staging or trim the claim. Preserve the conditions and uncertainty.
 
 ## Story-role map (write before the creative plan)
 
@@ -89,19 +78,34 @@ For every essential spoken proposition, identify what the viewer sees, what chan
 The narration stage (`scripts/narration/stage.py run`; see [narration](narration.md)) measures the real duration and names the segments to revise. It never changes voice speed.
 
 - Before estimating or running stage.py validate, choose an explicit available provider and voice compatible with the requested locale and tone, respecting user settings. Resolve and check the full existing configuration and apply it to the current project using project.py reconfigure if needed; preserve all unrelated settings. Follow the [voice selection and auditions](narration.md#voice-selection-and-auditions) procedure before locking the script: in guided mode respect the owner's named selection or explicit delegation; use a separate short audition for an unmeasured locale/voice. Do not change saved preferences or synthesize full narration at the script checkpoint.
-- Estimate first, before synthesis: `python scripts/narration/estimate.py --script <project>/script/script.json --voice <provider>/<voice>`. It divides each segment's speech characters (letters and marks, so it suits Indic scripts) by the voice's measured characters per second from `scripts/narration/duration-rates.json`, then adds the 0.2 s joins. Aim within about ±5% of the target, then measure the actual audio after narration; the measured value always decides.
+- In Economy Mode use the estimate in the script validation report. Otherwise estimate before synthesis with `python scripts/narration/estimate.py --script <project>/script/script.json --voice <provider>/<voice>`. It divides each segment's speech characters (letters and marks, so it suits Indic scripts) by the voice's measured characters per second from `scripts/narration/duration-rates.json`, then adds the 0.2 s joins. Aim inside the configured window and use the measured recording for the decision.
   - Evidence (P024.14A, 45 retained Mithi segments): en-IN `anirban` is moderate confidence, with 6.6% held-out segment error and −4.3% to +5.9% held-out whole-script error across 5 projects. The te/kn/ta/hi-IN voices are low confidence: one project each, 4–7 segments.
   - Pause terms and word counts did not improve accuracy on this data. Spelled-out numbers count as their spoken words. An unmeasured voice or a voice measured only for another locale is refused with `insufficient-data`; estimate from the actual short audition in the requested locale instead.
-- If the measured length misses the target by more than ±10%, revise the script: cut redundant clauses or merge examples. **Never** speed up the voice or alter audio to hit the target. Record each revision and the reason.
+- If the measured length falls outside the [active timing window](preferences.md#economy-mode), revise the script: cut redundant clauses or merge examples. **Never** speed up the voice or alter audio to hit the target. Record each revision and the reason.
 - Short pauses between segments (about 0.2 s) are part of the length budget.
+
+## Spoken passages
+
+For new subject-neutral vertical films up to 60 seconds (story_policy spoken-anchors-v1), put three short, exact quotes in the top-level `story` object of script.json. Use these same lines in the story-role map by segment ID. Other formats can omit this object. Example fragment for an illustrative countdown:
+
+```json
+"story": {
+  "opening": "Still one second?",
+  "answer": "It rounds up.",
+  "payoff": "At zero, the display finally changes."
+}
+```
+
+Each quote must occur once within one segment. Begin with the opening. Start the answer in the first third of the copy and land the payoff in the last third. Link both later passages to claims on their segments. These are character positions before synthesis. Check the measured performance again. A short answer can be the first clue, leaving the decisive evidence for later.
 
 ## Review
 
-Reopen the saved script.json and story-role-map.md before completing the script stage. Read the spoken text without pictures for factual accuracy and natural flow, then mentally follow the planned sequence without narration or captions. Critique and repair the actual draft, not just its summary. Check the script against these questions:
+Read the saved script and story-role map once as speech and once as silent pictures. Use the quotes returned by validation. A position check cannot judge relevance or truth.
 
-- Is every claim in the ledger?
-- Does the first spoken line create immediate interest in a concrete situation or verified observation and does the hook get answered without overstating certainty?
-- Would a viewer have a genuine reason to follow each subsequent passage? What discovery or consequence changes their understanding? Remove a lecture, incidental fact list, manufactured suspense or a visual that only decorates the speech.
+- Does the opening give the viewer a specific puzzle or consequence? Cut any second introduction. If a passage can disappear without losing a discovery, remove it.
+- What does the early answer leave unexplained? Follow a specific piece of evidence that changes the viewer's first impression. Never invent suspense or motives.
+- Put the opening and closing quotes side by side. Does the last line answer the same question, including limits on what is known? Show that proof before a short, relevant invitation.
+
 - Are the depicted event, participants, evidence, chronology and causal claims supported, and are representative scenes clearly distinguishable from actual records? Does the final visible and spoken payoff deliver the opening promise?
 - Does every essential spoken idea have a feasible visual explanation and enough time to understand it? Before synthesis use estimated windows only; repeat the check with measured windows later. Does dialogue add value?
 - What subject, state, evidence or comparison links consecutive passages? Are changes of view or subject motivated and recognizable? Would the ending's visible result resolve the opening without a caption doing all the work?

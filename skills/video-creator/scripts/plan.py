@@ -439,10 +439,16 @@ def load_inputs(project, plan_rel):
                 if "id" in cue:
                     native_id(cue["id"], f"shot {sid} cue id")
             v = shot.get("visual_intent") or {}
+            if not isinstance(v, dict):
+                raise PlanError("visual-intent", "expected a shot intent object")
             mode = v.get("mode")
             fields = ["subject", "reason"] + (["before", "change", "after"] if mode == "action" else ["hold_reason"])
             if mode not in ("action", "comparison", "evidence", "continuity") or any(not isinstance(v.get(k), str) or not 12 <= len(v[k].strip()) <= 2000 for k in fields):
                 raise PlanError("visual-intent", "shot needs actual subject, intent and action states or static justification: " + str(shot.get("id")))
+            if mode == "action":
+                states = {" ".join(v[k].casefold().split()).rstrip(".!?।") for k in ("before", "change", "after")}
+                if len(states) < 3:
+                    raise PlanError("visual-intent", f"{sid}: distinguish setup, visible change and result, or justify a hold")
     resolved = validate_plan(plan, timeline, styles)
     if pj.get("plan_implementation_policy") is not None:
         if pj["plan_implementation_policy"]!="planned-artwork-v1":
@@ -500,6 +506,57 @@ def draft_review_inputs(resolved, timeline):
              if r["start"] is not None and r["end"] is not None else [])
         for r in timeline["records"] if r["kind"] == "phrase"
     ]
+
+
+def story_shots(project, pj, timeline, resolved):
+    """Use pinned speech evidence. Fall back to a labelled segment range for split/normalized words."""
+    validation = pj["stages"]["narration"].get("validation") or {}
+    if not validation.get("evidence") or not pj.get("story_policy"):
+        return {}
+    path = (project / validation["evidence"]).resolve()
+    if not path.is_relative_to(project.resolve()) or not path.is_file() or sha(path) != validation.get("evidence_sha256"):
+        raise PlanError("stale-narration", "verify narration evidence before mapping spoken passages")
+    report = json.loads(path.read_text(encoding="utf-8")).get("story_check") or {}
+    result = {}
+    rate = resolved["resolution"]["sample_rate"]
+    for key, anchor in report.get("anchors", {}).items():
+        records = [r for r in timeline["records"] if r.get("segment") == anchor["segment"]
+                   and r["kind"] in ("word", "phrase") and r["start"] is not None and r["end"] is not None]
+        words = [r for r in records if r["kind"] == "word"]
+        labels = [norm(r["label"]) for r in words]
+        target = [norm(t) for t in anchor["quote"].split()]
+        hits = [i for i in range(len(labels)) if labels[i:i+len(target)] == target]
+        if not records:
+            result[key] = dict(segment=anchor["segment"], scope="unmapped", shots=[])
+            continue
+        exact = len(hits) == 1
+        span = words[hits[0]:hits[0]+len(target)] if exact else records
+        a, b = min(r["start"] for r in span), max(r["end"] for r in span)
+        result[key] = dict(segment=anchor["segment"], scope="words" if exact else "segment",
+                           start=round(a/rate, 3), end=round(b/rate, 3),
+                           shots=[s["id"] for s in resolved["shots"] if s["start"]["sample"] < b and s["end"]["sample"] > a])
+    return result
+
+
+def staging_review(resolved, index):
+    """Prioritize storyboard decisions without assuming new assets mean new action."""
+    shots = resolved["shots"]
+    rate = resolved["resolution"]["sample_rate"]
+    counts = {s["id"]: 0 for s in shots}
+    for phrase in index:
+        for key in phrase["shots"]:
+            counts[key] += 1
+    assets = [set((s.get("direction") or {}).get("assets") or []) for s in shots]
+    shared = sorted(set.intersection(*assets)) if len(shots) >= 3 else []
+    candidates = []
+    for i, shot in enumerate(shots):
+        a, b = (shot[key]["sample"] / rate for key in ("start", "end"))
+        n = counts[shot["id"]]
+        if b-a >= 5 and n >= 2:
+            candidates.append(dict(shot=shot["id"], start=round(a, 3), end=round(b, 3),
+                                   phrases=n, seconds=round(b-a, 3)))
+    return dict(shared_assets=shared, inspect_first=sorted(candidates, key=lambda x: -x["seconds"])[:3],
+                guidance="Check setting changes separately from recurring cast. Show each new fact through action or evidence. Keep a long take when the action develops. Test the hardest change of view in the existing prototype.")
 
 
 def plan_review_requests(pj):
@@ -579,11 +636,13 @@ def reviewed_subject_neutral(project, a, pj):
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(encoded)
         timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
+        index = draft_review_inputs(resolved, timeline)
         return dict(valid=True, draft=True, completed=False, shots=evidence["shots"], cues=evidence["cues"],
+                    staging_review=dict(staging_review(resolved, index), story_shots=story_shots(project, pj, timeline, resolved)),
                     camera_keys=evidence["camera_keys"], sample_rate=evidence["sample_rate"],
-                    **hashes, **(dict(phrase_review_count=sum(r["kind"] == "phrase" for r in timeline["records"]),
-                                    phrase_review_source="Use ordinary resolve for full phrase-to-shot index; inspect actual saved narration and resolved plan.")
-                                  if a.compact else dict(phrase_review_index=draft_review_inputs(resolved, timeline))),
+                    **hashes, **(dict(phrase_review_count=len(index),
+                                    phrase_review_source="Use resolve --full for full phrase-to-shot index; inspect actual saved narration and resolved plan.")
+                                  if a.compact or (pj.get("config", {}).get("effective", {}).get("economy") and not a.full) else dict(phrase_review_index=index)),
                     review_budget=plan_review_budget(pj),
                     next_action="For bounded planning, reserve the exact draft with plan.py review-request before critic dispatch. Reuse the initial independent reviewer for repairs, consolidate findings, and respect the registered budget. Record Final challenge: ready | <resolved_plan_sha256> only after the current draft passes, then use --review-note plan/creative-decisions.md. Technical resolution alone is not creative approval."), 0
     supplied = (project / a.review_note).resolve()
@@ -626,11 +685,13 @@ def main(argv):
     ap.add_argument("project")
     ap.add_argument("--plan", default="plan/creative-plan.json")
     ap.add_argument("--out", default="plan/resolved-plan.json")
-    ap.add_argument("--compact", action="store_true", help="draft resolution: summarize phrase coverage without echoing narration; use ordinary resolve for the full index")
+    verbosity = ap.add_mutually_exclusive_group()
+    verbosity.add_argument("--compact", action="store_true", help="draft resolution: summarize phrase coverage")
+    verbosity.add_argument("--full", action="store_true", help="include the full phrase index even in economy mode")
     ap.add_argument("--review-note", help="finalize a subject-neutral draft using its reviewed creative-decisions.md")
     ap.add_argument("--max-repairs", type=int, choices=range(0, 21), help="only for the first review-request, and only when owner explicitly specifies a different budget")
     a = ap.parse_args(argv)
-    if a.compact and (a.command != "resolve" or a.review_note):
+    if (a.compact or a.full) and (a.command != "resolve" or a.review_note):
         raise PlanError("invalid-review-mode", "--compact is only for draft resolution")
     if a.max_repairs is not None and a.command != "review-request":
         raise PlanError("review-budget", "--max-repairs is only for review-request")

@@ -40,6 +40,7 @@ DEFAULTS = {
     "sfx": {"enabled": True, "density": "sparse"},
     "review_mode": "autonomous",
     "output_dir": None,
+    "economy": False,
     "cost_policy": "local-only",
     "presentation": "auto",
 }
@@ -101,6 +102,7 @@ def validators():
         "sfx.density": one_of("sparse", "moderate"),
         "review_mode": one_of("guided", "checkpoint", "autonomous"),
         "output_dir": path_outside_package,
+        "economy": boolean,
         "cost_policy": one_of("local-only", "local-plus-free-network"),
         "presentation": one_of("auto", "framed", "full-bleed"),
     }
@@ -329,7 +331,11 @@ def main(argv):
                       creative_decisions_left_to_agent=[k for k, v in effective.items() if v == "auto"])
         if a.check:
             result["capabilities"] = check_capabilities(effective, a.runtime)
-    print(json.dumps(result, ensure_ascii=True, indent=2))  # ASCII-safe on any console code page; files stay UTF-8
+    display = result
+    if a.command == "resolve" and a.json and a.check and effective["economy"] and result["capabilities"]["ready"]:
+        display = dict(ready=True, config=str(Path(a.json).resolve()), effective=result["effective"],
+                       creative_decisions_left_to_agent=result["creative_decisions_left_to_agent"])
+    print(json.dumps(display, ensure_ascii=True, indent=2))
     if a.json:
         Path(a.json).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 1 if a.command == "resolve" and a.check and not result["capabilities"]["ready"] else 0

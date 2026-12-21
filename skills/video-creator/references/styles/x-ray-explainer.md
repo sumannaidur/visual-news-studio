@@ -1,13 +1,13 @@
 # Style: X-Ray Explainer
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 **Narrative role:** enter a hidden relationship from the identifiable intact subject and preserve its geometry and state on returning to context. Use a cutaway only when it reveals something the carrier cannot; do not invent internal details.
 
 See inside things. Opaque shells give way to an X-ray window or turn to glass, cut faces show their section, and the parts inside are lit one at a time while they work. It is the language of a precise technical cutaway, not a medical scan, a sci-fi HUD or a slide. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to cutaways.
 
 
-**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+Use [original project artwork](../creative-direction.md#vq05--artistic-appearance-and-native-backends) even where legacy examples use stock helpers.
 
 ## Original construction procedure
 
