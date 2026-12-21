@@ -20,6 +20,14 @@ from datetime import datetime, timezone
 PLATFORMS = {"youtube", "youtube_shorts", "instagram", "facebook", "tiktok", "x", "linkedin"}
 PACKAGE = Path(__file__).resolve().parents[1]
 SHORT_PLATFORMS = {"youtube_shorts", "instagram", "tiktok"}
+SHORT_MASTER_BYTES = 50_000_000  # Decimal MB, local delivery budget.
+
+
+def check_master_size(master, platforms):
+    if SHORT_PLATFORMS.intersection(platforms) and master.stat().st_size > SHORT_MASTER_BYTES:
+        raise ValueError("short-form master exceeds 50 MB; adjust encoding and recheck without trimming or reducing resolution or frame rate")
+
+
 # RC.20 watermark contrast protection. "auto" (default) measures the actual video under the
 # mark and adds a subtle rounded backing plate for the whole video only when part of the mark
 # would lose contrast (for example white lettering over pale paper, sky or white backgrounds).
@@ -359,7 +367,7 @@ def watermark_protection(source, watermark, options, original):
                 samples=len(lumas), plate=dict(x=px, y=py, width=pw, height=ph, mark_width=mw, mark_height=mh) if applied != "none" else None)
 
 
-def render_brand(source, watermark, dest, options, original, protection=None):
+def render_brand(source, watermark, dest, options, original, protection=None, *, budget=None):
     short = min(original["width"], original["height"])
     size = max(2, round(short * options["fraction"] / 2) * 2)
     margin = max(2, round(short * options["margin_fraction"] / 2) * 2)
@@ -380,7 +388,15 @@ def render_brand(source, watermark, dest, options, original, protection=None):
                 f"[0:v][plate]overlay=x={plate['x']}:y={plate['y']}:shortest=1[base];[base][mark]overlay=x={mx}:y={my}:eof_action=repeat:repeatlast=1,format=yuv420p[v]")
     else:
         filt = f"{mark};[0:v][mark]overlay=x={x}:y={y}:eof_action=repeat:repeatlast=1,format=yuv420p[v]"
-    run(["ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-n", "-filter_complex_threads", "1", "-i", source, "-i", watermark, "-filter_complex", filt, "-map", "[v]", "-map", "0:a:0", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", dest])
+    rate = []
+    if budget:
+        # Keep CRF for simple passages. Reserve space for the copied AAC,
+        # mux overhead and a one-second VBV buffer. Verify actual bytes below.
+        ceiling = int(budget * 8 * .96 / (original["duration"] + 1)) - 256_000
+        if ceiling < 1:
+            raise ValueError("duration incompatible with short-form byte budget")
+        rate = ["-maxrate", str(ceiling), "-bufsize", str(ceiling)]
+    run(["ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-n", "-filter_complex_threads", "1", "-i", source, "-i", watermark, "-filter_complex", filt, "-map", "[v]", "-map", "0:a:0", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18", *rate, "-c:a", "copy", "-movflags", "+faststart", dest])
     new = probe(dest)
     tolerance = float(1 / Fraction(original["fps"])) + .03
     if any(new[k] != original[k] for k in ("width", "height", "fps", "frames")) or any(abs(new[k] - original[k]) > tolerance for k in ("duration", "audio_duration")) or audio_hash(source) != audio_hash(dest):
@@ -505,6 +521,8 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     media = probe(source)
     m_path = local(root, metadata)
     selected = select_platforms(media, p if p and p["enabled"] else None, platforms)
+    if not branding:
+        check_master_size(source, selected)
     m = validate_metadata(document(m_path), {"platforms": selected}, urls, media["duration"])
     metadata_sha, profile_sha = digest(m_path), digest(profile) if branding else None
     audio_credits=recorded_audio_credits(report)
@@ -540,7 +558,9 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
             raise ValueError("profile changed while copying")
         master = dest / "video-branded.mp4"
         protection = watermark_protection(source, dest / watermark.name, p["watermark"], media)
-        new = render_brand(source, dest / watermark.name, master, p["watermark"], media, protection)
+        new = render_brand(source, dest / watermark.name, master, p["watermark"], media, protection,
+                           budget=SHORT_MASTER_BYTES if SHORT_PLATFORMS.intersection(selected) else None)
+        check_master_size(master, selected)
     else:
         protection = None
         # Independent copy: never hard-link an export to canonical media.
@@ -616,7 +636,12 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
         shutil.copyfile(path, dest / name)
         if digest(dest / name) != digest(path):
             raise ValueError("subtitle changed during copy")
+    art = report.get("artistic_review") or {"status": "unverified"}
+    review_note = "Artistic review — " + str(art.get("status")) + ". " + str(art.get("detail", ""))
+    for issue in art.get("defects", []):
+        review_note += "\n- " + str(issue.get("severity")) + " — " + str(issue.get("description"))
     (dest / "review-before-upload.md").write_text("# Publication review — pending human approval\n\n"
+        + review_note + "\n\n" +
         "- [ ] Watch actual exported video with sound; check hook, progression, payoff and pronunciation.\n"
         "- [ ] Inspect watermark (if present) over the lightest and darkest scenes, caption and cover placement at phone size and in each platform's upload preview; manifest.json records the measured watermark protection.\n"
         "- [ ] Check factual claims, direct sources, rights and synthetic/reconstruction disclosures.\n"
@@ -628,7 +653,7 @@ def build(root, profile, metadata, qa, out, platforms=None, unbranded=False):
     if digest(source) != source_sha or digest(ledger_path) != ledger_sha or digest(m_path) != metadata_sha:
         raise ValueError("canonical source or metadata changed during export")
     files = [{"file": x.name, "bytes": x.stat().st_size, "sha256": digest(x)} for x in sorted(dest.iterdir()) if x.is_file()]
-    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, youtube_thumbnail=youtube_thumb, copy_diagnostics=diagnostics, posting_plan="posting-plan.txt", posting_advice=timing, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", human_review="pending", publication_ready=False, uploaded=False)
+    result = dict(schema="video-creator.publication-package", version=1, thumbnail=thumbnail, youtube_thumbnail=youtube_thumb, copy_diagnostics=diagnostics, posting_plan="posting-plan.txt", posting_advice=timing, project=ledger["id"], canonical_video=video_rel, canonical_sha256=source_sha, canonical_qa_sha256=digest(qa_path), profile_sha256=profile_sha, metadata_input_sha256=metadata_sha, media=new, files=files, branding_enabled=branding, watermark_protection=protection, platforms=platform_deliverables, shared_video=master.name, platform_eligibility="verify-at-upload", derivative_checks="passed", artistic_review=art, human_review="pending", publication_ready=False, uploaded=False)
     (dest / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 

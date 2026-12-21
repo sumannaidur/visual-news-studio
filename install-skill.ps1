@@ -8,6 +8,7 @@ param(
     [string]$Scope = 'User',
     [string]$ProjectPath = (Get-Location).Path,
     [switch]$Check,
+    [switch]$Economy,
     [switch]$IncludeDeveloperTests,
     [string]$SkillsDirectory,
     [switch]$Uninstall
@@ -17,6 +18,8 @@ if ($Agent -eq 'Antigravity') {
     if (-not $SkillsDirectory) { throw 'Antigravity requires -SkillsDirectory pointing to its configured skills directory.' }
     if ($PSBoundParameters.ContainsKey('Scope') -or $PSBoundParameters.ContainsKey('ProjectPath')) { throw 'Use only -SkillsDirectory for Antigravity.' }
 } elseif ($SkillsDirectory) { throw '-SkillsDirectory is supported only with -Agent Antigravity.' }
+if ($Economy -and $Uninstall) { throw 'Economy mode cannot be enabled during uninstall.' }
+if ($Economy -and -not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Economy setup requires Python.' }
 if ($Uninstall -and ($Check -or $IncludeDeveloperTests)) { throw '-Uninstall cannot be combined with -Check or -IncludeDeveloperTests.' }
 $base = if ($Scope -eq 'User') { $HOME } else { (Resolve-Path -LiteralPath $ProjectPath).Path }
 if (-not (Test-Path -LiteralPath $base -PathType Container)) { throw 'Invalid installation base' }
@@ -67,6 +70,7 @@ $required = @(
     'SKILL.md',
     'scripts\doctor.py',
     'scripts\production.py',
+    'scripts\compact_delivery.py',
     'scripts\qualification.py',
     'scripts\narration\narrate.py',
     'scripts\narration\estimate.py',
@@ -259,7 +263,17 @@ foreach ($name in $agents) {
     if ($movedOld) { Write-Host "Previous skill backed up: $backup" }
     $installed += $target
 }
-Write-Host 'Start a new agent session. Existing runtimes, preferences and projects were not modified.'
+if ($Economy) {
+    $prefs = Join-Path $installed[0] 'scripts\preferences.py'
+    $current = & python -I $prefs show
+    if ($LASTEXITCODE -ne 0) { throw 'Skill installed. Cannot read preferences. Economy setup stopped.' }
+    $state = ($current -join [Environment]::NewLine) | ConvertFrom-Json
+    $action = if ($state.exists) { 'set' } else { 'init' }
+    & python -I $prefs $action 'economy=true' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Skill installed. Economy setup failed.' }
+    Write-Host 'Economy enabled in the shared preference store. Other preferences preserved.'
+}
+Write-Host 'Start a new agent session. Existing runtimes and projects were not modified.'
 if ($Check) {
     if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Skill installed, but Python was not found for the runtime check.' }
     foreach ($target in $installed) {

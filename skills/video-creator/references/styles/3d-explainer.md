@@ -5,7 +5,7 @@
 Genuine three-dimensional explanation: real meshes in perspective, lit by a key light that casts real shadows, a camera that orbits and dollies, parts that rotate, separate into exploded views and glow when they matter. It is not isometric SVG, and it is not a video game: it is a calm product-visualisation studio for mechanisms. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to 3D.
 
 
-**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+Use [original project artwork](../creative-direction.md#vq05--artistic-appearance-and-native-backends) even where legacy examples use stock helpers.
 
 ## Original construction procedure (native 3D geometry)
 

@@ -46,6 +46,13 @@ py = lambda *args: subprocess.run([sys.executable, "-I", *map(str, args)], captu
 src = (audio / "mix_audio.py").read_text(encoding="utf-8")
 check("sync thresholds and limiter latency preserved", "SYNC_MAX_LAG_MS = 2" in src and "SYNC_MIN_CORR = 0.95" in src and "latency=1" in src)
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(audio))
+from mix_audio import masking_windows, SYNC_RATE
+n = SYNC_RATE // 4
+risk = masking_windows([0]*n + [4000]*2*n, [7000]*n + [100]*n + [3500]*n)
+check("local speech competition excludes pauses and finds the loud effect", risk["count"]==1 and risk["inspect_first"][0]["start"]==.5)
+
 # 3. Assets: generated outside the package, refused inside it, never silently overwritten.
 project = work / "project"; assets = project / "audio" / "assets"
 r = py(audio / "make_procedural_assets.py", assets, "--music-seconds", "12", "--ambience-seconds", "12", "--foley")
@@ -83,6 +90,13 @@ r = py(audio / "mix_audio.py", project / "mix-spec.json")
 ev = json.loads((project / "audio/mix.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
 check("mix + mux smoke: all checks pass, video stream copied", r.returncode == 0 and ev.get("passed") and ev["checks"].get("video_stream_copied_unchanged"),
       checks=ev.get("checks"), lufs=ev.get("output", {}).get("integrated"), peak=ev.get("output", {}).get("true_peak"), sync=ev.get("sync"), err=r.stderr[-200:])
+soft = dict(spec, duck_effects=True, output="audio/soft.wav")
+soft.pop("video")
+(project / "soft.json").write_text(json.dumps(soft),encoding="utf-8")
+soft_run = py(audio / "mix_audio.py", project / "soft.json")
+soft_ev = json.loads((project / "audio/soft.evidence.json").read_text()) if soft_run.returncode==0 else {}
+check("ducked effects preserve sync and report local masking", soft_ev.get("passed") and
+      soft_ev["sync"]["masking"]["count"]>=0, err=soft_run.stderr[-240:])
 check("mux has bounded audio duration", ev.get("checks", {}).get("mux_duration_aligned") is True,
       streams=ev.get("video", {}).get("streams"))
 r = py(audio / "mix_audio.py", project / "mix-spec.json")
@@ -95,6 +109,14 @@ r = py(audio / "mix_audio.py", project / "only-spec.json")
 ev = json.loads((project / "audio/narration-only.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
 check("narration-only mix passes loudness, peak and sync", r.returncode == 0 and ev.get("passed") and not ev.get("provenance"),
       checks=ev.get("checks"), sync=ev.get("sync"), err=r.stderr[-200:])
+only_mux = {**only, "output": "audio/narration-only-mux.wav",
+            "video": {"input": "preview.mp4", "output": "narration-only.mp4"}}
+(project / "only-mux-spec.json").write_text(json.dumps(only_mux), encoding="utf-8")
+r = py(audio / "mix_audio.py", project / "only-mux-spec.json")
+mx = json.loads((project / "audio/narration-only-mux.evidence.json").read_text(encoding="utf-8")) if r.returncode == 0 else {}
+check("narration-only video mux keeps the original video stream and narration alignment",
+      r.returncode == 0 and mx["checks"]["video_stream_copied_unchanged"] and mx["sync"]["passed"],
+      checks=mx.get("checks"), err=r.stderr[-200:])
 
 # 7. Provenance: a hash-mismatched file and an unlicensed manifest entry are both refused.
 bad = project / "audio/assets/pop-edited.wav"

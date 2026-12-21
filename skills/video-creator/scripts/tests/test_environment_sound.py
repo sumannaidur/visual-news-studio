@@ -35,6 +35,9 @@ try:
         check(f"{env}: audible but not clipping", all(-48 < v < -3 for v in levels.values()), levels=levels)
     # Execute actual FFmpeg graph on a delayed spatial ambience with narration ducking.
     from mix_audio import build_graph, ambience_tracks
+    for mode,options in [("voice",{}),("unducked",{"music":{"file":"music.wav"}})]:
+        _,graph=build_graph({"narration":"speech.wav",**options},work,2)
+        check(mode+" uses no unused narration branch","asplit" not in graph and "anullsink" not in graph)
     for name,freq in [("speech",800),("bed",150)]:
         subprocess.run(["ffmpeg","-v","error","-y","-f","lavfi","-i",f"sine=frequency={freq}:duration=2",str(work/(name+".wav"))],check=True)
     spec={"narration":"speech.wav","ambience":[{"file":"bed.wav","start":.25,"end":1.75,"gain_db":-18,

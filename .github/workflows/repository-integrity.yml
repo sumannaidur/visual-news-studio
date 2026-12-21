@@ -55,6 +55,7 @@ jobs:
           node tests/test-cinematic-world.mjs
           node tests/test-cinematic-world-browser.mjs
           python -I tests/test_environment_sound.py
+          python -I tests/test_audio.py --work "$RUNNER_TEMP/vc-audio-tests"
           python -I tests/test_mithi_timing.py
           python -I tests/test_dialogue.py
           python -I tests/test_project.py
@@ -79,6 +80,7 @@ jobs:
           python -I tests/test_storyboard.py
           python -I tests/test_action_foley.py
           python -I tests/test_publication.py
+          python -I tests/test_compact_delivery.py
           python -I tests/test_cleanup_plan.py
           python -I tests/test_cleanup_quarantine.py
           python -I tests/test_cleanup_purge.py

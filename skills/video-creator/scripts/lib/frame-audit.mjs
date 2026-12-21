@@ -8,7 +8,7 @@
 //     sampled frames do not change, so "distinct observed states" cannot be true.
 // The audit is deterministic for one decoder and is re-derived by the verifier
 // before a full-scale render, so an edited or invented audit is rejected.
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 
 export const FRAME_AUDIT_SCHEMA='video-creator.preview-frame-audit';
 export const FRAME_AUDIT_VERSION=1;
@@ -55,8 +55,29 @@ export function sampleSelection(wanted,{selective=true}={}){
   const r=runs.at(-1);
   if(r&&i===r[1]+1)r[1]=i;else runs.push([i,i]);
  }
- const expression=runs.map(([a,b])=>a===b?'eq(n,'+a+')':'between(n,'+a+','+b+')').join('+');
+ // A flat sum of 100+ terms can exhaust FFmpeg's expression parser even
+ // below the Windows command-line limit. Keep the expression tree shallow.
+ const terms=runs.map(([a,b])=>a===b?'eq(n,'+a+')':'between(n,'+a+','+b+')');
+ function sum(lo,hi){
+  if(hi-lo===1)return terms[lo];
+  const mid=Math.floor((lo+hi)/2);
+  return '('+sum(lo,mid)+'+'+sum(mid,hi)+')';
+ }
+ const expression=sum(0,terms.length);
  return {ids,filter:expression.length<=12000?"select='"+expression+"'":null};
+}
+// Modern FFmpeg uses fps_mode. Older Linux builds still require vsync.
+const clockOptions=new Map();
+export function passthroughArgs(ffmpeg='ffmpeg'){
+ if(!clockOptions.has(ffmpeg)){
+  const probe=spawnSync(ffmpeg,['-hide_banner','-h','full'],{encoding:'utf8',windowsHide:true,maxBuffer:8*1024*1024,timeout:15000});
+  if(probe.status!==0)throw Error('unable to inspect FFmpeg timing options: '+(probe.error?.message??probe.status));
+  const help=probe.stdout+probe.stderr;
+  if(help.includes('-fps_mode'))clockOptions.set(ffmpeg,['-fps_mode','passthrough']);
+  else if(help.includes('-vsync'))clockOptions.set(ffmpeg,['-vsync','0']);
+  else throw Error('FFmpeg needs fps_mode or vsync for exact sampling');
+ }
+ return clockOptions.get(ffmpeg);
 }
 export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false,format='gray',selective=true}={}){
  if(!['gray','rgb24'].includes(format)||typeof fullFrame!=='boolean')throw Error('unsupported frame sample format');
@@ -65,7 +86,7 @@ export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false
  if(!need.size)return frames;
  const last=ids.at(-1);
  const filter=(selection.filter?selection.filter+',':'')+(fullFrame?'':'crop=iw:ih*0.68:0:ih*0.08,')+'scale=96:96:flags=area,format='+format;
- const args=['-nostdin','-v','error','-i',video,'-an','-vf',filter,'-vsync','0',
+ const args=['-nostdin','-v','error','-i',video,'-an','-vf',filter,...passthroughArgs(ffmpeg),
   ...(selection.filter?['-frames:v',String(ids.length)]:[]),'-f','rawvideo','-pix_fmt',format,'-threads','1','pipe:1'];
  await new Promise((resolve,reject)=>{
   const proc=spawn(ffmpeg,args,{stdio:['ignore','pipe','pipe'],windowsHide:true});
@@ -89,6 +110,33 @@ export async function decodeFrames(video,wanted,{ffmpeg='ffmpeg',fullFrame=false
  const missing=[...need].filter(i=>!frames.has(i));
  if(missing.length)throw new Error('frame audit could not decode sampled frames: '+missing.slice(0,5).join(', '));
  return frames;
+}
+
+// Look beyond frame-to-frame motion. Compare with a fixed anchor so that
+// cumulative movement can end a run. A small actor, camera drift or a quiet
+// evidence hold can all be legitimate. These are reviewer cues only.
+export function similarStaging(ids,frames,fps){
+ if(!Number.isFinite(fps)||fps<=0)return [];
+ const spans=[];
+ let first,last,count=0;
+ function flush(){
+  if(count>=4 && last-first>=5*fps)
+   spans.push({start:round(first/fps),end:round(last/fps),samples:count});
+ }
+ for(const id of [...new Set(ids)].sort((a,b)=>a-b)){
+  if(count){
+   const delta=difference(frames.get(first),frames.get(id));
+   if(id-last>2.1*fps || delta.meanDiff>15 || delta.changedShare>.30){
+    flush();
+    count=0;
+   }
+  }
+  if(!count)first=id;
+  last=id;
+  count++;
+ }
+ flush();
+ return spans;
 }
 
 // Pure measurement over decoded frames, separated for tests and re-derivation.
@@ -134,7 +182,7 @@ export function measureStoryboard(board,frames){
  }
  const sparseSeconds=findings.filter(f=>f.kind==='sparse-composition').reduce((s,f)=>s+(f.end-f.start),0);
  const total=rows.length?rows.at(-1).end-rows[0].start:0;
- return {windows,actions,findings,sparseShare:total>0?round(sparseSeconds/total):0};
+ return {windows,actions,findings,similarStaging:similarStaging(windows.flatMap(w=>w.frames),frames,board.fps),sparseShare:total>0?round(sparseSeconds/total):0};
 }
 
 export async function auditPreviewFrames({video,videoSha256,board,boardSha256,ffmpeg}){

@@ -165,10 +165,22 @@ export function materialRepairFindings(r,p){
  }
  for(const s of Array.isArray(r.shotReview)?r.shotReview:[]){
   if(!ids.has(s?.shot))continue;
-  if(['revise','failed','missing','partial'].includes(s.status))
+  if(s.realismMatch===false)
+   add(s.shot+'/realism',s.subjectEnvironment||'Environment lacks realism',s.shot);
+  if(s.viewpointMatch===false)
+   add(s.shot+'/viewpoint',s.compositionContinuity||'Planned viewpoint missing',s.shot);
+  else if(['revise','failed','missing','partial'].includes(s.status))
    add(s.shot,s.meaning??s.subjectEnvironment??'Unresolved shot direction',s.shot);
   for(const o of Array.isArray(s.objects)?s.objects:[])if(['missing','partial'].includes(o?.status))
    add(s.shot+'/'+o.id,o.observation??'Unresolved planned object',s.shot);
+ }
+ for(const action of Array.isArray(r.actionReview)?r.actionReview:[]){
+  if(['revise','missing','failed','partial'].includes(action?.status))
+   add(action.label,action.observation||'Unresolved action state');
+ }
+ for(const w of Array.isArray(r.semanticReview)?r.semanticReview:[]){
+  if(['partial','missing'].includes(w?.status))
+   add('window '+w.window,w.meaning||w.observation||'Unresolved visual explanation');
  }
  for(const [name,v] of Object.entries(r.criteria??{}))
   if(name!=='sound-and-narration'&&Number.isInteger(v?.rating)&&v.rating<3)
@@ -340,6 +352,10 @@ export function rubricSummary(r){
 // Compare installed carrier membership and the approved plan copied into
 // render evidence. This is traceability, not a finding that pixels match.
 function verifyImplementationPacket(p,ev,manifest){
+ if((manifest.config?.effective?.realistic_environments===true)!==(p.realisticEnvironments===true))
+   fail('environment requirement differs from project');
+ if(manifest.config?.effective?.realistic_environments && !manifest.plan_implementation_policy)
+   fail('realistic environments require planned artwork review');
  if(manifest.plan_implementation_policy===undefined)return;
  if(manifest.plan_implementation_policy!=='planned-artwork-v1'||p.implementationPolicy!==manifest.plan_implementation_policy||ev.implementationPolicy!==p.implementationPolicy||
     !Array.isArray(p.plannedDirections)||!p.plannedDirections.length||
@@ -385,6 +401,10 @@ export function validatePlannedArtworkReview(p,r,{complete=r.verdict==='accept'}
    if(row.status==='present')present++;
   }
   if(complete){
+   if(p.realisticEnvironments && s.realismMatch!==true)
+    fail('confirm realistic environment or repair the shot '+s.shot);
+   if(d.direction?.viewpoint && s.viewpointMatch!==true)
+    fail('confirm the planned viewpoint or repair the shot '+s.shot);
    if(s.status!=='passed'||ids.size!==d.objects.length||rows.some(o=>o.status!=='present')||
      !['subjectEnvironment','meaning','compositionContinuity'].every(k=>reviewNote(p,s[k])))
     fail('unresolved planned artwork or direction '+s.shot);
@@ -401,7 +421,7 @@ export function validateSemanticReview(p,r){
  // Partial review may omit uninspected windows. Acceptance requires all.
  if(rows===undefined&&r.verdict!=='accept')return {reviewed:0,total:p.semanticWindows.length,complete:false};
  if(!Array.isArray(rows)||rows.length>p.semanticWindows.length)fail('invalid semantic review rows');
- const seen=new Set(),notes=new Set();
+ const seen=new Set(),notes=new Set(),explanations=new Map();
  for(const row of rows){
   const w=p.semanticWindows.find(x=>x.window===row?.window);
   if(!w||seen.has(row.window)||!['explained','partial','missing','unreviewed'].includes(row.status))fail('invalid or duplicate semantic review window');
@@ -412,6 +432,14 @@ export function validateSemanticReview(p,r){
      !reviewNote(p,row.meaning))fail('semantic observation needs actual storyboard samples and specific visible relationship');
   const note=row.observation.trim().toLowerCase().replace(/\s+/g,' ');
   if(!concise(p)&&notes.has(note)&&w.phrase!==null)fail('repeated semantic observation; inspect the particular spoken proposition');
+  if(concise(p)&&w.phrase!=null&&row.status==='explained'){
+   const normalize=v=>v.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu,' ').trim();
+   const pair=JSON.stringify([normalize(note),normalize(row.meaning)]);
+   const words=normalize(w.text??'');
+   if(words&&explanations.has(pair)&&explanations.get(pair)!==words)
+    fail('copied explanation across different spoken passages; describe the new evidence or why the hold matters');
+   if(words)explanations.set(pair,words);
+  }
   notes.add(note);
   if(r.verdict==='accept'&&row.status!=='explained')fail('unresolved semantic window '+row.window);
  }
@@ -434,6 +462,8 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
   if (ev.media?.sha256 !== vSha) fail('preview video does not match its evidence');
   if (!(ev.settings?.scale > 0 && ev.settings.scale < 1) || ev.window !== undefined || ev.failures?.length) fail('packet needs a complete lower-scale preview render');
   const manifest=JSON.parse(await readFile(join(root,'project.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return '{}';throw e;}));
+  if(manifest.review_integrity_policy==='sealed-first-pass-v1'&&!storyboard)
+    fail('supply --storyboard for measured visual explanations before building a sealed review packet');
   if(manifest.visual_grounding_policy==='reference-grounding-v1'){
     if(references&&references!=='research/visual-references.json')fail('use the pinned research visual reference manifest, not an alternate');
     const research=manifest.stages?.research;
@@ -528,9 +558,10 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     ...(shortFormDirection(ev)?{shortFormReview:true}:{}),
     ...(semantic?{semanticWindows:semantic,artisticRubric:ARTISTIC_RUBRIC}:{}),
     ...(ev.visualClaimContext?{visualClaimContext:ev.visualClaimContext}:{}),
+    ...(manifest.config?.effective?.realistic_environments?{realisticEnvironments:true}:{}),
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
     ...(manifest.plan_implementation_policy?{implementationPolicy:ev.implementationPolicy,plannedArtwork:ev.plannedArtwork}:{}),
-    diagnostics: audit ? {staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
+    diagnostics: audit ? {similarStaging:audit.similarStaging,staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
     ...(blind?{evaluationPolicy:'clean-first-v1',blind}:{}),
     ...(sealed?{integrityPolicy:'sealed-first-pass-v1'}:{}),
     ...(manifest.review_submission_policy===SUBMISSION_POLICY?{submissionPolicy:SUBMISSION_POLICY}:{}),
@@ -577,6 +608,8 @@ export function reviewResponseTemplates(p,packetSha256,first=null,firstReceipt=n
     criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:null,notes:null}])),defects:null,verdict:null,
     comprehension:{answers:(p.blind?.questions??[]).map(()=>null)},
     shotReview:(p.narration??[]).map(s=>({shot:s.shot,...frameFields(moment('shot',s.shot)),status:null,subjectEnvironment:null,meaning:null,compositionContinuity:null,
+      ...(p.realisticEnvironments?{realismMatch:null}:{}),
+      ...(p.implementationPolicy&&p.plannedDirections.find(d=>d.shot===s.shot)?.direction?.viewpoint?{viewpointMatch:null}:{}),
       ...(p.implementationPolicy?{objects:(p.plannedDirections.find(d=>d.shot===s.shot)?.objects??[]).map(o=>({id:o.id,status:null,file:null,sha256:null,seconds:null,observation:null}))}:{})})),
     actionReview:p.moments.filter(m=>m.kind==='mechanism').map(m=>({label:m.label,...frameFields(m),status:null,observation:null})),
     ...(p.semanticWindows?{semanticReview:p.semanticWindows.map(w=>({window:w.window,status:null,frames:[],observation:null,meaning:null}))}:{})};
@@ -607,10 +640,17 @@ export function reviewHandoff(p, packetPath, {compact=false}={}) {
   return {
     status:'review-required-for-artistic-acceptance',
     firstPass:p.blind?{paths:[file('blind')],...(concise(p)?{responseTemplate:file('blind/response-template.json')}:{}),instruction:'Use an authorized fresh reviewer context. Inspect silent sequence and anonymous images; preserve the actual response before contextual access.',...(p.integrityPolicy?{seal:'Run review-packet.mjs seal-first-pass with the actual reviewer response before contextual handoff; give reviewer packet SHA-256 and anonymous image hashes only.'}:{})}:null,
-    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(concise(p)?[file('response-template.json')]:[]),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Compare authored appearance intent where present with actual contours, materials, palette roles and continuity across native groups; do not judge by the backend name or infer artistic quality from a palette match. Return observed defects and limitations. No answer key or producer verdict.'+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':'')+(concise(p)?' Copy response-template.json to a new reviewer-owned response; after sealing it includes the verbatim blind observations and receipt. Fill judgments only after inspecting media, cite the actual chosen object samples, omit uninspected optional rows or mark them unreviewed. Concise specific notes are valid. Do not submit the blank template.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
+    contextualPass:{paths:[file('packet.json'),file('REVIEW.md'),...(concise(p)?[file('response-template.json')]:[]),...(compact?[]:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').map(f=>file(f.path))),p.preview.video],instruction:'After the first pass, inspect actual preview, clips and retained visual references. Compare recognizable subject, location, functional surroundings, scale, material and camera with the requested treatment and source evidence; generic substitutes for promised real-world scenes are major defects. Compare authored appearance intent where present with actual contours, materials, palette roles and continuity across native groups; do not judge by the backend name or infer artistic quality from a palette match. Return observed defects and limitations. No answer key or producer verdict.'+stagingPrompt(p)+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')+(p.implementationPolicy?' For each planned viewpoint set viewpointMatch to true or false. Describe the actual angle in compositionContinuity. Treat a substituted viewpoint as a revision even if every prop appears. Compare every planned object and artistic direction with the actual shot, recording object-specific evidence in shotReview.objects before capture. See REVIEW.md.':'')+(concise(p)?' Copy response-template.json to a new reviewer-owned response; after sealing it includes the verbatim blind observations and receipt. Fill judgments only after inspecting media, cite the actual chosen object samples, Cover every semantic window and every before/during/after action frame before capture. Describe actual contact, displacement and outcome. Camera motion alone cannot prove an action. Use unreviewed only for incomplete reports. Concise specific notes are valid. Do not submit the blank template.':''),...(compact?{artifactIndex:file('packet.json'),artifactCount:p.files.filter(f=>f.role!=='answer-key'&&!f.path.startsWith('private/')&&f.role!=='blind-instructions').length,indexInstruction:'Use packet files, moments and clips as the full contextual index; inspect all required actual artifacts, exclude private/ and answer-key. Compact navigation does not reduce review coverage.'}:{})},
     finalPass:{instruction:'After sound completion give the same separate reviewer the actual final mixed video and hash; obtain its response before recording acceptance and canonical QA.'+(concise(p)?' Optional final-template command copies preserved preview findings and pins the completed video; the reviewer supplies final judgments.':'')+(p.shortFormReview?' '+SHORT_FORM_REVIEW:'')},
     unavailable:'Use producer critique for repairs only; retain candidate and state the actual host capability, permission or resource limitation. No automatic dispatch or proof of independence.'
   };
+}
+
+function stagingPrompt(p){
+ const spans=p.diagnostics?.similarStaging??[];
+ if(!spans.length)return '';
+ return ' Similar sampled compositions at '+spans.map(s=>s.start+'–'+s.end+' s').join(', ')+
+  '. Inspect playback across those phrases. In existing semanticReview notes identify what changes or why a hold helps. Ripples, blinking, labels and camera drift alone cannot explain a new event. Mark absent or incomplete evidence missing or partial. A sustained shot can pass when the action or evidence carries the story.';
 }
 
 function reviewSheet(p) {
@@ -619,10 +659,12 @@ function reviewSheet(p) {
     '## What to look at', '', 'Autonomous producers: for review-before-capture-v1 projects, obtain and record independent contextual preview findings before full-scale capture. Repair material findings and obtain a current review before capture. Request final mixed review before QA. If delegation is unavailable report the concrete limitation; no extra user request is needed.', '', '- `overview.png`: one frame every 2 s.', '- `hero/`: the principal subject from six viewpoints (if present), and `references/` with sources.',
     '- `frames/`: opening, every shot, every cut, every mechanism (before/during/after) and the ending.', '- `clips/`: playable opening, mechanism, cut and ending clips (with sound).',
     '- `comprehension.json`: match each frame to its narration line using the picture only (do not open `answer-key.json`).', '',
+    ...(p.diagnostics?.similarStaging?.length?['## Check progression',stagingPrompt(p).trim(),'']:[]),
     '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',
     '## Compare planned directions after viewing', '', 'The following is producer intent, not a description of the rendered frames. Compare the actual subject, environment, action, camera, continuity and sound with this plan; report missing essential elements as defects. Do not infer that a planned detail is visible.', '',
+    ...(p.realisticEnvironments?['For each shot set realismMatch to true or false. Describe actual scale, materials, lighting and contact in subjectEnvironment. Mark generic illustrations false.']:[]),
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)+(s.art_direction?' | Authored appearance intent: '+JSON.stringify(s.art_direction):'')), '',
-    ...(p.implementationPolicy?['## Planned artwork and actual shot evidence','','Use the existing shotReview rows before full-scale capture as well as final acceptance. Compare all action/environment/composition/viewpoint/lighting/performance/continuity/technique directions in the existing subjectEnvironment, meaning and compositionContinuity notes. Compare sound in final playback. For every listed object add shotReview.objects entries {id,status,file,sha256,seconds,observation}. Status present, partial, missing or unreviewed. Cite an existing packet frame and its exact moment time, or the pinned preview video and an in-shot timestamp actually watched. Describe what you see, not the plan or the object name. Missing or materially different artwork requires repair; incomplete observations cannot clear capture. The carrier mapping is structural only.',
+    ...(p.implementationPolicy?['## Planned artwork and actual shot evidence','','Use the existing shotReview rows before full-scale capture as well as final acceptance. Compare all action/environment/composition/viewpoint/lighting/performance/continuity/technique directions in the existing subjectEnvironment, meaning and compositionContinuity notes. For planned viewpoints set viewpointMatch to true only if the camera and subject orientation deliver the approved view. A frontal pose pasted on a side or rear body needs false and revision. Compare sound in final playback. For every listed object add shotReview.objects entries {id,status,file,sha256,seconds,observation}. Status present, partial, missing or unreviewed. Cite an existing packet frame and its exact moment time, or the pinned preview video and an in-shot timestamp actually watched. Describe what you see, not the plan or the object name. Missing or materially different artwork requires repair; incomplete observations cannot clear capture. The carrier mapping is structural only.',
       ...p.plannedDirections.map(s=>'- **'+s.shot+'**: '+JSON.stringify(s.objects)), '']:[]),
     ...(p.visualClaimContext?['## Source scope in actual visual windows','','Read visualClaimContext in packet.json during the contextual pass only. Compare actual labels, geometry and spoken claims with the referenced metric, population, period, denominator, uncertainty and event status. Source attribution is not a substitute for scope. Unreferenced claims and semantic accuracy still require inspection.','']:[]),
     ...(p.semanticWindows?['## Spoken propositions and visual evidence','','Use the original pinned storyboard and packet semanticWindows. For every measured window inspect its actual sampled frames, state what is visible and whether it conveys the spoken proposition. Record semanticReview rows {window,status,frames,observation,meaning}; status explained/partial/missing/unreviewed. Partial inspection is not acceptance. No additional rendered artifacts required.','']:[]),
@@ -759,6 +801,8 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   if (p?.schema !== PACKET_SCHEMA || p.version !== 1 || p.policy !== INDEPENDENT ||
       p.producerVerdict !== null || p.status !== 'awaiting-independent-review' || !p.preview)
     fail('preview admission requires the actual independent review packet');
+  if(manifest.review_integrity_policy==='sealed-first-pass-v1'&&(!p.preview.storyboard||!p.semanticWindows?.length))
+    fail('sealed review requires a storyboard and measured semantic windows');
   if(manifest.plan_implementation_policy!==undefined){
     const evFile=await projectFile(root,p.preview.evidence);
     const evBytes=await readFile(evFile);
@@ -775,6 +819,8 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   try { bytes = await readFile(resolve(root, recordPath)); }
   catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    if(manifest.config?.effective?.realistic_environments)
+      fail('realistic environments require independent preview inspection before full capture');
     if(repairHistory?.length)fail('known material findings require current independent reinspection; unavailable review cannot erase prior defects');
     if(requireSubmission){
       const receipt=resolve(root,submissionPath(p,'preview'));
@@ -816,6 +862,12 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
         !reviewNote(p,o.observation)))
     fail('provisional findings need actual observed preview artifacts; unavailable visual inspection is not clearance');
   validatePlannedArtworkReview(p,r,{complete:true});
+  // A reviewer may file a partial report to trigger repairs. Never use it
+  // to clear a render when its visual explanations are missing or incomplete.
+  if(p.semanticWindows && !validateSemanticReview(p,r).complete)
+    fail('resolve every semantic window before full-scale capture; inspect unreviewed samples and repair partial or missing visual explanations');
+  if(p.implementationPolicy && p.moments?.some(m=>m.kind==='mechanism'))
+    validateActionEvidence(p,r);
   const snapshot=await preserveReview(root,bytes);
   return {policy,status:'reviewed-candidate',packetSha256:packetSha,
     ...snapshot,...(requireSubmission?{submission:r.submission}:{}),...(repairHistory?{repairHistory}:{}),reviewer:r.reviewer.kind,
@@ -848,7 +900,10 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
   if (recomputeFrameAudit && p.preview.storyboard) {
     const sbFile = await projectFile(root, p.preview.storyboard.path), raw = await readFile(sbFile);
     if (sha(raw) !== p.preview.storyboard.sha256) fail('storyboard changed since the packet was built');
-    const fresh = await recomputeFrameAudit({video: vid, videoSha256: p.preview.videoSha256, board: JSON.parse(raw.toString('utf8')), boardSha256: p.preview.storyboard.sha256});
+    const board=JSON.parse(raw.toString('utf8'));
+    if(manifest.review_integrity_policy==='sealed-first-pass-v1'&&!isDeepStrictEqual(p.semanticWindows,semanticWindows(ev,board)))
+      fail('semantic windows differ from the pinned storyboard');
+    const fresh = await recomputeFrameAudit({video: vid, videoSha256: p.preview.videoSha256, board, boardSha256: p.preview.storyboard.sha256});
     staticActions = fresh.actions.filter(a => a.static).map(a => a.beat);
   }
   if (staticActions.length) fail('required action does not change on screen in beat(s) ' + staticActions.join(', ') + '; repair the animation, re-render the preview and rebuild the packet');
@@ -858,6 +913,18 @@ export async function verifyPacket({project, packetFile, expected, bindingFor, r
 }
 
 // ---------------------------------------------------------------------------------------------- record (outside reviewer)
+export function validateActionEvidence(p,r){
+ const actionMoments=p.moments.filter(m=>m.kind==='mechanism');
+ const actions=r.actionReview;
+ if(!Array.isArray(actions)||actions.length!==actionMoments.length)fail('review each actual action state');
+ for(const [i,m] of actionMoments.entries()){
+  const a=actions[i];
+  if(a?.label!==m.label||a.frame!==m.file||a.status!=='passed'||!reviewNote(p,a.observation)||!p.files.some(f=>f.path===m.file&&f.sha256===a.sha256))fail('unresolved actual action state '+m.label);
+ }
+ const groups=new Map();
+ for(const a of actions){const id=a.label.replace(/ (before|during|after)$/,'');if(!groups.has(id))groups.set(id,[]);groups.get(id).push(a.observation.trim().toLowerCase().replace(/\s+/g," "));}
+ for(const obs of groups.values())if(obs.length!==3||new Set(obs).size!==3)fail('action states need distinct observations');
+}
 export function validateArtisticAcceptance(p,r){
  if(r.verdict!=='accept')return;
  if(r.defects.some(d=>['major','blocker'].includes(d.severity)))fail('unresolved major or blocker defect prevents acceptance');
@@ -869,16 +936,7 @@ export function validateArtisticAcceptance(p,r){
   if(row?.shot!==s.shot||row.status!=='passed'||row.frame!==frame?.file||!p.files.some(f=>f.path===row.frame&&f.sha256===row.sha256)||
     !['subjectEnvironment','meaning','compositionContinuity'].every(k=>notes(row[k])))fail('missing or unresolved observed shot review '+s.shot);
  }
- const actionMoments=p.moments.filter(m=>m.kind==='mechanism');
- const actions=r.actionReview;
- if(!Array.isArray(actions)||actions.length!==actionMoments.length)fail('review each actual action state');
- for(const [i,m] of actionMoments.entries()){
-  const a=actions[i];
-  if(a?.label!==m.label||a.frame!==m.file||a.status!=='passed'||!notes(a.observation)||!p.files.some(f=>f.path===m.file&&f.sha256===a.sha256))fail('unresolved actual action state '+m.label);
- }
- const groups=new Map();
- for(const a of actions){const id=a.label.replace(/ (before|during|after)$/,'');if(!groups.has(id))groups.set(id,[]);groups.get(id).push(a.observation.trim());}
- for(const obs of groups.values())if(obs.length!==3||new Set(obs).size!==3)fail('action states need distinct observations');
+ validateActionEvidence(p,r);
  const final=r.finalReview;
  if(!final||final.visual!=='continuous-playback'||final.audio!=='listened'||!notes(final.visualNotes)||!notes(final.audioNotes)||!isSha(final.videoSha256)||typeof final.video!=='string')fail('accept needs actual final mixed video viewing and listening');
 }

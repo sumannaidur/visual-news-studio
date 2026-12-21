@@ -1,6 +1,6 @@
 # Adaptive Hybrid — native scene groups, real evidence and content-driven cast
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 **Development candidate.** The dispatcher combines ten native backends; nine are admitted for current subject-neutral production, including Cinematic World but excluding legacy `3d-explainer`. It is not an art engine. Choose a single native treatment or genuine mixed native groups according to the visual story, not a style quota. Actual availability and production quality still require verification.
 

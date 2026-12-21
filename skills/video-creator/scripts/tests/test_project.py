@@ -178,6 +178,92 @@ check("a narration-only setting change invalidates narration but keeps research 
 code, out, err = run("reconfigure", Q, "--config", resolve(work / "config-c.json", "locale=hi-IN", "style=auto", "narration.voice=hf_alpha", "fps=25"))
 check("a rendering-only setting change does not touch completed upstream stages", out.get("stages", {}).get("research") == "completed")
 
+# Realism changes affect creative planning and every dependent stage, not research
+# or narration. Use ordinary ledger fixtures so no production review is fabricated.
+realism_stages = ("research", "script", "narration", "creative-plan",
+                  "visual-production", "sound", "review-delivery")
+upstream_realism, downstream_realism = realism_stages[:3], realism_stages[3:]
+realism_off = resolve(work / "config-realism-off.json", "locale=hi-IN", "style=auto",
+                      "realistic_environments=false")
+realism_on = resolve(work / "config-realism-on.json", "locale=hi-IN", "style=auto",
+                     "realistic_environments=true")
+legacy_realism = json.loads(realism_off.read_text(encoding="utf-8"))
+for key in ("realistic_environments", "economy"):
+    legacy_realism["effective"].pop(key)
+    legacy_realism["source"].pop(key)
+legacy_realism_path = work / "config-realism-legacy.json"
+legacy_realism_path.write_text(json.dumps(legacy_realism), encoding="utf-8")
+
+
+def complete_realism_fixture(project, stages):
+    for stage in stages:
+        rc, _, er = run("start", project, stage)
+        assert rc == 0, er
+        rc, _, er = run("complete", project, stage,
+                        "--output", artifact(project, f"out/{stage}.txt", stage),
+                        "--evidence", evidence(project, stage))
+        assert rc == 0, er
+    assert run("approve", project, "human-review", "--by", "fixture tester")[0] == 0
+    assert run("approve", project, "publication", "--by", "fixture tester")[0] == 0
+
+
+def realism_invalidated(project, result):
+    rc, out, _ = result
+    doc = state(project)
+    return (rc == 0 and all(out["stages"][k] == "completed" for k in upstream_realism)
+            and all(out["stages"][k] == "invalidated" for k in downstream_realism)
+            and all(doc["approvals"][k]["status"] == "revoked"
+                    for k in ("human_review", "publication"))
+            and run("next", project)[1].get("stage") == "creative-plan")
+
+
+realism_project = run("init", "--root", projects, "--topic", "Realism fixture",
+                      "--config", legacy_realism_path)[1]["created"]["project"]
+complete_realism_fixture(realism_project, realism_stages)
+legacy_state = state(realism_project)
+legacy_plan_fingerprint = legacy_state["stages"]["creative-plan"]["inputs_fingerprint"]
+rc, out, er = run("reconfigure", realism_project, "--config", realism_off)
+off_state = state(realism_project)
+check("legacy missing realism and explicit false preserve completed stages and approvals",
+      rc == 0 and off_state["stages"] == legacy_state["stages"]
+      and off_state["approvals"] == legacy_state["approvals"], err=er)
+check("enabling realism invalidates creative-plan through delivery and revokes approvals",
+      realism_invalidated(realism_project, run("reconfigure", realism_project, "--config", realism_on)))
+complete_realism_fixture(realism_project, downstream_realism)
+on_state = state(realism_project)
+rc, out, er = run("reconfigure", realism_project, "--config", realism_on)
+unchanged_on = state(realism_project)
+check("unchanged true realism retains revalidated stages and approvals",
+      rc == 0 and unchanged_on["stages"] == on_state["stages"]
+      and unchanged_on["approvals"] == on_state["approvals"]
+      and on_state["stages"]["creative-plan"]["inputs_fingerprint"] != legacy_plan_fingerprint, err=er)
+# Simulate a pre-fix RC.31.5 ledger that already requested realism but
+# recorded the old (non-realism) fingerprint. A verification must not trust it.
+old_true = run("init", "--root", projects, "--topic", "Old realism fixture",
+               "--config", realism_on)[1]["created"]["project"]
+complete_realism_fixture(old_true, realism_stages)
+old_true_doc = state(old_true)
+old_true_path = Path(old_true, "project.json")
+# Reconstruct the exact previous creative-plan fingerprint from this fixture's
+# topic and upstream artifact pins, not from another project's fingerprint.
+plan_cfg = {k: old_true_doc["config"]["effective"][k]
+            for k in ("style", "orientation", "duration_seconds")}
+plan_deps = {name: sorted((o["path"], o["sha256"])
+                          for o in old_true_doc["stages"][name]["outputs"])
+             for name in ("script", "narration")}
+old_payload = dict(topic=old_true_doc["topic"]["sha256"], config=plan_cfg,
+                   deps=plan_deps, inputs=old_true_doc["stages"]["creative-plan"]["declared_inputs"])
+old_true_doc["stages"]["creative-plan"]["inputs_fingerprint"] = hashlib.sha256(
+    json.dumps(old_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+old_true_path.write_text(json.dumps(old_true_doc), encoding="utf-8")
+check("pre-fix true realism fingerprint requires revalidation and revokes stale approvals",
+      realism_invalidated(old_true, run("verify", old_true)))
+check("disabling realism invalidates the same downstream stages and revokes approvals",
+      realism_invalidated(realism_project, run("reconfigure", realism_project, "--config", realism_off)))
+complete_realism_fixture(realism_project, downstream_realism)
+check("revalidated false realism returns to the legacy-compatible fingerprint",
+      state(realism_project)["stages"]["creative-plan"]["inputs_fingerprint"] == legacy_plan_fingerprint)
+
 # Human review and publication are separate from technical completion.
 code1, _, e1 = run("approve", Q, "human-review", "--by", "tester")
 check("human approval is refused before technical completion", code1 == 1 and "technically completed" in e1)
@@ -374,6 +460,11 @@ rc, nav, er = control("next", C)
 check("controller chooses first pending stage", rc == 0 and nav["next"]["stage"] == "research", err=er)
 rc, hand, er = control("handoff", C)
 check("P06 compact handoff exposes only current guides, including early audience direction",rc==0 and hand["guides"]==["references/research.md","references/narrative.md","references/audience-publishing.md"] and not hand["upstream"],err=er)
+artifact(C, "publication/candidate.mp4", "unverified")
+rc, hand, er = control("handoff", C)
+check("standalone MP4 does not advance delivery", rc == 0 and hand["delivery"]["state"] == "blocked"
+      and len(hand["delivery"]["remaining"]) == 7
+      and hand["delivery"]["unverified_media"] == ["publication/candidate.mp4"], err=er)
 check("controller starts only earliest pending stage",
       control("enter", C)[0] == 0 and control("enter", C)[0] == 1
       and state(C)["stages"]["research"]["attempts"] == 1)

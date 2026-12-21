@@ -6,7 +6,9 @@ $source = Join-Path $repo 'skills/video-creator'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('vc-install-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 function Require([bool]$Ok,[string]$Message) { if (-not $Ok) { throw $Message } }
+$previousPrefs = $env:VC_PREFERENCES
 try {
+    $env:VC_PREFERENCES = Join-Path $tmp 'preferences.json'
     $project = Join-Path $tmp 'project'
     $custom = Join-Path $tmp 'custom-skills'
     New-Item -ItemType Directory -Path $project,$custom | Out-Null
@@ -14,7 +16,11 @@ try {
     $versionLine = Select-String -LiteralPath (Join-Path $source 'SKILL.md') -Pattern '^\s+version:\s*(.+)$' | Select-Object -First 1
     $expectedVersion = $versionLine.Matches[0].Groups[1].Value.Trim()
     Set-Content -LiteralPath $sentinel -Value 'preserve me'
-    & $installer -Agent Both -Scope Project -ProjectPath $project
+    & $installer -Agent Both -Scope Project -ProjectPath $project -Economy
+    $saved = Get-Content -LiteralPath $env:VC_PREFERENCES -Raw | ConvertFrom-Json
+    Require ($saved.preferences.economy -eq $true) 'Economy initialization failed'
+    & python -I (Join-Path $source 'scripts/preferences.py') set 'locale=en-IN' 'economy=false' | Out-Null
+    Require ($LASTEXITCODE -eq 0) 'Cannot set test preferences'
     $targets = @((Join-Path $project '.agents/skills/video-creator'),(Join-Path $project '.claude/skills/video-creator'))
     foreach ($target in $targets) {
         Require (Test-Path (Join-Path $target 'SKILL.md')) 'Missing descriptor'
@@ -41,7 +47,9 @@ try {
     & $installer -Agent Both -Scope Project -ProjectPath $project -Uninstall
     foreach ($target in $targets) { Require (-not (Test-Path $target)) 'Uninstall failed' }
     Require (Test-Path $sentinel) 'Uninstall damaged project data'
-    & $installer -Agent Antigravity -SkillsDirectory $custom
+    & $installer -Agent Antigravity -SkillsDirectory $custom -Economy
+    $saved = Get-Content -LiteralPath $env:VC_PREFERENCES -Raw | ConvertFrom-Json
+    Require ($saved.preferences.economy -eq $true -and $saved.preferences.locale -eq 'en-IN') 'Economy update lost existing settings'
     Require (Test-Path (Join-Path $custom 'video-creator/SKILL.md')) 'Explicit custom installation failed'
     $customIdentity = Get-Content -LiteralPath (Join-Path $custom 'video-creator/.install-identity.json') -Raw | ConvertFrom-Json
     Require ($customIdentity.skill_version -eq $expectedVersion) 'Custom install version mismatch'
@@ -60,5 +68,6 @@ try {
     Require (Test-Path $foreign) 'Foreign directory removed'
     Write-Host 'Install, upgrade, developer opt-in, custom target, idempotent uninstall and identity protection passed.'
 } finally {
+    $env:VC_PREFERENCES = $previousPrefs
     Remove-Item -LiteralPath $tmp -Recurse -Force
 }

@@ -1,13 +1,13 @@
 # Style: Flat Science
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 **Narrative role:** explain a genuine process or material change using a motivated detail or scale transition from the narrative carrier. Keep the observed subject identity and relevant conditions; do not turn a complete real-world story into a series of isolated science plates.
 
 Expressive flat vector science. It is a world of organic shapes, coded colour and visible mechanisms, where the viewer zooms from the everyday into the invisible and watches the process happen. It is not a textbook diagram, a slide or a recoloured paper scene. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to Flat Science.
 
 
-**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+Use [original project artwork](../creative-direction.md#vq05--artistic-appearance-and-native-backends) even where legacy examples use stock helpers.
 
 ## Original construction procedure
 

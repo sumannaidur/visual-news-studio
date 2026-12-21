@@ -2,6 +2,7 @@
 Uses existing project/QA contracts. Does not generate creative content or approve publication.
 """
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from project import (Project, STAGES, LedgerError, load, reconcile, next_stage,
                      sha, skill_provenance, PACKAGE, main as ledger_main)
 from path_budget import assess
+
+
+PROJECT_STORAGE_TARGET_BYTES = 50_000_000
 
 
 def local(root, name):
@@ -91,6 +95,39 @@ STAGE_GUIDES = {
 }
 
 
+def delivery_status(root, data):
+    pending = [name for name in STAGES if data["stages"][name]["state"] != "completed"]
+    status = dict(state="blocked" if pending else "admission-required", remaining=pending)
+    if pending:
+        # Only inspect names at likely output locations. Never read or delete stray media.
+        found = []
+        for folder in (root, root / "publication"):
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            for path in folder.iterdir():
+                if path.suffix.lower() == ".mp4" and path.is_file():
+                    found.append(path.relative_to(root).as_posix())
+                    if len(found) == 4:
+                        break
+            if len(found) == 4:
+                break
+        if found:
+            status.update(unverified_media=found, warning="Standalone files do not clear delivery. Preserve them and resume the first incomplete stage.")
+    return status
+
+
+def narration_reuse(root, data):
+    row = data["stages"]["narration"]
+    if row["state"] != "completed":
+        return None
+    v = row["validation"]
+    report = json.loads(verified(root, v["evidence"], v["evidence_sha256"]).read_text(encoding="utf-8"))
+    segments = report.get("segments")
+    if isinstance(segments, list) and segments and all(isinstance(s, dict) and type(s.get("reused")) is bool for s in segments):
+        return dict(segments=len(segments), reused=sum(s["reused"] for s in segments))
+    return None
+
+
 def handoff(root):
     """Compact reconciled stage context; paths are an index, not a substitute for inspection."""
     data = read_current(root)
@@ -103,7 +140,14 @@ def handoff(root):
         validation = row.get("validation") or {}
         upstream.append(dict(stage=stage, outputs=[o["path"] for o in row["outputs"]],
                              evidence=validation.get("evidence")))
-    return dict(schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
+    extras = dict(delivery=delivery_status(root, data))
+    if name == "creative-plan":
+        extras["action"] = "Use plan.py with the verified narration timeline. Prove the hardest action and setting before full capture. Stop on a blocker instead of building a separate renderer."
+    if data["config"]["effective"].get("economy"):
+        extras["economy"] = dict(retries={k:row["attempts"]-1 for k,row in data["stages"].items() if row["attempts"]>1},
+                                 plan_requests=sum(e.get("event")=="plan-review-request" for e in data["history"]),
+                                 narration=narration_reuse(root, data), host_tokens=None, scope="Latest narration pass and stage retries. Billing unknown.")
+    return dict(**extras, schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
                 effective=data["config"]["effective"], topic=data["topic"]["path"],
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
                 upstream=upstream, current_attempt=data["stages"][name]["attempts"] if name else None,
@@ -125,8 +169,9 @@ def delivery(root, manifest=None, no_package_reason=None):
     package_identity(root, data)
     if not data.get("production_policy") or data.get("scene_contract") != "subject-neutral-v1":
         raise LedgerError("subject-neutral canonical production required")
-    if any(s["state"] != "completed" for s in data["stages"].values()):
-        raise LedgerError("all seven canonical stages must be completed")
+    status = delivery_status(root, data)
+    if status["remaining"]:
+        raise LedgerError("all seven canonical stages must be completed. Resume at " + status["remaining"][0])
     registered = pins(data)
     v = data["stages"]["review-delivery"]["validation"]
     qa = verified(root, v["evidence"], v["evidence_sha256"])
@@ -174,7 +219,14 @@ def delivery(root, manifest=None, no_package_reason=None):
                 raise LedgerError("publication artifact size differs: " + name)
         if not doc["platforms"] or doc["shared_video"] not in seen:
             raise LedgerError("publication inventory incomplete")
-        for row in doc["platforms"].values():
+        from publish import check_master_size
+        for platform, row in doc["platforms"].items():
+            if row["video"] != doc["shared_video"]:
+                raise LedgerError("platform video differs from checked master")
+            try:
+                check_master_size(m.parent / row["video"], [platform])
+            except ValueError as exc:
+                raise LedgerError(str(exc)) from exc
             for name in [row["video"], row["copy"], row["cover"], *row["subtitles"],
                          *([row["thumbnail"]] if row.get("thumbnail") else []),
                          *([row["upload_details"]] if row.get("upload_details") else []),
@@ -230,6 +282,53 @@ def checkpoint_release(root, admission, snapshot):
         qa=dict(path=qa_path,sha256=admission["qa_sha256"]),checkpoints=groups)
 
 
+def storage_report(root, snapshot=None, *, incomplete_reason=None):
+    """Summarize logical project bytes without treating a size target as release authority."""
+    from artifact_inventory import inventory
+
+    result = dict(schema="video-creator.project-storage", version=1,
+                  target_bytes=PROJECT_STORAGE_TARGET_BYTES, status="unknown",
+                  logical_bytes=None, observed_bytes=None, referenced_bytes_floor=None,
+                  over_target_bytes=None, top_groups=[],
+                  scope="Logical file bytes inside the project only; excludes sibling quarantine and other external data.")
+    try:
+        if snapshot is None:
+            snapshot = inventory(root)
+        groups = Counter()
+        referenced = 0
+        writer_lock = False
+        for item in snapshot["files"]:
+            parts = item["path"].split("/")
+            group = parts[0] if len(parts) > 1 else "(project root)"
+            groups[group] += item["bytes"]
+            if item["references"]:
+                referenced += item["bytes"]
+            writer_lock |= parts[-1].endswith(".lock")
+        observed = snapshot["total_bytes"]
+        result.update(observed_bytes=observed, referenced_bytes_floor=referenced,
+                      top_groups=[dict(path=group, logical_bytes=size) for group, size in
+                                  sorted(groups.items(), key=lambda row: (-row[1], row[0]))[:8]],
+                      excluded_entries=len(snapshot["excluded"]), inventory_issues=len(snapshot["issues"]))
+        if incomplete_reason:
+            result["reason"] = incomplete_reason
+        elif writer_lock or "running" in snapshot["stages"].values():
+            result["reason"] = "Writer lock or a running stage prevents a stable storage measurement."
+        elif snapshot["excluded"] or snapshot["issues"]:
+            result["reason"] = "Inventory has exclusions or unresolved references; total project bytes are not certified."
+        else:
+            excess = max(0, observed - PROJECT_STORAGE_TARGET_BYTES)
+            result.update(logical_bytes=observed, over_target_bytes=excess,
+                          status="over-limit-preserved" if excess else "within-target")
+            if excess:
+                result["reason"] = ("The retained project exceeds 50 MB. The size target does not authorize deleting "
+                                    "media, source, evidence or unclassified files.")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        result["reason"] = "Storage inventory unavailable: " + str(exc)
+        if incomplete_reason:
+            result["reason"] = incomplete_reason + " " + result["reason"]
+    return result
+
+
 def finish(root, manifest=None, no_package_reason=None, authorized=False, offline=False, dependencies_released=False):
     admission=delivery(root,manifest,no_package_reason)
     result=dict(delivery=admission,cleanup=dict(status="retained",actual_removed_logical_bytes=0))
@@ -238,42 +337,54 @@ def finish(root, manifest=None, no_package_reason=None, authorized=False, offlin
         result["uploads"]={k:{field:(m.parent.relative_to(root)/row[field]).as_posix()
             for field in ("video","copy","notes","upload_details","thumbnail","cover") if row.get(field)}
             for k,row in doc["platforms"].items()}
-    if not authorized:
-        result["cleanup"]["reason"]="no standing owner authorization supplied for generated frame deletion"
-        return result
-    if not offline or not dependencies_released:
-        result["cleanup"]["reason"]="writer inactivity and review/dependency release must be confirmed"
-        return result
-    if (admission.get("artistic_review") or {}).get("status") not in ("accepted","not-required"):
-        result["cleanup"]["reason"]="artistic review candidate retained for repair"
+    if not authorized or not offline or not dependencies_released or (admission.get("artistic_review") or {}).get("status") not in ("accepted", "not-required"):
+        if not authorized:
+            result["cleanup"]["reason"] = "no standing owner authorization supplied for generated frame deletion"
+        elif not offline or not dependencies_released:
+            result["cleanup"]["reason"] = "writer inactivity and review/dependency release must be confirmed"
+        else:
+            result["cleanup"]["reason"] = "artistic review candidate retained for repair"
+        result["storage"] = storage_report(root)
         return result
     from cleanup_plan import plan, pin, inv
     from cleanup_quarantine import quarantine
     from cleanup_purge import propose, purge
-    location=None
+    location = None
+    quarantine_started = False
     try:
-        snapshot=inv.inventory(root)
+        snapshot = inv.inventory(root)
+        result["storage_before_cleanup"] = storage_report(root, snapshot)
         if snapshot["issues"] or snapshot["excluded"]:
             raise ValueError("inventory issues or exclusions; preserve all files")
-        release=checkpoint_release(root,admission,snapshot)
-        proposal=plan(root,release)
+        release = checkpoint_release(root, admission, snapshot)
+        proposal = plan(root, release)
         if proposal["blockers"]:
-            raise ValueError("checkpoint plan blocked: "+str(proposal["blockers"][:3]))
+            raise ValueError("checkpoint plan blocked: " + str(proposal["blockers"][:3]))
+        storage_before = result["storage_before_cleanup"]
+        storage_before["eligible_checkpoint_bytes"] = proposal["projected_bytes"]
+        storage_before["retained_floor_under_plan_bytes"] = snapshot["total_bytes"] - proposal["projected_bytes"]
         if not proposal["candidates"]:
-            result["cleanup"]["reason"]="no eligible journal-pinned frames"
+            result["cleanup"]["reason"] = "no eligible journal-pinned frames"
+            result["storage"] = storage_report(root, snapshot)
             return result
-        digest=pin(proposal)
-        q=quarantine(root,release,proposal,digest)
-        location=q["location"]
+        digest = pin(proposal)
+        quarantine_started = True
+        q = quarantine(root, release, proposal, digest)
+        location = q["location"]
         # Internal exact integrity pins, not a claim of separately obtained owner digest approval.
         # This route requires explicit delegated authorization and actual offline/release assertions.
-        pp=propose(root,location,digest)
-        removed=purge(root,location,digest,pin(pp))
-        result["cleanup"]={**removed,"authorization_scope":"owner-delegated generated-frame cleanup","journal_directory":location}
-    except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
-        result["cleanup"]=dict(status="blocked-or-interrupted",reason=str(exc),journal_directory=location,
-            limitation="preserve project and any quarantine; do not retry blindly")
-    result["delivery"]=delivery(root,manifest,no_package_reason)
+        pp = propose(root, location, digest)
+        removed = purge(root, location, digest, pin(pp))
+        result["cleanup"] = {**removed, "authorization_scope": "owner-delegated generated-frame cleanup",
+                             "journal_directory": location}
+        result["storage"] = storage_report(root)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        result["cleanup"] = dict(status="blocked-or-interrupted", reason=str(exc), journal_directory=location,
+                                 limitation="preserve project and any quarantine; do not retry blindly")
+        reason = ("Cleanup may have moved frames to sibling quarantine; no project-budget pass is claimed."
+                  if quarantine_started else None)
+        result["storage"] = storage_report(root, incomplete_reason=reason)
+    result["delivery"] = delivery(root, manifest, no_package_reason)
     return result
 
 
@@ -312,7 +423,7 @@ def recover(root, name, source):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
-    for name in ("next", "handoff", "enter", "delivery", "finish", "recover"):
+    for name in ("next", "handoff", "enter", "delivery", "finish", "recover", "storage"):
         parser = sub.add_parser(name)
         parser.add_argument("project")
         if name in ("delivery","finish"):
@@ -340,6 +451,8 @@ def main():
         elif a.command == "finish":
             result=finish(Path(os.path.abspath(a.project)),a.manifest,a.no_package_reason,
                 a.owner_authorized_generated_frame_cleanup,a.confirm_writers_stopped,a.confirm_dependencies_released)
+        elif a.command == "storage":
+            result = storage_report(Path(os.path.abspath(a.project)))
         else:
             result = recover(root, a.artifact, a.source)
         print(json.dumps(result, ensure_ascii=True, indent=2))
