@@ -33,6 +33,7 @@ PY, NODE = [sys.executable, "-I"], "node"
 SUITES = [
     ("test_artifact_inventory.py", "core", [], None),
     ("test_cleanup_plan.py", "core", [], None),
+    ("test_compact_delivery.py", "core", [], None),
     ("test_cleanup_purge.py", "core", [], None),
     ("test_cleanup_quarantine.py", "core", [], None),
     ("test_cleanup_restore.py", "core", [], None),

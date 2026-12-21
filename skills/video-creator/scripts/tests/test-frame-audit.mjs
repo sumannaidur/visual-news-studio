@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {auditPreviewFrames,measureStoryboard,sameAudit,THRESHOLDS,decodeFrames,sampleSelection} from '../lib/frame-audit.mjs';
+import {auditPreviewFrames,measureStoryboard,similarStaging,sameAudit,THRESHOLDS,decodeFrames,sampleSelection} from '../lib/frame-audit.mjs';
 
 const dir=await mkdtemp(join(tmpdir(),'vc-frame-audit-'));
 try{
@@ -21,6 +21,12 @@ try{
   pages:[{file:'sheet-001.png',sha256:'1'.repeat(64),rows:[row(0,2,1),row(2,4,2)]}],
   actionPages:[{file:'action-001.png',sha256:'2'.repeat(64),rows:[{beat:'lift-static',start:.2,end:1.8,samples:[6,30,52].map(f=>({frame:f,frameSeconds:f/fps}))},
    {beat:'turn-moving',start:2.2,end:3.8,samples:[68,90,112].map(f=>({frame:f,frameSeconds:f/fps}))}]}]};
+ // More than 100 noncontiguous terms in a real FFmpeg select expression.
+ const longVideo=join(dir,'long.mp4');
+ const fixture=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=96x96:r=30:d=10','-c:v','libx264','-threads','1',longVideo],{encoding:'utf8'});
+ assert.equal(fixture.status,0,fixture.stderr);
+ const many=Array.from({length:135},(_,i)=>i*2);
+ assert.deepEqual(await decodeFrames(longVideo,many),await decodeFrames(longVideo,many,{selective:false}));
  const wanted=[119,0,60,1,2,60,117];
  for(const opts of [{},{fullFrame:true,format:'rgb24'}]){
   const selected=await decodeFrames(video,wanted,opts),baseline=await decodeFrames(video,wanted,{...opts,selective:false});
@@ -66,4 +72,17 @@ try{
  const flat=new Uint8Array(96*96).fill(200),noise=Uint8Array.from({length:96*96},(_,i)=>(i*7919)%251);
  const result=measureStoryboard({fps:30,pages:[{rows:[{start:0,end:1,samples:[{frame:0},{frame:1},{frame:2}]}]}],actionPages:[{rows:[{beat:'hidden-blank',start:0,end:1,samples:[{frame:0},{frame:3},{frame:2}]}]}]},new Map([[0,noise],[1,noise],[2,noise],[3,flat]]));
  assert.ok(result.findings.some(f=>f.kind==='blank-frame'&&f.frame===3&&f.beat==='hidden-blank'));
+}
+
+{
+ const frames=new Map();
+ for(let t=0;t<=11;t++){
+  const pixels=new Uint8Array(96*96).fill(t<6?60:180);
+  pixels.fill(25,0,100*t); // small movement over the same composition
+  frames.set(t*30,pixels);
+ }
+ const ids=[...frames.keys()];
+ assert.deepEqual(similarStaging(ids,frames,30),[{start:0,end:5,samples:6},{start:6,end:11,samples:6}]);
+ assert.deepEqual(similarStaging([0,0,30,120,150],frames,30),[]);
+ assert.deepEqual(similarStaging([],frames,30),[]);
 }

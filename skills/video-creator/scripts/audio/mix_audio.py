@@ -99,6 +99,24 @@ def corr_at(a, b, lag):
     return sxy / (sxx * syy) ** .5 if sxx and syy else 0.0
 
 
+def masking_windows(voice, bed):
+    """Advisory mono RMS comparison using the bed-subtracted signal on the mix clock."""
+    width = SYNC_RATE // 4
+    windows = []
+    stop = min(len(voice), len(bed))
+    for start in range(0, stop, width):
+        end = min(start + width, stop)
+        speech = sum(v*v for v in voice[start:end])
+        background = sum(v*v for v in bed[start:end])
+        # Ignore silence, short tails and quiet breaths below -40 dBFS.
+        if end-start >= width//2 and speech >= (end-start)*(32768*.01)**2 and background:
+            margin = 10*math.log10(speech/background)
+            if margin < 6:
+                windows.append(dict(start=start/SYNC_RATE, end=end/SYNC_RATE, margin_db=round(margin, 2)))
+    return dict(count=len(windows), inspect_first=sorted(windows, key=lambda w:w["margin_db"])[:5],
+                scope="Mono 250 ms RMS under 6 dB separation. Listen before changing music or effect levels.")
+
+
 def sync_check(narration, mix, bed=None):
     """Lag of the narration inside the mix, from amplitude-envelope cross-correlation.
 
@@ -113,6 +131,8 @@ def sync_check(narration, mix, bed=None):
                                    "[0][1]amerge=inputs=2,pan=mono|c0=0.5*c0+0.5*c1-0.5*c2-0.5*c3", "-ar", str(SYNC_RATE), "-f", "s16le", "-"],
                                   capture_output=True, check=True).stdout
         target = array.array("h"); target.frombytes(isolated[: len(isolated) // 2 * 2])
+        if sys.byteorder != "little":
+            target.byteswap()
     else:
         target = pcm_mono(mix)
     coarse_frame, fine_frame = SYNC_RATE // 100, SYNC_RATE // 1000
@@ -123,6 +143,7 @@ def sync_check(narration, mix, bed=None):
     scores = {lag: corr_at(fa, fb, lag) for lag in lags}
     best = max(scores, key=scores.get)
     return dict(method="bed-subtracted envelope cross-correlation" if bed else "envelope cross-correlation",
+                masking=masking_windows(target, pcm_mono(bed)) if bed else None,
                 lag_ms=best, correlation=round(scores[best], 5), max_lag_ms=SYNC_MAX_LAG_MS, min_correlation=SYNC_MIN_CORR,
                 passed=abs(best) <= SYNC_MAX_LAG_MS and scores[best] >= SYNC_MIN_CORR)
 
@@ -221,9 +242,28 @@ def build_graph(spec, base, total, narration_gain=1.0):
     """Return (inputs, filter_complex) mixing narration, ducked music and delayed SFX into [mix]."""
     inputs, chains, mix = [str(base / spec["narration"])], [], []
     ambient = list(ambience_tracks(spec,total))
+    duck_effects = spec.get("duck_effects", False)
+    if not isinstance(duck_effects, bool):
+        raise ValueError("duck_effects must be boolean")
+    events = foley_events(spec, total)
+    if not (spec.get("music") or spec.get("sfx") or ambient or events):
+        # One stream needs no sidechain split or summing. FFmpeg 7 can abort
+        # when a lone input is routed through both amix and a discarded key.
+        return inputs, (
+            f"[0:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"volume={narration_gain},atrim=0:{total}[mix]"
+        )
     duck_indices = [k for k,row in enumerate(ambient) if row[0].get("duck") is not None]
-    keys = "[nar][key]" + "".join(f"[ambkey{k}]" for k in duck_indices)
-    chains.append(f"[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit={2+len(duck_indices)}{keys}")
+    # Split only for active sidechains. An unused anullsink branch can
+    # trigger a scheduling assertion in FFmpeg 7 on narration-only mixes.
+    outputs = ["[nar]"]
+    if duck_effects and (spec.get("sfx") or events):
+        outputs.append("[effectkey]")
+    if (spec.get("music") or {}).get("duck"):
+        outputs.append("[key]")
+    outputs.extend(f"[ambkey{k}]" for k in duck_indices)
+    split = f",asplit={len(outputs)}" if len(outputs) > 1 else ""
+    chains.append("[0:a]aresample=48000,aformat=channel_layouts=stereo" + split + "".join(outputs))
     mix.append(f"[nar]volume={narration_gain}[narv]")
     if spec.get("music"):
         m = spec["music"]; inputs.append(str(base / m["file"])); i = len(inputs) - 1
@@ -235,9 +275,9 @@ def build_graph(spec, base, total, narration_gain=1.0):
             chains.append(f"[mus][key]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack_ms']}:release={d['release_ms']}[musd]")
             music_label = "[musd]"
         else:
-            chains.append("[key]anullsink"); music_label = "[mus]"
+            music_label = "[mus]"
     else:
-        chains.append("[key]anullsink"); music_label = None
+        music_label = None
     sfx_labels = []
     for k, sfx in enumerate(spec.get("sfx", [])):
         inputs.append(str(base / sfx["file"])); i = len(inputs) - 1
@@ -270,7 +310,7 @@ def build_graph(spec, base, total, narration_gain=1.0):
     foley_labels = []
     # Reuse a single decoded source per asset, then split for repeated events.
     groups = {}
-    for k, event in enumerate(foley_events(spec, total)):
+    for k, event in enumerate(events):
         groups.setdefault(event["file"], []).append((k, event))
     for file, group in groups.items():
         inputs.append(str(base / file)); i = len(inputs) - 1
@@ -283,7 +323,14 @@ def build_graph(spec, base, total, narration_gain=1.0):
             chains.append(f"[fs{k}]volume={event['gain_db']}dB,pan=stereo|c0={l:.12f}*c0|c1={r:.12f}*c0,"
                           f"adelay={event['start_sample']}S:all=1[f{k}]")
             foley_labels.append(f"[f{k}]")
-    labels = ["[narv]"] + ([music_label] if music_label else []) + sfx_labels + ambient_labels + foley_labels
+    effects = sfx_labels + foley_labels
+    if duck_effects and effects:
+        chains.append(f"{''.join(effects)}amix=inputs={len(effects)}:duration=longest:normalize=0,"
+                      f"apad,atrim=end_sample={round(total*48000)}[effects]")
+        chains.append("[effects][effectkey]sidechaincompress=threshold=0.025:ratio=4:attack=8:release=180[softfx]")
+        effects = ["[softfx]"]
+    labels = ["[narv]"] + ([music_label] if music_label else []) + (
+        effects + ambient_labels if duck_effects else sfx_labels + ambient_labels + foley_labels)
     graph = ";".join(chains + mix) + f";{''.join(labels)}amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0,atrim=0:{total}[mix]"
     return inputs, graph
 
@@ -387,8 +434,6 @@ def main():
         if not 0 <= s["at"] < total:
             raise ValueError(f"SFX time outside narration: {s}")
     target, tp = spec["loudness"]["integrated_lufs"], spec["loudness"]["true_peak_db"]
-    raw = out.with_suffix(".premix.wav")
-    render(spec, base, total, raw, 1.0)
     inputs, graph = build_graph(spec, base, total, 1.0)
     args = ["ffmpeg", "-hide_banner", "-nostats", "-y"] + sum((["-i", p] for p in inputs), [])
     text = run(args + ["-filter_complex", graph + f";[mix]loudnorm=I={target}:TP={tp}:LRA=11:print_format=json[o]", "-map", "[o]", "-f", "null", "-"])
@@ -397,7 +442,6 @@ def main():
     # Bed-only stem (same graph and ducking, narration muted) to measure speech-to-bed separation.
     bed = out.with_suffix(".bed.wav")
     render(spec, base, total, bed, 0.0, dict(target=target, tp=tp, m=measured))
-    raw.unlink()
     gain = target - float(measured["input_i"])
     nar_level = r128(narration)["integrated"] + gain
     mixed, bed_level = r128(out), r128(bed)["integrated"]

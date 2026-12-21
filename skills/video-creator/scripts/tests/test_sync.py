@@ -2,7 +2,6 @@
 
 python -I scripts/tests/test_sync.py <narration.wav> <music.wav>   (packaged copy of the P013.5.1 tests)
 """
-import json
 import subprocess
 import sys
 import tempfile
@@ -10,10 +9,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # never write caches into the (immutable) Skill package
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audio"))
-from mix_audio import sync_check  # noqa: E402
+from mix_audio import limiter_filter, sync_check  # noqa: E402
 
 narration, music = sys.argv[1], sys.argv[2]
-tmp = Path(tempfile.mkdtemp(prefix="sync-test-"))
+scratch = tempfile.TemporaryDirectory(prefix="sync-test-")
+tmp = Path(scratch.name)
 
 
 def make(name, graph, inputs):
@@ -49,10 +49,9 @@ case("mix with narration delayed 40 ms", False,
      make("bed2", f"{bed}", [narration, music]))
 # Diagnostics: the limiter's look-ahead delays the signal unless latency compensation is enabled.
 case("alimiter default (diagnostic)", False, make("lim", f"{nar},alimiter=limit=0.84:level=disabled", [narration]))
-case("alimiter latency=1 (diagnostic)", True, make("limc", f"{nar},alimiter=limit=0.84:level=disabled:latency=1", [narration]))
+case("alimiter compensated (diagnostic)", True, make("limc", f"{nar},{limiter_filter(-1.5)}", [narration]))
 
 for c in cases:
     print(f"{'PASS' if c['ok'] else 'FAIL'} {c['case']}: lag {c['lag_ms']} ms, corr {c['correlation']}, sync_passed={c['passed']}")
-out = Path(__file__).with_name("test-sync-results.json")
-out.write_text(json.dumps(cases, indent=2) + "\n", encoding="utf-8")
+scratch.cleanup()
 sys.exit(0 if all(c["ok"] for c in cases) else 1)

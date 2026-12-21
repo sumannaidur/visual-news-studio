@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {resolve,relative,isAbsolute,sep,join,dirname} from 'node:path';
-import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit,decodeFrames,measureStoryboard} from './frame-audit.mjs';
+import {FRAME_AUDIT_SCHEMA,FRAME_AUDIT_VERSION,THRESHOLDS,sameAudit,decodeFrames,measureStoryboard,passthroughArgs} from './frame-audit.mjs';
 import {verifyPreviewAdmission} from './review-packet.mjs';
 const fail=message=>{throw Object.assign(new Error(message),{code:'preview-review-invalid'});};
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -326,7 +326,7 @@ export async function buildPrototypeInspection({project,out,video,evidence,plan,
  const local=target.samples.map(f=>f-evidence.window.frames[0]);
  const select=local.map(i=>'eq(n\\,'+i+')').join('+');
  const proc=spawnSync('ffmpeg',['-nostdin','-v','error','-y','-i',video,'-an','-vf','select='+select,
-   '-vsync','0','-frames:v',String(local.length),'-threads','1',join(dir,'sample-%02d.png')],{encoding:'utf8',windowsHide:true});
+   ...passthroughArgs(),'-frames:v',String(local.length),'-threads','1',join(dir,'sample-%02d.png')],{encoding:'utf8',windowsHide:true});
  if(proc.status!==0)fail('cannot extract prototype inspection samples: '+(proc.stderr??proc.error?.message??'').slice(-1500));
  const samples=[];
  for(const [i,frame] of target.samples.entries()){

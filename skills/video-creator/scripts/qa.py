@@ -70,7 +70,15 @@ def artistic_review(project, render_evidence, final_video=None):
             if manifest.get("review_response_policy") == "concise-evidence-v1" and (p.get("responsePolicy") != "concise-evidence-v1" or rec.get("responsePolicy") != "concise-evidence-v1"):
                 raise ValueError("current concise review policy required")
             if rec.get("evaluationPolicy") != "clean-first-v1" or rec.get("status") != "accepted" or rec.get("verdict") != "accept":
-                raise ValueError("no current artistic acceptance")
+                detail = "no current artistic acceptance"
+                windows = p.get("semanticWindows") or []
+                if windows:
+                    observed = {row["window"] for row in rec.get("semanticReview", [])
+                                if row.get("status") == "explained"}
+                    explained = sum(w["window"] in observed for w in windows)
+                    detail += f". Visual explanations marked complete in {explained}/{len(windows)} windows"
+                return {"status": "candidate", "detail": detail,
+                        "verdict": rec.get("verdict"), "defects": rec.get("defects", [])}
             if any(d["severity"] in ("major", "blocker") for d in rec["defects"]):
                 raise ValueError("unresolved material defect")
             for row in p["files"]:

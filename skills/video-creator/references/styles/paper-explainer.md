@@ -1,6 +1,6 @@
 # Style: Paper Explainer
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 **Original-SVG branch policy:** use the mathematical, motion, texture and rendering helpers below only as techniques. Do not use any fixed visual subject helper (including `art.figure()` and its prewritten head/body/arm artwork), copy fixtures or retrieve registered artwork for a new production. Author all character contours, faces, poses and scene geometry yourself. See [practical SVG construction](../svg-construction-method.md). Legacy helper APIs remain documented for reconstruction of earlier projects.
 
@@ -9,7 +9,7 @@ Paper provides original layered 2D illustration, shared-world construction, arti
 "One clear visual job" means one focal idea, **not** a sparse picture. For cut-paper, picture a miniature set lit for a camera. For editorial illustration, construct recognizable organic contours, light and functional scenery without compulsory offset paper layers. The universal principles in [creative direction](../creative-direction.md) apply first; this file adds what is specific to paper.
 
 
-**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+Use [original project artwork](../creative-direction.md#vq05--artistic-appearance-and-native-backends) even where legacy examples use stock helpers.
 
 ## Editorial ink-and-wash or illustrated reportage
 
