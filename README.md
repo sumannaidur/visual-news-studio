@@ -4,6 +4,10 @@ A local-first Agent Skill that discovers and creates original, sourced, narrated
 
 **Development version:** 3.0.0-rc.30.12-dev. The published [Testing Point One prerelease](https://github.com/sumannaidur/visual-news-studio/releases/tag/testing-point-1) is a historical baseline, not this candidate. Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
+## License
+
+Original project code and documentation are licensed under the [Apache License 2.0](LICENSE). The installable skill retains its [package license](skills/video-creator/LICENSE). See [third-party notices](skills/video-creator/THIRD_PARTY_NOTICES.md) for dependency, model, font and media rights, including unresolved items. This license does not grant rights to third-party material or generated media.
+
 ## Install
 
 For current VQ01–VQ08 evaluation, use a clean Git checkout of the exact CI-passing candidate commit on every host. A ZIP installation does not record Git origin and cannot satisfy the VQ08 origin check. The published Testing Point One ZIP is historical. Clone main only for unpinned development testing. See [controlled qualification](skills/video-creator/references/qualification.md#vq08--quality-first-controlled-cross-agent-comparison).
