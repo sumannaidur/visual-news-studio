@@ -1,11 +1,11 @@
 # Style: Tech Explainer
 
-**VQ05 — Artistic treatment is independent of the backend.** The example palettes, edge treatments, surface finishes and backdrop recipes below are optional, not mandatory artwork or universal prohibitions. Follow the [authored art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) where useful, within this backend's capabilities. Preserve factual semantics, readable labels/captions, native timing and technical contracts.
+Choose the [art direction](../creative-direction.md#vq05--artistic-appearance-and-native-backends) for this story. The examples below are optional.
 
 A precise visual language for technical systems, mechanisms and relationships, within the real subject's setting or a motivated close-up/cutaway. Coherent projection, functional components and legible state changes matter more than a prescribed backdrop. A calm studio sweep is optional for an explicitly useful isolated demonstration, never the default location of a real-world story. Restrained premium product illustration is a useful default. Do not add sci-fi dashboards, neon or decorative geometry to unrelated real-world subjects; relevant interfaces or light may be shown truthfully. The [creative direction](../creative-direction.md) principles apply first; this file adds what is specific to this style.
 
 
-**Production policy for this branch:** all topic-specific artwork is newly authored by the agent for the current project; generic mathematical, stroke, chart, geometry and rendering primitives may be used. Fixture art, fixed subject helpers, stock objects and previous-project assets are not production sources. This section takes precedence over historical examples and optional legacy techniques below.
+Use [original project artwork](../creative-direction.md#vq05--artistic-appearance-and-native-backends) even where legacy examples use stock helpers.
 
 ## Original construction procedure
 

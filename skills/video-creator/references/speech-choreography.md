@@ -68,3 +68,40 @@ The existing narration claim trace includes per-phrase overlapping beat IDs, dec
 
 
 For state-artwork-v1 productions, the existing measured action windows also feed the [P04 state artwork binding](subject-neutral-production.md#p04-state-artwork-binding) check. Bind actual pose and numeric/typed property changes and each causal recipient to the returned native scene. Use the same drawer or named transform in the live frame. Inspect actual before/intermediate/after action rather than treating a compiled state ledger as animation proof. No extra timing schema or review round.
+
+## Grounded strides
+
+For a level side view in Paper or the shared shot core, drive the actor and its feet with the same measured displacement. Use the actual drawn limb lengths and a consistent ground anchor. For example, with a hip 64 units above ground and a positive horizontal direction:
+
+```js
+const C = globalThis.vcChoreography;
+const foot = C.stride(distance, {
+  origin: 120, ground: 420, length: 84, lift: 12, offset: 0, stance: 0.6
+});
+const leg = C.joint([120 + distance, 356], foot.world, 37, 37, 1);
+```
+
+Use the returned world point before camera transforms, or local coordinates relative to the moving ground anchor. A full stride returns the same foot to contact. For the opposite foot try offset 0.5. Choose species-specific offsets and bend directions for other gaits. Mirror travel with direction −1 while keeping distance increasing. Finish a stop in a supported pose. If a target is unreachable, adjust stride length or hip height. Inspect hip and shoulder motion, foot contact, shadows and sound in the existing prototype. This helper handles flat-ground placement only.
+
+For a four-legged walk in side view, use the same distance for the camera, terrain and pose. For example, in world units with y increasing downwards,
+
+```js
+const pose = C.quadruped(distance, {
+  length:100, lift:14, span:134, rise:3, ground:210,
+  fore:{height:104, upper:44, lower:51, pastern:23, angle:0.2},
+  hind:{height:100, upper:44, lower:51, pastern:23, angle:0.45}
+});
+if (!pose.reachable) throw Error('Adjust proportions or stride before drawing');
+for (const leg of pose.legs) {
+  const patch = C.contactShadow(leg.end, {ground:210, cast:-0.5, falloff:8});
+  // Draw all patches first, then far limbs, torso, near limbs.
+}
+```
+
+Use hip and shoulder to position and tilt the torso. Each leg exposes front, far, root, joint, end and foot. The hind foot leads the same-side forefoot by a quarter cycle by default (lead). Opposite feet differ by half a cycle. Stance must cover at least half a cycle. Set rise for vertical weight transfer. Use the patch center and multiply its opacity by the material shadow strength. Cast is horizontal shift per unit lifted, falloff is the height at which opacity drops to a quarter. Match these to the light. Draw root → joint → ankle → end when using the optional third link. Set pastern to the distal link length and angle to its maximum forward tilt from vertical in radians. Without that link ankle equals end. Draw species-specific contours and paws. Use separate poses for running, slopes or turns.
+
+### Depth and framing
+
+In side views, set a shared camera pan and light vector toward the source. Use `C.layerView([panX,panY], {depth:2,haze:0.14,light:[1,-2]})` for each plane. Add offset to world coordinates before framing. Depth 1 follows the subject plane, larger values recede. Blend the plane against the haze colour using contrast as its opacity. Feed cast into contactShadow. For perspective changes use [spatial projection](spatial-projection.md).
+
+For an establishing view or a motivated move to evidence, pass all essential bounds to `C.frameView(boxes, safe, {bias:[0.35,0.5],maxScale:1.2})`. Each rectangle is [left,top,right,bottom]. Exclude captions and platform controls from safe. Apply scale first and offset second. Bias positions the group within unused space. Reserve extra space in the direction of travel. Fit a whole motion envelope once to avoid zoom jitter. Inspect intermediate poses and the destination at phone size.

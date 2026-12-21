@@ -1,181 +1,26 @@
-# Release notes — current development baseline
+# Release notes
 
-## 3.0.0-rc.30.12-dev — combined visual-quality improvement candidate (VQ01–VQ08)
+## 3.0.0-rc.31.5-dev — Development candidate
 
-- Preserve original independent reviewer judgments and simplify evidence response formatting without relaxing inspection or coverage.
-- Require decoded representative prototype inspection before full production. Add original authored contour, tapered ribbon, shared profile and clipped material-detail tools; separate optional artistic direction from native rendering capability.
-- Preserve material findings and compare changed production inputs and decoded RGB samples in corrected previews. Changes are not proof of improvement, and local review records are not tamper-proof.
-- Select frame samples before pixel conversion and transfer; reuse exact duplicate review extraction and source reads within one invocation. Preserve quality gates and required evidence. No fixed credit limit or demonstrated end-to-end credit savings.
-- Add VQ08 exact-origin controlled comparison, shared research and production conditions, anonymous byte-exact film copies and common independent review. Preserve the historical TP2 commands and Testing Point One baseline.
-- All eight VQ implementation phases passed their repository, installation and synthetic render-to-publication workflows through VQ08 commit `1e0be53bd81218be7ee7b20b036c8875d3653cd5` (run 49323122721). This combined version-label/documentation commit requires its own CI. Real independent productions on Claude, Codex and Antigravity, matched resource measurements and actual artistic/publication quality remain to be qualified. No stable release, automatic publication approval or audience-growth claim.
+- Draw paired paths and cross supports from a shared moving centreline. For realism, stop before full capture when independent preview inspection is unavailable.
+- Show unfinished stages and unverified MP4s on resume. Report verified narration reuse separately from unknown host costs.
+- For requested realism set `realistic_environments=true`. Require material, setting, lighting and viewpoint direction plus a reviewer decision on each shot. This requires actual inspection.
+- Existing projects retain their package pins. Keep the matching install for resume. New version qualification remains open.
 
-## 3.0.0-rc.30.11-dev — audience-first repository cleanup (P01–P07)
+## 3.0.0-rc.31.4-dev — Combined development candidate
 
-- Remove style bias and stale review instructions; retain independent review and pinned legacy compatibility.
-- Consolidate shared scene views, remove unused imports, reuse digests within one reconciliation and avoid duplicate delivery admission.
-- Add authored time-varying depth, actual native browser pixel regression coverage and first/last-frame review evidence.
-- Default portrait delivery to Shorts/Reels, support separate platform covers and copy while sharing one checked video.
-- Align active documentation, version and installer identity checks. Add a dedicated small synthetic render-to-QA-to-publication smoke test in CI.
-- P01–P06 passed focused CI. This candidate requires its own CI and a real native full-resolution film with independent review. No measured credit savings, cross-host artistic qualification or audience growth guarantee. No release tag or production qualification is implied.
+- Integrate RC.31.3 puzzle-based discovery, the narration-only audio path, storage reporting and verified compact export and restore. The portable folder cap includes the MP4 and edit inputs. Larger originals stay intact.
+- Opt into Economy Mode with `-Economy` at installation or `economy=true` at resolve. Reduce routine output, estimate script length locally and allow natural 45–60 second endings for default vertical shorts. Preserve explicit targets and evidence.
+- New vertical projects up to 60 seconds check three spoken passages before narration. Draft plans identify the shots covering each passage and distinguish word matches from wider segment ranges.
+- Add optional distal leg joints, layered parallax, directional contact shadows and group framing. Reject identical action states and copied observation/meaning pairs on different spoken passages.
+- Report short speech masking risks and support optional narration-driven SFX and Foley ducking. Consolidate planar construction and story guidance.
+- Flag the longest multi-phrase shots and assets shared across a draft before rendering. Add a distance-driven stride helper for level ground. Check existing action evidence before full capture.
+- Reviewers see timestamps for sustained similar compositions in existing contextual materials. The scan reuses decoded storyboard samples. Intentional holds remain available.
+- Indexed provisional reviews must explain every speech window before full capture. Compare the observed viewpoint against the plan in the same shot review. Mismatches and incomplete visual explanations enter repair history. Complete observations before submitting the immutable response.
+- Remove the unused premix WAV pass and create only active audio sidechains to avoid narration and Foley mix failures.
+- Use supported FFmpeg timing options for prototype and review samples. Apply a 50,000,000-byte limit to short-form masters at packaging and final delivery.
+- Consolidate repeated production guidance, remove obsolete experiment paths and keep historical change logs in Git. Use the matching pinned revision for existing projects.
 
-## 3.0.0-rc.30.10.3-dev — scoped retries and publication refresh
+This candidate needs a real full-resolution film, continuous audiovisual review and target hardware measurements before release. Automated checks alone cannot establish quality.
 
-- Route copy, cover and posting-advice revisions to a fresh package from the pinned canonical video and QA; resume media changes from the earliest affected stage. Use small diagnostics without weakening full-preview, independent review or native-delivery requirements.
-- Verify the publish CLI on a metadata-only Shorts/Reels refresh with immutable canonical media, QA, ledger and prior package. No renderer or admission changes; usage savings have not been measured.
-
-## 3.0.0-rc.30.10.2-dev — consolidated Shorts/Reels delivery audit
-
-- Resolve explicit targets early; route audience guidance to research/script and visual review. Clarify autonomous script review and existing owner-authorized YouTube scheduling.
-- Check assembled Instagram caption size, local hashtag policy and duplicate Shorts/Reels bodies before export. Manifest maps actual paste-ready files separately from notes; covers and timing status are explicit. Invalid or stale advice becomes unavailable, not a production blocker. Fresh metadata/cover package rebuild preserves canonical media and QA.
-- Canonicalize reviewed final-video path after sound-ledger/hash verification; QA recognizes equivalent paths without relaxing identity or listening/playback requirements.
-- Add focused publication and path-regression tests. Preserve rendering engines, narration, review requirements and existing seven stages. CI and real-film acceptance remain separate.
-
-## 3.0.0-rc.30.10.1-dev — platform-first publication direction
-
-- Based directly on restored RC.30.10. Topic-specific public audience research, truthful subject-first hook, progressive visual explanation, mobile overlay-aware composition and distinct Shorts/Reels metadata in existing stages.
-- Optional advisory posting_plan and separate copy-ready Instagram caption, Shorts description and posting-plan files are included in the existing hashed publication inventory. Missing advice is explicitly reported, not a blocker. No automatic schedule or upload, invented timing or reach guarantees.
-- Opt-in portrait full-frame headline overlay reuses the existing original overlay layout to avoid shrinking a good cover into a small panel. Actual cover selection and review remain essential.
-- Preserve all production engines, narration, native resolution, quality gates and seven-stage workflow. No additional production/review gate, forced style or token quota. Tests cover the new advice and copy paths; artistic and audience improvement require actual production and owner analytics.
-
-## 3.0.0-rc.30.10-dev — O01 compact production direction
-
-- Replace accumulated entry-document explanations with stage-directed workflow. Preserve quality-first, requirement-driven effort: no fixed credit/time quota, reduced resolution, or weakened factual, visual or independent-review admission.
-- Clarify authoritative guides, compact handoff, checked resolver/optional Doctor, consolidated corrections, reuse of unchanged evidence, and early honest host review-capability reporting. Keep exact current plan, pose, prototype, semantic and per-object obligations; no new report or mandatory review.
-- Acknowledge window-first-v1 installs all planned shots before capture; isolated prototypes, selective pose admission, deterministic automation, narration improvements, compact/delta review and localized reuse remain later optimization phases.
-- Documentation/routing change only; no renderer, ledger, policy, threshold or validator changed. CI and actual visual/credit comparison remain required.
-
-## 3.0.0-rc.30.9-dev — India-first discovery preference
-
-- Search India nationwide first, then worldwide, across subject categories. Remove city/state priority and any preference based on the owner's location. Indian stories compete within one geographic tier by existing freshness and editorial score; Bengaluru and Karnataka remain valid descriptive scope labels, not privileged tiers.
-- Stamp refreshed or newly admitted candidates with india-first-public-interest-v4. Older queued assessments require fresh research before reservation; active, blocked, created and published records remain intact. Preserve explicit topics/geography, current-before-evergreen rules, source/coverage requirements and language selection from the actual audience.
-- Regression coverage compares nationwide, Karnataka, Bengaluru and worldwide candidates, freshness and score within the equal Indian tier, and older-policy refresh. No renderer, production gate or qualification target changed. New CI and real-film qualification remain pending.
-
-## 3.0.0-rc.30.8-dev — P10 single-film qualification entrypoint (production evidence pending)
-
-- Add a read-only `qualification.py film PROJECT --manifest publication/first/manifest.json --shorts` assessment. Reuse current package identity, ledger, delivery admission, exact canonical media decoding, native render evidence, prototype pins and independent review. It reports explicit passed, failed and missing evidence without requiring the three-host benchmark.
-- Check the current P01–P08 policies, actual native-scale dimensions and clock, full declared independent playback/listening, semantic coverage, rubric target >=8/10, no material defects, publication inventory and Shorts upload details. For Shorts require portrait 1080×1920, duration at most 180 seconds (frame rounding tolerance), and the existing short-form review context. No new artistic rating or review stage.
-- Optional expected commit comparison checks retained package origin, not execution attestation. Missing host measurement, cleanup execution and owner artistic acceptance are not inferred. Keep existing cross-host assessment separate.
-- Regression coverage checks policy and status classification, media constraints, and incomplete projects. CI only qualifies the software checks. No actual realistic film has been produced or accepted under this release; P10 remains open until a fresh full production is inspected and listened to by the owner and independent reviewer. No stable release or automatic upload.
-
-## 3.0.0-rc.30.7-dev — P09 bounded checkpoint transfer and compact dispatch
-
-- Bound both imported and newly captured frames by the same requested absolute-position batch limit, including paired primary/clean checkpoints. A corrupt selected source frame is recaptured within the same batch, not in addition to it. Limit storage estimates to the selected positions and apply cooperative resource checks before each imported frame write. Report handled positions, imported count and transferred bytes.
-- For a current window-first-v1 production prototype, automatically consider its separate local checkpoint for ordinary lower-scale complete preview capture when no explicit reuse source was supplied. Reuse only the existing full configuration identity and verified JPEG bytes. Same-directory continuation already reuses its own frames. No reuse across changed source, scale, captions, browser, or paired-clean configuration; the default paired-clean mode retains its independent capture identity.
-- Default CLI review packet dispatch to compact artifact index navigation; --compact false restores expanded paths. The packet and required media inspection remain unchanged. Existing stage handoff and authorized cleanup remain in force; no automatic deletion of unknown or diagnostic evidence.
-- Integration tests cover bounded transfers, resumed transfers, corrupt selected frame recovery, exact partial-window transfer and ordinary full-range completion. No new dependency, paid service or review dispatch. Actual credit/time/storage savings depend on workload and are not benchmarked on the owner's laptop. CI required; P10 remains separate.
-
-## 3.0.0-rc.30.6-dev — P08 bounded prototype-first checkpoint
-
-- Pin window-first-v1 for new subject-neutral projects; revisions retain their historical policy. Before complete preview or full-scale capture, require a compact declared critique of a current lower-scale window clip, using the existing diagnostic render, source/configuration fingerprints and exact media/evidence hashes.
-- Check selected planned shot, measured action coverage (whole action when it fits within 12 seconds), early/intermediate/late absolute frame observations, specific subject/environment/action/composition observations and absence of unresolved material defects. For static evidence-led scenes, select the hardest readable evidence instead of inventing motion. Separate caption-off companion capture may reuse the captioned prototype; not the reverse.
-- Keep keyframe/window/validation diagnostics available without this checkpoint. No mandatory extra independent critic or production stage; producer critique is not artistic acceptance. Existing complete-preview and final independent review remain in force.
-- Source changes invalidate the checkpoint conservatively, including expansion of other scene modules: re-render only the bounded window. Full renderer installation still requires all planned shots; this is a gate before complete sequence capture, not an enforcement of the order in which artwork is authored. A passing record is declared observation and byte/clock integrity, not proof of actual viewing or visual quality.
-- Regression tests exercise missing/stale prototype, current source and settings, selected action, missing observations, unresolved material defects, and clean companion compatibility. CI and realistic full production qualification remain pending. No new dependencies, render passes beyond the existing bounded diagnostic, or paid services.
-
-## 3.0.0-rc.30.5-dev — P07 shared caption layout
-
-- Consolidate native Paper/Tech caption DOM construction and shaped-text inspection into the existing shared presentation runtime. Inherited native styles use the same checks; preserve whole tokens, measured emphasis offsets, exact artifact whitespace and Unicode text, and unchanged subtitle files.
-- Full-bleed topics can request bounded cue-stable font fitting, with minScale from .8 to 1 (default .85). Try a bounded list of actual browser-measured sizes; refuse unresolved overflow through existing preflight findings, never truncate or invent speech timing. Existing fixed layout remains the default for compatibility, and framed style appearance is retained.
-- Check active empty captions in both cores, keep text verification independent of layout caching, bound caches, and report overlapping opening hook/caption. Retain existing safe-area, protected-region and label checks. No automatic subject recognition or automatic moving caption placement.
-- Extend real Chromium shared-presentation tests for exact Kannada, Hindi, Telugu, Tamil and English text, stable rebuilding, a real shrink boundary and an impossible unbreakable cue. Existing typography and subtitle tests remain. Synthetic text checks are not native-reader or real narration qualification.
-- No new dependencies, renderer, AI reviewer or stage. P08–P10 remain separate; CI and real video quality remain pending.
-
-## 3.0.0-rc.30.4-dev — P06 cinematic composition and lighting
-
-- Add actual perspective multi-placement framing with authored azimuth/elevation moves and asymmetric normalized screen rectangles. The solver uses current world-space bounding-box corners and their depths, not a generic zoom. Expose framingAt for current projected bounds and depth clipping diagnostics. Repair repeated scene-state application by camera/shadow queries so view masks and onFrame state are retained; update camera matrices before projecting.
-- Add up to four authored local point lights per set with explicit positions, colors, intensities and finite distances; the existing main light remains the only shadow-map source. Allow a view to cover multiple named placements with that existing shadow map. No auto-generated fixtures, shadow simulation for point lights, external assets or extra rendering passes.
-- Extend existing 2D composeView/composeSequence with authored minimum focal width and area, alongside height, and opt-in refusal when the requested composition leaves the focal subject too small. Existing camera and composition calls remain compatible.
-- Test projection against actual Three perspective cameras at portrait, landscape and square aspects and multiple angles; extend actual CPU-WebGL construction fixture with multi-object moving framing, local practical lighting, shadow region and hidden-object regression. Test 2D focal-size objectives and explicit refusal.
-- No new dependencies, reviewers or stages. Geometry fits are bounds proxies, not occlusion, exposure metering, accurate materials or artistic quality. The new fit helper is for bounded local geometry; use existing astronomical camera paths for very large world coordinates. P07–P10 remain separate, CI and real video qualification remain pending.
-
-## 3.0.0-rc.30.3-dev — P05 plan-to-render implementation traceability
-
-- Pin planned-artwork-v1 for new subject-neutral projects and retain historical revision policy. Use the existing planned object IDs and asset links; require meaningful named objects per shot and an exact mapping of direction.assets to object assets. Preserve asset descriptions and object IDs in the resolved render contract.
-- Check actual returned scene membership in Paper/Tech/shared-world carriers and unhidden Cinematic World placements with drawable geometry; refuse missing or ambiguous planned object carriers. No renderer silently accepts only a prose direction or an unused adapter. Hybrid groups preserve coverage and reinstall consistency. Both preflight and render admission reuse the same check.
-- Put the actual structural coverage and existing approved directions in the contextual packet (not in the blind first pass). Bind them to preview render evidence and compare them again at full capture. Reuse shotReview for per-object observed status and actual pinned frame or preview timestamp. Incomplete, missing or materially deficient artwork cannot clear a reviewed full-scale capture or artistic acceptance. A declared reviewer-unavailable candidate remains explicitly unreviewed, not accepted.
-- Regression cases cover missing/duplicate/unmapped planned objects, discarded carrier, missing installed coverage, wrong shot, spatial membership, missing or stale preview evidence, generic observations and incomplete reviews.
-- No additional reviewer, report, dependency or production stage. The checks establish ID-level traceability and declared evidence-linked observations, not visual identity recognition, detailed geometry quality or proof that a reviewer actually watched the film. P06–P10 and complete production qualification remain pending. CI verification required.
-
-## 3.0.0-rc.30.2-dev — P04 measured state-to-artwork binding
-
-- Pin state-artwork-v1 for new subject-neutral projects and preserve historical revision policies. Check changing declared state channels at five times inside the actual measured action window, including explicit causal response targets. Compare the actual bound artwork with one channel varied at the same time; reject ignored channels, missing bindings, discarded adapter objects and missing state-action coverage. Unchanged declared channels do not require a change.
-- Paper and shared world plates must use the actual returned scene adapter object; compare the same entity draw function as live rendering, ignoring comment-only and text-only changes. Tech independent SVG contour and transform bindings receive per-channel probes. Legacy contracts remain unchanged.
-- Add Cinematic World set.bindState for numeric properties driving actual named mesh/group local position, rotation (degrees) and positive scale channels. Apply after per-object updates on the absolute clock; refuse conflicting/hidden view-level updates in the checked binding path. Spatial state actions use explicit numeric properties rather than interpreting a 2D pose as a 3D coordinate system.
-- Existing preflight and render admission require audited state-action coverage; hybrid groups retain it. Reuse existing reviewers and stages. Add regression cases for ignored properties, unbound/discarded scenes, causal response recipients, and actual spatial rotation and deterministic seek in the CPU-WebGL fixture.
-- Sampled SVG/transform response is not pixel visibility, meaningful physical animation, collision simulation, or full plan-to-render verification. Human actions retain existing performance checks; physical semantics and real video quality require actual inspection. P05–P10 remain separate. New CI required.
-
-## 3.0.0-rc.30.1-dev — P03 reusable dimension-driven geometry and materials
-
-- Add executable Cinematic World construction methods for walls with real rectangular openings and optional physical frames/infill, open column/beam assemblies, straight dimensioned surface strips, and separately named wheel/rim/hub geometry. Callers supply actual dimensions, materials, layout and placement; no fixed scene or subject artwork.
-- Add cached, bounded plaster/concrete/asphalt color and normal textures; reuse deterministic procedural maps across material families. Add equivalent SVG texture families and a shared projected-panel helper with actual rectangular apertures and authored yaw.
-- Existing APIs and character rigs remain intact. New helpers appear in the native API card without separate renderers, tools, dependencies, mandatory review calls or stages.
-- Geometry regression tests use the actual vendored Three runtime, raycast through openings, check member extents and refusal of invalid dimensions. An actual CPU-WebGL browser fixture renders a dimensioned wall/frame with procedural surface materials from connected viewpoints; synthetic fixture only.
-- These are construction building blocks, not automatic scene generation, structural simulation, surveyed geometry, photorealistic characters, or a quality qualification. P04–P10 remain separate; real-world scene craftsmanship still needs observed references, authored detail and actual prototype review.
-
-## 3.0.0-rc.30.0.1-dev — P02 regression fixture correction
-
-- Supply a valid abstract visual grounding declaration for the existing independent source-integrity regression cases. Test missing grounding separately, and check that an abstract treatment can pass offline source admission without fabricated images.
-- Preserve every source, context, reconstruction, reference integrity and shot binding refusal test; production validation is unchanged. Resolves the assertion-order failure in CI run 48241771572. Full CI revalidation remains required.
-
-## 3.0.0-rc.30.0-dev — P02 reference-grounded world construction admission
-
-- New subject-neutral productions pin reference-grounding-v1. Existing research claim ledgers declare the visual treatment, subject and limits; reconstructions require at least one retained, hash-pinned direct reference. Illustrative, evidence-led and abstract alternatives remain available without fabricated images.
-- Validate reference IDs, source URLs, rights declarations, notes, bounded local image headers and bytes, research output registration, and per-shot reference links before planning review and native render admission. Reference files remain research assets rather than redundant render snapshot copies; the manifest pins their hashes.
-- Bind contextual review packets to the registered research manifest and preserve direct/context labels. Revisions retain the parent's policy; no automatic migration or added AI reviewer.
-- Regression tests exercise missing declarations, unsupported reconstruction, unpinned/stale references, invalid image headers, valid shot bindings and honest alternatives. These checks do not establish that a reference is genuine, licensed, actually inspected or successfully reconstructed. Artistic/realistic output qualification and P03–P10 remain pending.
-
-## 3.0.0-rc.29.9-dev — Shorts-first opening and ending
-
-- Design short-form films from the existing script and creative-plan stages: immediate subject/action hook, early evidence, earned visual resolution, brief optional owner-channel signature and natural sound closure. No fixed intro/outro template, artificial loop or mandatory CTA.
-- Use the existing opening/ending clips and contextual/final reviewer handoff for portrait short-form storytelling and phone-feed composition, without an extra reviewer or report. Sample-based checks do not establish audience retention.
-- Reject selected YouTube Shorts exports whose measured video or audio exceeds 180 seconds; flag incompatible planned durations before authoring copy. Preserve the local portrait policy, other targets and older packages. Distinguish Shorts cover/frame selection and optional related-video configuration from long-form end-screen instructions.
-- Add regression tests for duration boundaries, platform routing, Studio guidance and short-form reviewer dispatch. Full creative qualification and P02 remain pending.
-
-## 3.0.0-rc.29.8-dev — P01 production initialization integrity
-
-- New subject-neutral productions require a complete checked preference resolution with explicit locale, provider and installed timing-capable voice; style may remain auto. Reject empty, unsupported, unchecked, failed and mismatched capability selections before creating project directories.
-- Pin checked configuration and capability evidence inside the project; verify its hash and ledger mirror at stage access and native render admission. Preserve the original input topic pin. Reconfiguration can retain a checked runtime binding for unchanged runtime selectors; changing a selector requires fresh checked evidence.
-- Preserve legacy projects and verified legacy revision behavior; new-policy revisions retain the checked configuration. No automatic migration or fabricated host capability. Add regression coverage for missing and altered evidence, unchanged and changed selections, and native render refusal.
-- This is an integrity prerequisite, not a visual-quality or host qualification claim. P02–P10 remain separate.
-
-## 3.0.0-rc.29.7-dev — compact delivery and guarded post-delivery retention
-
-- Generate a hash-inventoried YouTube Studio upload field sheet for each selected YouTube/Shorts target, using the same description and credits as the uploader. Owner-sensitive settings remain explicit confirmation items.
-- Share one checked publication MP4 across compatible platform mappings rather than creating per-platform copies or hardlinks. Older packages remain readable.
-- Add production.py finish for post-delivery handling: optional explicitly owner-delegated cleanup of journal-pinned renderer frames after all seven stages, accepted artistic review, offline/dependency release checks, current delivery verification, existing reversible quarantine and live QA purge safeguards. Unknowns and all source/QA/review/publication assets remain protected. Manual exact-digest cleanup is unchanged.
-- Tests cover upload details and frame proposal discovery. Actual user-project cleanup and live YouTube upload remain unverified.
-
-## 3.0.0-rc.29.6-dev — reference-grounded environments and visual acceptance
-
-- Strengthen discovery feasibility, visual research, scene construction and treatment selection for identifiable real places and subjects. Distinguish actual evidence, grounded reconstruction and clearly labeled schematics; use authentic imagery or an honest alternative when exact appearance is not established.
-- Review the assembled representative scene against actual reference observations before expansion, with emphasis on functional surroundings, human-scale depth, material detail and motivated views rather than caption or cue success. Reuse existing stages, review budget and evidence.
-- Automatically include an existing research/visual-references.json in contextual independent review packets; preserve distinct files with colliding basenames and verify optional declared image hashes. No automatic download or license certification.
-- Refuse full-scale capture when a rubric-bearing packet's recorded visual criteria are materially deficient, even if no major defect was explicitly listed. Preserve the existing reviewer-unavailability candidate route and technical validation.
-- These changes improve evidence flow and acceptance, not photorealistic rendering capability. Actual production quality remains unqualified.
-
-## 3.0.0-rc.29.5-dev — Cinematic World render snapshot compatibility
-
-- Accept CommonJS (.cjs) source in the existing bounded, hash-verified render source snapshot. Cinematic World declares its vendored three.js CommonJS file as a render dependency, including inside Adaptive Hybrid. Preflight and keyframes-only diagnostics did not expose the missing extension.
-- Add a regression using both actual Cinematic World vendor inputs, byte-for-byte verification, deterministic snapshot reuse and stale-hash rejection. Existing file bounds, path rules, PNG restrictions and package identity checks remain unchanged.
-- Existing projects pinned to older packages require an explicit revision; do not overwrite their provenance or treat old preflight evidence as valid under changed renderer inputs. This fix does not qualify the full artistic production.
-
-## 3.0.0-rc.29.4-dev — repository hygiene
-
-- Remove the completed, topic-specific Europa Clipper demonstration from the live skill package. Its original source remains available at the pinned RC.29.3 Git revision; the generic Cinematic World authoring guide, API and developer regression fixtures remain.
-- Enforce the existing exclusion of temporary files and root one-off RC change reports in the tracked-file audit. No production runtime, style backend, test fixture or license is removed or changed.
-- This is a development cleanup, not a production or artistic qualification.
-
-## 3.0.0-rc.29.3-dev — clean production repository and invocation handoff
-
-- Retain the RC.29 architecture, RC.29.1 narration auditions and exact authored pauses, and RC.29.2 local-first undercovered public-interest discovery.
-- Align the entrypoint, README, editorial and production-controller documentation with current behavior. Check the owner profile and platform/aspect-ratio requirements before production; resolve the exact supported voice before script estimation, and use the existing canonical delivery admission before recording a created topic.
-- Remove obsolete one-off RC.20/RC.21 root change reports. Preserve historical revisions, source code, licenses, developer tests and fixtures. Extend installer and repository checks to catch missing key production entrypoints and tracked generated artifacts.
-- CI verifies installation and focused regressions, not actual host invocation, listening, cinematic quality or an end-to-end production pass. Local hardware and provider limitations remain.
-
-## Previous milestones
-
-- RC.29.2: current story geography ranking Bengaluru → Karnataka → India → worldwide; undercoverage/public-interest admission and per-story language/voice selection without changing saved defaults.
-- RC.29.1: comparative local voice auditions, authored sample-exact pauses, single-segment combination, and two-host benchmark root-count fix.
-- RC.29: compact stage handoff, pinned package identity, bounded review, sealed first-pass evidence, qualification and telemetry interfaces.
-
-The full historical changelog and one-off reports are retained at the [RC.29.2 Git revision](https://github.com/sumannaidur/visual-news-studio/tree/7e6b9c73886dcb84094d094ae70ed5c81bb3b72f). They are not runtime instructions. Use the pinned historical package for old projects rather than assuming version compatibility. No stable release or artistic qualification is claimed.
+[Earlier release notes through RC.30.12](https://github.com/sumannaidur/visual-news-studio/blob/fffbdc76f7a851d82c4258bb4ea51e0fe8294747/skills/video-creator/RELEASE-NOTES.md)

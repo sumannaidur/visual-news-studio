@@ -375,6 +375,19 @@ export function createSceneCraft(){
  // half widths. Bounded miter joins make tapered parts and roads reusable
  // without automatic anatomy, physics or a stock shape. Positive normal
  // is (-dy,dx) in the supplied coordinate system.
+ // Sample two fixed-width contact lines and their supports from one moving centreline.
+ function pairedPath({centers,spacing,overhang=0}={}){
+  if(!bounded(spacing,1e-6,1e6)||!bounded(overhang,0,5e5))fail('invalid paired path spacing');
+  const half=spacing/2;
+  const {left,right}=ribbonPath({stations:list(centers,128,'centers').map(point=>({point,left:half,right:half})),miterLimit:1});
+  const supports=left.map((a,i)=>{
+   const extra=mul(sub(a,right[i]),overhang/spacing);
+   return [add(a,extra),sub(right[i],extra)];
+  });
+  if(!supports.flat().every(point))fail('support outside coordinate bounds');
+  return {left,right,supports};
+ }
+
  function ribbonPath({stations,miterLimit=2}={}){
   if(!Array.isArray(stations)||stations.length<2||stations.length>128||!bounded(miterLimit,1,4)||
    stations.some(s=>!s||!point(s.point)||!bounded(s.left,0,1e6)||!bounded(s.right,0,1e6)||s.left+s.right<=0))
@@ -645,5 +658,5 @@ export function createSceneCraft(){
   }
   return {passed:failed===0,samples:times.size,failed,maxOverflow,first,scope:'sampled authored stage-plane camera interpolation; not rendered pixels'};
  }
- return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,materialDetail,contourPath,ribbonPath,profileBand,surfaceStrokes,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
+ return {performance,atmosphere,gravity,contactGeometry,spatial,ambiencePositions,foleyLayout,projectedSet,environmentGeometry,openingPanel,materialDetail,contourPath,ribbonPath,pairedPath,profileBand,surfaceStrokes,followCamera,directedCamera,composeView,surfacePattern,composeSequence,contactPath,auditCamera};
 }

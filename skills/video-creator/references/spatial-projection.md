@@ -39,3 +39,7 @@ if(!a.passed) throw Error('assembled geometry mismatch');
 ```
 
 For a moving subject, derive origin/yaw and relevant local contours at the current absolute scene time, then project the complete assembly with the same camera. Support landmarks may be computed from the actual support geometry at that position. Use the existing polygon/orderFaces APIs with returned world vertices for visible faces. Inspect the entire rendered shot, start/mid/end and contact changes, including the closing scene. This is a bounded authoring and numeric diagnostic tool: it does not automatically analyze pixels, infer correct dimensions, solve collisions, certify contact during unsampled time, or force arbitrary custom native code to consume its outputs. No new renderer or dependency.
+
+## Optional planar world
+
+For connected rigid parts, pin both projection and `scripts/lib/physical-world.mjs` in the project assembly. Pass createSpatialProjection as the second argument of createPhysicalWorld. Use stable IDs, local vertices, convex ordered face indices, #RRGGBB colours and optional origin, yaw and parent. Construct once and call world.svg(camera, poses) with poses from the compiled state. Check projected faces and support landmarks via frame. Inspect alternate views. Resolve ambiguous overlaps explicitly. For full 3D use [world production](world-production.md).

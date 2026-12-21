@@ -3,6 +3,84 @@ import assert from 'node:assert/strict';
 import {createSceneCraft} from '../lib/scene-craft.mjs';
 globalThis.paperShotArt={f:x=>Math.round(x*1000)/1000,rnd:()=>.5,blob:()=>'',sym:()=>''};
 await import('../styles/shared/motion.js');
+{
+ const {layerView,frameView,quadruped:walk}=globalThis.vcChoreography;
+ const limb={height:102,upper:44,lower:51,pastern:23,angle:.45};
+ for(let d=0;d<=100;d++){
+  for(const direction of [-1,1]){
+   const pose=walk(d,{length:84,lift:12,span:128,rise:2,direction,fore:limb,hind:limb});
+   assert.ok(pose.reachable);
+   for(const {joint,ankle,end} of pose.legs){
+    assert.ok(Math.abs(Math.hypot(ankle[0]-end[0],ankle[1]-end[1])-23)<1e-7);
+    assert.ok(Math.abs(Math.hypot(ankle[0]-joint[0],ankle[1]-joint[1])-51)<1e-7);
+   }
+  }
+ }
+ const far=layerView([20,8],{depth:4,haze:.2,light:[1,-2]});
+ assert.deepEqual(far.offset,[-5,-2]);
+ assert.ok(far.contrast<1 && far.cast===-.5);
+ assert.throws(()=>layerView([0,0],{depth:0}),/invalid layer/);
+ assert.throws(()=>layerView([0,0],{light:[1,0]}),/invalid layer/);
+ const boxes=[[-20,0,50,60],[60,20,180,70]];
+ const safe=[10,20,110,120];
+ const view=frameView(boxes,safe,{bias:[0,1]});
+ assert.equal(view.scale,.5);
+ assert.deepEqual(view.offset,[20,85]);
+ assert.throws(()=>frameView([],safe),/framing/);
+ assert.throws(()=>frameView(boxes,safe,{bias:[0,2]}),/framing/);
+}
+{
+ const {quadruped,contactShadow}=globalThis.vcChoreography;
+ const options={length:100,lift:14,span:134,rise:3,origin:32,ground:210,
+   fore:{height:104,upper:52,lower:61},hind:{height:100,upper:53,lower:58}};
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7);
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ for(const direction of [-1,1]){
+  let prev;
+  for(let d=0;d<=200;d++){
+   const pose=quadruped(d,{...options,direction});
+   assert.ok(pose.reachable);
+   close(pose.shoulder[0]-pose.hip[0],direction*options.span);
+   assert.ok(pose.legs.filter(l=>l.foot.planted).length>=2);
+   for(const [i,leg] of pose.legs.entries()){
+    const spec=leg.front?options.fore:options.hind;
+    close(distance(leg.root,leg.joint),spec.upper);
+    close(distance(leg.joint,leg.end),spec.lower);
+    close(leg.root[1],leg.front?pose.shoulder[1]:pose.hip[1]);
+    const shadow=contactShadow(leg.end,{ground:210,falloff:8,cast:-.5});
+    if(leg.foot.planted){
+     close(leg.end[1],210);
+     assert.deepEqual(shadow,{center:leg.end,opacity:1});
+     if(prev?.legs[i].foot.planted)close(leg.end[0],prev.legs[i].end[0]);
+    }else if(leg.end[1]<210){
+     assert.ok(shadow.opacity<1 && shadow.center[0]<leg.end[0]);
+    }
+   }
+   prev=pose;
+  }
+ }
+ assert.equal(quadruped(0,{...options,fore:{...options.fore,height:200}}).reachable,false);
+ assert.throws(()=>quadruped(0,{...options,stance:.4}),/invalid walk/);
+ assert.throws(()=>contactShadow([0,1],{falloff:4}),/invalid shadow/);
+ assert.deepEqual(contactShadow([2,-4],{falloff:4,cast:.5}),{center:[4,0],opacity:.25});
+}
+{
+ const stride=globalThis.vcChoreography.stride;
+ for(const direction of [-1,1]){
+  const options={length:100,lift:16,ground:240,origin:25,direction};
+  for(const distance of [0,10,30,59]){
+   const foot=stride(distance,options);
+   assert.ok(foot.planted);
+   assert.deepEqual(foot.world,[25+direction*30,240]);
+   assert.equal(foot.local[0]+25+direction*distance,foot.world[0]);
+  }
+  assert.equal(stride(80,options).world[1],224);
+  assert.equal(stride(100,options).world[0],25+direction*130);
+  assert.ok(!stride(30,{...options,offset:.5}).planted);
+  assert.deepEqual(stride(-100,options).local,stride(0,options).local);
+  assert.throws(()=>stride(0,{...options,stance:1}),/invalid stride/);
+ }
+}
 await import('../styles/paper-explainer/kit.js');
 const C=createSceneCraft(),rig=globalThis.paperKit.art.characterRig({height:100});
 const neutral={pelvis:{offset:[50,40]},'left-thigh':{angle:-12},'left-shin':{angle:24},'left-foot':{angle:-12},'left-forearm':{angle:25},'right-forearm':{angle:-25}};
@@ -333,6 +411,19 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.equal(craft.contourPath({knots:[{point:[0,0],corner:true},{point:[5,0],corner:true}],closed:false}),'M 0 0 L 5 0');
  assert.equal(d,craft.contourPath({knots}));
  assert.throws(()=>craft.contourPath({knots:[[0,0],[0,0],[1,2]]}),/duplicate/);
+ for(const bend of [0,1,3,5]){
+  const centers=[[0,0],[bend,10],[0,20]];
+  const {left,right,supports}=craft.pairedPath({centers,spacing:4,overhang:1});
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for(const [i,[a,b]] of supports.entries()){
+   assert.ok(Math.abs(distance(left[i],right[i])-4)<1e-8);
+   assert.ok(Math.abs(distance(a,b)-6)<1e-8);
+   assert.ok(Math.abs(distance(a,left[i])-1)<1e-8);
+   assert.ok(Math.abs(distance(b,right[i])-1)<1e-8);
+  }
+  assert.ok(distance(left[1],[bend-2,10])<1e-8);
+ }
+ assert.throws(()=>craft.pairedPath({centers:[],spacing:0}),/spacing/);
  const ribbon=craft.ribbonPath({stations:[{point:[0,0],left:2,right:3},{point:[10,0],left:1,right:2}]});
  assert.deepEqual(ribbon.left,[[0,2],[10,1]]);assert.deepEqual(ribbon.right,[[0,-3],[10,-2]]);
  const turn=craft.ribbonPath({stations:[{point:[0,0],left:2,right:2},{point:[10,0],left:2,right:2},{point:[10,10],left:2,right:2}]});

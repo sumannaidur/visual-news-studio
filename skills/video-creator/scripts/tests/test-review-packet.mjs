@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {buildPacket,REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
+import {validateActionEvidence,buildPacket,REPAIR_POLICY,materialRepairFindings,compareRepairSnapshots,captureRepairSnapshot,verifyRepairHistory,SUBMISSION_POLICY,RESPONSE_POLICY,reviewResponseTemplates,finalResponseTemplate,preserveReviewerSubmission,verifyReviewerSubmission,packetMoments,validatePlannedArtworkReview,shortFormDirection, collectVisualReferences, ARTISTIC_RUBRIC, CRITERIA, recordReview, artisticStatus, INDEPENDENT, PACKET_SCHEMA, REVIEW_SCHEMA, validateCleanPreview, validateEvaluation, validateArtisticAcceptance, validateInspectionMethods, reviewHandoff, verifyPreviewAdmission,semanticWindows,validateSemanticReview,rubricSummary,sealFirstPass,validateFirstPass,validateIntegrityReview} from '../lib/review-packet.mjs';
 import {requireProductionPreview} from '../lib/preview-review.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'vc-review-')), sha = b => createHash('sha256').update(b).digest('hex');
@@ -109,6 +109,8 @@ await ok('P08.9.7B.2 full capture waits for current provisional findings; diagno
   await requireProductionPreview({...a,scale:.5,'review-packet':undefined});
   await requireProductionPreview({...a,'keys-only':true});
   assert.equal(await check({manifest:{review_policy:INDEPENDENT}}),null);
+  await assert.rejects(check({manifest:{...manifest,config:{effective:{realistic_environments:true}}},
+    unavailableReason:'Host has no independent review capability.'}),/independent preview inspection/);
   await assert.rejects(check({unavailableReason:'pending'}),/current independent/);
   assert.equal((await check({unavailableReason:'Host has no independent review capability.'})).status,'review-unavailable-candidate');
   const r={schema:'video-creator.independent-review-record',version:1,packet:{path,sha256:sha(raw)},preview:p.preview,
@@ -208,13 +210,22 @@ await ok('rubric-bearing provisional review cannot clear capture with deficient 
  const dir=await mkdtemp(join(tmpdir(),'vc-rubric-admission-'));
  try{
   const path='visual/review-packet/packet.json';await mkdir(join(dir,'visual/review-packet'),{recursive:true});
-  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',artisticRubric:ARTISTIC_RUBRIC,preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
+  const p={schema:PACKET_SCHEMA,version:1,policy:INDEPENDENT,producerVerdict:null,status:'awaiting-independent-review',artisticRubric:ARTISTIC_RUBRIC,semanticWindows:[{window:1,frames:[1,2,3],phrase:1,text:'The journey begins.'}],preview:{evidenceSha256:'a'.repeat(64),videoSha256:'b'.repeat(64)},files:[{path:'frames/one.png',sha256:'c'.repeat(64)}]};
   const raw=JSON.stringify(p);await writeFile(join(dir,path),raw);
   const manifest={review_policy:INDEPENDENT,preview_admission_policy:'review-before-capture-v1'};
   const r={schema:'video-creator.independent-review-record',version:1,packet:{path,sha256:sha(raw)},preview:p.preview,reviewer:{kind:'independent-session'},status:'revise',verdict:'revise',watched:{visual:'partial',audio:'unavailable',observations:[{file:p.files[0].path,sha256:p.files[0].sha256,observation:'The view shows the actual surroundings.'}]},defects:[],criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:4}]))};
   const put=()=>writeFile(join(dir,'visual/independent-review.json'),JSON.stringify(r)),check=()=>verifyPreviewAdmission({project:dir,packetFile:path,manifest});
   r.criteria.environment.rating=2;await put();await assert.rejects(check(),/materially deficient or missing visual ratings: environment/);
-  r.criteria.environment.rating=4;r.criteria['sound-and-narration'].rating=2;await put();assert.equal((await check()).status,'reviewed-candidate');
+  r.criteria.environment.rating=4;r.criteria['sound-and-narration'].rating=2;
+  await put();await assert.rejects(check(),/resolve every semantic/);
+  for(const status of ['missing','partial','unreviewed','explained']){
+   r.semanticReview=[{window:1,frames:[2],status,observation:'The animal steps onto the shore next to a marker.',meaning:'The shore marks the start of its journey.'}];
+   await put();
+   const findings=materialRepairFindings(r,p);
+   assert.equal(findings.length,['missing','partial'].includes(status)?1:0);
+   if(status!=='explained')await assert.rejects(check(),/resolve every semantic/);
+  }
+  assert.equal((await check()).status,'reviewed-candidate');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
@@ -222,7 +233,8 @@ await ok('portrait short-form review uses existing contextual and final dispatch
  assert.equal(shortFormDirection({output:[540,960],duration:180}),true);
  assert.equal(shortFormDirection({output:[540,960],duration:180.01}),false);
  assert.equal(shortFormDirection({output:[960,540],duration:40}),false);
- const p={shortFormReview:true,files:[],preview:{video:'preview.mp4'}};
+ const p={shortFormReview:true,files:[],preview:{video:'preview.mp4'},diagnostics:{similarStaging:[{start:2,end:9}]}};
+ assert.match(reviewHandoff(p,'packet.json',{compact:true}).contextualPass.instruction,/2–9 s/);
  const h=reviewHandoff(p,'visual/review-packet/packet.json',{compact:true});
  assert.match(h.contextualPass.instruction,/immediate truthful hook/);
  assert.match(h.finalPass.instruction,/natural sound closure/);
@@ -261,6 +273,23 @@ await ok('P05 planned object review requires decoded in-shot evidence and comple
  watched.watched={visual:'continuous-playback',inspection:{visual:'continuous-video'}};
  assert.equal(validatePlannedArtworkReview(p,watched,{complete:true}).present,2);
  assert.equal(validatePlannedArtworkReview({},r),null);
+ p.plannedDirections[0].direction={viewpoint:'Rear three-quarter view'};
+ const view=reviewResponseTemplates({...p,narration:[{shot:'one'}]},hash).contextual.shotReview[0];
+ assert.equal(view.viewpointMatch,null);
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/planned viewpoint/);
+ r.shotReview[0].viewpointMatch=false;
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/planned viewpoint/);
+ assert.equal(materialRepairFindings(r,p)[0].shot,'one');
+ r.shotReview[0].viewpointMatch=true;
+ assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,2);
+ p.realisticEnvironments=true;
+ assert.equal(reviewResponseTemplates({...p,narration:[{shot:'one'}]},hash).contextual.shotReview[0].realismMatch,null);
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/realistic environment/);
+ r.shotReview[0].realismMatch=false;
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/realistic environment/);
+ assert.equal(materialRepairFindings(r,p)[0].shot,'one');
+ r.shotReview[0].realismMatch=true;
+ assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,2);
 });
 
 await ok('VQ01 first reviewer response survives a refused capture and status-only retry',async()=>{
@@ -338,6 +367,11 @@ await ok('VQ02 concise multilingual notes are evidence-bound without lexical pad
  assert.throws(()=>validatePlannedArtworkReview(p,blank,{complete:true}),/actual in-shot/);
  const sem={verdict:'accept',semanticReview:[{window:1,status:'explained',frames:[30],observation:'Wheel turns',meaning:'Rotation'},{window:2,status:'explained',frames:[90],observation:'Wheel turns',meaning:'Rotation'}]};
  assert.equal(validateSemanticReview(p,sem).complete,true);
+ const changed=structuredClone(p);changed.semanticWindows[1].text='The axle stops.';
+ const copied=structuredClone(sem);copied.semanticReview[1].meaning='ROTATION!';
+ assert.throws(()=>validateSemanticReview(changed,copied),/copied explanation/);
+ copied.semanticReview[1].meaning='The rim coasts as the axle stops.';
+ assert.equal(validateSemanticReview(changed,copied).complete,true);
  const bad=structuredClone(sem);bad.semanticReview[1].frames=[30];
  assert.throws(()=>validateSemanticReview(p,bad),/storyboard samples/);
  const missing=structuredClone(sem);missing.semanticReview[1].status='missing';
@@ -483,4 +517,21 @@ await ok('VQ07 identical review moments share extraction without dropping eviden
   assert.deepEqual(await readFile(join(folder,same[0].file)),await readFile(join(folder,same[1].file)));
   for(const pin of p.files)assert.equal(sha(await readFile(join(folder,pin.path))),pin.sha256);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+await ok('provisional actions require distinct pinned evidence before capture',async()=>{
+ const moments=['before','during','after'].map((state,i)=>({kind:'mechanism',label:'lift '+state,file:i+'.png'}));
+ const files=moments.map((m,i)=>({path:m.file,sha256:String(i).repeat(64)}));
+ const p={moments,files};
+ const r={actionReview:moments.map((m,i)=>({label:m.label,frame:m.file,sha256:files[i].sha256,status:'passed',
+  observation:['The box rests on the floor','Hands lift the box','The box rests on the shelf'][i]}))};
+ validateActionEvidence(p,r);
+ assert.throws(()=>validateActionEvidence(p,{}),/review each/);
+ const last=r.actionReview[2];
+ last.status='revise';
+ assert.throws(()=>validateActionEvidence(p,r),/unresolved actual/);
+ assert.equal(materialRepairFindings(r,p)[0].where,'lift after');
+ last.status='passed';
+ last.observation='  HANDS   lift the box ';
+ assert.throws(()=>validateActionEvidence(p,r),/distinct/);
 });
