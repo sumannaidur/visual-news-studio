@@ -172,6 +172,10 @@ def expected_fingerprint(data, name, extra_inputs=None):
     subset = {k: v for k, v in effective.items() if any(k == p or (p.endswith(".") and k.startswith(p)) for p in STAGES[name]["config"])}
     if name == "narration" and flexible_short(data["config"]):
         subset["duration_range"] = [45, 60]
+    # Only true introduces a new dependency. Missing and explicit false retain
+    # the legacy fingerprint, while older true projects must revalidate once.
+    if name == "creative-plan" and effective.get("realistic_environments") is True:
+        subset["realistic_environments"] = True
     deps = {d: sorted((o["path"], o["sha256"]) for o in data["stages"][d]["outputs"]) for d in STAGES[name]["depends_on"]}
     return digest(dict(topic=data["topic"]["sha256"], config=subset, deps=deps, inputs=extra_inputs or []))
 
