@@ -4,14 +4,14 @@ description: Discover, research, create, resume or revise a sourced video story,
 license: Apache-2.0 (see LICENSE and THIRD_PARTY_NOTICES.md).
 compatibility: Shell, Node 22+, Python 3.10+, FFmpeg/FFprobe, Chromium and local voice runtime. Mithi uses WSL2 on Windows. Kokoro ONNX supports Hindi.
 metadata:
-  version: 3.0.0-rc.30.13-dev
+  version: 3.0.0-rc.31.4-dev
   status: Development candidate pending real-film qualification
   contract: skill-contract v0.1
 ---
 
 # Video Creator
 
-Make the story understandable from the pictures. Start with a specific subject already doing something that raises a question. Show how the answer was established. End on its strongest visible evidence and distinguish what remains unknown. For channel shorts, follow the payoff with a brief, relevant invitation to follow or respond when it fits.
+Make the story understandable from the pictures. Start with a specific subject already doing something that raises a question. Show how the answer was established. End on its strongest visible evidence and distinguish what remains unknown. For Shorts and Reels, plan one brief, relevant invitation after the payoff unless the owner declines or the evidence needs that time.
 
 ## Execution control — one invocation to delivery
 
@@ -25,7 +25,7 @@ When [Economy Mode](references/preferences.md#economy-mode) is active, keep the 
 
 ## Start or resume
 
-1. Honor a supplied topic. On bare invocation resume active work first. Otherwise follow [discovery](references/discovery.md) for timely undercovered stories across India, then worldwide. Check the queue once, refresh live sources, reserve and link the selection, retain evidence and export changed queue data. Preserve duplicate history.
+1. Honor a supplied topic. On bare invocation resume active work first. Otherwise follow [discovery](references/discovery.md) for timely undercovered stories across India, then worldwide. Check the queue once and refresh live sources. Require a sourced visual puzzle, early answer and further reveal before reserving. If no story qualifies, stop before rendering. Link the selection, retain evidence and export changed queue data. Preserve duplicate history.
 2. Check `publish.py profile` for branding. Keep an explicitly requested voice. Otherwise choose a compatible [voice](references/narration.md#voice-selection-and-auditions) with the required story auditions. Preserve approved resumed choices. Verify actual resources, playback and listening capabilities.
 3. Use a short project path. Run `python scripts/preferences.py resolve locale=... narration.provider=... narration.voice=... --check --json CONFIG.json` with actual overrides and the discovery locale when applicable. This includes Doctor. Initialize with `python scripts/project.py init --root PROJECTS --topic TOPIC --config CONFIG.json --production --subject-neutral`.
 4. Resolve publication targets with `python scripts/publish.py targets --project PROJECT` before writing. For explicit Shorts and Reels add `--platforms youtube_shorts instagram` here and at build. Portrait defaults to both absent overrides. Author different aspect ratios separately.
@@ -38,7 +38,7 @@ When [Economy Mode](references/preferences.md#economy-mode) is active, keep the 
 4. **Creative plan.** Use the measured clock. For real events in auto mode prefer grounded, lifelike proportions, motion and settings. Compare cleared documentary evidence and an original reconstruction. Reserve diagrams or stylization for details they explain better. For each new claim ask what a muted viewer can point to that changed. For journeys show verified places in relation to one another. Use dated sightings or an explicitly schematic locator when the route is unknown. Never invent a track. For mechanisms show the cause, operation and observable result. Pick the native or mixed treatment that can show each relationship. Use staging_review.story_shots to inspect the opening, answer and payoff against actual speech. Check segment fallbacks by ear. Inspect long holds and reused settings. Check that a change of place or time reads without titles. Plan a distinct visual result for each method or causal claim. Keep object IDs, directions, alternatives, dependencies and beats. Reserve the independent challenge with `plan.py review-request` and finalize the exact reviewed draft with `--review-note`.
 5. **Visual production.** Check `native-api.mjs STYLE` and `--check TOPIC.js`. Author original project artwork or use rights-cleared evidence. Keep fixtures out of production. Test the hardest action and setting in the [bounded prototype](references/visual-production.md#p08-bounded-prototype-checkpoint). Inspect decoded frames for anatomy, support, perspective, continuity and caption clearance at phone size. Test a difficult angle or physical interaction in that same clip. For supported side views use [grounded strides, depth and framing](references/speech-choreography.md#grounded-strides). Check weight transfer, joint bends, cast shadows and edge clearance through the move. Fix weak artwork before repeating it. Complete native preflight, preview, storyboard and the pinned review below before full capture. Preserve resolution and FPS with bounded batches and resource guards.
 6. **Sound.** Match effects to visible contacts, setting and timing. Check [local masking](references/sound-design.md#speech-clarity) as well as overall loudness. Retain provenance and credits. Check the actual mixed video and ending.
-7. **Delivery.** Obtain the required final mixed review and run `qa.py report --complete`. Verify decode, timing, subtitles, sources and pins. Unless declined, build a fresh [publication package](references/audience-publishing.md) from canonical QA. Inspect the actual master, covers and distinct platform copy. Short-form exports must fit 50 MB. Run `production.py finish PROJECT --manifest publication/first/manifest.json` once with the actual path. For authorized cleanup follow [retention](references/retention.md). Preserve source, required evidence and final files.
+7. **Delivery.** Obtain the required final mixed review and run `qa.py report --complete`. Verify decode, timing, subtitles, sources and pins. Unless declined, build a fresh [publication package](references/audience-publishing.md) from canonical QA. Inspect the actual master, covers and distinct platform copy. Short-form exports must fit 50 MB. Run `production.py finish PROJECT --manifest publication/first/manifest.json` once with the actual path. For authorized cleanup follow [retention](references/retention.md). Preserve source, required evidence and final files. Report the retained size separately. For a portable edit copy use [compact export and restore](references/retention.md#build-a-50-mb-compact-candidate-and-restore-edit-inputs) and verify its digest.
 
 ## Preview decision
 

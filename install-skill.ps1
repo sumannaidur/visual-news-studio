@@ -70,6 +70,7 @@ $required = @(
     'SKILL.md',
     'scripts\doctor.py',
     'scripts\production.py',
+    'scripts\compact_delivery.py',
     'scripts\qualification.py',
     'scripts\narration\narrate.py',
     'scripts\narration\estimate.py',

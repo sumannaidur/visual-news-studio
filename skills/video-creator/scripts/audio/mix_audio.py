@@ -242,14 +242,22 @@ def build_graph(spec, base, total, narration_gain=1.0):
     """Return (inputs, filter_complex) mixing narration, ducked music and delayed SFX into [mix]."""
     inputs, chains, mix = [str(base / spec["narration"])], [], []
     ambient = list(ambience_tracks(spec,total))
+    duck_effects = spec.get("duck_effects", False)
+    if not isinstance(duck_effects, bool):
+        raise ValueError("duck_effects must be boolean")
+    events = foley_events(spec, total)
+    if not (spec.get("music") or spec.get("sfx") or ambient or events):
+        # One stream needs no sidechain split or summing. FFmpeg 7 can abort
+        # when a lone input is routed through both amix and a discarded key.
+        return inputs, (
+            f"[0:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"volume={narration_gain},atrim=0:{total}[mix]"
+        )
     duck_indices = [k for k,row in enumerate(ambient) if row[0].get("duck") is not None]
     # Split only for active sidechains. An unused anullsink branch can
     # trigger a scheduling assertion in FFmpeg 7 on narration-only mixes.
     outputs = ["[nar]"]
-    duck_effects = spec.get("duck_effects", False)
-    if not isinstance(duck_effects, bool):
-        raise ValueError("duck_effects must be boolean")
-    if duck_effects and (spec.get("sfx") or (spec.get("foley") or {}).get("events")):
+    if duck_effects and (spec.get("sfx") or events):
         outputs.append("[effectkey]")
     if (spec.get("music") or {}).get("duck"):
         outputs.append("[key]")
@@ -302,7 +310,7 @@ def build_graph(spec, base, total, narration_gain=1.0):
     foley_labels = []
     # Reuse a single decoded source per asset, then split for repeated events.
     groups = {}
-    for k, event in enumerate(foley_events(spec, total)):
+    for k, event in enumerate(events):
         groups.setdefault(event["file"], []).append((k, event))
     for file, group in groups.items():
         inputs.append(str(base / file)); i = len(inputs) - 1

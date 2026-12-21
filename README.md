@@ -2,16 +2,16 @@
 
 A local-first Agent Skill that discovers and creates original, sourced, narrated visual stories about the real world. Its default editorial direction is overlooked, verified and consequential real stories that deserve wider attention. Bare invocation searches India nationwide first, then worldwide, with no preference for any Indian city or state, and prioritizes current developments, and selects the language and voice for the researched audience. Explicit educational requests remain supported.
 
-**Development version:** 3.0.0-rc.30.13-dev. The published [Testing Point One prerelease](https://github.com/sumannaidur/visual-news-studio/releases/tag/testing-point-1) is a historical baseline, not this candidate. Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
+**Development version:** 3.0.0-rc.31.4-dev. The published [Testing Point One prerelease](https://github.com/sumannaidur/visual-news-studio/releases/tag/testing-point-1) is a historical baseline, not this candidate. Main is not a stable release. See the [skill workflow](skills/video-creator/SKILL.md), [package README](skills/video-creator/README.md) and [release notes](skills/video-creator/RELEASE-NOTES.md).
 
 ## Install
 
 Add `-Economy` to the Windows install command to enable [Economy Mode](skills/video-creator/references/preferences.md#economy-mode) for new projects in the shared user preference store. Update every host using that store before starting a new project. Older skills may reject the extra key. To revert, run `python -I skills/video-creator/scripts/preferences.py unset economy` from this checkout before switching back.
 
-For release evaluation, use a clean Git checkout of the exact CI-passing candidate commit on every host. A ZIP installation does not record Git origin and cannot satisfy the VQ08 origin check. The published Testing Point One ZIP is historical. Clone main only for unpinned development testing. See [controlled qualification](skills/video-creator/references/qualification.md#vq08--quality-first-controlled-cross-agent-comparison).
+For release evaluation, use a clean Git checkout of the exact CI-passing candidate commit on every host. A ZIP installation does not record Git origin and cannot satisfy the VQ08 origin check. The published Testing Point One ZIP is historical. The commands below select the combined candidate. See [controlled qualification](skills/video-creator/references/qualification.md#vq08--quality-first-controlled-cross-agent-comparison).
 
 ```powershell
-git clone --depth 1 --branch main https://github.com/sumannaidur/visual-news-studio.git
+git clone --depth 1 --branch release/rc-31-4-economy https://github.com/sumannaidur/visual-news-studio.git
 Set-Location visual-news-studio
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-skill.ps1 -Agent Both -Check
 ```
@@ -39,7 +39,15 @@ Restart the host after installation. In a fresh session, invoke:
 
 `/video-creator`
 
-Resume an active project first; otherwise perform current India-first, worldwide-second discovery, check duplicate history, select a story and audience, choose a supported narrator, and autonomously complete research, script, narration, creative plan, visual production, sound, QA and the local publication package. A supplied topic is honored. The optional owner channel profile, models, preferences, queue and projects are outside the skill. Explicit upload approval is separate.
+Resume an active project first. Otherwise search current news India-wide, then worldwide, and compare the exact angle against recent public YouTube/Reels search results and channel history. Hold if searches are blocked or no verified, video-distinct angle qualifies. Autonomous discovery requires a truthful visual hook, early answer and a further evidence-backed reveal; within each geographic tier, freshness breaks quality ties. A supplied topic is honored. For autonomous social films, build one complete portrait story and both platform packages, with a brief invitation to like and follow after the answer. The optional owner channel profile, models, preferences, queue and projects are outside the skill. Explicit upload approval is separate.
+
+## Release verification
+
+1. **Discovery and script:** verify the exact-angle gate and India ranking; test one actual live discovery run and inspect the visible hook, payoff and closing line.
+2. **Narration and creative plan:** audition actual story lines through an installed local voice. Check delivery by listening, not waveform or duration alone. Verify the scene plan against measured speech.
+3. **Visuals and sound:** preview the hardest shot; then inspect the complete phone-size preview, final captions, and sound mix at the normal acceptance gates.
+4. **Delivery and storage:** check exact platform copy, covers, publication admission and the footprint after scoped cleanup. Use `python scripts/production.py storage PROJECT` to inspect a quiescent project without cleaning it. Preserve editable inputs and disclose any 50 MB overage. [Compact delivery and restore](skills/video-creator/references/retention.md#build-a-50-mb-compact-candidate-and-restore-edit-inputs) checks a separate 50 MB limit on the entire portable folder.
+5. **Before releasing:** test installer and project CLI on the exact candidate on Windows, and one real production including listening and re-editing from retained inputs. A fixture or passing CI is not production qualification.
 
 ## Scope and constraints
 

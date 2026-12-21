@@ -78,6 +78,7 @@ jobs:
           python -I tests/test_storyboard.py
           python -I tests/test_action_foley.py
           python -I tests/test_publication.py
+          python -I tests/test_compact_delivery.py
           python -I tests/test_cleanup_plan.py
           python -I tests/test_cleanup_quarantine.py
           python -I tests/test_cleanup_purge.py

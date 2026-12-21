@@ -20,7 +20,7 @@ Use the guides named by the current handoff and only the applicable rows below. 
 | Explicit YouTube upload/schedule | [YouTube publishing](youtube-publishing.md) |
 | Delivery | [quality-review](quality-review.md) |
 | Physical perspective / depth-changing views (required when applicable) | [Spatial projection and assembled-world checks](spatial-projection.md#assembled-world-checks) |
-| Optional, only when needed | [executable-scene](executable-scene.md) (geometry only), [spatial projection](spatial-projection.md) (authored camera, planes, light and depth), [integrated scene craft](scene-craft.md) (bounded character, atmosphere, interaction and audio), [learning](learning.md) (general evidence-backed techniques), [editing](editing.md) (revision), [retention](retention.md) (explicitly authorized cleanup), [tested-configurations](tested-configurations.md) (historical technical evidence) |
+| Optional, only when needed | [executable-scene](executable-scene.md) (geometry only), [spatial projection](spatial-projection.md) (authored camera, planes, light and depth), [integrated scene craft](scene-craft.md) (bounded character, atmosphere, interaction and audio), [learning](learning.md) (general evidence-backed techniques), [editing](editing.md) (revision), [retention](retention.md) (delivery finish, measured footprint and narrowly authorized cleanup), [tested-configurations](tested-configurations.md) (historical technical evidence) |
 
 [Original artwork overview](original-svg-craftsmanship.md) supports reference-led art direction. Scene-first is the short practical handoff for physical/human passages, not a second full manual.
 
