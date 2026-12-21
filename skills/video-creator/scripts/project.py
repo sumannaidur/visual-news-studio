@@ -262,9 +262,10 @@ def validate_checked_config(doc):
             raise LedgerError("effective settings and setting origins must be objects")
         settings=prefs.flat(effective); origins=prefs.flat(source)
         rules=prefs.validators()
-        # Older checked documents predate the opt-in economy flag.
-        if "economy" not in settings and "economy" not in origins:
-            rules.pop("economy")
+        # Accept older documents only when both value and origin are absent.
+        for optional in ("economy", "realistic_environments"):
+            if optional not in settings and optional not in origins:
+                rules.pop(optional)
         if set(settings)!=set(rules) or set(origins)!=set(rules):
             raise LedgerError("complete resolved effective settings and origins required")
         if prefs.nest(settings)!=effective or prefs.nest(origins)!=source:

@@ -1,5 +1,12 @@
 # Release notes
 
+## 3.0.0-rc.31.5-dev — Development candidate
+
+- Draw paired paths and cross supports from a shared moving centreline. For realism, stop before full capture when independent preview inspection is unavailable.
+- Show unfinished stages and unverified MP4s on resume. Report verified narration reuse separately from unknown host costs.
+- For requested realism set `realistic_environments=true`. Require material, setting, lighting and viewpoint direction plus a reviewer decision on each shot. This requires actual inspection.
+- Existing projects retain their package pins. Keep the matching install for resume. New version qualification remains open.
+
 ## 3.0.0-rc.31.4-dev — Combined development candidate
 
 - Integrate RC.31.3 puzzle-based discovery, the narration-only audio path, storage reporting and verified compact export and restore. The portable folder cap includes the MP4 and edit inputs. Larger originals stay intact.

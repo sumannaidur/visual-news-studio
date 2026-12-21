@@ -41,6 +41,7 @@ DEFAULTS = {
     "review_mode": "autonomous",
     "output_dir": None,
     "economy": False,
+    "realistic_environments": False,
     "cost_policy": "local-only",
     "presentation": "auto",
 }
@@ -103,6 +104,7 @@ def validators():
         "review_mode": one_of("guided", "checkpoint", "autonomous"),
         "output_dir": path_outside_package,
         "economy": boolean,
+        "realistic_environments": boolean,
         "cost_policy": one_of("local-only", "local-plus-free-network"),
         "presentation": one_of("auto", "framed", "full-bleed"),
     }

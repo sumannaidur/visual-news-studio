@@ -36,6 +36,7 @@ python scripts/preferences.py resolve [key=value ...] [--check] [--runtime provi
 | `sfx.enabled`, `sfx.density` | true / false; `sparse`, `moderate` | true, `sparse` |
 | `review_mode` | `guided`, `checkpoint`, `autonomous` | `autonomous` |
 | `output_dir` | a path outside the Skill package | `null` |
+| `realistic_environments` | `true` requires material direction, setting, lighting, viewpoint and per-shot realism review | `false` |
 | `economy` | `true` or `false` | `false` |
 | `cost_policy` | `local-only`, `local-plus-free-network` (paid services are never an option) | `local-only` |
 | `presentation` | `auto` (the topic decides; framed unless the topic authors full-bleed), `framed` (each style's stage and caption panel), `full-bleed` (artwork fills the frame, short word captions, optional hook; see [rendering](rendering.md#presentation-modes-topicpresentation)) | `auto` |

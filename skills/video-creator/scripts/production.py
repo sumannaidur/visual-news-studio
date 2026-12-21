@@ -95,6 +95,39 @@ STAGE_GUIDES = {
 }
 
 
+def delivery_status(root, data):
+    pending = [name for name in STAGES if data["stages"][name]["state"] != "completed"]
+    status = dict(state="blocked" if pending else "admission-required", remaining=pending)
+    if pending:
+        # Only inspect names at likely output locations. Never read or delete stray media.
+        found = []
+        for folder in (root, root / "publication"):
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            for path in folder.iterdir():
+                if path.suffix.lower() == ".mp4" and path.is_file():
+                    found.append(path.relative_to(root).as_posix())
+                    if len(found) == 4:
+                        break
+            if len(found) == 4:
+                break
+        if found:
+            status.update(unverified_media=found, warning="Standalone files do not clear delivery. Preserve them and resume the first incomplete stage.")
+    return status
+
+
+def narration_reuse(root, data):
+    row = data["stages"]["narration"]
+    if row["state"] != "completed":
+        return None
+    v = row["validation"]
+    report = json.loads(verified(root, v["evidence"], v["evidence_sha256"]).read_text(encoding="utf-8"))
+    segments = report.get("segments")
+    if isinstance(segments, list) and segments and all(isinstance(s, dict) and type(s.get("reused")) is bool for s in segments):
+        return dict(segments=len(segments), reused=sum(s["reused"] for s in segments))
+    return None
+
+
 def handoff(root):
     """Compact reconciled stage context; paths are an index, not a substitute for inspection."""
     data = read_current(root)
@@ -107,11 +140,13 @@ def handoff(root):
         validation = row.get("validation") or {}
         upstream.append(dict(stage=stage, outputs=[o["path"] for o in row["outputs"]],
                              evidence=validation.get("evidence")))
-    extras = {}
+    extras = dict(delivery=delivery_status(root, data))
+    if name == "creative-plan":
+        extras["action"] = "Use plan.py with the verified narration timeline. Prove the hardest action and setting before full capture. Stop on a blocker instead of building a separate renderer."
     if data["config"]["effective"].get("economy"):
         extras["economy"] = dict(retries={k:row["attempts"]-1 for k,row in data["stages"].items() if row["attempts"]>1},
                                  plan_requests=sum(e.get("event")=="plan-review-request" for e in data["history"]),
-                                 host_tokens=None, scope="Ledger retries only. Host billing is external.")
+                                 narration=narration_reuse(root, data), host_tokens=None, scope="Latest narration pass and stage retries. Billing unknown.")
     return dict(**extras, schema="video-creator.stage-handoff", version=1, project=data["id"], next=nxt,
                 effective=data["config"]["effective"], topic=data["topic"]["path"],
                 guides=["references/"+x for x in STAGE_GUIDES.get(name, ())],
@@ -134,8 +169,9 @@ def delivery(root, manifest=None, no_package_reason=None):
     package_identity(root, data)
     if not data.get("production_policy") or data.get("scene_contract") != "subject-neutral-v1":
         raise LedgerError("subject-neutral canonical production required")
-    if any(s["state"] != "completed" for s in data["stages"].values()):
-        raise LedgerError("all seven canonical stages must be completed")
+    status = delivery_status(root, data)
+    if status["remaining"]:
+        raise LedgerError("all seven canonical stages must be completed. Resume at " + status["remaining"][0])
     registered = pins(data)
     v = data["stages"]["review-delivery"]["validation"]
     qa = verified(root, v["evidence"], v["evidence_sha256"])

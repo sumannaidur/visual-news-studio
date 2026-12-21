@@ -412,6 +412,16 @@ def load_inputs(project, plan_rel):
     if (pj.get("production_policy") == "preview-review-v1" or
             pj.get("scene_direction_policy") == "shot-direction-v1") and plan.get("cinematic") is not True:
         raise PlanError("invalid-direction", "production creative plans require cinematic: true and shot directions")
+    if pj.get("config", {}).get("effective", {}).get("realistic_environments"):
+        art = validate_art_direction(plan.get("art_direction"), "art_direction")
+        if not art.get("surface"):
+            raise PlanError("art-direction", "realistic environments require surface and material direction")
+        for shot in plan.get("shots", []):
+            direction = shot.get("direction")
+            for key in ("environment", "lighting", "viewpoint"):
+                value = direction.get(key) if isinstance(direction, dict) else None
+                if not isinstance(value, str) or not value.strip():
+                    raise PlanError("invalid-direction", f"realistic shot {shot.get('id')} requires {key}")
     ref = plan.get("narration") or {}
     nar = pj["stages"]["narration"]
     tl_out = next((o for o in nar["outputs"] if o["path"] == ref.get("timeline")), None)

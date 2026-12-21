@@ -109,6 +109,8 @@ await ok('P08.9.7B.2 full capture waits for current provisional findings; diagno
   await requireProductionPreview({...a,scale:.5,'review-packet':undefined});
   await requireProductionPreview({...a,'keys-only':true});
   assert.equal(await check({manifest:{review_policy:INDEPENDENT}}),null);
+  await assert.rejects(check({manifest:{...manifest,config:{effective:{realistic_environments:true}}},
+    unavailableReason:'Host has no independent review capability.'}),/independent preview inspection/);
   await assert.rejects(check({unavailableReason:'pending'}),/current independent/);
   assert.equal((await check({unavailableReason:'Host has no independent review capability.'})).status,'review-unavailable-candidate');
   const r={schema:'video-creator.independent-review-record',version:1,packet:{path,sha256:sha(raw)},preview:p.preview,
@@ -279,6 +281,14 @@ await ok('P05 planned object review requires decoded in-shot evidence and comple
  assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/planned viewpoint/);
  assert.equal(materialRepairFindings(r,p)[0].shot,'one');
  r.shotReview[0].viewpointMatch=true;
+ assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,2);
+ p.realisticEnvironments=true;
+ assert.equal(reviewResponseTemplates({...p,narration:[{shot:'one'}]},hash).contextual.shotReview[0].realismMatch,null);
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/realistic environment/);
+ r.shotReview[0].realismMatch=false;
+ assert.throws(()=>validatePlannedArtworkReview(p,r,{complete:true}),/realistic environment/);
+ assert.equal(materialRepairFindings(r,p)[0].shot,'one');
+ r.shotReview[0].realismMatch=true;
  assert.equal(validatePlannedArtworkReview(p,r,{complete:true}).present,2);
 });
 

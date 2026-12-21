@@ -165,6 +165,8 @@ export function materialRepairFindings(r,p){
  }
  for(const s of Array.isArray(r.shotReview)?r.shotReview:[]){
   if(!ids.has(s?.shot))continue;
+  if(s.realismMatch===false)
+   add(s.shot+'/realism',s.subjectEnvironment||'Environment lacks realism',s.shot);
   if(s.viewpointMatch===false)
    add(s.shot+'/viewpoint',s.compositionContinuity||'Planned viewpoint missing',s.shot);
   else if(['revise','failed','missing','partial'].includes(s.status))
@@ -350,6 +352,10 @@ export function rubricSummary(r){
 // Compare installed carrier membership and the approved plan copied into
 // render evidence. This is traceability, not a finding that pixels match.
 function verifyImplementationPacket(p,ev,manifest){
+ if((manifest.config?.effective?.realistic_environments===true)!==(p.realisticEnvironments===true))
+   fail('environment requirement differs from project');
+ if(manifest.config?.effective?.realistic_environments && !manifest.plan_implementation_policy)
+   fail('realistic environments require planned artwork review');
  if(manifest.plan_implementation_policy===undefined)return;
  if(manifest.plan_implementation_policy!=='planned-artwork-v1'||p.implementationPolicy!==manifest.plan_implementation_policy||ev.implementationPolicy!==p.implementationPolicy||
     !Array.isArray(p.plannedDirections)||!p.plannedDirections.length||
@@ -395,6 +401,8 @@ export function validatePlannedArtworkReview(p,r,{complete=r.verdict==='accept'}
    if(row.status==='present')present++;
   }
   if(complete){
+   if(p.realisticEnvironments && s.realismMatch!==true)
+    fail('confirm realistic environment or repair the shot '+s.shot);
    if(d.direction?.viewpoint && s.viewpointMatch!==true)
     fail('confirm the planned viewpoint or repair the shot '+s.shot);
    if(s.status!=='passed'||ids.size!==d.objects.length||rows.some(o=>o.status!=='present')||
@@ -550,6 +558,7 @@ export async function buildPacket({project, evidence, video, storyboard = null, 
     ...(shortFormDirection(ev)?{shortFormReview:true}:{}),
     ...(semantic?{semanticWindows:semantic,artisticRubric:ARTISTIC_RUBRIC}:{}),
     ...(ev.visualClaimContext?{visualClaimContext:ev.visualClaimContext}:{}),
+    ...(manifest.config?.effective?.realistic_environments?{realisticEnvironments:true}:{}),
     plannedDirections: ev.plannedDirections ?? [], // authored intent only; compare after viewing the actual media
     ...(manifest.plan_implementation_policy?{implementationPolicy:ev.implementationPolicy,plannedArtwork:ev.plannedArtwork}:{}),
     diagnostics: audit ? {similarStaging:audit.similarStaging,staticActions: audit.actions.filter(a => a.static).map(a => a.beat), advisories: audit.findings.map(f => ({id: f.id, kind: f.kind, ...(f.kind === 'blank-frame' ? {seconds: f.seconds} : {start: f.start, end: f.end})})), sparseShare: audit.sparseShare} : null,
@@ -599,6 +608,7 @@ export function reviewResponseTemplates(p,packetSha256,first=null,firstReceipt=n
     criteria:Object.fromEntries(CRITERIA.map(c=>[c,{rating:null,notes:null}])),defects:null,verdict:null,
     comprehension:{answers:(p.blind?.questions??[]).map(()=>null)},
     shotReview:(p.narration??[]).map(s=>({shot:s.shot,...frameFields(moment('shot',s.shot)),status:null,subjectEnvironment:null,meaning:null,compositionContinuity:null,
+      ...(p.realisticEnvironments?{realismMatch:null}:{}),
       ...(p.implementationPolicy&&p.plannedDirections.find(d=>d.shot===s.shot)?.direction?.viewpoint?{viewpointMatch:null}:{}),
       ...(p.implementationPolicy?{objects:(p.plannedDirections.find(d=>d.shot===s.shot)?.objects??[]).map(o=>({id:o.id,status:null,file:null,sha256:null,seconds:null,observation:null}))}:{})})),
     actionReview:p.moments.filter(m=>m.kind==='mechanism').map(m=>({label:m.label,...frameFields(m),status:null,observation:null})),
@@ -652,6 +662,7 @@ function reviewSheet(p) {
     ...(p.diagnostics?.similarStaging?.length?['## Check progression',stagingPrompt(p).trim(),'']:[]),
     '## Narration by shot', '', ...p.narration.map(l => `- **${l.shot}** (${l.start.toFixed(1)}–${l.end.toFixed(1)} s): ${l.narration}`), '',
     '## Compare planned directions after viewing', '', 'The following is producer intent, not a description of the rendered frames. Compare the actual subject, environment, action, camera, continuity and sound with this plan; report missing essential elements as defects. Do not infer that a planned detail is visible.', '',
+    ...(p.realisticEnvironments?['For each shot set realismMatch to true or false. Describe actual scale, materials, lighting and contact in subjectEnvironment. Mark generic illustrations false.']:[]),
     ...(p.plannedDirections ?? []).map(s => '- **'+s.shot+'**: '+JSON.stringify(s.direction)+(s.art_direction?' | Authored appearance intent: '+JSON.stringify(s.art_direction):'')), '',
     ...(p.implementationPolicy?['## Planned artwork and actual shot evidence','','Use the existing shotReview rows before full-scale capture as well as final acceptance. Compare all action/environment/composition/viewpoint/lighting/performance/continuity/technique directions in the existing subjectEnvironment, meaning and compositionContinuity notes. For planned viewpoints set viewpointMatch to true only if the camera and subject orientation deliver the approved view. A frontal pose pasted on a side or rear body needs false and revision. Compare sound in final playback. For every listed object add shotReview.objects entries {id,status,file,sha256,seconds,observation}. Status present, partial, missing or unreviewed. Cite an existing packet frame and its exact moment time, or the pinned preview video and an in-shot timestamp actually watched. Describe what you see, not the plan or the object name. Missing or materially different artwork requires repair; incomplete observations cannot clear capture. The carrier mapping is structural only.',
       ...p.plannedDirections.map(s=>'- **'+s.shot+'**: '+JSON.stringify(s.objects)), '']:[]),
@@ -808,6 +819,8 @@ export async function verifyPreviewAdmission({project, packetFile, manifest, una
   try { bytes = await readFile(resolve(root, recordPath)); }
   catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    if(manifest.config?.effective?.realistic_environments)
+      fail('realistic environments require independent preview inspection before full capture');
     if(repairHistory?.length)fail('known material findings require current independent reinspection; unavailable review cannot erase prior defects');
     if(requireSubmission){
       const receipt=resolve(root,submissionPath(p,'preview'));

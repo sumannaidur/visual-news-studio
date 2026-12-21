@@ -76,9 +76,9 @@ def synthetic_timeline(project, locale, segments, name="narration"):
     return wav, path
 
 
-def config(name, locale):
+def config(name, locale, *options):
     out = work / f"{name}.json"
-    py(S / "preferences.py", "resolve", f"locale={locale}", "--store", work / "prefs.json", "--json", out)
+    py(S / "preferences.py", "resolve", f"locale={locale}", *options, "--store", work / "prefs.json", "--json", out)
     return out
 
 
@@ -89,8 +89,8 @@ def complete(project, stage, outputs):
     assert done.returncode == 0, done.stderr
 
 
-def new_project(locale, segments):
-    P = Path(json.loads(py(S / "project.py", "init", "--root", work / "projects", "--topic", "generic", "--config", config(locale, locale)).stdout)["created"]["project"])
+def new_project(locale, segments, *options):
+    P = Path(json.loads(py(S / "project.py", "init", "--root", work / "projects", "--topic", "generic", "--config", config(locale, locale, *options)).stdout)["created"]["project"])
     complete(P, "research", [write(P, "research/claims.json", {"claims": []})])
     complete(P, "script", [write(P, "script/script.json", {"generic": True})])
     wav, tl = synthetic_timeline(P, locale, segments)
@@ -121,6 +121,12 @@ KN = [("s1", [("ಮರ", 2400, 12000), ("ನೆರಳು", 12000, 24000), ("ಕ�
       ("s2", [("ಮರ", 2400, 12000), ("ಸದಾ", None, None), ("ತಂಪು", 12000, 24000), ("ನೀಡುತ್ತದೆ।", 24000, 34800)], 36000)]
 P, tl = new_project("kn-IN", KN)
 obj = [dict(id="o1", asset="a1", motif="m1", description="tree")]
+
+real, clock = new_project("kn-IN", KN, "realistic_environments=true")
+doc = plan(clock, [dict(id="only", purpose="tree", objects=obj, cues=[])])
+check("realistic setting needs art direction", "art_direction" in run_plan(real, doc)[2])
+doc["art_direction"] = dict(treatment="natural", palette={"bark":"#623320"}, surface="rough bark")
+check("realistic setting needs environment", "requires environment" in run_plan(real, doc)[2])
 
 # Different shot counts.
 code, out, err = run_plan(P, plan(tl, [dict(id="only", purpose="whole idea", objects=obj, cues=[dict(object="o1", action="appear", at={"word": "ನೆರಳು"})])]))

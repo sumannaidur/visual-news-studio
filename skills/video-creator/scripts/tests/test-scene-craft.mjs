@@ -411,6 +411,19 @@ assert.equal(camera.length,8);assert.ok(camera[0][1][0]<camera.at(-1)[1][0]);
  assert.equal(craft.contourPath({knots:[{point:[0,0],corner:true},{point:[5,0],corner:true}],closed:false}),'M 0 0 L 5 0');
  assert.equal(d,craft.contourPath({knots}));
  assert.throws(()=>craft.contourPath({knots:[[0,0],[0,0],[1,2]]}),/duplicate/);
+ for(const bend of [0,1,3,5]){
+  const centers=[[0,0],[bend,10],[0,20]];
+  const {left,right,supports}=craft.pairedPath({centers,spacing:4,overhang:1});
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for(const [i,[a,b]] of supports.entries()){
+   assert.ok(Math.abs(distance(left[i],right[i])-4)<1e-8);
+   assert.ok(Math.abs(distance(a,b)-6)<1e-8);
+   assert.ok(Math.abs(distance(a,left[i])-1)<1e-8);
+   assert.ok(Math.abs(distance(b,right[i])-1)<1e-8);
+  }
+  assert.ok(distance(left[1],[bend-2,10])<1e-8);
+ }
+ assert.throws(()=>craft.pairedPath({centers:[],spacing:0}),/spacing/);
  const ribbon=craft.ribbonPath({stations:[{point:[0,0],left:2,right:3},{point:[10,0],left:1,right:2}]});
  assert.deepEqual(ribbon.left,[[0,2],[10,1]]);assert.deepEqual(ribbon.right,[[0,-3],[10,-2]]);
  const turn=craft.ribbonPath({stations:[{point:[0,0],left:2,right:2},{point:[10,0],left:2,right:2},{point:[10,10],left:2,right:2}]});

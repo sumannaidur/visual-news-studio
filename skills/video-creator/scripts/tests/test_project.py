@@ -374,6 +374,11 @@ rc, nav, er = control("next", C)
 check("controller chooses first pending stage", rc == 0 and nav["next"]["stage"] == "research", err=er)
 rc, hand, er = control("handoff", C)
 check("P06 compact handoff exposes only current guides, including early audience direction",rc==0 and hand["guides"]==["references/research.md","references/narrative.md","references/audience-publishing.md"] and not hand["upstream"],err=er)
+artifact(C, "publication/candidate.mp4", "unverified")
+rc, hand, er = control("handoff", C)
+check("standalone MP4 does not advance delivery", rc == 0 and hand["delivery"]["state"] == "blocked"
+      and len(hand["delivery"]["remaining"]) == 7
+      and hand["delivery"]["unverified_media"] == ["publication/candidate.mp4"], err=er)
 check("controller starts only earliest pending stage",
       control("enter", C)[0] == 0 and control("enter", C)[0] == 1
       and state(C)["stages"]["research"]["attempts"] == 1)
